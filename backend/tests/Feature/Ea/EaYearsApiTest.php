@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Carbon;
 
@@ -27,6 +28,7 @@ class EaYearsApiTest extends EaBookkeepingTestCase
         $response->assertJsonPath('bookable_years', [2026]);
         $response->assertJsonPath('last_pinned_year', 2026);
         $response->assertJsonPath('default_year', 2026);
+        $response->assertJsonPath('closed_months', []);
         $response->assertJsonMissingPath('warnings');
         $response->assertJsonMissingPath('supported');
     }
@@ -77,6 +79,33 @@ class EaYearsApiTest extends EaBookkeepingTestCase
 
         $response->assertOk();
         $response->assertJsonPath('active_years', [2024, 2026]);
+    }
+
+    public function test_closed_months_lists_only_closed_months_of_the_current_brand(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        // Abgeschlossen heißt: Status `closed` mit `closed_at` — nur der
+        // Monatsabschluss zählt (#430). Ein offener Monat und ein
+        // abgeschlossener Monat eines anderen Brands bleiben außen vor.
+        EaMonthlyReport::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 11,
+            'status' => 'closed', 'closed_at' => now(),
+        ]);
+        EaMonthlyReport::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 12,
+            'status' => 'open', 'closed_at' => null,
+        ]);
+        EaMonthlyReport::create([
+            'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 10,
+            'status' => 'closed', 'closed_at' => now(),
+        ]);
+
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/years');
+
+        $response->assertOk();
+        $response->assertJsonPath('closed_months', [['year' => 2026, 'month' => 11]]);
     }
 
     public function test_month_accepts_bookable_years_and_rejects_rule_only_years(): void

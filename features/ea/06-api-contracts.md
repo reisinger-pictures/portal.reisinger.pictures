@@ -26,7 +26,8 @@ Browser.
   "bookable_years": [2026],
   "last_pinned_year": 2026,
   "default_year": 2026,
-  "active_years": [2026]
+  "active_years": [2026],
+  "closed_months": [{"year": 2026, "month": 11}]
 }
 ```
 
@@ -41,6 +42,13 @@ buchbar ist, sonst `last_pinned_year`. Ein `warnings`-Feld gibt es nicht mehr.
 `active_years` sind die Jahre mit mindestens einer Buchung im aktuellen Brand.
 Die UI zeigt im Jahres-Selector nur diese Jahre plus das laufende Jahr; das ist
 eine Anzeigeregel, keine Einschränkung der akzeptierten `year`-Werte.
+
+`closed_months` (#430) nennt die abgeschlossenen Monate des aktuellen
+Brands als `{year, month}`-Paare, chronologisch sortiert: nur
+`ea_monthly_reports` mit `status = closed` und gesetztem `closed_at`
+(der Monatsabschluss setzt beides gemeinsam, eine Verunreinigung danach
+beides zurück). Die UI nutzt die Liste, um ohne Deep-Link den frühesten
+offenen Monat defaultmäßig zu wählen — auch über die Jahresgrenze.
 
 Alle übrigen Endpunkte akzeptieren `year` als Query-Parameter (GET) oder im
 Body (POST/PUT). Buchbar ist jedes Jahr ab 2026; 2024, 2025 und frühere Jahre

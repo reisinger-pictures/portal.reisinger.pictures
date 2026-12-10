@@ -229,6 +229,7 @@ function mockHooks(overrides: {
     lastPinnedYear?: number;
     defaultYear?: number;
     entryMonths?: number[];
+    closedMonths?: {year: number; month: number}[];
 } = {}) {
     vi.mocked(usePermissions).mockReturnValue(permissions(true));
     vi.mocked(useBrand).mockReturnValue({
@@ -254,6 +255,10 @@ function mockHooks(overrides: {
         last_pinned_year: overrides.lastPinnedYear ?? 2026,
         default_year: overrides.defaultYear ?? 2026,
         active_years: overrides.activeYears ?? [2024, 2025, 2026],
+        // #430: ohne das Feld bleibt die Payload ein Altstand ohne
+        // Abschlusszustände; erst ein gesetztes Feld (auch leer) aktiviert
+        // den frühesten offenen Monat.
+        ...(overrides.closedMonths !== undefined ? {closed_months: overrides.closedMonths} : {}),
     }));
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>(reference));
     vi.mocked(useEaSettings).mockReturnValue(swrResult<ReturnType<typeof useEaSettings>>({business_year: 2026, default_business_share: 100, sv_mode: 'gsvg', kleinunternehmer: false}));
@@ -678,6 +683,63 @@ describe('ManagementEaView', () => {
             expect(month).toBeGreaterThanOrEqual(1);
             expect(month).toBeLessThanOrEqual(12);
             expect(month).toBe(3);
+        });
+    });
+
+    // #430: ohne Deep-Link folgt das Jahr dem frühesten offenen Monat —
+    // am 1.1.2027 ist das der noch offene Dezember 2026, auch wenn der
+    // API-Default schon 2027 lautet.
+    it('wählt ohne Deep-Link den frühesten offenen Monat über die Jahresgrenze (#430)', async () => {
+        await withFakeDate('2027-01-01T12:00:00', () => {
+            mockHooks({
+                activeYears: [2026],
+                defaultYear: 2027,
+                closedMonths: Array.from({length: 11}, (_, index) => ({year: 2026, month: index + 1})),
+            });
+
+            renderView();
+
+            expect(screen.getByRole('combobox', {name: 'Jahr'})).toHaveValue('2026');
+            expect(screen.getByRole('heading', {name: 'Dezember 2026'})).toBeVisible();
+            expect(effectiveSearch().get('jahr')).toBe('2026');
+            expect(effectiveSearch().get('monat')).toBe('12');
+        });
+    });
+
+    // #430: sobald der Dezember abgeschlossen ist, ist der Januar der
+    // nächste offene Monat.
+    it('wählt nach dem Dezember-Abschluss den Jänner als nächsten offenen Monat (#430)', async () => {
+        await withFakeDate('2027-01-01T12:00:00', () => {
+            mockHooks({
+                activeYears: [2026],
+                defaultYear: 2027,
+                closedMonths: Array.from({length: 12}, (_, index) => ({year: 2026, month: index + 1})),
+            });
+
+            renderView();
+
+            expect(screen.getByRole('combobox', {name: 'Jahr'})).toHaveValue('2027');
+            expect(screen.getByRole('heading', {name: 'Jänner 2027'})).toBeVisible();
+            expect(effectiveSearch().get('jahr')).toBe('2027');
+            expect(effectiveSearch().get('monat')).toBe('1');
+        });
+    });
+
+    // #430/#76: ein Deep-Link wird vom neuen Standard nie überschrieben,
+    // auch wenn ein früherer Monat noch offen ist.
+    it('überschreibt einen Monats-Deep-Link nie mit dem frühesten offenen Monat (#430)', async () => {
+        await withFakeDate('2027-01-01T12:00:00', () => {
+            mockHooks({
+                activeYears: [2026],
+                defaultYear: 2027,
+                closedMonths: Array.from({length: 11}, (_, index) => ({year: 2026, month: index + 1})),
+            });
+
+            renderView('/steuern?bereich=buchungen&jahr=2027&monat=3');
+
+            expect(screen.getByRole('heading', {name: 'März 2027'})).toBeVisible();
+            expect(screen.getByTestId('location-search')).toHaveTextContent('?bereich=buchungen&jahr=2027&monat=3');
+            expect(new Set(locationKeys).size).toBe(1);
         });
     });
 

@@ -1,5 +1,6 @@
 import useSWR, {mutate as globalMutate} from 'swr';
 import {apiMutate, apiUpload, fetcher} from '../api';
+import type {EaClosedMonth} from './eaDefaultMonth';
 
 /**
  * EAR · API-Vertrag der Buchhaltung.
@@ -479,6 +480,13 @@ export interface EaYearsResponse {
     default_year: number;
     /** Jahre mit mindestens einer Buchung im aktuellen Brand. */
     active_years: number[];
+    /**
+     * #430: abgeschlossene Monate des Brands (`report.status === 'closed'`
+     * mit `closed_at`). Optional, damit ältere Payloads/Caches ohne das
+     * Feld weiterhin darstellbar bleiben — das Cockpit fällt dann auf die
+     * bisherige Standardmonat-Logik zurück.
+     */
+    closed_months?: EaClosedMonth[];
 }
 
 /** `GET /ea/month` — a line's type E/A/WEB/FR. */

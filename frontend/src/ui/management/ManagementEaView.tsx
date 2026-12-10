@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {apiDownload} from '../../api';
 import {monthPdfFailure, type MonthPdfFailure} from '../../logic/eaMonthlySignatureUpload';
 import { isCalendarIsoDate } from '../../logic/eaInputGuards';
+import {eaDefaultMonthSelection} from '../../logic/eaDefaultMonth';
 import { formatEuro } from '../../logic/formatCurrency';
 import {saveDownloadedFile} from '../../logic/saveDownloadedFile';
 import { useBrand } from '../../logic/useBrand';
@@ -431,8 +432,9 @@ export default function ManagementEaView() {
 
     const years = useEaYears();
     const yearsData = years.data;
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth() + 1;
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
     // Wählbar ist die Vereinigung aus den gepinnten Buchungsjahren, allen
     // bebuchten Jahren ab der Buchungsgrenze und dem laufenden Jahr. Die
     // Buchungsgrenze ist das kleinste buchbare Jahr (Offline-Fallback
@@ -446,13 +448,39 @@ export default function ManagementEaView() {
     const defaultYear = yearsData?.default_year ?? DEFAULT_YEAR;
     const visibleYears = eaSelectableYears(yearsData, currentYear);
 
-    const requestedYear = Number(searchParams.get('jahr'));
+    // Die Buchungsgrenze ist das kleinste buchbare Jahr (Offline-Fallback
+    // DEFAULT_YEAR) — dieselbe Grenze wie in `eaSelectableYears`.
+    const bookableYears = yearsData?.bookable_years ?? BOOKABLE_YEARS;
+    const earliestBookableYear = bookableYears.length > 0 ? Math.min(...bookableYears) : DEFAULT_YEAR;
+    const requestedYear = searchParams.has('jahr') ? Number(searchParams.get('jahr')) : null;
+    const requestedMonth = searchParams.has('monat') ? Number(searchParams.get('monat')) : null;
     // Fällt der API-Default aus dem sichtbaren Bereich, gilt das laufende Jahr
     // bzw. das höchste sichtbare Jahr — nie eine Jahreszahl ohne Auswahloption.
     const fallbackYear = visibleYears.includes(defaultYear)
         ? defaultYear
         : (visibleYears.includes(currentYear) ? currentYear : Math.max(...visibleYears));
-    const year = visibleYears.includes(requestedYear) ? requestedYear : fallbackYear;
+    const provisionalYear = requestedYear !== null && visibleYears.includes(requestedYear)
+        ? requestedYear
+        : fallbackYear;
+    // #430, Phase 1: das Jahr muss vor dem Entries-Fetch feststehen, damit
+    // Summary/Einträge gleich für das Zieljahr laden. Der bisherige
+    // Standardmonat dient hier nur als Platzhalter ohne Buchungen (wie vor
+    // dem Laden bisher auch); sein Wert beeinflusst das Jahr nie — er zählt
+    // erst in Phase 2 nach dem Laden, und nur in den Zweigen, in denen das
+    // Jahr ohnehin das vorläufige bleibt.
+    const legacyMonthBeforeEntries = provisionalYear === currentYear
+        ? currentMonth
+        : (provisionalYear < currentYear ? 12 : 1);
+    const year = eaDefaultMonthSelection({
+        now,
+        closedMonths: yearsData?.closed_months,
+        earliestBookableYear,
+        visibleYears,
+        requestedYear,
+        requestedMonth,
+        fallbackYear,
+        legacyMonth: legacyMonthBeforeEntries,
+    }).year;
 
     const reference = useEaReference();
     const settings = useEaSettings();
@@ -471,18 +499,33 @@ export default function ManagementEaView() {
     const yearBalanceClass = yearBalance < 0
         ? 'text-rose-700'
         : (yearBalance > 0 ? 'text-emerald-700' : 'text-base-content');
-    const requestedMonth = Number(searchParams.get('monat'));
     // Jeder Monat des Jahres ist wählbar — auch ein leerer. Ein leerer Monat
     // ist ein gültiger Arbeitsmonat (Test-User-Blocker #3: eine Buchung im
     // November entstand nur, weil der leere Oktober nicht wählbar war).
-    // Default: der laufende Monat; in einem vergangenen Jahr der letzte Monat
-    // mit Buchungen, sonst Dezember; in einem künftigen Jahr Januar.
-    const defaultMonth = year === currentYear
+    // #430, Phase 2: mit den geladenen Abschlusszuständen (`closed_months`
+    // aus `/ea/years`) und Buchungen des gewählten Jahres bestimmt der
+    // Helper den Monat — ohne Deep-Link der früheste offene Monat, ein
+    // gültiger `?monat=` gewinnt immer. `legacyMonth` ist die bisherige
+    // Regel (laufender Monat; vergangenes Jahr: letzter Monat mit
+    // Buchungen, sonst Dezember; künftiges Jahr: Januar) und gilt nur,
+    // wenn kein frühester offener Monat greift. Das Jahr ändert sich
+    // gegenüber Phase 1 nicht (der Helper entscheidet es unabhängig von
+    // `legacyMonth`); die Normalisierung unten schreibt erst nach dem
+    // Laden von `years` und `entries` und überschreibt einen Deep-Link
+    // nie (#76).
+    const legacyMonth = year === currentYear
         ? currentMonth
         : (monthsWithEntries[0] ?? (year < currentYear ? 12 : 1));
-    const month = Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
-        ? requestedMonth
-        : defaultMonth;
+    const month = eaDefaultMonthSelection({
+        now,
+        closedMonths: yearsData?.closed_months,
+        earliestBookableYear,
+        visibleYears,
+        requestedYear,
+        requestedMonth,
+        fallbackYear,
+        legacyMonth,
+    }).month;
     const monthOptions = MONTHS.map((_, index) => index + 1);
 
     // #76: die URL ist der Zustand. Nach dem Rendern steht der effektiv
