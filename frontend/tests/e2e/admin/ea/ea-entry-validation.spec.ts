@@ -197,7 +197,10 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             const prefilled = await dateInput.inputValue();
             expect(prefilled).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-            const targetDate = `${prefilled.slice(0, 8)}12`;
+            // Erster Tag desselben Monats: nie in der Zukunft (#404 blockiert
+            // den 12. an den ersten zehn Tagen eines Monats), bleibt aber ein
+            // vom Dialog vorbefülltes, nur im Tag verändertes Datum.
+            const targetDate = `${prefilled.slice(0, 8)}01`;
             await dateInput.fill(targetDate);
             await main.getByLabel('Uhrzeit').fill('09:30');
             await main.getByLabel('Stunden').fill('1,5');

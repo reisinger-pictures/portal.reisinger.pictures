@@ -17,10 +17,14 @@ test.describe('EAR Monat — E1-Kennzahlen mit Richtung und Vorzeichen (#252)', 
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
-    test.skip(({ isMobile }) => isMobile, 'Desktop-Spezifikation: eigenes Buchungsjahr pro Lauf');
+    test.skip(({ isMobile }) => isMobile, 'Desktop-Spezifikation: der September 2026 ist exklusiv hier');
 
-    const uniqueYear = 2100 + (Math.floor(Date.now() / 1000) % 800);
+    // Seit #404 kein Fiktivjahr: 2026 exklusiv im September; die beiden
+    // unbelegten Buchungen löscht der afterEach, damit der September für
+    // `ea-signature-upload.spec.ts` (danach, Berichtigung) sauber bleibt.
+    const year = 2026;
     const month = 9;
+    const fixtureEntryIds: number[] = [];
     const incomeCents = 19900;
     const expenseCents = 7505;
     const profitCents = incomeCents - expenseCents;
@@ -28,10 +32,21 @@ test.describe('EAR Monat — E1-Kennzahlen mit Richtung und Vorzeichen (#252)', 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
+        fixtureEntryIds.length = 0;
     });
 
-    test.afterEach(async () => {
-        if (helper) await helper.teardown();
+    test.afterEach(async ({ page }) => {
+        try {
+            if (fixtureEntryIds.length > 0) {
+                const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+                for (const id of fixtureEntryIds) {
+                    const removed = await page.request.delete(`/api/management/ea/entries/${id}`, { headers });
+                    expect(removed.ok(), `E1-Fixture-Buchung ${id} nicht entfernt: ${await removed.text()}`).toBe(true);
+                }
+            }
+        } finally {
+            if (helper) await helper.teardown();
+        }
     });
 
     async function openMonth(page: Page): Promise<Locator> {
@@ -44,14 +59,14 @@ test.describe('EAR Monat — E1-Kennzahlen mit Richtung und Vorzeichen (#252)', 
             .toBeVisible({ timeout: 30_000 });
 
         const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
-        await yearSelect.selectOption(String(uniqueYear));
-        await expect(yearSelect).toHaveValue(String(uniqueYear));
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
 
         const rail = page.getByRole('complementary', { name: 'Monate' });
         const toggle = rail.getByTestId('ea-months-toggle');
         if (await toggle.isVisible()) await toggle.click();
         await rail.getByTestId(`ea-month-option-${month}`).click();
-        await expect(main.getByRole('heading', { name: `September ${uniqueYear}`, exact: true }))
+        await expect(main.getByRole('heading', { name: `September ${year}`, exact: true }))
             .toBeVisible();
         return main;
     }
@@ -74,24 +89,26 @@ test.describe('EAR Monat — E1-Kennzahlen mit Richtung und Vorzeichen (#252)', 
             const income = await page.request.post('/api/management/ea/entries', {
                 headers,
                 data: {
-                    year: uniqueYear, month, day: 12, direction: 'income',
+                    year: year, month, day: 12, direction: 'income',
                     kind_type: 'Dienstleistung', category: 'Dienstleistung', e1a_code: '9040',
                     description: 'E2E E1-Code Einnahme', business_share: 100,
                     amount_cents: incomeCents, receipt_no: `E2E-E1A-IN-${stamp}`,
                 },
             });
             expect(income.status(), await income.text()).toBe(201);
+            fixtureEntryIds.push((await income.json() as { entry: { id: number } }).entry.id);
 
             const expense = await page.request.post('/api/management/ea/entries', {
                 headers,
                 data: {
-                    year: uniqueYear, month, day: 13, direction: 'expense',
+                    year: year, month, day: 13, direction: 'expense',
                     kind_type: 'Büromaterialien', category: 'Büromaterialien', e1a_code: '9230',
                     description: 'E2E E1-Code Ausgabe', business_share: 100,
                     amount_cents: expenseCents, receipt_no: `E2E-E1A-OUT-${stamp}`,
                 },
             });
             expect(expense.status(), await expense.text()).toBe(201);
+            fixtureEntryIds.push((await expense.json() as { entry: { id: number } }).entry.id);
 
             const main = await openMonth(page);
 

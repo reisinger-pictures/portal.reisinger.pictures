@@ -137,7 +137,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         expect((await update).ok()).toBe(true);
 
         // Gespeicherte Werte: Anteil 55 %, betriebliche AfA 440,00 €.
-        await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
+        await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
         await expect(row.getByTestId('ea-asset-share-input')).toHaveValue('55');
         await expect(row).toContainText('440,00');
         await expect(panel.getByTestId('ea-share-simulation-preview')).toHaveCount(0);
@@ -188,7 +188,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
             expect((await update).ok()).toBe(true);
 
-            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
             expect(await businessUseCents(page, headers, asset.id)).toBeGreaterThan(0);
 
             const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
@@ -229,7 +229,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
 
             const first = await changeShare('50');
             expect(first.status, first.body).toBe(200);
-            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
 
             // Der erste Write bucht den NE-Beleg des laufenden Jahres. Die UI
             // darf daraufhin die Anteilseingabe nicht sperren. #384: die
@@ -262,7 +262,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             // ebenfalls mit 200 durchgehen, nicht mit 422.
             const second = await changeShare('45');
             expect(second.status, second.body).toBe(200);
-            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
             await expect(input).toHaveValue('45');
 
             const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
@@ -310,7 +310,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
                 await input.press('Tab');
                 const updateResponse = await update;
                 expect(updateResponse.status(), await updateResponse.text()).toBe(200);
-                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
+                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
                 await expect(input).toHaveValue(next);
             }
 

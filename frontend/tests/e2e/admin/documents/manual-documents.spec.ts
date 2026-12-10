@@ -89,7 +89,9 @@ test.describe('Manual Documents & CRM Workflow', () => {
         await expect(productOption).toBeVisible({ timeout: 10000 });
         await productOption.click();
 
-        await expect(page.locator('.form-control').filter({ hasText: 'Preis / Stück' }).locator('input').first()).toHaveValue('150');
+        // Geld-Eingaben sind deutscher Eurotext: der Produktpreis steht als
+        // „150,00" im Feld (kein Cent-Betrag, keine Nachkommastellen-Kürzung).
+        await expect(page.locator('.form-control').filter({ hasText: 'Preis / Stück' }).locator('input').first()).toHaveValue('150,00');
         await page.locator('.form-control').filter({ hasText: 'Menge' }).locator('input').first().fill('2');
 
         // 4. Rabatt hinzufügen
@@ -135,7 +137,7 @@ test.describe('Manual Documents & CRM Workflow', () => {
         // 7. Validate restored data
         await expect(page.locator('.form-control').filter({ hasText: 'Name / Ansprechpartner' }).locator('input')).toHaveValue(`E2E VIP ${uniqueSuffix}`);
         await expect(page.locator('.form-control').filter({ hasText: 'Titel / Name' }).locator('input').first()).toHaveValue(`E2E Product ${uniqueSuffix}`);
-        await expect(page.locator('.form-control').filter({ hasText: 'Preis / Stück' }).locator('input').first()).toHaveValue('150');
+        await expect(page.locator('.form-control').filter({ hasText: 'Preis / Stück' }).locator('input').first()).toHaveValue('150,00');
         await expect(page.locator('.form-control').filter({ hasText: 'Menge' }).locator('input').first()).toHaveValue('2');
         
         await expect(page.locator('.form-control').filter({ hasText: 'Titel / Beschreibung' }).locator('input').last()).toHaveValue(`E2E Discount ${uniqueSuffix}`);

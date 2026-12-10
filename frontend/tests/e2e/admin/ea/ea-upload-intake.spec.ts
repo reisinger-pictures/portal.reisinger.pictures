@@ -48,7 +48,9 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
         { tag: ['@feature:ea-upload-intake'] }, async ({ page }) => {
             const main = await openBookings(page);
             const now = new Date();
-            const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-14`;
+            // #404: das Rechnungsdatum darf nicht in der Zukunft liegen — der
+            // erste Tag des laufenden Monats ist immer erlaubt.
+            const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
             const invoiceNumber = `R-E2E-${Date.now()}`;
 
             // Echtes Rechnungs-PDF mit gültigem %EAINVOICE:-Marker vom Backend erzeugen.

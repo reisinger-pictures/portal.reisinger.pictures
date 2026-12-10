@@ -95,8 +95,12 @@ export class KanbanHelper {
         // Keep the source in view and reset the independent target scroller without
         // waiting for an animation. The dedicated test is desktop-only and must fail
         // clearly if its target is not visible instead of retrying a pixel gesture.
-        await card.scrollIntoViewIfNeeded();
+        // Reihenfolge: zuerst die Zielspalte in den Viewport holen (Seite), dann
+        // die Karte in ihrer Spalte sichtbar machen — die Karte allein zu
+        // scrollen schiebt die Zielspalte über den oberen Viewportrand.
         await dropZone.evaluate((element) => { element.scrollTop = 0; });
+        await dropZone.scrollIntoViewIfNeeded();
+        await card.scrollIntoViewIfNeeded();
         await expect(dropZone).toHaveJSProperty('scrollTop', 0);
 
         const cardBox = await card.boundingBox();
@@ -118,7 +122,9 @@ export class KanbanHelper {
             !!viewport && point.x >= 0 && point.x <= viewport.width && point.y >= 0 && point.y <= viewport.height;
         if (!pointIsVisible(source) || !pointIsVisible(destination)) {
             throw new Error(
-                `dragCard: source and target must be in the desktop viewport (card=${cardText}, target=${targetLabel})`,
+                `dragCard: source and target must be in the desktop viewport (card=${cardText}, target=${targetLabel}; `
+                + `source=${JSON.stringify(source)}, destination=${JSON.stringify(destination)}, viewport=${JSON.stringify(viewport)}, `
+                + `cardBox=${JSON.stringify(cardBox)}, targetBox=${JSON.stringify(targetBox)})`,
             );
         }
 

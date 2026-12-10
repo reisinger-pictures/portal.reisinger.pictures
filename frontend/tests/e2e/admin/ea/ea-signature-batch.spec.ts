@@ -19,23 +19,21 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * flow is identical on mobile and the batch writes brand-wide signature rows,
  * so running both projects would duplicate the same evidence.
  *
- * 2027 is reserved for this batch signature test: no other spec may write into
- * 2027, because `sign-all` signs every complete month `1…current month` of the
- * selected year — an empty month included — and `EaMonthLockService` locks
- * those months brand-wide for `POST /ea/entries` (`EnsureEaMonthWritable`).
- * There is no endpoint to lift a signature: a tax-relevant write into a
- * signed month marks it dirty and needs a signed Berichtigung to close it
- * again (D-136). The batch must not run on 2026 either: it would sign June,
- * where `ea-sv-booking.spec.ts` saves its prepared draft, leaving that month
- * dirty for the rest of the run. 2025 cannot carry it either — it is not a
- * booking year
- * (`EaYear::BOOKING_FROM = 2026`), so `sign-all` rejects it and
- * `ManagementEaView` never offers it. 2027 is bookable and becomes selectable
- * through `active_years`, which the document-less fixture entry below feeds.
+ * Since #404 no future booking year can carry a fixture entry any more, so
+ * this spec runs on the bookable year 2026 — but only in the serial shard,
+ * whose database no other EA booking spec shares. `sign-all` signs every
+ * complete month `1…current month` of the selected year — an empty month
+ * included — and there is no endpoint to lift a signature: a tax-relevant
+ * write into a signed month marks it dirty and needs a signed Berichtigung
+ * to close it again (D-136). In the EA/Public shard that would lock months
+ * for the specs running beside it; in the serial shard the only EA spec is
+ * the booking-kinds administration, which writes no bookings. 2026 becomes
+ * selectable through `active_years`, which the document-less fixture entry
+ * below feeds.
  */
 test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
-    /** Reserviertes Batch-Jahr: keine andere EA-Spec schreibt 2027. */
-    const batchYear = 2027;
+    /** Batch-Jahr 2026 — sicher nur in der Serial-Shard-Datenbank (siehe Kopf). */
+    const batchYear = 2026;
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
     let fixtureEntryId: number | null = null;
@@ -49,7 +47,7 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
     });
 
     /**
-     * Die Fixture-Buchung ist der einzige Grund, warum 2027 im Jahres-Selector
+     * Die Fixture-Buchung ist der einzige Grund, warum 2026 im Jahres-Selector
      * steht (`active_years` speist den Selector, `ManagementEaView`). Sie bleibt
      * bewusst ohne Belegdokument — die Belegnummer hat kein passendes
      * `EaDocument`: der Januar wird dadurch als `missing_receipts` übersprungen
@@ -129,7 +127,7 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
         await expect(dialog).toContainText('Bereits signierte Monate bleiben unverändert.');
 
         // #251: the affected months are named before the confirmation click.
-        // January of 2027 carries the fixture entry without a document, so it
+        // January of 2026 carries the fixture entry without a document, so it
         // must be listed as incomplete while February is ready to sign.
         await expect(dialog.getByTestId('ea-signature-batch-preview')).toContainText('Betroffene Monate');
         await expect(dialog.getByTestId('ea-signature-batch-month-1')).toContainText('unvollständig');

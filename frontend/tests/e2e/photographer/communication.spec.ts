@@ -86,8 +86,12 @@ test.describe('Communication Workflow (Flows E, F)', () => {
         await editor.click();
         await editor.fill('Test body content');
 
-        // Send and assert success
+        // Send and assert success. Der Versand fragt im globalen
+        // Bestätigungsdialog endgültig nach — erst die Bestätigung sendet.
         await emailModal.getByRole('button', { name: 'Nachricht Senden' }).click();
+        const sendConfirm = page.locator('.modal-global');
+        await expect(sendConfirm.getByRole('heading', { name: 'Nachricht endgültig senden?' })).toBeVisible();
+        await sendConfirm.getByRole('button', { name: 'Endgültig senden' }).click();
         await expect(page.locator('.toast')).toContainText('E-Mails versendet');
     });
 

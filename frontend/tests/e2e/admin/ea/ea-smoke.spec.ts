@@ -12,11 +12,16 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Upload-Formular ablegen (Zeile + Vorschau). Alles läuft über die UI; nur die
  * Marke kommt aus dem isolierten Testnutzer.
  *
- * Der E2E-Brand ist zwischen den Projekten und Wiederholungen geteilt. Deshalb
- * bucht der Kernpfad in ein jahres- und monatseigenes Wirtschaftsjahr: ein
- * API-Anker aktiviert das Jahr für den Jahres-Selector, der Monat unterscheidet
- * Desktop und Mobile. Die Monatssumme wird als Differenz vor/nach der
- * UI-Buchung geprüft, nicht als brandweiter Absolutwert.
+ * Der E2E-Brand ist zwischen den Projekten und Wiederholungen geteilt. Seit
+ * #404 trägt kein Fiktivjahr mehr Zukunftsbuchungen: der Kernpfad bucht in
+ * den November 2026 (API-Anker aktiviert das Jahr für den Jahres-Selector).
+ * Im November stehen sonst nur die Einnahme der Projekt-Analyse (wird
+ * gelöscht, und Einnahmen ändern die Ausgaben-Kachel nicht) und die
+ * Export-Buchung (wird gelöscht). Die eigenen Buchungen löscht der
+ * afterEach, damit eine Wiederholung dieselbe Monatssumme vorfindet. Die
+ * Monatssumme wird als Differenz vor/nach der UI-Buchung geprüft, nicht als
+ * brandweiter Absolutwert — die Zehn-Euro der Ankerbuchung steht dagegen
+ * exakt auf dieser einen Buchung.
  *
  * Beide Projekte (Desktop und Mobile) führen diese Spec aus.
  *
@@ -46,14 +51,26 @@ function euroTextToCents(text: string): number {
 test.describe('EAR Kernpfade (@smoke)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
+    const fixtureEntryIds: number[] = [];
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
+        fixtureEntryIds.length = 0;
     });
 
-    test.afterEach(async () => {
-        if (helper) await helper.teardown();
+    test.afterEach(async ({ page }) => {
+        try {
+            if (fixtureEntryIds.length > 0) {
+                const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+                for (const id of fixtureEntryIds) {
+                    const removed = await page.request.delete(`/api/management/ea/entries/${id}`, {headers});
+                    expect(removed.ok(), `Smoke-Fixture-Buchung ${id} nicht entfernt: ${await removed.text()}`).toBe(true);
+                }
+            }
+        } finally {
+            if (helper) await helper.teardown();
+        }
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
@@ -91,10 +108,10 @@ test.describe('EAR Kernpfade (@smoke)', () => {
     }
 
     test('Ausgabe buchen füllt Zeile und Monatssumme', { tag: ['@smoke'] }, async ({ page }) => {
-        // Own year and month per project/attempt: the brand is shared, the
-        // anchor also makes the year selectable.
-        const year = 2100 + (Math.floor(Date.now() / 1000) % 400);
-        const month = test.info().project.name === 'Mobile Chrome' ? 8 : 7;
+        // November 2026 in beiden Projekten (getrennte Datenbanken): der
+        // Anker macht das Jahr im Selector wählbar.
+        const year = 2026;
+        const month = 11;
         const headers = await login(page);
         const seeded = await page.request.post('/api/management/ea/entries', {
             headers,
@@ -112,6 +129,7 @@ test.describe('EAR Kernpfade (@smoke)', () => {
             },
         });
         expect(seeded.status(), await seeded.text()).toBe(201);
+        fixtureEntryIds.push((await seeded.json() as {entry: {id: number}}).entry.id);
 
         await openEa(page);
         const monthPanel = await openMonth(page, year, month);
@@ -136,7 +154,9 @@ test.describe('EAR Kernpfade (@smoke)', () => {
             response.request().method() === 'POST'
             && new URL(response.url()).pathname === '/api/management/ea/entries');
         await dialog.getByRole('button', { name: 'Buchung speichern' }).click();
-        expect((await saved).status()).toBe(201);
+        const savedResponse = await saved;
+        expect(savedResponse.status()).toBe(201);
+        fixtureEntryIds.push((await savedResponse.json() as {entry: {id: number}}).entry.id);
         await expect(dialog).toHaveCount(0);
 
         // Month scope is the default (#264); the booking is in that month.

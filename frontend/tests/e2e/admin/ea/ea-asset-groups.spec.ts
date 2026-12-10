@@ -129,15 +129,16 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         expect(updated?.years.every((row) => row.nutzungseinlage_beleg_cents === 30000)).toBe(true);
         expect(updated?.years.every((row) => row.usage_percent === 30)).toBe(true);
 
-        // D-129/D-131/#384: die Karte zeigt je Jahr die Zeile
+        // D-129/D-131/#384/NE-13: die Karte zeigt je Jahr die Zeile
         // „Jahr …: Beleg der Nutzungseinlage <Nummer> · <Euro> bei <Anteil> Nutzung".
         // Die Belege sind angelegt, ihre Nummern entstehen aber erst in der
-        // Abschlussvorbereitung — vor ihr steht der Platzhalter „—" an der
-        // Nummernstelle (vergebene Nummern, etwa `NE-…`, erscheinen danach).
+        // Abschlussvorbereitung — vor ihr steht „Nummer folgt mit der
+        // Abschlussvorbereitung" an der Nummernstelle (vergebene Nummern,
+        // etwa `NE-…`, erscheinen danach an derselben Stelle).
         for (const voucher of updated?.years ?? []) {
             expect(voucher.nutzungseinlage_beleg_no).toBeNull();
             await expect(card.getByText(new RegExp(
-                `Jahr ${voucher.year}: Beleg der Nutzungseinlage — · 300,00\\s€ bei 30 % Nutzung`,
+                `Jahr ${voucher.year}: Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung · 300,00\\s€ bei 30 % Nutzung`,
             ))).toBeVisible();
         }
     });

@@ -4,7 +4,9 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
-const SUGGESTION_HINT = 'Die Nummer ist ein Vorschlag des Servers und nicht reserviert.';
+// RE-10: die Vorschau reserviert nichts; die Nummer wird erst beim
+// Generieren verbindlich reserviert (Wortlaut wie im Produkt).
+const SUGGESTION_HINT = 'Die Nummer ist ein Vorschlag des Servers und wird erst beim Generieren reserviert.';
 const DUE_TEXT = 'Zahlbar sofort nach Erhalt der Rechnung.';
 
 interface Preparation {

@@ -20,11 +20,13 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
  * Subjekt des Specs der Abschluss ist, nicht der Buchungsdialog. Alle
  * Panel-Locators bleiben auf <main> gescoped (D-10).
  *
- * Das Wirtschaftsjahr ist pro Lauf eindeutig (2100 + Sekundenmodulo), weil ein
- * abgeschlossener Monat brandweit sperrt und ein früherer Lauf den Test sonst
- * blockiert; die beiden Fälle nutzen getrennte Monate (4 und 5, keine
- * Quartalsmonate wegen des SV-9225-Checks) und sind damit unabhängig
- * voneinander. Desktop only: der Abschluss wird einmal geprüft.
+ * Seit #404 scheitern Zukunftsbuchungen mit 422, ein Fiktivjahr trägt
+ * deshalb nichts mehr: das buchbare Jahr 2026 mit den exklusiven Monaten
+ * April (Fall 1, zählt die fehlenden Belege exakt) und Juni (Fall 2) —
+ * keine Quartalsmonate wegen des SV-9225-Checks. Der April schreibt kein
+ * anderer Spec mit Buchungen (nur ein Dokument ohne Buchung), der Juni
+ * erst nach diesem Spec (Wortlaut-Spec, alphabetisch später). Desktop only:
+ * der Abschluss wird einmal geprüft.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -37,9 +39,8 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
 
     test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Monatsabschluss wird nur einmal geprüft');
 
-    // Pro Lauf eindeutig: ein abgeschlossener Monat sperrt Schreibzugriffe,
-    // also darf kein zweiter Lauf dasselbe Jahr verwenden.
-    const uniqueYear = 2100 + (Math.floor(Date.now() / 1000) % 800);
+    // Buchbares Jahr 2026 (#404); die Monate 4 und 6 sind exklusiv oben.
+    const year = 2026;
 
     test.beforeEach(async ({request}) => {
         helper = new E2ESessionHelper(request);
@@ -59,7 +60,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
         const response = await page.request.post('/api/management/ea/entries', {
             headers,
             data: {
-                year: uniqueYear,
+                year: year,
                 month,
                 day: 4,
                 direction: 'expense',
@@ -87,7 +88,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
             headers,
             multipart: {
                 file: {name: `${receipt}.png`, mimeType: 'image/png', buffer: unique},
-                year: String(uniqueYear),
+                year: String(year),
                 month: String(month),
                 receipt_no: receipt,
             },
@@ -99,7 +100,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
     async function signMonthPdf(page: Page, headers: Record<string, string>, month: number): Promise<void> {
         const correction = await page.request.post('/api/management/ea/documents/corrections', {
             headers,
-            data: {kind: 'monthly', year: uniqueYear, month},
+            data: {kind: 'monthly', year: year, month},
         });
         expect(correction.status(), await correction.text()).toBe(201);
         const documentId = (await correction.json() as {document: {id: number}}).document.id;
@@ -124,7 +125,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
     async function uploadSignedBerichtigung(page: Page, headers: Record<string, string>, month: number) {
         const correction = await page.request.post('/api/management/ea/documents/corrections', {
             headers,
-            data: {kind: 'berichtigung', year: uniqueYear, month},
+            data: {kind: 'berichtigung', year: year, month},
         });
         expect(correction.status(), await correction.text()).toBe(201);
         const documentId = (await correction.json() as {document: {id: number}}).document.id;
@@ -143,7 +144,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
     /** D-136: `GET /ea/month` ist die harte Evidenz für Status und Dirty-Flag. */
     async function monthState(page: Page, headers: Record<string, string>, month: number) {
         const response = await page.request.get(
-            `/api/management/ea/month?year=${uniqueYear}&month=${month}`,
+            `/api/management/ea/month?year=${year}&month=${month}`,
             {headers},
         );
         expect(response.ok()).toBe(true);
@@ -155,14 +156,14 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
 
     /** Öffnet den Abschluss-Panel des gepinnten Monats in einem Schritt. */
     async function openMonth(page: Page, month: number): Promise<Locator> {
-        await page.goto(`/steuern?bereich=monat&jahr=${uniqueYear}&monat=${month}`);
+        await page.goto(`/steuern?bereich=monat&jahr=${year}&monat=${month}`);
 
         // Wie in `ea-month-close.spec.ts`: `getByLabel('Jahr', { exact: true })`
         // findet nichts, weil der Label-TextContent die Optionstexte enthält;
         // der berechnete Name der Combobox ist exakt „Jahr". Der Wert belegt
         // zugleich, dass der Deep-Link das Jahr gesetzt hat.
         const yearSelect = page.getByRole('combobox', {name: 'Jahr', exact: true});
-        await expect(yearSelect).toHaveValue(String(uniqueYear));
+        await expect(yearSelect).toHaveValue(String(year));
 
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', {name: 'Monatsabschluss', exact: true}))
@@ -244,7 +245,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
 
     test('schließt den Monat ab, sobald jeder Beleg vorhanden ist',
         {tag: ['@feature:ea-month-close']}, async ({page}) => {
-            const month = 5;
+            const month = 6;
             const headers = await login(page);
             const receipt = `E2E-CLOSE-DOC-${Date.now()}`;
             await createEntry(page, headers, month, receipt);

@@ -11,28 +11,38 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * UI-Selektoren geöffnet. Alle Panel-Locators bleiben auf <main> gescoped
  * (D-10), die Monatskarten liegen in der <aside>-Landmarke.
  *
- * Desktop only: das Buchungsjahr ist pro Lauf eindeutig **und der Monat
- * unterscheidet sich von `ea-month-close.spec.ts`** (dort Monat 11), damit
- * beide Specs auch bei gleicher Sekunde nie denselben Monat schreiben —
- * der Abschluss-Lauf sperrt seinen Monat.
+ * Desktop only: seit #404 trägt kein Fiktivjahr mehr. Buchungsjahr 2026,
+ * Monat Oktober exklusiv hier (der Abschluss läuft im Februar); die
+ * unbelegte Fixture-Buchung löscht der afterEach, damit der Oktober für
+ * `ea-month-pdf-feedback.spec.ts` (danach) und die Signatur-Uploads
+ * (belegte Buchungen) sauber bleibt.
  */
 test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
-    test.skip(({ isMobile }) => isMobile, 'Desktop-Spezifikation: ein eigenes Buchungsjahr pro Lauf');
+    test.skip(({ isMobile }) => isMobile, 'Desktop-Spezifikation: der Oktober 2026 ist exklusiv hier');
 
-    const uniqueYear = 2100 + (Math.floor(Date.now() / 1000) % 800);
-    // Monat 10: `ea-month-close.spec.ts` belegt Monat 11 desselben Jahres.
+    const year = 2026;
     const month = 10;
+    let fixtureEntryId: number | null = null;
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
+        fixtureEntryId = null;
     });
 
-    test.afterEach(async () => {
-        if (helper) await helper.teardown();
+    test.afterEach(async ({ page }) => {
+        try {
+            if (fixtureEntryId !== null) {
+                const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+                const removed = await page.request.delete(`/api/management/ea/entries/${fixtureEntryId}`, { headers });
+                expect(removed.ok(), `Kachel-Fixture-Buchung nicht entfernt: ${await removed.text()}`).toBe(true);
+            }
+        } finally {
+            if (helper) await helper.teardown();
+        }
     });
 
     async function openMonth(page: Page): Promise<Locator> {
@@ -46,8 +56,8 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
             .toBeVisible({ timeout: 30_000 });
 
         const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
-        await yearSelect.selectOption(String(uniqueYear));
-        await expect(yearSelect).toHaveValue(String(uniqueYear));
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
 
         const rail = page.getByRole('complementary', { name: 'Monate' });
         const toggle = rail.getByTestId('ea-months-toggle');
@@ -56,7 +66,7 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
         // The cockpit heading names the effective month/year. Without it a
         // silent year fallback would leave the assertions below on an empty
         // month and only fail on the amount.
-        await expect(main.getByRole('heading', { name: `Oktober ${uniqueYear}`, exact: true }))
+        await expect(main.getByRole('heading', { name: `Oktober ${year}`, exact: true }))
             .toBeVisible();
         return main;
     }
@@ -68,7 +78,7 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
         const entry = await page.request.post('/api/management/ea/entries', {
             headers,
             data: {
-                year: uniqueYear,
+                year: year,
                 month,
                 day: 15,
                 direction: 'expense',
@@ -81,9 +91,10 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
             },
         });
         expect(entry.status(), await entry.text()).toBe(201);
+        fixtureEntryId = (await entry.json() as { entry: { id: number } }).entry.id;
 
         const main = await openMonth(page);
-        // The unique year/month carries exactly this booking, so the tile must
+        // The exclusive year/month carries exactly this booking, so the tile must
         // show its journal amount — not "0,00 €" and not the AfA-reduced sum.
         // `toHaveText` polls: the panel first renders its zero defaults while
         // the month request is in flight.

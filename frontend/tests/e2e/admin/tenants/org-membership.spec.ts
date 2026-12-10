@@ -144,8 +144,10 @@ test.describe('Organisation membership (sync and delete)', () => {
         await expect(confirmation).toContainText(orgB.name);
         await expect(confirmation).toContainText('verlässt du');
 
-        // Cancelling sends no redeem request: membership stays in org A.
-        await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
+        // Cancelling sends no redeem request: membership stays in org A. Die
+        // Aktionsknöpfe stehen neben dem Hinweis (nicht in ihm) — der Scope
+        // bleibt <main> (D-10).
+        await main.getByRole('button', { name: 'Abbrechen' }).click();
         await expect(confirmation).toHaveCount(0);
         const membersAfterCancel = await readOrgMembers(request, helper, orgA.id);
         expect(membersAfterCancel?.map((candidate) => candidate.id)).toContain(member.id);

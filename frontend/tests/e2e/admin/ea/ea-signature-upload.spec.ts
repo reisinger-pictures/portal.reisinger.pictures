@@ -231,15 +231,15 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // Der E2E-Brand wird zwischen Specs und Shards geteilt. Eine fremde,
         // unbelegte Zeile im gewählten Monat lässt `missingReceipts()` die
         // Completeness-Prüfung scheitern — auch wenn alle eigenen Zeilen
-        // belegt sind. Deshalb schreibt dieser Test in ein eigenes Buchungsjahr
-        // (3200…3599): die Monats-Specs nutzen 2100…2899, 2027 gehört dem
-        // `sign-all`-Batch, und der Jahres-Selector bietet unser Jahr über
-        // `active_years` an, sobald die erste Buchung steht.
+        // belegt sind. Seit #404 trägt kein Fiktivjahr mehr: dieser Test
+        // schreibt in den September 2026, den `ea-month-e1-codes.spec.ts`
+        // (alphabetisch davor) mit zwei unbelegten Buchungen belegt und im
+        // afterEach wieder löscht; signiert wird der September vorher nirgendwo.
         const headers = await login(page);
-        const year = 3200 + (Math.floor(Date.now() / 1000) % 400);
+        const year = 2026;
         // Kein Quartalsmonat (SV-9225): die D-135-Vorprüfung würde die
         // Monatsbericht-Signatur sonst vor der Inhaltsprüfung blockieren.
-        const month = 8;
+        const month = 9;
         const mm = String(month).padStart(2, '0');
 
         /** Beleg zur Buchung hochladen, damit der Monat vollständig ist. */

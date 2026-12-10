@@ -24,8 +24,12 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * detection and signature verification stay covered by the backend tests).
  *
  * All view locators stay inside <main> (D-10); the year/month rail is the
- * complementary landmark. Years 3600+ stay clear of the neighbouring month
- * and close specs; the year becomes selectable via `active_years` after booking.
+ * complementary landmark. Seit #404 trägt kein Fiktivjahr Zukunftsbuchungen
+ * mehr: das buchbare Jahr 2026 mit je einem exklusiven Monat je Fall
+ * (Juli, Oktober, März, August). Keiner dieser Fälle signiert den Monat
+ * (nur Downloads, Ablehnungen und ein gemockter Erfolg), aber fremde
+ * unbelegte Buchungen im Monat ließen den Bericht mit 422 scheitern —
+ * die Monatszuordnung oben hält die Monate frei davon.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -111,7 +115,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
     test('aktuellen Monatsbericht laden, Validierung und Ablehnungen sehen',
         {tag: ['@feature:ea-signature-upload']}, async ({page}) => {
             const headers = await login(page);
-            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
+            const year = 2026;
             const month = 7;
             await completeMonth(page, headers, year, month);
             const main = await openMonth(page, year, month);
@@ -175,7 +179,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
     test('per Drag-and-Drop abgelegte PDF nimmt denselben Upload-Pfad wie die Dateiauswahl',
         {tag: ['@feature:ea-signature-upload', '@regression']}, async ({page}) => {
             const headers = await login(page);
-            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
+            const year = 2026;
             // Kein Quartalsmonat und kein Monat der anderen Fälle dieses
             // Specs: die D-135-Vorprüfung würde sonst den SV-9225-Check vor der
             // Signaturprüfung melden bzw. eine fremde Buchung den Text alt.
@@ -228,8 +232,10 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
     test('nach erfolgreichem Upload erscheint der globale Toast und der Dialog schließt',
         {tag: ['@feature:ea-signature-upload']}, async ({page}) => {
             const headers = await login(page);
-            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
-            const month = 9;
+            const year = 2026;
+            // März 2026: der einzige fremde März-Eintrag (gebuchter Beleg der
+            // Positionen-Spec) ist belegt und blockiert den Bericht nicht.
+            const month = 3;
             await completeMonth(page, headers, year, month);
             const main = await openMonth(page, year, month);
 
@@ -332,7 +338,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             {tag: ['@feature:ea-signature-upload', '@mobile']}, async ({page}, testInfo) => {
                 test.skip(testInfo.project.name !== 'Mobile Chrome', 'nur das Telefon-Projekt rendert 390 px');
                 const headers = await login(page);
-                const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
+                const year = 2026;
                 const month = 8;
                 await completeMonth(page, headers, year, month);
                 const main = await openMonth(page, year, month);

@@ -15,9 +15,14 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * SPA-Navigation ohne page.goto, alle Ansichts-Locators auf <main> bzw. die
  * Monatsleiste begrenzt (D-10). Das Jahr ist das buchbare Jahr 2026: Kaufdaten
  * in späteren Jahren weist die API inzwischen mit 422 ab, und nur buchbare
- * Jahre sind in der Cockpit-Auswahl enthalten. Die Isolation zwischen
- * parallelen Workern kommt vom je Test frisch angelegten Benutzer (eigener
- * Brand, eigene Nummernfolgen) statt von einem Fiktivjahr.
+ * Jahre sind in der Cockpit-Auswahl enthalten. Der Februar 2026 ist der
+ * exklusive Monat dieses Specs: Der E2E-Brand ist geteilt (der je Test frisch
+ * angelegte Benutzer ist kein eigener Brand), und unbelegte Fremdbuchungen
+ * im Monat lassen den Monatsbericht mit 422 scheitern. Der Juni kam dafür
+ * nicht in Frage (Ausscheidungs- und Wortlaut-Specs schreiben dort), der
+ * Januar scheidet wegen der Entnahme-Automatik aus. Die angelegte Buchung
+ * wird am Ende gelöscht, damit der Februar für `ea-month-close.spec.ts`
+ * (alphabetisch später, derselbe Monat, signiert ihn erst) sauber bleibt.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -69,7 +74,7 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
     }
 
     /** Ein gebuchter Beleg mit Dokument macht den Monat vollständig und wählbar. */
-    async function completeMonth(page: Page, headers: Record<string, string>, year: number, month: number) {
+    async function completeMonth(page: Page, headers: Record<string, string>, year: number, month: number): Promise<number> {
         const receipt = `E2E-ABC-${Date.now()}-${Math.random()}`;
         const booked = await page.request.post('/api/management/ea/entries', {
             headers,
@@ -87,6 +92,7 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
             },
         });
         expect(booked.status(), await booked.text()).toBe(201);
+        const entryId = (await booked.json() as {entry: {id: number}}).entry.id;
 
         const bytes = Buffer.concat([PNG, Buffer.from(`\nnonce-${receipt}`)]);
         const uploaded = await page.request.post('/api/management/ea/documents', {
@@ -99,6 +105,7 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
             },
         });
         expect([200, 201]).toContain(uploaded.status());
+        return entryId;
     }
 
     async function openMonth(page: Page, year: number, month: number): Promise<Locator> {
@@ -130,11 +137,11 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
         {tag: ['@regression', '@feature:ea-closing-preparation']}, async ({page}) => {
             const headers = await login(page);
             const year = 2026;
-            const month = 6;
+            const month = 2;
             const name = `V384-NE-${Date.now()}`;
             const asset = await createNutzungseinlage(page, headers, name, year);
             expect(asset.scope).toBe('nutzungseinlage');
-            await completeMonth(page, headers, year, month);
+            const fixtureEntryId = await completeMonth(page, headers, year, month);
 
             const before = await page.request.get('/api/management/ea/assets', {headers});
             expect(before.ok(), await before.text()).toBe(true);
@@ -168,11 +175,21 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
             const prepared = page.waitForResponse((response) =>
                 response.request().method() === 'POST'
                 && new URL(response.url()).pathname === '/api/management/ea/closing-preparation');
+            // Die PDF-Antwort ist der harte Nachweis: schlägt der Monatsbericht
+            // fehl (z. B. 422 wegen unbelegter Fremdbuchung), erscheint der
+            // Erfolgshinweis nie — die Erfolgsmeldung allein würde den Grund
+            // verschlucken und nur als Timeout sichtbar werden.
+            const pdf = page.waitForResponse((response) =>
+                response.request().method() === 'GET'
+                && new URL(response.url()).pathname === '/api/management/ea/pdf/month',
+                {timeout: 30_000});
 
             await dialog.getByTestId('ea-monthly-signature-download').click();
 
             const preparation = await prepared;
             expect(preparation.status(), await preparation.text()).toBe(200);
+            const pdfResponse = await pdf;
+            expect(pdfResponse.status(), await pdfResponse.text()).toBe(200);
             const preparationBody = await preparation.json() as {
                 prepared: {ne: number};
                 year: number;
@@ -182,7 +199,7 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
             expect(preparationBody.month).toBe(month);
             expect(preparationBody.prepared.ne).toBeGreaterThanOrEqual(1);
             await expect(dialog.getByTestId('ea-monthly-signature-success'))
-                .toContainText('Der aktuelle Monatsbericht wurde heruntergeladen.');
+                .toContainText('Der aktuelle Monatsbericht wurde heruntergeladen.', {timeout: 20_000});
             page.off('request', watch);
             expect(order).toEqual(['prepare', 'pdf']);
 
@@ -195,5 +212,11 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
                 }>};
                 return neBelegNo(body.assets, asset.id, year) ?? '';
             }).toMatch(new RegExp(`^NE-${year}-\\d+$`));
+
+            // Der Februar gehört danach `ea-month-close.spec.ts` (signiert ihn
+            // erst): die eigene Buchung geht, das Dokument bleibt als
+            // Waisenbeleg zurück und blockiert nichts.
+            const removed = await page.request.delete(`/api/management/ea/entries/${fixtureEntryId}`, {headers});
+            expect(removed.ok(), `Fixture-Buchung nicht entfernt: ${await removed.text()}`).toBe(true);
         });
 });

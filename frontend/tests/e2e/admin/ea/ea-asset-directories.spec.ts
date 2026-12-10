@@ -84,7 +84,10 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
      * leave its row/card.
      */
     async function expectStatusBadgesInsideRow(entry: Locator) {
-        const badges = entry.locator('[data-testid="ea-asset-status"] .badge');
+        // Welle A/#385: der nummerlose NE-Beleg ist eine Schaltfläche statt
+        // einer Badge-Pille, trägt aber dieselbe testid wie die Pille — beide
+        // Formen müssen in der Zeile bleiben und dürfen nicht aus ihr ragen.
+        const badges = entry.locator('[data-testid="ea-asset-status"] [data-testid="ea-asset-status-badge"], [data-testid="ea-asset-status"] .badge');
         expect(await badges.count()).toBeGreaterThan(0);
         for (let index = 0; index < await badges.count(); index += 1) {
             const box = await badges.nth(index).evaluate((element: HTMLElement) => {
@@ -492,12 +495,21 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             const businessEntry = visibleAsset(businessPanel, businessName);
             await expect(businessEntry).toBeVisible({ timeout: 20_000 });
             await expectStatusBadgesInsideRow(businessEntry);
+            // Betriebliche Güter zeigen den Buchungszustand als Badge-Pille.
+            expect(await businessEntry.getByTestId('ea-asset-status-badge').evaluate(
+                (element) => element.tagName,
+            )).toBe('SPAN');
 
             await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
             const privatePanel = scopePanel(main, 'nutzungseinlage');
             const privateEntry = visibleAsset(privatePanel, privateName);
             await expect(privateEntry).toBeVisible({ timeout: 20_000 });
             await expectStatusBadgesInsideRow(privateEntry);
+            // Private Güter zeigen den angelegten, nummerlosen NE-Beleg als
+            // Schaltfläche mit eigenem Status (NE-01), nicht als Pille.
+            const privateBadge = privateEntry.getByTestId('ea-asset-status-badge');
+            expect(await privateBadge.evaluate((element) => element.tagName)).toBe('BUTTON');
+            await expect(privateBadge).toContainText('Nummer folgt mit der Abschlussvorbereitung');
         });
 
     /**

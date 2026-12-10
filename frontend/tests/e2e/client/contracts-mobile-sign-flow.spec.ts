@@ -115,7 +115,10 @@ test.describe('Public contract sign flow on mobile', () => {
         await expect(main.getByTestId('contract-identity-required-explainer')).toContainText('verschlüsselt und privat gespeichert');
         await expect(main.getByRole('link', { name: 'AGB & Lizenzbedingungen' })).toHaveAttribute('href', '/license-terms');
         await expect(main.getByRole('link', { name: 'Widerrufsbelehrung' })).toHaveAttribute('href', '/widerruf');
-        await expect(main.getByRole('link', { name: 'Datenschutzerklärung' })).toHaveAttribute('href', '/privacy');
+        // Der Datenschutz-Link steht zusätzlich im Seitenfuß; geprüft wird der
+        // Link in der Vertrags-Rechtsleiste (Strict-Mode).
+        await expect(main.getByTestId('contract-legal-links')
+            .getByRole('link', { name: 'Datenschutzerklärung' })).toHaveAttribute('href', '/privacy');
         await expect(main.getByText(`Mobiler Vertragsinhalt ${suffix}`)).toBeVisible();
 
         const fileLabel = main.getByText('Datei auswählen');

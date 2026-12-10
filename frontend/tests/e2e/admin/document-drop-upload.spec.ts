@@ -63,7 +63,9 @@ test.describe('Dokument-Upload per Drag & Drop (#297)', () => {
             await expect(main.getByLabel('Angebot importieren (.pdf)')).toBeAttached();
 
             const now = new Date();
-            const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-14`;
+            // #404: das Angebotsdatum darf nicht in der Zukunft liegen — der
+            // erste Tag des laufenden Monats ist immer erlaubt.
+            const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
             const generated = await page.request.post('/api/management/invoices/manual', {
                 data: {
                     type: 'offer',

@@ -11,31 +11,40 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Download läuft jetzt im „Monat signieren"-Dialog; nach dem Beleg-Upload
  * liefert derselbe Dialog-Download das PDF und zeigt die Meldung inline.
  *
- * Das Buchungsjahr ist pro Lauf eindeutig (wie in ea-month-close.spec.ts),
- * damit parallele Läufe sich nicht gegenseitig sperren. Der Monat ist keiner
- * der Quartalsmonate (SV-9225-Check). Navigation und Ansicht folgen dem
- * dokumentierten Weg: Tab → Jahr-Select → Monatsleiste, ohne `page.goto`;
- * alle Locators sind auf <main> gescoped (D-10). Desktop only: der Lauf
- * schreibt ein eigenes Buchungsjahr und lädt einen Beleg hoch.
+ * Seit #404 trägt kein Fiktivjahr mehr: Buchungsjahr 2026, Monat Oktober —
+ * exklusiv hier, nachdem `ea-month-expense-tile.spec.ts` (alphabetisch
+ * davor) seine unbelegte Oktober-Buchung wieder löscht und
+ * `ea-monthly-signature-upload.spec.ts` (danach) nur belegte Buchungen
+ * schreibt. Kein Quartalsmonat (SV-9225-Check). Navigation und Ansicht
+ * folgen dem dokumentierten Weg: Tab → Jahr-Select → Monatsleiste, ohne
+ * `page.goto`; alle Locators sind auf <main> gescoped (D-10). Desktop only.
  */
 test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
-    test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: ein eigenes Buchungsjahr pro Lauf');
+    test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Oktober 2026 ist exklusiv hier');
 
-    const uniqueYear = 2100 + (Math.floor(Date.now() / 1000) % 800);
-    // Monat 8: 9/10/11 gehören den E1-, Kachel- und Abschluss-Specs desselben
-    // Jahres-Namensraums.
-    const month = 8;
+    const year = 2026;
+    const month = 10;
+    let fixtureEntryId: number | null = null;
 
     test.beforeEach(async ({request}) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
+        fixtureEntryId = null;
     });
 
-    test.afterEach(async () => {
-        if (helper) await helper.teardown();
+    test.afterEach(async ({page}) => {
+        try {
+            if (fixtureEntryId !== null) {
+                const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+                const removed = await page.request.delete(`/api/management/ea/entries/${fixtureEntryId}`, {headers});
+                expect(removed.ok(), `Fixture-Buchung nicht entfernt: ${await removed.text()}`).toBe(true);
+            }
+        } finally {
+            if (helper) await helper.teardown();
+        }
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
@@ -54,15 +63,15 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
 
     async function selectYearAndMonth(page: Page, main: Locator): Promise<void> {
         const yearSelect = page.getByRole('combobox', {name: 'Jahr', exact: true});
-        await yearSelect.selectOption(String(uniqueYear));
-        await expect(yearSelect).toHaveValue(String(uniqueYear));
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
         const rail = page.getByRole('complementary', {name: 'Monate'});
         const toggle = rail.getByTestId('ea-months-toggle');
         if (await toggle.isVisible()) await toggle.click();
         await rail.getByTestId(`ea-month-option-${month}`).click();
         // The cockpit heading names the effective month/year, so the PDF
         // assertions below cannot silently run on the default month.
-        await expect(main.getByRole('heading', {name: `August ${uniqueYear}`, exact: true})).toBeVisible();
+        await expect(main.getByRole('heading', {name: `Oktober ${year}`, exact: true})).toBeVisible();
     }
 
     test('nennt die fehlende Belegnummer und lädt nach dem Upload mit inline-Meldung',
@@ -73,7 +82,7 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
             const entry = await page.request.post('/api/management/ea/entries', {
                 headers,
                 data: {
-                    year: uniqueYear,
+                    year: year,
                     month,
                     day: 12,
                     direction: 'expense',
@@ -86,6 +95,7 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
                 },
             });
             expect(entry.status(), await entry.text()).toBe(201);
+            fixtureEntryId = (await entry.json() as {entry: {id: number}}).entry.id;
 
             const main = await openMonthTab(page);
             await selectYearAndMonth(page, main);
@@ -120,7 +130,7 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
                 headers,
                 multipart: {
                     file: {name: `${receiptNo}.pdf`, mimeType: 'application/pdf', buffer: pdfBytes},
-                    year: String(uniqueYear),
+                    year: String(year),
                     month: String(month),
                     receipt_no: receiptNo,
                 },
@@ -129,7 +139,7 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
 
             // #271: the month report is a download, not an inline preview.
             const header = await page.request.get(
-                `/api/management/ea/pdf/month?year=${uniqueYear}&month=${month}`,
+                `/api/management/ea/pdf/month?year=${year}&month=${month}`,
                 {headers},
             );
             expect(header.status()).toBe(200);

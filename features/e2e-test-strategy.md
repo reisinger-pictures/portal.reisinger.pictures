@@ -57,7 +57,7 @@ the split (542 tests, 242 file/project pairs); they drift with the suite and are
 orientation only.
 
 ```text
-S = projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds
+S = projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch
 
 EA/Public               --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "$S"
 Admin                   --grep "admin/" --grep-invert "admin/ea/|$S"
@@ -91,7 +91,7 @@ Group rules:
 
 The serial entry deliberately runs without a `--project` restriction so the
 selected suites are offered to both browser projects; explicit project skips
-remain authoritative. It covers six files:
+remain authoritative. It covers seven files:
 
 - `frontend/tests/e2e/admin/boards/projects-board.spec.ts`
 - `frontend/tests/e2e/photographer/production-board.spec.ts`
@@ -99,14 +99,20 @@ remain authoritative. It covers six files:
 - `frontend/tests/e2e/admin/settings/brand-settings.spec.ts`
 - `frontend/tests/e2e/admin/commerce/billing-details.spec.ts`
 - `frontend/tests/e2e/admin/ea/ea-booking-kinds.spec.ts`
+- `frontend/tests/e2e/admin/ea/ea-signature-batch.spec.ts`
 
 The first four use Playwright serial mode; billing-details is isolated because
 it writes global settings. `ea-booking-kinds` writes the brand-wide booking-kind
 list as one PUT, so two parallel projects would overwrite each other's newly
 created kind; the spec skips Mobile Chrome itself (`test.skip` with an
-`isMobile` predicate) and therefore runs exactly once in the serial entry. This
-is a scheduling constraint for known shared state, not permission for new tests
-to depend on one another or share fixtures.
+`isMobile` predicate) and therefore runs exactly once in the serial entry.
+`ea-signature-batch` signs every complete month of its booking year
+brand-wide with no way to lift a signature (D-136), so it must not lock
+months for the EA/Public shard running beside it; in the serial entry's
+database no other EA booking spec writes, and #404 leaves no future booking
+year for its fixture. This is a scheduling constraint for known shared
+state, not permission for new tests to depend on one another or share
+fixtures.
 
 Measurement base (run `46183016669`, green) for the split that this replaces:
 
@@ -330,8 +336,8 @@ change on a current measurement:
    re-introducing `--shard` and never by splitting a single spec file across
    entries.
 6. The dedicated serial entry stays: it carries the board suites, the global
-   settings writer `billing-details`, and the brand-wide list writer
-   `ea-booking-kinds`.
+   settings writer `billing-details`, the brand-wide list writer
+   `ea-booking-kinds`, and the brand-wide month signer `ea-signature-batch`.
 
 The `1500000` ms global timeout is a bounded CI budget, not an SLA, and the
 per-test budget stays `120000` ms. The explicit 25-minute decision and its

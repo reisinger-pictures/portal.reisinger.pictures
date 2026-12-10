@@ -224,9 +224,11 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
         {tag: ['@feature:ea-export']}, async ({page}) => {
             await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
-            // Eigenes, pro Lauf eindeutiges Buchungsjahr; der Ablauf schreibt eine
-            // signierte Monatsfassung in den isolierten Brand dieses Tests.
-            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
+            // Seit #404 kein Fiktivjahr: Buchungsjahr 2026, November exklusiv
+            // hier (die belegte Buchung wird am Ende gelöscht; die Signatur
+            // bleibt, stört aber weder die Umsatz- noch die Smoke-Spec, die
+            // den November danach nur über Summen lesen).
+            const year = 2026;
             const month = 11;
             const receiptNo = `E2E-EXPORT-${Date.now()}-${Math.random()}`;
 
@@ -239,6 +241,7 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
                 },
             });
             expect(entry.status(), await entry.text()).toBe(201);
+            const fixtureEntryId = (await entry.json() as {entry: {id: number}}).entry.id;
 
             const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
             const receipt = await page.request.post('/api/management/ea/documents', {
@@ -346,5 +349,11 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
             await zipped;
             page.off('request', watch);
             expect(order).toEqual(['prepare', 'zip']);
+
+            // Die November-Buchung geht wieder (im signierten Monat als
+            // Dirty-Schreibung erlaubt), damit der Smoke-Spec danach seine
+            // Monatssumme exakt auf der eigenen Buchung prüfen kann.
+            const removed = await page.request.delete(`/api/management/ea/entries/${fixtureEntryId}`, {headers});
+            expect(removed.ok(), `Export-Fixture-Buchung nicht entfernt: ${await removed.text()}`).toBe(true);
         });
 });

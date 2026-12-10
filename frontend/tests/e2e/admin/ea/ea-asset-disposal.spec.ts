@@ -91,6 +91,11 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
             expect(plan.asset.years.map((year) => year.year)).toContain(2026);
 
             await row.getByTestId('ea-asset-dispose-undo').click();
+            // #394/L3: die Rücknahme stellt Buchungen wieder her und fragt
+            // deshalb wie das Löschen nach (globaler Bestätigungsdialog).
+            const undoConfirm = page.locator('.modal-global');
+            await expect(undoConfirm.getByRole('heading', {name: 'Ausscheidung zurücknehmen?'})).toBeVisible();
+            await undoConfirm.getByRole('button', {name: 'Zurücknehmen'}).click();
             await expect(row.getByTestId('ea-asset-disposed-badge')).toHaveCount(0, {timeout: 20_000});
             const restored = await page.request.get(`/api/management/ea/assets/${assetId}/plan`, {headers});
             expect(restored.ok(), await restored.text()).toBe(true);

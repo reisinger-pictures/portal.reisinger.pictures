@@ -92,6 +92,12 @@ test.describe('The subscriber count of a gallery', () => {
 
         const send = new NetworkHelper(page).waitForApi('/send-custom-email', 'POST');
         await dialog.getByRole('button', { name: 'Nachricht Senden' }).click();
+        // Der Versand fragt jetzt endgültig nach (Empfängerzahl + Betreff im
+        // globalen Bestätigungsdialog) — erst die Bestätigung sendet.
+        const confirmModal = page.locator('.modal-global');
+        await expect(confirmModal.getByRole('heading', { name: 'Nachricht endgültig senden?' })).toBeVisible();
+        await expect(confirmModal).toContainText('1 Abonnent:innen');
+        await confirmModal.getByRole('button', { name: 'Endgültig senden' }).click();
         const sendResponse = await send;
         expect(sendResponse.ok()).toBeTruthy();
         const sendBody = await sendResponse.json() as { notified_count?: number };
@@ -115,6 +121,10 @@ test.describe('The subscriber count of a gallery', () => {
         await main.getByRole('dialog', { name: 'Nachricht an Kunden senden' })
             .getByRole('button', { name: 'Nachricht Senden' })
             .click();
+        const secondConfirm = page.locator('.modal-global');
+        await expect(secondConfirm.getByRole('heading', { name: 'Nachricht endgültig senden?' })).toBeVisible();
+        await expect(secondConfirm).toContainText('2 Abonnent:innen');
+        await secondConfirm.getByRole('button', { name: 'Endgültig senden' }).click();
         const secondSendResponse = await secondSend;
         expect(secondSendResponse.ok()).toBeTruthy();
         const secondSendBody = await secondSendResponse.json() as { notified_count?: number };

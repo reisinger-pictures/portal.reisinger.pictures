@@ -17,9 +17,13 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
  * deshalb über eine echte Buchung und prüft ihn an der API sowie an der
  * persistenten UI-Meldung.
  *
- * Die Spezifikation setzt ihren Monat selbst auf: ein eigenes, pro Lauf
- * eindeutiges Buchungsjahr, damit ein früherer Lauf (der den Monat
- * abgeschlossen hat) den Test nicht sperrt. Der Ablauf ist der dokumentierte
+ * Die Spezifikation setzt ihren Monat selbst auf: der Februar 2026 ist
+ * exklusiv für diesen Spec (und die davor laufende Abschlussvorbereitung,
+ * die ihre Buchung wieder löscht und nichts signiert). Seit #404 lässt die
+ * API Zukunftsbuchungen scheitern, ein Fiktivjahr trägt deshalb nichts mehr;
+ * der Februar ist kein Quartalsmonat (SV-9225) und vor ihm schreibt kein
+ * anderer Spec unbelegte Buchungen (die Entnahme-Automatik trifft den
+ * Januar, Ausscheidung/Wortlaut den Juni). Der Ablauf ist der dokumentierte
  * Weg: Buchung mit Beleg → Monatsbericht als Korrektur-PDF → extern
  * signieren (Testroute, echte PAdES-Signatur) → signierte Fassung hochladen.
  *
@@ -35,12 +39,11 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
     // ein zweiter Projektlauf würde denselben, dann gesperrten Monat treffen.
     test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Monatsabschluss wird nur einmal geprüft');
 
-    // Jahr außerhalb des aktuellen Buchungsfensters und pro Lauf eindeutig:
-    // ein abgeschlossener Monat blockiert Schreibzugriffe, also darf kein
-    // zweiter Lauf denselben Monat verwenden.
-    const uniqueYear = 2100 + (Math.floor(Date.now() / 1000) % 800);
+    // Buchbares Jahr 2026 (#404 sperrt Zukunftsjahre); der Februar ist hier
+    // exklusiv, damit kein früherer Lauf den abgeschlossenen Monat sperrt.
+    const year = 2026;
     // Kein Quartalsmonat: sonst blockiert zusätzlich der SV-9225-Check (D-118).
-    const month = 11;
+    const month = 2;
 
     test.beforeEach(async ({request}) => {
         helper = new E2ESessionHelper(request);
@@ -68,8 +71,8 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
         // (gemessen: Substring 1, exact 0), während der berechnete Name der
         // Combobox exakt „Jahr" ist.
         const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
-        await yearSelect.selectOption(String(uniqueYear));
-        await expect(yearSelect).toHaveValue(String(uniqueYear));
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
         // Die Monatskarten sind der Selektor; auf schmalen Viewports zuerst öffnen.
         const toggle = page.getByTestId('ea-months-toggle');
         if (await toggle.isVisible()) await toggle.click();
@@ -80,7 +83,7 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
     /** D-136: der persistierte Zustand steht in `GET /ea/month`. */
     async function monthState(page: Page, headers: Record<string, string>) {
         const report = await page.request.get(
-            `/api/management/ea/month?year=${uniqueYear}&month=${month}`, {headers});
+            `/api/management/ea/month?year=${year}&month=${month}`, {headers});
         expect(report.ok()).toBe(true);
         return await report.json() as {
             report: {status: string; dirty?: boolean; closed_at: string | null};
@@ -104,7 +107,7 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
         const entry = await page.request.post('/api/management/ea/entries', {
             headers,
             data: {
-                year: uniqueYear,
+                year: year,
                 month,
                 day: 15,
                 direction: 'expense',
@@ -122,7 +125,7 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
             headers,
             multipart: {
                 file: {name: 'beleg.png', mimeType: 'image/png', buffer: pngBytes()},
-                year: String(uniqueYear),
+                year: String(year),
                 month: String(month),
                 receipt_no: receiptNo,
             },
@@ -142,7 +145,7 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
         // --- Signierte Fassung: Berichtigungs-PDF, externe Signatur, Upload ---
         const correction = await page.request.post('/api/management/ea/documents/corrections', {
             headers,
-            data: {kind: 'monthly', year: uniqueYear, month},
+            data: {kind: 'monthly', year: year, month},
         });
         expect(correction.status()).toBe(201);
         const documentId = (await correction.json() as {document: {id: number}}).document.id;
@@ -169,7 +172,7 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
         await expect(page.getByRole('heading', {name: 'Monatsabschluss', exact: true}))
             .toBeVisible({timeout: 30_000});
         await expect(page.getByRole('combobox', {name: 'Jahr', exact: true}))
-            .toHaveValue(String(uniqueYear));
+            .toHaveValue(String(year));
 
         await expect(main.getByTestId('ea-month-close')).toHaveCount(0);
         await expect(main.getByTestId('ea-month-close-blocked')).toHaveCount(0);
@@ -191,7 +194,7 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
         const afterEntry = await page.request.post('/api/management/ea/entries', {
             headers,
             data: {
-                year: uniqueYear,
+                year: year,
                 month,
                 day: 16,
                 direction: 'expense',

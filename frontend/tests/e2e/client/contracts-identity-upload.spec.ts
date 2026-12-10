@@ -103,7 +103,10 @@ test.describe('Contract identity upload gate', () => {
 
         const main = page.locator('main');
         await expect(main.getByTestId('identity-upload')).toBeVisible();
-        await expect(main.getByText('Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio.')).toBeVisible();
+        // Derselbe Satz steht auch im Pflicht-Erklärer über dem Upload; der
+        // Upload-Hinweis selbst ist das hier geprüfte Element (Strict-Mode).
+        await expect(main.getByTestId('identity-upload')
+            .getByText('Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio.')).toBeVisible();
         await expect(main.getByTestId('contract-identity-required-explainer')).toContainText('verschlüsselt und privat gespeichert');
         await expect(main.getByRole('link', { name: 'Widerrufsbelehrung' })).toHaveAttribute('href', '/widerruf');
         const signButton = main.getByRole('button', { name: /Vertrag verbindlich abschließen/ });

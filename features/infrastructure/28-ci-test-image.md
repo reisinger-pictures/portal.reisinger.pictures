@@ -185,12 +185,17 @@ seriellen Eintrag. `--shard=x/3` wurde durch stabile Dateigruppen ersetzt
 | Desktop/Mobile (Admin) | je ein Projekt | `--grep "admin/"`, `--grep-invert "admin/ea/"` | 2 | 81 je Projekt |
 | Desktop/Mobile (Client) | je ein Projekt | `--grep "client/"` | 1 | 32 je Projekt |
 | Desktop/Mobile (Photographer/Workspace) | je ein Projekt | `--grep-invert "admin/\|client/\|guest/\|brand/\|selection/"` | 2 | 80 je Projekt |
-| serial (isolated suites) | beide Projekte | `--grep "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds"`, ohne `--project` | 1 | 56 |
+| serial (isolated suites) | beide Projekte | `--grep "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds\|ea-signature-batch"`, ohne `--project` | 1 | 56 |
 
 Alle Einträge behalten `--grep-invert "projects-board\|production-board\
-|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds"`.
+|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds\|ea-signature-batch"`.
 `ea-booking-kinds` läuft jetzt im seriellen Eintrag: es schreibt die
 brandweite Artenliste als Ganzes und überspringt Mobile bereits selbst.
+`ea-signature-batch` läuft mit ihm im seriellen Eintrag: es signiert
+brandweit alle vollständigen Monate seines Buchungsjahres (2026, weil #404
+Zukunftsjahre sperrt) — in der EA/Public-Datenbank würde das die Monate der
+daneben laufenden Specs sperren; in der seriellen Datenbank schreibt keine
+andere EA-Buchungsspec.
 
 Messgrundlage ist der CI-Run `46183016669` (2026-11-28): Desktop
 6m55s / 8m59s / 5m49s, Mobile 5m30s / 8m04s / 5m59s, serial 4m13s. Die alten
