@@ -43,6 +43,18 @@ describe('GridPhotoActions (FS-04)', () => {
         expect(ratePhoto).toHaveBeenCalledWith('p1', 3, 'Mein Kommentar');
     });
 
+    it('uses mobile-sized touch targets for stars and comment (KK-03)', () => {
+        renderWithProviders(<GridPhotoActions photo={photo} ratePhoto={vi.fn()} />);
+
+        const group = screen.getByRole('radiogroup', { name: 'Bewertung für Sommerfest am See' });
+        expect(group).toHaveClass('rating-lg');
+        expect(group).not.toHaveClass('rating-sm');
+
+        const comment = screen.getByLabelText('Kommentar für Sommerfest am See');
+        expect(comment).toHaveClass('min-h-11');
+        expect(comment).not.toHaveClass('input-xs');
+    });
+
     it('rates via the labelled star control', async () => {
         const user = userEvent.setup();
         const ratePhoto = vi.fn();

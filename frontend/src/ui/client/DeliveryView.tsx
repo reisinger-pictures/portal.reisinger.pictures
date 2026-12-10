@@ -119,13 +119,13 @@ export default function DeliveryView({ galleryData }: DeliveryViewProps) {
                                 <button onClick={(e) => {
                                     e.preventDefault();
                                     navigate('/photos/' + photo.id);
-                                }} className="btn btn-circle btn-sm btn-neutral shadow-lg" title={t`Details & Metadaten`}>
+                                }} className="btn btn-circle btn-sm min-h-11 min-w-11 btn-neutral shadow-lg" title={t`Details & Metadaten`}>
                                     <span className="iconify mdi--open-in-new text-lg"></span>
                                 </button>
                             </div>
 
                             <div className="card-body p-4 bg-base-100 flex flex-col gap-3">
-                                <button onClick={(e) => { e.preventDefault(); navigate('/photos/' + photo.id); }} className="btn btn-outline btn-primary btn-sm w-full">
+                                <button onClick={(e) => { e.preventDefault(); navigate('/photos/' + photo.id); }} className="btn btn-outline btn-primary btn-sm min-h-11 w-full">
                                     <span className="iconify mdi--open-in-new mr-1"></span> <Trans>Bild öffnen</Trans>
                                 </button>
                             </div>

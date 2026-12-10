@@ -5,6 +5,7 @@ import {CartItem} from '../../../logic/CartContext';
 import {DEFAULT_PRESET_KEY} from '../../../logic/useVolumeLicensing';
 import {formatMoney} from '../../../logic/utils';
 import {formatEuroDecimal} from '../../../logic/formatCurrency';
+import ResolutionTierBadge from './ResolutionTierBadge';
 
 export interface CartItemListProps {
     items: CartItem[];
@@ -181,6 +182,8 @@ export const CartItemList = ({
                                     ) : (
                                         <div className="flex flex-col gap-1">
                                             <div className="font-bold text-sm">{item.useCaseName || t`Standard Lizenz`}</div>
+                                            {/* KK-05: the resolution actually bought for this line (item.tier). */}
+                                            <ResolutionTierBadge tier={item.tier} className="mt-1" />
                                             {item.modifierNames && item.modifierNames.length > 0 && (
                                                 <div className="text-sm opacity-80 text-warning flex items-center gap-1">
                                                     <span
@@ -222,7 +225,7 @@ export const CartItemList = ({
                                     </div>
                                 )}
                                 <button onClick={() => removeFromCart(item.photoId)} disabled={readOnly}
-                                        className="btn btn-ghost btn-sm btn-square text-error" title={t`Entfernen`}>
+                                        className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 text-error" title={t`Entfernen`}>
                                     <span className="iconify mdi--trash-can text-lg"></span>
                                 </button>
                             </div>

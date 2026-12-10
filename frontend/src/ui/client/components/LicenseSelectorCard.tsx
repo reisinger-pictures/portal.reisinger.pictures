@@ -11,6 +11,7 @@ import {useLicenseCatalog} from '../../../logic/useLicenseCatalog';
 import {useSearchParams} from 'react-router-dom';
 import {formatMoney} from '../../../logic/utils';
 import {ResolutionTier} from '../../../logic/pricingLogic';
+import ResolutionTierBadge from './ResolutionTierBadge';
 
 export interface LicenseSelectorCardProps {
     photo: Photo;
@@ -140,6 +141,8 @@ export default function LicenseSelectorCard({photo}: LicenseSelectorCardProps) {
                                 <div className="flex-1">
                                     <div className="font-bold text-sm flex flex-wrap items-center gap-2">
                                         {uc.name}
+                                        {/* KK-05: which resolution this use case actually downloads (flatrate_tier). */}
+                                        <ResolutionTierBadge tier={uc.flatrate_tier} />
                                     </div>
                                     <div className="text-sm opacity-70">{uc.description}</div>
                                 </div>

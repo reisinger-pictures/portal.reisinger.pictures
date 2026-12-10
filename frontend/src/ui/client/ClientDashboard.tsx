@@ -55,7 +55,7 @@ export default function ClientDashboard() {
                                     <div className="card-body">
                                         <h2 className="card-title text-primary">{g.name}</h2>
                                         <div className="card-actions justify-end mt-4">
-                                            <button className="btn btn-primary btn-sm"><Trans>Öffnen</Trans></button>
+                                            <button className="btn btn-primary btn-sm min-h-11"><Trans>Öffnen</Trans></button>
                                         </div>
                                     </div>
                                 </div>
@@ -79,7 +79,7 @@ export default function ClientDashboard() {
                                         <div className="card-body">
                                             <h2 className="card-title text-primary">{g.name}</h2>
                                             <div className="card-actions justify-end mt-4">
-                                                <button className="btn btn-outline btn-sm"><Trans>Ansehen</Trans></button>
+                                                <button className="btn btn-outline btn-sm min-h-11"><Trans>Ansehen</Trans></button>
                                             </div>
                                         </div>
                                     </div>

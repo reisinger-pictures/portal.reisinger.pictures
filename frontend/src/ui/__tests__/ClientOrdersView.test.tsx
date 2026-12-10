@@ -88,6 +88,10 @@ describe('ClientOrdersView', () => {
         expect(within(pendingCard as HTMLElement).queryByRole('button', { name: 'Bilder ZIP' })).not.toBeInTheDocument();
         expect(within(pendingCard as HTMLElement).getByRole('button', { name: 'Beleg' })).toBeInTheDocument();
         expect(within(paidCard as HTMLElement).getByRole('button', { name: 'Bilder ZIP' })).toBeInTheDocument();
+
+        // KK-03: ZIP/Beleg are primary mobile actions — 44px minimum height.
+        expect(within(paidCard as HTMLElement).getByRole('button', { name: 'Bilder ZIP' })).toHaveClass('min-h-11');
+        expect(within(pendingCard as HTMLElement).getByRole('button', { name: 'Beleg' })).toHaveClass('min-h-11');
     });
 
     // #428: eine Angebotsanfrage hat keine Summe — „--- €" wäre eine falsche

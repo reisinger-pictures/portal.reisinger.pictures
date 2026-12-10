@@ -19,7 +19,8 @@ export default function GridPhotoActions({ photo, ratePhoto }: GridPhotoActionsP
 
     return (
         <div className="card-body p-4 bg-base-100 flex flex-col items-center gap-3">
-            <div className="rating rating-sm" role="radiogroup" aria-label={t`Bewertung für ${photoLabel}`}>
+            {/* KK-03: rating-lg stars are the selection grid's primary touch target on mobile. */}
+            <div className="rating rating-lg" role="radiogroup" aria-label={t`Bewertung für ${photoLabel}`}>
                 <input type="radio" name={`grid_rating_${photo.id}`} className="rating-hidden" checked={Number(photo.rating || 0) === 0} aria-label={t`Nicht bewerten`} onChange={() => ratePhoto(photo.id, 0, comment)} />
                 {[1, 2, 3, 4, 5].map(star => (
                     <input key={star} type="radio" name={`grid_rating_${photo.id}`}
@@ -35,7 +36,7 @@ export default function GridPhotoActions({ photo, ratePhoto }: GridPhotoActionsP
                    onChange={e => setComment(e.target.value)}
                    onBlur={() => { if (comment !== (photo.comment || '')) ratePhoto(photo.id, Number(photo.rating || 0), comment); }}
                    onKeyDown={(e) => { if(e.key === 'Enter') e.currentTarget.blur(); }}
-                   className="input input-bordered input-xs w-full text-center"/>
+                   className="input input-bordered input-sm min-h-11 w-full text-center"/>
         </div>
     );
 }

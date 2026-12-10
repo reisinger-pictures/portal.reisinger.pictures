@@ -298,6 +298,36 @@ describe('CartItemList', () => {
         expect(screen.queryByText('(nur zur Information)')).not.toBeInTheDocument();
     });
 
+    it('names the bought resolution per line from item.tier, and not for quote lines (KK-05)', () => {
+        renderList({ items: mockItems, totalAmount: 4000 });
+
+        const badges = screen.getAllByTestId('resolution-tier-badge').map(b => b.textContent);
+        expect(badges).toEqual(['Enthalten: Web & Social', 'Enthalten: Print (A4)']);
+    });
+
+    it('quote lines carry no resolution badge — their tier is not a bought resolution (KK-05)', () => {
+        renderList({
+            items: [
+                mockItems[0],
+                { photoId: 'q1', tier: 'original' as const, price: 0, isQuote: true, notes: 'Exklusivrecht' },
+            ],
+            hasQuotes: true,
+            totalAmount: 1500,
+        });
+
+        const badges = screen.getAllByTestId('resolution-tier-badge').map(b => b.textContent);
+        expect(badges).toEqual(['Enthalten: Web & Social']);
+    });
+
+    it('remove buttons are at least 44px touch targets (KK-03)', () => {
+        renderList({ items: mockItems, totalAmount: 4000 });
+
+        for (const button of screen.getAllByTitle('Entfernen')) {
+            expect(button).toHaveClass('min-h-11');
+            expect(button).toHaveClass('min-w-11');
+        }
+    });
+
     it('shows "Deine Lizenzen" when hasQuotes is false', () => {
         renderList({ items: mockItems, hasQuotes: false, totalAmount: 4000 });
 

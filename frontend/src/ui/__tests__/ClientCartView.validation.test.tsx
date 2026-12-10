@@ -222,4 +222,49 @@ describe('ClientCartView checkout validation errors (KK-01, real RHF + Zod)', ()
 
         expect(apiMutate).not.toHaveBeenCalled();
     });
+
+    // KK-02: the payable submit names the amount (totalAmount 4000 cents = 40,00 €),
+    // and below the lg breakpoint a sticky bar carries total + submit instead.
+    it('(KK-02) payable submit carries the German amount; no sticky bar on wide viewports', () => {
+        renderCartView();
+
+        const submit = screen.getByTestId('checkout-submit');
+        expect(submit).toHaveTextContent('Zahlungspflichtig bestellen');
+        expect(submit).toHaveTextContent('40,00 €');
+        expect(screen.queryByTestId('mobile-cart-sticky-bar')).not.toBeInTheDocument();
+    });
+
+    it('(KK-02) below lg the sticky bar shows the total and its button submits the checkout form', () => {
+        const originalMatchMedia = window.matchMedia;
+        window.matchMedia = ((query: string) => ({
+            matches: query.includes('max-width'),
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        })) as typeof window.matchMedia;
+        try {
+            renderCartView();
+
+            const bar = screen.getByTestId('mobile-cart-sticky-bar');
+            expect(bar).toHaveClass('fixed');
+            expect(screen.getByTestId('mobile-cart-sticky-total')).toHaveTextContent('40,00 €');
+            expect(bar).toHaveTextContent('Gesamtsumme');
+
+            const stickySubmit = screen.getByTestId('checkout-submit-sticky');
+            expect(stickySubmit).toHaveAttribute('type', 'submit');
+            expect(stickySubmit).toHaveAttribute('form', 'checkout-form');
+            expect(stickySubmit).toHaveClass('min-h-11');
+            expect(stickySubmit).toHaveTextContent('Zahlungspflichtig bestellen');
+            expect(stickySubmit).toHaveTextContent('40,00 €');
+
+            // Exactly one submit at this viewport: the in-form button is replaced.
+            expect(screen.queryByTestId('checkout-submit')).not.toBeInTheDocument();
+        } finally {
+            window.matchMedia = originalMatchMedia;
+        }
+    });
 });

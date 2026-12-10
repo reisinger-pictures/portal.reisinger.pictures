@@ -151,6 +151,8 @@ describe('CouponInput', () => {
 
         expect(screen.getByText('Entfernen')).toBeInTheDocument();
         expect(screen.getByLabelText('Rabattcode entfernen')).toBeInTheDocument();
+        // KK-03: the remove action is a 44px touch target.
+        expect(screen.getByLabelText('Rabattcode entfernen')).toHaveClass('min-h-11');
     });
 
     it('remove button calls onRemove', async () => {

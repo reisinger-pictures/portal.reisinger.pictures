@@ -6,6 +6,7 @@ import {useUI} from '../../components/UIContext';
 import {formatMoney} from '../../../logic/utils';
 import {formatEuroDecimal} from '../../../logic/formatCurrency';
 import {useVolumeLicensing} from '../../../logic/useVolumeLicensing';
+import ResolutionTierBadge from './ResolutionTierBadge';
 
 export interface VolumeLicensingCardProps {
     photo: Photo;
@@ -58,6 +59,8 @@ export default function VolumeLicensingCard({photo, onAddToCart}: VolumeLicensin
                             {formatMoney(pricePerItemCents)}
                         </div>
                         <div className="text-sm opacity-70 mt-1"><Trans>pro Bild</Trans></div>
+                        {/* KK-05: volume items are added with tier 'original' (handleAddToCart) — say so. */}
+                        <ResolutionTierBadge tier="original" className="mt-2" />
                     </>
                 )}
             </div>

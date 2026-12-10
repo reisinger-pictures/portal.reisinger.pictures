@@ -29,6 +29,8 @@ import CouponInput from './components/CouponInput';
 import {assignLocation, isHostedCheckoutUrl} from '../../logic/hostedCheckout';
 import {mollieMethodOptions} from '../../logic/mollieMethods';
 import {useMolliePaymentMethods} from '../../logic/useMolliePaymentMethods';
+import {formatMoney} from '../../logic/utils';
+import {useMediaQuery} from '../../logic/useMediaQuery';
 
 // Schema-Factory (kein module-scope `t` — siehe frontend/AGENTS.md, Lingui-Regel)
 const createCheckoutSchema = () => z.object({
@@ -159,6 +161,8 @@ export default function ClientCartView() {
     const netTotalAmount = hasQuotes
         ? 0
         : Math.max(0, totalAmount - effectiveCouponDiscount);
+    // KK-02: German euro text for the submit/sticky labels (cents stay in state).
+    const formattedNetTotalAmount = formatMoney(netTotalAmount);
     const isFreeCheckout = !hasQuotes
         && quoteToken === null
         && totalAmount > 0
@@ -171,6 +175,11 @@ export default function ClientCartView() {
     const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
     const [turnstileWidgetVersion, setTurnstileWidgetVersion] = useState(0);
     const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? '';
+
+    // KK-02: below the lg breakpoint the sticky cart bar (bottom of the render)
+    // carries the submit instead of the in-form button, so exactly one submit
+    // button exists at any viewport width.
+    const isBelowLg = useMediaQuery('(max-width: 1023px)');
 
     const [paymentMethod, setPaymentMethod] = useState<'mollie' | 'invoice'>('mollie');
     const [mollieMethod, setMollieMethod] = useState<string | null>(null);
@@ -426,7 +435,8 @@ export default function ClientCartView() {
 
     return (
         <PageLayout currentView="cart">
-            <div className="container mx-auto p-4 md:p-8 max-w-6xl">
+            {/* pb-28 on small screens keeps the last form controls reachable above the mobile sticky bar (KK-02). */}
+            <div className="container mx-auto p-4 pb-28 md:p-8 md:pb-28 lg:pb-8 max-w-6xl">
                 <h1 className="text-3xl font-bold mb-8 flex items-center gap-2">
                     <span className="iconify mdi--cart text-primary"></span> <Trans>Dein Warenkorb</Trans>
                 </h1>
@@ -446,6 +456,7 @@ export default function ClientCartView() {
                         <Link to="/" className="btn btn-outline mt-6"><Trans>Zurück zur Startseite</Trans></Link>
                     </div>
                 ) : (
+                    <>
                     <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
 
                         {unresolvedItemCount > 0 && (
@@ -690,14 +701,19 @@ export default function ClientCartView() {
                                         </section>
                                     )}
 
+                                    {/* KK-02: the payable label carries the amount; on small screens the
+                                        sticky bar below carries this same submit (main button hidden <lg). */}
+                                    {!isBelowLg && (
                                     <button
                                         type="submit"
+                                        data-testid="checkout-submit"
                                         className="btn btn-primary w-full btn-lg"
                                         disabled={items.length === 0 || isSubmitting || (isImmediateOnlineCheckout && turnstileRequired && (!turnstileSiteKey || !turnstileToken))}
                                     >
                                         {isSubmitting ? <span
-                                            className="loading loading-spinner"></span> : paymentRecoveryPending ? <Trans>Zahlung erneut prüfen</Trans> : (hasQuotes ? <Trans>Unverbindlich anfragen</Trans> : isFreeCheckout ? <Trans>Kostenlos bestellen</Trans> : <Trans>Zahlungspflichtig bestellen</Trans>)}
+                                            className="loading loading-spinner"></span> : paymentRecoveryPending ? <Trans>Zahlung erneut prüfen</Trans> : (hasQuotes ? <Trans>Unverbindlich anfragen</Trans> : isFreeCheckout ? <Trans>Kostenlos bestellen</Trans> : <Trans>Zahlungspflichtig bestellen · {formattedNetTotalAmount}</Trans>)}
                                     </button>
+                                    )}
                                     {hasQuotes && !paymentRecoveryPending && (
                                         <p className="text-sm opacity-70 mt-3 text-center">
                                             <Trans>Es wird keine Zahlung abgebucht – der gesamte Warenkorb wird als unverbindliche Angebotsanfrage übermittelt.</Trans>
@@ -706,6 +722,32 @@ export default function ClientCartView() {
                                 </form>
                         </div>
                     </div>
+                    {/* KK-02: on small screens the total + submit stay visible while the
+                        long checkout form scrolls; the button submits via form="checkout-form".
+                        Rendered only below lg (isBelowLg) — the in-form submit above takes
+                        its place on wider viewports, so only one submit exists at a time. */}
+                    {isBelowLg && (
+                    <div data-testid="mobile-cart-sticky-bar"
+                         className="fixed inset-x-0 bottom-0 z-40 border-t border-base-300 bg-base-100/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.12)] backdrop-blur lg:hidden">
+                        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <span className="block text-xs font-bold uppercase tracking-wide opacity-70">{hasQuotes ? <Trans>Unverbindliche Angebotsanfrage</Trans> : <Trans>Gesamtsumme</Trans>}</span>
+                                <span className="font-mono text-lg font-bold text-primary" data-testid="mobile-cart-sticky-total">{hasQuotes ? <Trans>Keine Zahlung fällig</Trans> : formatMoney(netTotalAmount)}</span>
+                            </div>
+                            <button
+                                type="submit"
+                                form="checkout-form"
+                                data-testid="checkout-submit-sticky"
+                                className="btn btn-primary min-h-11 shrink-0"
+                                disabled={items.length === 0 || isSubmitting || (isImmediateOnlineCheckout && turnstileRequired && (!turnstileSiteKey || !turnstileToken))}
+                            >
+                                {isSubmitting ? <span
+                                    className="loading loading-spinner"></span> : paymentRecoveryPending ? <Trans>Zahlung erneut prüfen</Trans> : (hasQuotes ? <Trans>Unverbindlich anfragen</Trans> : isFreeCheckout ? <Trans>Kostenlos bestellen</Trans> : <Trans>Zahlungspflichtig bestellen · {formattedNetTotalAmount}</Trans>)}
+                            </button>
+                        </div>
+                    </div>
+                    )}
+                    </>
                 )}
             </div>
         </PageLayout>

@@ -177,6 +177,10 @@ describe('DeliveryView', () => {
         expect(screen.getByAltText('Photo 1')).toBeInTheDocument();
         expect(screen.getByAltText('Photo 2')).toBeInTheDocument();
         expect(screen.getAllByText('Bild öffnen')).toHaveLength(2);
+        // KK-03: "Bild öffnen" is a primary mobile action — 44px minimum height.
+        for (const button of screen.getAllByRole('button', { name: /Bild öffnen/ })) {
+            expect(button).toHaveClass('min-h-11');
+        }
     });
 
     it('shows download button for staff user with full access', () => {

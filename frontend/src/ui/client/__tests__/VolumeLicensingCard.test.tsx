@@ -109,6 +109,8 @@ describe('VolumeLicensingCard', () => {
 
         expect(useVolumeLicensing).toHaveBeenCalledWith(items, 'displayed-gallery');
         expect(screen.getByTestId('volume-pricing-card')).toBeInTheDocument();
+        // KK-05: volume items are added as tier 'original' — the card must say so.
+        expect(screen.getByTestId('resolution-tier-badge')).toHaveTextContent('Enthalten: Original (volle Auflösung)');
         expect(screen.getAllByText('60,00 €').length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText('40,00 €')).toBeInTheDocument();
     });

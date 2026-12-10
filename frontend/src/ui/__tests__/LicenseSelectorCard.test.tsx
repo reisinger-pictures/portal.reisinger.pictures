@@ -309,4 +309,16 @@ describe('LicenseSelectorCard', () => {
         expect(screen.getByText('Web-Nutzung')).toBeInTheDocument();
         expect(screen.queryByText('Werbung')).not.toBeInTheDocument();
     });
+
+    it('names the included resolution per use case from its flatrate_tier (KK-05)', () => {
+        renderCard();
+
+        const badges = screen.getAllByTestId('resolution-tier-badge').map(b => b.textContent);
+        expect(badges).toContain('Enthalten: Web & Social');
+        expect(badges).toContain('Enthalten: Print (A4)');
+
+        // The badge belongs to its use-case row, not just somewhere on the card.
+        expect(screen.getByText('Web-Nutzung').closest('label')).toHaveTextContent('Enthalten: Web & Social');
+        expect(screen.getByText('Print').closest('label')).toHaveTextContent('Enthalten: Print (A4)');
+    });
 });

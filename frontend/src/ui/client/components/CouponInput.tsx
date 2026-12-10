@@ -78,7 +78,7 @@ export default function CouponInput({state, disabled = false, displayedDiscount:
                         type="button"
                         onClick={handleRemove}
                         disabled={disabled}
-                        className="btn btn-ghost btn-sm text-error"
+                        className="btn btn-ghost btn-sm min-h-11 min-w-11 text-error"
                         aria-label={t`Rabattcode entfernen`}
                     >
                         <span className="iconify mdi--close-circle-outline"></span>
@@ -95,12 +95,12 @@ export default function CouponInput({state, disabled = false, displayedDiscount:
                             placeholder={t`Code eingeben`}
                             disabled={isLoading || disabled}
                             aria-label={t`Rabattcode`}
-                            className="input input-bordered join-item w-full bg-base-100"
+                            className="input input-bordered join-item min-h-11 w-full bg-base-100"
                         />
                         <button
                             type="submit"
                             disabled={disabled || isLoading || inputValue.trim().length === 0}
-                            className="btn btn-primary join-item"
+                            className="btn btn-primary join-item min-h-11"
                             aria-busy={isLoading}
                         >
                             {isLoading ? (
