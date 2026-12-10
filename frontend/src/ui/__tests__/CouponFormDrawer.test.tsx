@@ -436,6 +436,44 @@ describe('CouponFormDrawer', () => {
         expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ expires_at: '2026-12-31' }));
     });
 
+    // CI 48598904888 regression: CouponResource delivers `null` for unset
+    // optionals (max_items, package_*, max_uses_*, scope_id), not undefined.
+    // The hidden fields for a fixed coupon have no error slot, so a null
+    // there failed zod silently — no save, no toast — when only the expiry
+    // date was changed. The form must normalize null → undefined on load.
+    it('saves an editing coupon delivered with null optionals (CouponResource shape)', async () => {
+        const apiCoupon = {
+            id: 42,
+            brand: 'rp',
+            code: 'EXP-ABC123',
+            type: 'fixed',
+            value: 1000,
+            max_items: null,
+            package_quantity: null,
+            package_price_cents: null,
+            scope_type: 'global',
+            scope_id: null,
+            max_uses_global: null,
+            max_uses_per_account: null,
+            used_count: 0,
+            expires_at: '2027-12-31T00:00:00.000000Z',
+            active: true,
+            created_at: '2026-12-01T00:00:00.000000Z',
+            updated_at: '2026-12-01T00:00:00.000000Z',
+        } as unknown as Coupon;
+        renderDrawer(apiCoupon);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+
+        await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+            code: 'EXP-ABC123',
+            type: 'fixed',
+            value: 1000,
+            expires_at: '2027-12-31',
+        }));
+    });
+
     // PR-02 regression: a rejected save (duplicate code, >100 %, invalid
     // scope) must keep the drawer open with the typed values instead of
     // closing it and discarding the form.

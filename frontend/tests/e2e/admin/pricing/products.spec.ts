@@ -41,9 +41,14 @@ test.describe('Product Batch Edit Workflow', () => {
         await auth.login(testUser.email, testUser.password);
         await sidebar.navigateTo('Produkte & Leistungen');
         
-        // Lokale Suche eingeben (gefiltert auf sichtbares Element wg. Responsive-Design)
+        // Lokale Suche eingeben (gefiltert auf sichtbares Element wg. Responsive-Design).
+        // Nur die eigene uniqueId suchen: `fullyParallel` lässt beide Tests
+        // dieser Datei gleichzeitig gegen dieselbe DB laufen — ein Suche nach
+        // 'Batch Item' mischte die Items des Parallel-Tests in die
+        // nth(0)/nth(1)-Positionen und der Parallel-Test schrieb 250 € auf
+        // das fremde Item 1 (CI 48598904888: erwartet 100, erhalten 25000).
         const searchInput = page.locator('input[placeholder="In Leistungen & Produkte suchen..."]:visible').first();
-        await searchInput.fill('Batch Item');
+        await searchInput.fill(uniqueId);
 
         // Batch Edit Modus für "Leistungen & Produkte" starten
         const batchEditBtn = page.locator('button:has-text("Batch Edit"):visible').first();
@@ -80,8 +85,10 @@ test.describe('Product Batch Edit Workflow', () => {
         await auth.login(testUser.email, testUser.password);
         await sidebar.navigateTo('Produkte & Leistungen');
 
+        // Wie oben: nur die eigenen Items sichtbar machen, sonst leert
+        // nth(0) ein Item des parallel laufenden Schwester-Tests.
         const searchInput = page.locator('input[placeholder="In Leistungen & Produkte suchen..."]:visible').first();
-        await searchInput.fill('Batch Item');
+        await searchInput.fill(uniqueId);
 
         await page.locator('button:has-text("Batch Edit"):visible').first().click();
 

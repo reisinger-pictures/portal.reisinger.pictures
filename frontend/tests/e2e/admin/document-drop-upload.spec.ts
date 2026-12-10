@@ -66,12 +66,19 @@ test.describe('Dokument-Upload per Drag & Drop (#297)', () => {
             // #404: das Angebotsdatum darf nicht in der Zukunft liegen — der
             // erste Tag des laufenden Monats ist immer erlaubt.
             const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+            // `due_date` steuert die JWT-`exp` des eingebetteten Angebots
+            // (features/infrastructure/18): ein Datum in der Vergangenheit
+            // (z. B. der Monatserste) macht das frisch erzeugte PDF beim
+            // Import sofort zu einem abgelaufenen Angebot. Das Zahlungsziel
+            // bleibt laut #404 frei — wie im Backend-Test +30 Tage.
+            const due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30);
+            const dueDate = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
             const generated = await page.request.post('/api/management/invoices/manual', {
                 data: {
                     type: 'offer',
                     invoice_number: `A-DROP-${Date.now()}`,
                     date,
-                    due_date: date,
+                    due_date: dueDate,
                     customer_name: 'Drop E2E',
                     items: [{type: 'item', description: 'Drop Position', price: 14900, qty: 100}],
                 },

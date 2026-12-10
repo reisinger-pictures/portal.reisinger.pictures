@@ -307,4 +307,33 @@ class ManualInvoiceServiceTest extends TestCase
         $this->assertEquals(-2500, $discountItem['row_total']);
         $this->assertEquals(25, $discountItem['calculated_percentage']);
     }
+
+    // CI 48598904888 / document-drop-upload: `due_date` drives the embedded
+    // offer JWT's `exp` (features/infrastructure/18), so a PDF generated
+    // with a past due_date (e.g. the first of the month) is already expired
+    // at re-import and must extract as null — the E2E fixture must use a
+    // future due_date (+30 days, like ManualDocumentTest), never the
+    // #404-safe offer `date`.
+    public function test_offer_payload_with_past_due_date_is_expired_on_extract()
+    {
+        $payload = $this->service->generateOfferPayload([
+            'customer_name' => 'Drop E2E',
+            'due_date' => now()->subDay()->toDateString(),
+            'items' => [],
+        ]);
+
+        $this->assertNull($this->service->extractOfferFromPdf($payload['marker']));
+    }
+
+    public function test_offer_payload_with_future_due_date_extracts()
+    {
+        $payload = $this->service->generateOfferPayload([
+            'customer_name' => 'Drop E2E',
+            'due_date' => now()->addDays(30)->toDateString(),
+            'items' => [],
+        ]);
+
+        $extracted = $this->service->extractOfferFromPdf($payload['marker']);
+        $this->assertSame('Drop E2E', $extracted['customer_name'] ?? null);
+    }
 }

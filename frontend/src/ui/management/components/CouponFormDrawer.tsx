@@ -115,15 +115,19 @@ function toFormValues(coupon?: Coupon | null): CouponFormValues {
         value: coupon?.value != null
             ? (coupon.type === 'fixed' ? coupon.value / 100 : coupon.value)
             : 0,
-        max_items: coupon?.max_items,
-        package_quantity: coupon?.package_quantity,
+        // CouponResource delivers null for unset optionals; the form schema
+        // is `number|undefined`, and a hidden field (max_items/package_* for
+        // a fixed coupon) has no error slot — a null there silently blocks
+        // the whole save with no toast (CI 48598904888, expiry edit).
+        max_items: coupon?.max_items ?? undefined,
+        package_quantity: coupon?.package_quantity ?? undefined,
         // Cents in, cents out: the form is the only place that knows this is
         // an amount an admin types in euros.
         package_price_cents: coupon?.package_price_cents != null ? coupon.package_price_cents / 100 : undefined,
         scope_type: coupon?.scope_type ?? 'global',
         scope_id: coupon?.scope_id ?? '',
-        max_uses_global: coupon?.max_uses_global,
-        max_uses_per_account: coupon?.max_uses_per_account,
+        max_uses_global: coupon?.max_uses_global ?? undefined,
+        max_uses_per_account: coupon?.max_uses_per_account ?? undefined,
         // PR-01: the API delivers an ISO timestamp, but a date input only
         // accepts `yyyy-mm-dd` — the full string would be discarded by the
         // browser and the field would look empty (GalleryModal pattern).
