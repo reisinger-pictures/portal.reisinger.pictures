@@ -5,6 +5,7 @@ import { createEaEntry, uploadEaDocument, type EaDocument, type EaEntry, type Ea
 import {EA_DOCUMENT_MAX_BYTES} from '../../../../logic/useEaDocumentIntake';
 import { renderWithProviders } from '../../../../test-setup';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
+import { UIContext } from '../../../components/UIContext';
 import EaEntryDialog, {type EaEntryDraft} from '../EaEntryDialog';
 import {stubPreviewUrls} from './previewUrlStub';
 
@@ -679,6 +680,63 @@ describe('EaEntryDialog', () => {
         await user.selectOptions(screen.getByLabelText('Monat'), '2');
         expect(receipt).toHaveValue('B-202602-010');
         expect(screen.getByLabelText('Datum')).toHaveValue('2026-02-01');
+    });
+
+    // BE-03: eine selbst getippte Belegnummer wird vom Monatswechsel nicht
+    // still vom neuen Vorschlag überschrieben.
+    it('behält eine getippte Belegnummer beim Monatswechsel (BE-03)', async () => {
+        const user = userEvent.setup();
+        renderDialog('expense', [entry(1, 'B-202601-001'), entry(1, 'B-202601-004'), entry(2, 'B-202602-009')]);
+
+        const receipt = screen.getByLabelText('Belegnummer');
+        await user.clear(receipt);
+        await user.type(receipt, 'PAPIER-42');
+        expect(receipt).toHaveValue('PAPIER-42');
+
+        await user.selectOptions(screen.getByLabelText('Monat'), '2');
+        expect(receipt).toHaveValue('PAPIER-42');
+        expect(screen.getByLabelText('Datum')).toHaveValue('2026-02-01');
+    });
+
+    // BE-02: nach dem Speichern nennt ein Erfolgs-Toast Betrag und den
+    // Buchungsmonat — auch wenn dieser Monat nicht der sichtbare Cockpit-Monat ist.
+    it('meldet den Speichererfolg mit Betrag und Buchungsmonat (BE-02)', async () => {
+        const user = userEvent.setup();
+        const showToast = vi.fn();
+        renderWithProviders(
+            <UIContext.Provider value={{
+                confirm: vi.fn().mockResolvedValue(true),
+                showToast,
+                hasUnsavedChanges: false,
+                setUnsavedChanges: vi.fn(),
+            }}>
+                <EaEntryDialog
+                    year={2026}
+                    month={1}
+                    direction="expense"
+                    entries={[]}
+                    reference={reference}
+                    onClose={() => {}}
+                    onCreated={() => {}}
+                />
+            </UIContext.Provider>,
+        );
+
+        await user.selectOptions(screen.getByLabelText('Monat'), '2');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({month: 2, amount_cents: 5000}));
+        await waitFor(() => expect(showToast).toHaveBeenCalledWith(
+            'success',
+            expect.stringContaining('50,00 €'),
+        ));
+        expect(showToast).toHaveBeenCalledWith(
+            'success',
+            expect.stringContaining('Februar 2026'),
+        );
     });
 
     // F18: die 2026-Ausnahme (D-122) ist eine bewusste Entscheidung. Der

@@ -773,6 +773,72 @@ describe('EaEntryEditDialog · Beleg ersetzen ohne Datenverlust (BE-04)', () => 
     });
 });
 
+// BE-02: der erfolgreiche Save meldet sich mit Betrag und Buchungsmonat,
+// statt den Dialog kommentarlos zu schließen.
+describe('EaEntryEditDialog · Speichererfolg sichtbar (BE-02)', () => {
+    it('zeigt einen Erfolgs-Toast mit Betrag und Monat', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        await waitFor(() => expect(showToastMock).toHaveBeenCalledWith(
+            'success',
+            expect.stringContaining('100,00 €'),
+        ));
+        expect(showToastMock).toHaveBeenCalledWith(
+            'success',
+            expect.stringContaining('Mai 2026'),
+        );
+    });
+});
+
+// BE-05: ein Beleg, der an mehreren Buchungen hängt, wird nicht ohne
+// ausdrückliche Warnung vor der Zahl betroffener Buchungen gelöscht/ersetzt.
+describe('EaEntryEditDialog · geteilter Beleg (BE-05)', () => {
+    it('warnt beim Löschen eines Belegs, der an mehreren Buchungen hängt', async () => {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument({linked_entry_ids: [5, 9]})]);
+        const dialog = renderEdit();
+
+        await user.click(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'}));
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Beleg löschen?',
+            message: expect.stringContaining('hängt an 2 Buchungen'),
+            confirmText: 'Beleg löschen',
+            confirmColor: 'error',
+        }));
+        expect(confirmMock.mock.calls[0][0].message).toContain('R-7');
+        await waitFor(() => expect(deleteEaDocument).toHaveBeenCalledWith(42));
+        expect(updateEaEntry).toHaveBeenCalledTimes(1);
+    });
+
+    it('verlangt beim Ersetzen eines gemeinsamen Belegs eine ausdrückliche Bestätigung', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        renderDocuments([receiptDocument({linked_entry_ids: [5, 9]})]);
+        const dialog = renderEdit();
+
+        await user.upload(
+            within(dialog).getByLabelText('Beleg auswählen'),
+            new File(['%PDF-1.4 neu'], 'neuer-beleg.pdf', {type: 'application/pdf'}),
+        );
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Gemeinsamen Beleg ersetzen?',
+            message: expect.stringContaining('hängt an 2 Buchungen'),
+            confirmText: 'Beleg ersetzen',
+            confirmColor: 'warning',
+        }));
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+    });
+});
+
 // #404: Datumsfeld mit `max`=heute (bei Bestand in der Zukunft deren Datum);
 // die deutsche 422-Feldmeldung wird unverändert gezeigt.
 describe('EaEntryEditDialog · Zukunftsdatum (#404)', () => {

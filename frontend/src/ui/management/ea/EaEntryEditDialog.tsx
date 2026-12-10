@@ -11,7 +11,7 @@ import { firstServerValidationError, isCalendarIsoDate, localTodayIsoDate } from
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useUI } from '../../components/UIContext';
 import {
-    deleteEaDocument, eaDocumentPreviewUrl, revalidateEa, updateEaEntry, uploadEaDocument,
+    deleteEaDocument, eaDocumentPreviewUrl, EUR_MONTHS as MONTHS, revalidateEa, updateEaEntry, uploadEaDocument,
     useEaDocuments, useEaReference,
     type EaDocument, type EaEntry, type EaEntryPayload,
 } from '../../../logic/useEa';
@@ -29,6 +29,12 @@ const RECEIPT_ACCEPT = ['application/pdf', '.pdf', 'image/png', '.png', 'image/j
 /** #298: local replacement files are previewed before the save takes effect. */
 const isPdfReceiptFile = (file: File): boolean =>
     file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
+/** BE-02: ganze Cent als deutscher Euro-Text für die Erfolgsmeldung. */
+const euroText = (cents: number): string => {
+    const formatted = formatGermanEuroInput(cents);
+    return formatted === '' ? '—' : `${formatted} €`;
+};
 
 interface Props {
     entry: EaEntry;
@@ -258,14 +264,34 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         if (amountCents === null) return;
 
         // #231: removing a receipt deletes a stored file, not just a form value.
-        // Replacing it needs no second dialog — the save itself is deliberate.
+        // BE-05: hängt derselbe Beleg an mehreren Buchungen
+        // (`linked_entry_ids`), warnt die Bestätigung vor der Zahl der
+        // betroffenen Buchungen — Löschen wie Ersetzen dort jetzt explizit
+        // bestätigt werden, statt andere Buchungen still auf „Beleg fehlt“
+        // fallen zu lassen.
+        const linkedCount = currentDocument?.linked_entry_ids.length ?? 0;
+        const sharedReceipt = currentDocument !== null && linkedCount > 1;
         if (removeReceipt && currentDocument !== null) {
             const name = currentDocument.original_name || currentDocument.receipt_no || t`Beleg`;
+            const docReceiptNo = currentDocument.receipt_no?.trim() || name;
+            const message = sharedReceipt
+                ? t`Soll der Beleg ${name} dauerhaft gelöscht werden? Er hängt an ${linkedCount} Buchungen (Belegnummer ${docReceiptNo}) und wird für alle gelöscht — die anderen Buchungen verlieren ihren Beleg. Die Datei lässt sich nicht wiederherstellen.`
+                : t`Soll der Beleg ${name} dauerhaft gelöscht werden? Die Datei wird gelöscht und lässt sich nicht wiederherstellen.`;
             const confirmed = await confirm({
                 title: t`Beleg löschen?`,
-                message: t`Soll der Beleg ${name} dauerhaft gelöscht werden? Die Datei wird gelöscht und lässt sich nicht wiederherstellen.`,
+                message,
                 confirmText: t`Beleg löschen`,
                 confirmColor: 'error',
+            });
+            if (!confirmed) return;
+        } else if (receiptFile !== null && sharedReceipt && currentDocument !== null) {
+            const name = currentDocument.original_name || currentDocument.receipt_no || t`Beleg`;
+            const docReceiptNo = currentDocument.receipt_no?.trim() || name;
+            const confirmed = await confirm({
+                title: t`Gemeinsamen Beleg ersetzen?`,
+                message: t`Der bisherige Beleg ${name} hängt an ${linkedCount} Buchungen (Belegnummer ${docReceiptNo}). Wenn Sie ihn ersetzen, verlieren die anderen Buchungen ihren Beleg. Der neue Beleg wird nur mit dieser Buchung verknüpft.`,
+                confirmText: t`Beleg ersetzen`,
+                confirmColor: 'warning',
             });
             if (!confirmed) return;
         }
@@ -357,6 +383,15 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                 );
             }
         }
+
+        // BE-02: sichtbare Rückmeldung mit Betrag und (neuem) Buchungsmonat —
+        // auch nach einem Monatswechsel, wenn die Zeile aus der sichtbaren
+        // Liste gefallen ist.
+        const toastMonth = Number(values.date.slice(5, 7));
+        const toastMonthName = MONTHS[toastMonth - 1] ?? String(toastMonth);
+        const toastYear = entry.year;
+        const amountText = euroText(amountCents);
+        showToast('success', t`Buchung über ${amountText} gespeichert (${toastMonthName} ${toastYear}).`);
 
         // The written entry feeds the journal, the summary and the month
         // view; a failed refetch must not turn a successful save into an error.

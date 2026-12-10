@@ -2610,6 +2610,10 @@ msgstr "Beleg einer Gruppe zuordnen"
 #~ msgid "Beleg entfernen?"
 #~ msgstr "Beleg entfernen?"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Beleg ersetzen"
+msgstr "Beleg ersetzen"
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "Beleg für die Gesamtansicht auswählen"
 msgstr "Beleg für die Gesamtansicht auswählen"
@@ -4082,6 +4086,18 @@ msgid "Buchung speichern"
 msgstr "Buchung speichern"
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Buchung über {amount} gelöscht ({monthLabel})."
+msgstr "Buchung über {amount} gelöscht ({monthLabel})."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Buchung über {amountText} gespeichert ({monthName} {year})."
+msgstr "Buchung über {amountText} gespeichert ({monthName} {year})."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Buchung über {amountText} gespeichert ({toastMonthName} {toastYear})."
+msgstr "Buchung über {amountText} gespeichert ({toastMonthName} {toastYear})."
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Buchungen"
 msgstr "Buchungen"
@@ -5068,6 +5084,10 @@ msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
 msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Der bisherige Beleg {name} hängt an {linkedCount} Buchungen (Belegnummer {docReceiptNo}). Wenn Sie ihn ersetzen, verlieren die anderen Buchungen ihren Beleg. Der neue Beleg wird nur mit dieser Buchung verknüpft."
+msgstr "Der bisherige Beleg {name} hängt an {linkedCount} Buchungen (Belegnummer {docReceiptNo}). Wenn Sie ihn ersetzen, verlieren die anderen Buchungen ihren Beleg. Der neue Beleg wird nur mit dieser Buchung verknüpft."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Der Client erwartet implizites TLS"
@@ -8763,6 +8783,10 @@ msgstr "Geltungsbereich"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Gemeinsame Stammdaten"
 msgstr "Gemeinsame Stammdaten"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Gemeinsamen Beleg ersetzen?"
+msgstr "Gemeinsamen Beleg ersetzen?"
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Generieren"
@@ -14440,6 +14464,10 @@ msgstr "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Soll der Beleg {name} dauerhaft gelöscht werden? Die Datei wird gelöscht und lässt sich nicht wiederherstellen."
 msgstr "Soll der Beleg {name} dauerhaft gelöscht werden? Die Datei wird gelöscht und lässt sich nicht wiederherstellen."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Soll der Beleg {name} dauerhaft gelöscht werden? Er hängt an {linkedCount} Buchungen (Belegnummer {docReceiptNo}) und wird für alle gelöscht — die anderen Buchungen verlieren ihren Beleg. Die Datei lässt sich nicht wiederherstellen."
+msgstr "Soll der Beleg {name} dauerhaft gelöscht werden? Er hängt an {linkedCount} Buchungen (Belegnummer {docReceiptNo}) und wird für alle gelöscht — die anderen Buchungen verlieren ihren Beleg. Die Datei lässt sich nicht wiederherstellen."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #~ msgid "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."

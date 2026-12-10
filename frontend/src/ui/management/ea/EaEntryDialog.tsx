@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
@@ -14,6 +14,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { UIContext } from '../../components/UIContext';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { firstServerValidationError, isCalendarIsoDate, localTodayIsoDate } from '../../../logic/eaInputGuards';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
@@ -158,6 +159,12 @@ const DEFAULT_MONTH = 1;
 const catalogName = (e1a: string | null | undefined): string =>
     (e1a ?? '').replace(/^\s*(?:E1A|E1B)?\s*\d+\s*[-–—:.]?\s*/i, '').trim();
 
+/** BE-02: ganze Cent als deutscher Euro-Text für die Erfolgsmeldung. */
+const euroText = (cents: number): string => {
+    const formatted = formatGermanEuroInput(cents);
+    return formatted === '' ? '—' : `${formatted} €`;
+};
+
 export default function EaEntryDialog({
     year,
     month: selectedMonth,
@@ -169,6 +176,9 @@ export default function EaEntryDialog({
     onClose,
     onCreated,
 }: Props) {
+    // BE-02: Erfolgs-Toast über den optionalen UI-Kontext (Muster
+    // `useDocumentDrop`) — ohne Provider bleibt er still statt zu werfen.
+    const showToast = useContext(UIContext)?.showToast ?? (() => undefined);
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     // #298: in jedem Modus gibt es denselben lokalen Beleg; der Intake-Draft
@@ -313,11 +323,21 @@ export default function EaEntryDialog({
     // no effect, the handler owns the write.
     const changeMonth = (value: string) => {
         const month = Number(value);
+        const previousMonth = Number(getValues('month'));
         setValue('month', value, {shouldValidate: true});
         if (!Number.isInteger(month) || month < 1 || month > 12) return;
         const day = Math.min(Number(dayFromDate(getValues('date'))), daysInMonth(year, month));
         setValue('date', dateForMonth(year, month, String(day).padStart(2, '0')), {shouldValidate: true});
-        setValue('receiptNo', suggestReceiptNo(list, year, month, direction), {shouldValidate: true});
+        // BE-03: die Belegnummer nur nachziehen, solange noch der Vorschlag
+        // des alten Monats darinsteht. Eine getippte oder aus einem Entwurf
+        // übernommene Nummer (z. B. vom Papierbeleg) bleibt beim Monatswechsel
+        // stehen, statt still vom neuen Vorschlag überschrieben zu werden.
+        const previousSuggestion = Number.isInteger(previousMonth) && previousMonth >= 1 && previousMonth <= 12
+            ? suggestReceiptNo(list, year, previousMonth, direction)
+            : null;
+        if (previousSuggestion !== null && getValues('receiptNo') === previousSuggestion) {
+            setValue('receiptNo', suggestReceiptNo(list, year, month, direction), {shouldValidate: true});
+        }
     };
 
     const changeDate = (value: string) => {
@@ -439,6 +459,11 @@ export default function EaEntryDialog({
 
         try {
             await createEaEntry(payload);
+            // BE-02: sichtbare Rückmeldung mit Betrag und Buchungsmonat —
+            // auch wenn der Monat außerhalb der sichtbaren Listenansicht liegt.
+            const amountText = euroText(amountCents);
+            const monthName = MONTHS[payload.month - 1] ?? String(payload.month);
+            showToast('success', t`Buchung über ${amountText} gespeichert (${monthName} ${year}).`);
             onCreated();
             onClose();
         } catch (cause) {

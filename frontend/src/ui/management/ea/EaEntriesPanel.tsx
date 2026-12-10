@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useContext, useId, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { EA_INTAKE_ACCEPT } from '../../../logic/useEaDocumentIntake';
@@ -11,6 +11,7 @@ import {
     type EaEntriesResponse,
     type EaEntry,
 } from '../../../logic/useEa';
+import { UIContext } from '../../components/UIContext';
 import EaEntryEditDialog from './EaEntryEditDialog';
 import EaUploadDropZone from './EaUploadDropZone';
 
@@ -366,6 +367,9 @@ interface EntryDeleteDialogProps {
  */
 function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
     const titleId = useId();
+    // BE-02: Erfolgs-Toast über den optionalen UI-Kontext (Muster
+    // `useDocumentDrop`) — ohne Provider bleibt er still statt zu werfen.
+    const showToast = useContext(UIContext)?.showToast ?? (() => undefined);
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isDeleting, setIsDeleting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -381,6 +385,8 @@ function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
 
         try {
             await deleteEaEntry(entry.id);
+            // BE-02: sichtbare Rückmeldung mit Betrag und Monat der gelöschten Buchung.
+            showToast('success', t`Buchung über ${amount} gelöscht (${monthLabel}).`);
             // Journal, summary and month view read the same key family; a failed
             // refetch must not report the successful delete as an error.
             await revalidateEa().catch(() => undefined);

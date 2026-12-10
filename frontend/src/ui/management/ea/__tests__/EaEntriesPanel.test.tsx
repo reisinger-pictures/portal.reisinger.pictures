@@ -645,6 +645,16 @@ describe('EaEntriesPanel Buchung löschen (#93)', () => {
         await waitFor(() => expect(deleteEaEntry).toHaveBeenCalledWith(5));
         expect(deleteEaEntry).toHaveBeenCalledTimes(1);
         expect(revalidateEa).toHaveBeenCalledTimes(1);
+        // BE-02: der Lösch-Erfolg meldet sich mit Betrag und Monat.
+        // (`formatEuro` trennt Zahl und € mit NBSP — daher das Zeichen hier.)
+        await waitFor(() => expect(uiValue.showToast).toHaveBeenCalledWith(
+            'success',
+            expect.stringContaining('100,00\u00A0€'),
+        ));
+        expect(uiValue.showToast).toHaveBeenCalledWith(
+            'success',
+            expect.stringContaining('Mai 2026'),
+        );
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
