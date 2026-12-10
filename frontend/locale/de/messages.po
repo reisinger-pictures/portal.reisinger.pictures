@@ -3045,7 +3045,6 @@ msgid "Belegvorschau {currentDocumentName}"
 msgstr "Belegvorschau {currentDocumentName}"
 
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
-#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belegvorschau {name}"
 msgstr "Belegvorschau {name}"
 
@@ -15911,6 +15910,14 @@ msgstr "Signiert am"
 msgid "Signierte Berichtigung auswählen"
 msgstr "Signierte Berichtigung auswählen"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Signierte Berichtigungs-PDFs hochladen"
+msgstr "Signierte Berichtigungs-PDFs hochladen"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Signierte Fassung fehlt"
+msgstr "Signierte Fassung fehlt"
+
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Signierte Monats-PDF"
 msgstr "Signierte Monats-PDF"
@@ -15927,14 +15934,6 @@ msgstr "Signierte Monats-PDF auswählen"
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Signierte PDF hochladen"
 msgstr "Signierte PDF hochladen"
-
-#: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Signierte Berichtigungs-PDFs hochladen"
-msgstr "Signierte Berichtigungs-PDFs hochladen"
-
-#: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Signierte Fassung fehlt"
-msgstr "Signierte Fassung fehlt"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler"
@@ -18874,13 +18873,21 @@ msgstr "Zugriff erteilt"
 
 #. placeholder {0}: u.name
 #: src/ui/management/components/PhotographerTeamModal.tsx
-msgid "Zugriff für {0} entfernen"
-msgstr "Zugriff für {0} entfernen"
+#~ msgid "Zugriff für {0} entfernen"
+#~ msgstr "Zugriff für {0} entfernen"
 
 #. placeholder {0}: u.name
 #: src/ui/management/components/PhotographerTeamModal.tsx
-msgid "Zugriff für {0} erteilen"
-msgstr "Zugriff für {0} erteilen"
+#~ msgid "Zugriff für {0} erteilen"
+#~ msgstr "Zugriff für {0} erteilen"
+
+#: src/ui/management/components/PhotographerTeamModal.tsx
+msgid "Zugriff für {name} entfernen"
+msgstr "Zugriff für {name} entfernen"
+
+#: src/ui/management/components/PhotographerTeamModal.tsx
+msgid "Zugriff für {name} erteilen"
+msgstr "Zugriff für {name} erteilen"
 
 #. placeholder {0}: blockedStatusLabel(orderStatus)
 #: src/ui/client/ClientOrdersView.tsx
