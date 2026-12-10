@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import useSWR from 'swr';
 import { renderWithProviders } from '../../../../test-setup';
+import {IDENTITY_DOCUMENT_ACCEPT} from '../../../../logic/identityDocumentRules';
 import CustomerModal from '../CustomerModal';
 import type { Customer } from '../../../../api';
 
@@ -75,6 +76,8 @@ describe('CustomerModal identity document (#351/#354)', () => {
 
         expect(screen.getByTestId('customer-identity-document')).toBeInTheDocument();
         expect(screen.getByText('Kein Ausweisdokument hinterlegt')).toBeInTheDocument();
+        expect(screen.getByLabelText('Ausweis hochladen'))
+            .toHaveAttribute('accept', IDENTITY_DOCUMENT_ACCEPT.join(','));
     });
 
     it('uploads the encrypted document and reports the new presence flag', async () => {

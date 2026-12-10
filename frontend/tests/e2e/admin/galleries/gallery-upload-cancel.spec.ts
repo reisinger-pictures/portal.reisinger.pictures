@@ -25,6 +25,36 @@ test.describe('Gallery web upload progress and cancel (GA-02)', () => {
         if (helper) await helper.teardown();
     });
 
+    test('photographer can start gallery upload from the labelled picker button (#400)',
+        { tag: ['@feature:admin:galleries', '@regression'] }, async ({ page }) => {
+            const auth = new AuthHelper(page);
+            await auth.login(testUser.email, testUser.password);
+
+            const galleryHelper = new GalleryHelper(page, helper);
+            const galleryName = `Visible Picker ${Math.random().toString(36).substring(2, 8)}`;
+            await galleryHelper.createAndOpenDeliveryGallery(galleryName);
+
+            const main = page.getByRole('main');
+            const picker = main.getByText('Dateien auswählen', {exact: true});
+            await expect(picker).toBeVisible();
+            const box = await picker.boundingBox();
+            expect(box).not.toBeNull();
+            expect(box?.height).toBeGreaterThanOrEqual(44);
+
+            const upload = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && response.url().endsWith('/api/management/upload'));
+            await main.locator('input[type="file"]').setInputFiles({
+                name: 'visible-picker.jpg',
+                mimeType: 'image/jpeg',
+                buffer: sampleImage,
+            });
+            expect((await upload).ok()).toBe(true);
+            await expect(main.getByTestId('gallery-upload-result-0'))
+                .toContainText('visible-picker.jpg');
+            await expect(main.getByTestId('gallery-upload-result-0')).toContainText('hochgeladen');
+        });
+
     test('photographer can abort a running upload and sees every file as aborted', { tag: ['@feature:admin:galleries'] }, async ({ page }) => {
         // Hold the upload request open so the batch is still running when
         // the cancel button is clicked. A client-side abort makes the

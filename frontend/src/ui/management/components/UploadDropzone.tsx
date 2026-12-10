@@ -31,6 +31,7 @@ export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
     // GA-02: settled uploads of the running batch, for the counter display.
     const [progress, setProgress] = useState<{done: number; total: number} | null>(null);
     const abortRef = useRef<AbortController | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
     const { showToast } = useUI();
 
     const handleWebUpload = async (files: readonly File[]) => {
@@ -136,9 +137,10 @@ export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
             >
                 <span className="iconify mdi--cloud-upload text-5xl mb-3 text-primary"></span>
                 <h3 className="font-bold text-xl mb-1"><Trans>Bilder hierher ziehen</Trans></h3>
-                <p className="text-sm opacity-70 mb-6"><Trans>oder auf den Button klicken, um Dateien auszuwählen</Trans></p>
+                <p className="text-sm opacity-70 mb-3"><Trans>oder auf den Button klicken, um Dateien auszuwählen</Trans></p>
                 
                 <input
+                    ref={fileInputRef}
                     type="file"
                     multiple
                     accept={GALLERY_IMAGE_ACCEPT.join(',')}
@@ -149,8 +151,18 @@ export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
                         void handleWebUpload(chosen);
                     }}
                     disabled={uploading}
-                    className="file-input-bordered file-input-primary file-input w-full max-w-xs"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-label={t`Dateien auswählen`}
                 />
+                <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    className="btn btn-primary min-h-11 cursor-pointer focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    <Trans>Dateien auswählen</Trans>
+                </button>
                 {uploading && (
                     <div className="mt-4 flex flex-col items-center gap-3" role="status">
                         <div className="text-primary font-bold">

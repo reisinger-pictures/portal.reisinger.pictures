@@ -257,6 +257,11 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', {lock: 'ea-month-20
             await expect(editDialog.getByTitle(`Vorschau ${oldName}`))
                 .toHaveAttribute('src', `/api/management/ea/documents/${oldId}/preview`);
 
+            const pickerLabel = editDialog.getByText('Beleg auswählen', {exact: true});
+            await expect(pickerLabel).toBeVisible();
+            const pickerBox = await pickerLabel.boundingBox();
+            expect(pickerBox).not.toBeNull();
+            expect(pickerBox?.height).toBeGreaterThanOrEqual(44);
             await editDialog.getByLabel('Beleg auswählen').setInputFiles({
                 name: newName,
                 mimeType: 'application/pdf',

@@ -441,7 +441,11 @@ Endpunkts. Siehe
   ([D-123](04-data-model.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads));
   der Speicherpfad trägt die Dokument-ID. Die Datei liegt
   im privaten Disk. Seit #183 trägt jedes Dokument
-  `ocr`: die gespeicherte Analyse (siehe unten) oder `null`, solange keine lief.
+   `ocr`: die gespeicherte Analyse (siehe unten) oder `null`, solange keine lief.
+  `POST /ea/documents` und `POST /ea/documents/ocr` behalten beide ihren
+  API-Vertrag, validieren und speichern aber über denselben internen Pfad
+  (`EaDocumentController::persistDocument`). MCP und Intake-Takeover dürfen
+  diesen serverseitigen Validierungs- und Speicherpfad nicht umgehen.
 - `GET /ea/documents/{id}/download` — authentifizierter Download,
   fremde ID → 404. `DELETE /ea/documents/{id}` löscht Metadatum, Datei und
   schreibt einen Audit-Eintrag — aber nur nach der Client-Bestätigung und nur,
@@ -1177,11 +1181,14 @@ Katalog (keine hartcodierte Kategorie). Neue Anlagegüter übernehmen den
 Kategorievorschlag, sofern nichts anderes angegeben wird.
 `GET /ea/assets/{id}/plan` liefert `{asset}` mit den Jahreszeilen und den
 Belegverknüpfungen des Stamms (brand-scoped; fremde ID → 404).
-`POST /ea/assets/{id}/documents` mit `{document_id}` verknüpft einen
-vorhandenen Beleg einmal am Stamm (201 bei neuer Pivot, 200 mit
+`POST /ea/assets/{id}/documents` mit `{document_id}` verknüpft ausschließlich
+einen bereits hochgeladenen Beleg einmal am Stamm (201 bei neuer Pivot, 200 mit
 `already_linked: true` bei Wiederholung; Audit `document_attached` nur
 neu); `DELETE /ea/assets/{id}/documents/{documentId}` löst die Verknüpfung
 wieder (Audit `document_detached` nur bei tatsächlich gelöschter Pivot).
+Für „Datei + neues Anlagegut" ist der kanonische Pfad der Dokument-Upload mit
+`asset_id`; ein separater Upload gefolgt von `document_id`-Attach ist dafür
+nicht erforderlich.
 
 **Belegnummer und Lieferantennummer (#211, #384/V104).** `invoice_no` ist
 **nullable**: ein neues Anlagegut entsteht ohne Nummer (`asset.invoice_no ===

@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import {
+    IDENTITY_DOCUMENT_ACCEPT,
+    IDENTITY_DOCUMENT_IMAGE_MIME_TYPES,
     IDENTITY_DOCUMENT_MAX_BYTES,
+} from '../logic/identityDocumentRules';
+import {
     identityRejectionMessage,
     identityRejectionReason,
     uploadIdentityDocument,
@@ -126,7 +130,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                         id="contract-identity-document"
                         type="file"
                         required
-                        accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
+                        accept={IDENTITY_DOCUMENT_ACCEPT.join(',')}
                         className="peer sr-only"
                         onChange={event => {
                             void handleFileChange(event.target.files?.[0] ?? null);
@@ -141,7 +145,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                     <input
                         id="contract-identity-document-camera"
                         type="file"
-                        accept="image/*"
+                        accept={IDENTITY_DOCUMENT_IMAGE_MIME_TYPES.join(',')}
                         capture="environment"
                         className="peer sr-only"
                         aria-label={t`Mit Kamera fotografieren`}

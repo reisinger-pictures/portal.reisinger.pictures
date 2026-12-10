@@ -1,7 +1,10 @@
 import { t } from '@lingui/core/macro';
 import { apiUpload } from '../api';
 
-export const IDENTITY_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+export {
+    IDENTITY_DOCUMENT_ACCEPT,
+    IDENTITY_DOCUMENT_MAX_BYTES,
+} from './identityDocumentRules';
 
 export interface VerifiedIdentityDocument {
     id: string | number;

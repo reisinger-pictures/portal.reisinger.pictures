@@ -32,6 +32,15 @@ Verträge sind nicht mehr strikt 1:1, sondern 1:n (Vertrag zu Unterzeichnern).
 
 ### Ausweisdokument: Upload, lokales OCR und Sign-Sperre (#344)
 
+Die Signieransicht bietet immer sichtbare, beschriftete Einstiege für den
+Datei-Picker und die Kamera; beide verwenden dieselbe Vorschau-, Größen- und
+Upload-Prüfung. Auf Mobilgeräten ist der Picker-/Kamera-Button der primäre Weg
+und hat mindestens 44 px Tap-Höhe. Kunden-Ausweis, Model-Altersnachweis und
+Vertrags-Ausweis verwenden dieselbe Frontend-Accept-/10-MiB-Regel
+(`identityDocumentRules.ts`) sowie die Backend-Regel
+`IdentityDocumentRules`. Ihre Metadaten und Verschlüsselungshüllen bleiben
+getrennt: `ModelFileStore` und `BoundFileEncryption` sind nicht austauschbar.
+
 * `contracts.identity_document_required = true` ist eine harte, **serverseitige** Sign-Bedingung. `ContractJoinController::sign()` prüft innerhalb des Signatur-Transaktionsblocks nach Signer-Lock, Verfügbarkeit und Content-Version, aber vor dem Status-Update: `ContractIdentityVerificationService::hasValidDocument($lockedSigner)` muss eine `verified`-Zeile mit `checked_at >= now() - ContractIdentityVerificationService::VALID_FOR_HOURS` (24 Stunden) finden. Andernfalls HTTP **422** mit `Ohne gültigen Ausweis ist keine Unterschrift möglich. Bitte laden Sie zuerst ein Ausweisdokument hoch.`; der Signer bleibt `joined`, es gibt keinen Audit-Eintrag und keine Mail. Ein deaktivierter Frontend-Button ist nur UX und nie die Autorität. Ohne Flag bleibt der Sign-Ablauf unverändert.
 * `POST /api/contracts/sign/{personalToken}/identity-document` (`api.contracts.sign.identity-document`, `throttle:20,1`) ist öffentlich und ausschließlich über den persönlichen Token des Signers adressierbar. Unbekannter Token → 404 `Ungültiger persönlicher Link`; nicht öffentlich verfügbarer Vertrag → dieselbe 410 wie `sign`; bereits `signed` → 409. Ohne Flag antwortet der Endpunkt 422 mit `reason: not_required`: ohne Pflicht besteht kein Zweck zur Speicherung eines Ausweisbilds. Fremde Verträge/Marken sind über den Token nicht erreichbar; das Raten einer Identität aus E-Mail, Rolle oder `stage_name` ist untersagt.
 * Vor dem OCR gelten: Datei vorhanden und `isValid`, **echter** MIME-Typ per `finfo` aus den Bytes (nicht Client-MIME/Dateiname) in `image/png|image/jpeg|image/webp|application/pdf`, höchstens 10 MB. Verstöße → 422 mit deutschem Text und `reason: mime` bzw. `too_large`. OCR läuft lokal über `EaReceiptOcrService::inspectImage()/inspectPdf()` (Tesseract `deu`, Poppler); kein HTTP-Fallback und keine neuen Binaries. Typisierte OCR-Gründe werden unverändert durchgereicht (`mime|raster|too_large|environment|no_text`), danach folgen `name_mismatch`, `birthdate_invalid`, `underage`. Der `EaReceiptOcrService` akzeptiert Test-Closures (`runner`/`rasteriser`/`textExtractor`); Tests kommen ohne Tesseract aus.

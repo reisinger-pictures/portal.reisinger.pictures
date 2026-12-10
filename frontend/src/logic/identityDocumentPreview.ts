@@ -7,6 +7,7 @@
  * revokes when the preview is replaced, closed or unmounted. Nothing in this
  * module touches a DOM global at import time.
  */
+import {IDENTITY_DOCUMENT_MIME_TO_EXTENSION} from './identityDocumentRules';
 
 export type IdentityDocumentKind = 'image' | 'pdf' | 'unknown';
 
@@ -38,21 +39,15 @@ export interface IdentityDocumentPreviewInput {
     mime?: string;
 }
 
-const MIME_TO_EXTENSION: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/jpg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'application/pdf': 'pdf',
-};
-
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 const KNOWN_EXTENSIONS = [...IMAGE_EXTENSIONS, 'pdf'];
 
 /** MIME first, filename extension as a fallback; both are lower-cased. */
 export function classifyIdentityDocument(mime: string, filename: string): IdentityDocumentInfo {
     const cleanMime = mime.split(';', 1)[0]?.trim().toLowerCase() ?? '';
-    const fromMime = MIME_TO_EXTENSION[cleanMime] ?? '';
+    const fromMime = IDENTITY_DOCUMENT_MIME_TO_EXTENSION[
+        cleanMime as keyof typeof IDENTITY_DOCUMENT_MIME_TO_EXTENSION
+    ] ?? '';
     const rawExtension = filename.includes('.') ? filename.split('.').pop()?.toLowerCase() ?? '' : '';
     const fromName = rawExtension === 'jpeg'
         ? 'jpg'

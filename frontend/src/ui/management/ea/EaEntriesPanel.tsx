@@ -542,7 +542,7 @@ export default function EaEntriesPanel({
                                 event.target.value = '';
                             }}
                         />
-                        <button type="button" className="btn btn-primary btn-sm"
+                        <button type="button" className="btn btn-primary btn-sm min-h-11"
                                 onClick={() => intakeInputRef.current?.click()}>
                             <Trans>Datei hochladen</Trans>
                         </button>

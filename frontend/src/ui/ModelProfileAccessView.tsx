@@ -12,6 +12,7 @@ import { calcAge } from '../logic/utils';
 import { QuestionField } from './ModelRegistrationView';
 import DocumentDropZone from './management/components/DocumentDropZone';
 import { selectedFileRejection } from '../logic/useDocumentDrop';
+import { IDENTITY_DOCUMENT_ACCEPT, IDENTITY_DOCUMENT_MAX_BYTES } from '../logic/identityDocumentRules';
 import {
     answersRecordFromSnapshot,
     buildProfilePhotoPayload,
@@ -38,10 +39,6 @@ import {
 interface ProfileFormValues {
     answers: AnswersRecord;
 }
-
-/** #297: mirrors the age-proof picker's `accept` and the backend's 10 MB cap. */
-const AGE_PROOF_ACCEPT = ['application/pdf', '.pdf', 'image/jpeg', '.jpg', '.jpeg', 'image/png', '.png', 'image/webp', '.webp'];
-const AGE_PROOF_MAX_BYTES = 10 * 1024 * 1024;
 
 function channelsForCarrier(key: string): string[] {
     if (key === 'email') return ['E-Mail'];
@@ -92,8 +89,8 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
     const handleAgeProofSelect = (file: File | null) => {
         if (file !== null) {
             const rejection = selectedFileRejection(file, {
-                accept: AGE_PROOF_ACCEPT,
-                maxBytes: AGE_PROOF_MAX_BYTES,
+                accept: IDENTITY_DOCUMENT_ACCEPT,
+                maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
                 rejectMessage: t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln.`,
             });
             if (rejection !== null) {
@@ -220,7 +217,7 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                         id="profile-age-proof"
                         type="file"
                         required
-                        accept={AGE_PROOF_ACCEPT.join(',')}
+                        accept={IDENTITY_DOCUMENT_ACCEPT.join(',')}
                         className="file-input file-input-bordered w-full"
                         onChange={event => {
                             handleAgeProofSelect(event.target.files?.[0] ?? null);
@@ -229,8 +226,8 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                     />
                     <DocumentDropZone
                         testId="profile-age-proof-dropzone"
-                        accept={AGE_PROOF_ACCEPT}
-                        maxBytes={AGE_PROOF_MAX_BYTES}
+                        accept={IDENTITY_DOCUMENT_ACCEPT}
+                        maxBytes={IDENTITY_DOCUMENT_MAX_BYTES}
                         onFile={handleAgeProofSelect}
                         rejectMessage={t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch.`}
                         hint={<Trans>JPG, PNG, WebP oder PDF, max. 10 MB.</Trans>}

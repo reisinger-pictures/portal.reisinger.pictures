@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
@@ -17,18 +17,8 @@ import {
 } from '../../../logic/useEa';
 import { isImageDocument } from './eaDocumentPreview';
 import { kzFromE1a } from './kindCode';
-import DocumentDropZone from '../components/DocumentDropZone';
-import {
-    createPreviewUrl, EA_DOCUMENT_MAX_BYTES, isEaDocumentTooLarge, revokePreviewUrl,
-} from '../../../logic/useEaDocumentIntake';
-import { documentTooLargeMessage } from '../../../logic/useDocumentDrop';
-
-/** #297: same types as the receipt picker's `accept`. */
-const RECEIPT_ACCEPT = ['application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg'];
-
-/** #298: local replacement files are previewed before the save takes effect. */
-const isPdfReceiptFile = (file: File): boolean =>
-    file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+import { createPreviewUrl, revokePreviewUrl } from '../../../logic/useEaDocumentIntake';
+import EaReceiptPicker from './EaReceiptPicker';
 
 /** BE-02: ganze Cent als deutscher Euro-Text für die Erfolgsmeldung. */
 const euroText = (cents: number): string => {
@@ -146,10 +136,8 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     // Erst beim Speichern werden Datei und/oder Löschen wirksam.
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
     const [receiptPreviewUrl, setReceiptPreviewUrl] = useState('');
-    const [sizeError, setSizeError] = useState<string | null>(null);
     const [removeReceipt, setRemoveReceipt] = useState(false);
     const receiptInputId = useId();
-    const receiptInputRef = useRef<HTMLInputElement>(null);
     const {data: reference} = useEaReference();
     const {data: documentsData} = useEaDocuments(entry.year);
     const currentDocument = linkedDocument(documentsData?.documents, entry);
@@ -233,22 +221,13 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     // #233: eine neue Datei ersetzt eine markierte Entfernung und umgekehrt —
     // nie werden beide Operationen für denselben Speichervorgang gemeldet.
     const chooseReceiptFile = (file: File | null) => {
-        // #298: der Picker darf die 10-MiB-Grenze des Drops nicht umgehen.
-        if (file !== null && isEaDocumentTooLarge(file)) {
-            setSizeError(documentTooLargeMessage(EA_DOCUMENT_MAX_BYTES));
-            return;
-        }
-        setSizeError(null);
         revokePreviewUrl(receiptPreviewUrl);
         setReceiptFile(file);
         setReceiptPreviewUrl(file === null ? '' : createPreviewUrl(file));
         if (file !== null) setRemoveReceipt(false);
     };
 
-    const clearReceiptFile = () => {
-        chooseReceiptFile(null);
-        if (receiptInputRef.current !== null) receiptInputRef.current.value = '';
-    };
+    const clearReceiptFile = () => chooseReceiptFile(null);
 
     const toggleRemoveReceipt = (checked: boolean) => {
         setRemoveReceipt(checked);
@@ -410,7 +389,6 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const dateMax = storedDate > todayIso ? storedDate : todayIso;
     // Lingui-Makros brauchen eine einfache Variable, keinen Property-Zugriff.
     const currentDocumentName = currentDocument?.original_name ?? '';
-    const selectedReceiptFileName = receiptFile?.name ?? '';
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -575,22 +553,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                         <p className="text-xs opacity-70 mt-1">{currentDocument.original_name}</p>
                                     </div>
                                 )}
-                                <div className="mt-2 flex flex-wrap items-center gap-2">
-                                    <input ref={receiptInputRef} id={receiptInputId} type="file"
-                                           accept=".pdf,image/png,image/jpeg" className="peer sr-only"
-                                           onChange={(event) => chooseReceiptFile(event.target.files?.[0] ?? null)}/>
-                                    <label htmlFor={receiptInputId}
-                                           className="btn btn-outline btn-sm cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
-                                        <Trans>Beleg auswählen</Trans>
-                                    </label>
-                                    {receiptFile !== null && (
-                                        <>
-                                            <span className="text-xs opacity-70" aria-live="polite">{receiptFile.name}</span>
-                                            <button type="button" className="btn btn-ghost btn-xs" onClick={clearReceiptFile}>
-                                                <Trans>Auswahl entfernen</Trans>
-                                            </button>
-                                        </>
-                                    )}
+                                <div className="mt-2">
                                     {currentDocument !== null && (
                                         <label className="label cursor-pointer justify-start gap-2">
                                             <input type="checkbox" className="checkbox checkbox-sm"
@@ -600,29 +563,17 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                         </label>
                                     )}
                                 </div>
-                                {receiptFile !== null && (
-                                    <div className="mt-2" data-testid="ea-entry-edit-receipt-preview">
-                                        {isPdfReceiptFile(receiptFile) ? (
-                                            <iframe src={receiptPreviewUrl} title={t`Vorschau ${selectedReceiptFileName}`}
-                                                    className="h-48 w-full rounded-box border border-base-300"/>
-                                        ) : (
-                                            <img src={receiptPreviewUrl} alt={t`Vorschau ${selectedReceiptFileName}`}
-                                                 className="max-h-48 w-full rounded-box border border-base-300 object-contain"/>
-                                        )}
-                                    </div>
-                                )}
-                                <DocumentDropZone
-                                    testId="ea-entry-receipt-dropzone"
-                                    accept={RECEIPT_ACCEPT}
-                                    onFile={chooseReceiptFile}
-                                    maxBytes={EA_DOCUMENT_MAX_BYTES}
-                                    rejectMessage={t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`}
+                                <EaReceiptPicker
+                                    file={receiptFile}
+                                    previewUrl={receiptPreviewUrl}
+                                    inputId={receiptInputId}
+                                    dropTestId="ea-entry-receipt-dropzone"
+                                    onSelect={chooseReceiptFile}
+                                    onRemove={clearReceiptFile}
                                     hint={<Trans>Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchung speichern".</Trans>}
-                                    className="mt-2 w-full"
+                                    previewTestId="ea-entry-edit-receipt-preview"
+                                    className="mt-2"
                                 />
-                                {sizeError && (
-                                    <p className="alert alert-error mt-2 text-xs" role="alert">{sizeError}</p>
-                                )}
                                 {currentDocument !== null && receiptNumberChanged && receiptFile === null && (
                                     <p className="text-xs text-warning-strong mt-2" role="status">
                                         <Trans>Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer.</Trans>

@@ -8,6 +8,7 @@ import GuestLayout from './components/GuestLayout';
 import ErrorMessage from './components/ErrorMessage';
 import DocumentDropZone from './management/components/DocumentDropZone';
 import { selectedFileRejection } from '../logic/useDocumentDrop';
+import { IDENTITY_DOCUMENT_ACCEPT, IDENTITY_DOCUMENT_MAX_BYTES } from '../logic/identityDocumentRules';
 import { useModelRegistration } from '../logic/useModelRegistration';
 import { calcAge } from '../logic/utils';
 import {
@@ -43,9 +44,7 @@ import {
 } from '../logic/modelRegistration';
 
 /** #297: mirrors the native `accept` attributes and the backend's 10 MB cap. */
-const AGE_PROOF_ACCEPT = ['application/pdf', '.pdf', 'image/jpeg', '.jpg', '.jpeg', 'image/png', '.png', 'image/webp', '.webp'];
 const PHOTO_ACCEPT = ['image/jpeg', '.jpg', '.jpeg', 'image/png', '.png', 'image/webp', '.webp'];
-const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
  * A 422 from the backend carries Laravel's `{errors: {key: [msg]}}` payload.
@@ -334,7 +333,7 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
         for (const file of files) {
             const rejection = selectedFileRejection(file, {
                 accept: PHOTO_ACCEPT,
-                maxBytes: UPLOAD_MAX_BYTES,
+                maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
                 rejectMessage: t`Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln.`,
             });
             if (rejection !== null) {
@@ -437,7 +436,7 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
             <DocumentDropZone
                 testId={`${inputId}-dropzone`}
                 accept={PHOTO_ACCEPT}
-                maxBytes={UPLOAD_MAX_BYTES}
+                maxBytes={IDENTITY_DOCUMENT_MAX_BYTES}
                 disabled={remaining <= 0}
                 onFile={(file) => addPhotos([file])}
                 rejectMessage={t`Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch.`}
@@ -562,8 +561,8 @@ function PersonBlock({
     const handleAgeProofChange = (file: File | null, onFieldChange: (value: File | null) => void) => {
         if (file !== null) {
             const rejection = selectedFileRejection(file, {
-                accept: AGE_PROOF_ACCEPT,
-                maxBytes: UPLOAD_MAX_BYTES,
+                accept: IDENTITY_DOCUMENT_ACCEPT,
+                maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
                 rejectMessage: t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln.`,
             });
             if (rejection !== null) {
@@ -708,7 +707,7 @@ function PersonBlock({
                                         id={`${idPrefix}-age-proof`}
                                         type="file"
                                         required={ageProofRequired}
-                                        accept={AGE_PROOF_ACCEPT.join(',')}
+                                        accept={IDENTITY_DOCUMENT_ACCEPT.join(',')}
                                         className={`file-input file-input-bordered w-full ${fieldError(errors, `persons.${index}.age_proof`) ? 'file-input-error' : ''}`}
                                         onChange={event => {
                                             handleAgeProofChange(event.target.files?.[0] ?? null, field.onChange);
@@ -720,8 +719,8 @@ function PersonBlock({
                                     )}
                                     <DocumentDropZone
                                         testId={`${idPrefix}-age-proof-dropzone`}
-                                        accept={AGE_PROOF_ACCEPT}
-                                        maxBytes={UPLOAD_MAX_BYTES}
+                                        accept={IDENTITY_DOCUMENT_ACCEPT}
+                                        maxBytes={IDENTITY_DOCUMENT_MAX_BYTES}
                                         onFile={(file) => handleAgeProofChange(file, field.onChange)}
                                         rejectMessage={t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch.`}
                                         hint={<Trans>JPG, PNG, WebP oder PDF, max. 10 MB.</Trans>}

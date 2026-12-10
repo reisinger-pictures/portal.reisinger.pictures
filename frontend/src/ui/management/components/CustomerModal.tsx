@@ -15,7 +15,10 @@ import {
     type IdentityDocumentPreview,
 } from '../../../logic/identityDocumentPreview';
 import { saveDownloadedFile } from '../../../logic/saveDownloadedFile';
-import { IDENTITY_DOCUMENT_MAX_BYTES } from '../../../logic/contractIdentityUpload';
+import {
+    IDENTITY_DOCUMENT_ACCEPT,
+    IDENTITY_DOCUMENT_MAX_BYTES,
+} from '../../../logic/identityDocumentRules';
 import { selectedFileRejection } from '../../../logic/useDocumentDrop';
 import { formatGermanDate, isValidIsoDate, parseGermanDate } from './germanDateInput';
 
@@ -37,11 +40,6 @@ const createCustomerSchema = () => z.object({
 });
 
 type CustomerFormValues = z.infer<ReturnType<typeof createCustomerSchema>>;
-
-/** #399/R7: same types as the picker's `accept` and the server identity rules. */
-const IDENTITY_DOCUMENT_ACCEPT = [
-    'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg', 'image/webp', '.webp', 'application/pdf', '.pdf',
-];
 
 interface Props {
     isOpen: boolean;
@@ -396,7 +394,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                         id={identityInputId}
                                         type="file"
                                         className="sr-only"
-                                        accept="image/png,image/jpeg,image/webp,application/pdf"
+                                        accept={IDENTITY_DOCUMENT_ACCEPT.join(',')}
                                         disabled={identityUploading}
                                         onChange={(e) => {
                                             const file = e.target.files?.[0];

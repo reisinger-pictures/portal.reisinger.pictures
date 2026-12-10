@@ -362,6 +362,9 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
         const upload = page.locator('main').getByTestId('projects-board-offer-upload');
         await expect(upload).toBeVisible({ timeout: 15000 });
         await expect(upload).toContainText('Angebot importieren (.pdf)');
+        const uploadBox = await upload.boundingBox();
+        expect(uploadBox).not.toBeNull();
+        expect(uploadBox?.height).toBeGreaterThanOrEqual(44);
         await page.locator('main').getByTestId('projects-board-offer-file').setInputFiles({
             name: 'angebot.pdf',
             mimeType: 'application/pdf',

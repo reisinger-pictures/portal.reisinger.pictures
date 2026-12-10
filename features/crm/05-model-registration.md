@@ -147,6 +147,12 @@ manager_index                    Index der Managerperson (default 0)
 422-Feld-Key `persons.<i>.photos`). Nicht-sequelle Foto-Indizes sind erlaubt;
 Metadaten und Datei werden über denselben Index verknüpft.
 
+The registration and profile-access age-proof controls keep a labelled native
+file picker visible alongside drag-and-drop. Both entry paths use the same
+accepted set (JPG/JPEG, PNG, WebP, PDF), 10 MiB pre-check, and upload pipeline;
+the picker is primary on touch devices and has a minimum 44 px tap target. The
+backend remains authoritative and keeps its server-side validation.
+
 Validierungsfehler kommen mit präfixierten Keys zurück, z. B.
 `persons.0.answers.last_name`, `persons.1.age_proof`,
 `persons.0.photos`, `persons.0.photos.0.is_primary`.

@@ -5,6 +5,10 @@ import {renderWithProviders} from '../../test-setup';
 import ContractSignView from '../ContractSignView';
 import {fetchSignContract, submitSign, type SignContractResponse} from '../../logic/useContractJoin';
 import {uploadIdentityDocument} from '../../logic/contractIdentityUpload';
+import {
+    IDENTITY_DOCUMENT_ACCEPT,
+    IDENTITY_DOCUMENT_IMAGE_MIME_TYPES,
+} from '../../logic/identityDocumentRules';
 
 vi.mock('react-router-dom', () => ({
     useParams: () => ({token: 'identity-token'}),
@@ -75,6 +79,10 @@ describe('ContractSignView identity document gate', () => {
 
         expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
         expect(screen.getByText('Datei auswählen')).toBeInTheDocument();
+        expect(screen.getByLabelText('Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)'))
+            .toHaveAttribute('accept', IDENTITY_DOCUMENT_ACCEPT.join(','));
+        expect(screen.getByLabelText('Mit Kamera fotografieren'))
+            .toHaveAttribute('accept', IDENTITY_DOCUMENT_IMAGE_MIME_TYPES.join(','));
         expect(screen.getByText('Keine Datei ausgewählt')).toBeInTheDocument();
         expect(screen.queryByText(/Choose File/)).not.toBeInTheDocument();
         expect(screen.queryByText(/No file chosen/)).not.toBeInTheDocument();

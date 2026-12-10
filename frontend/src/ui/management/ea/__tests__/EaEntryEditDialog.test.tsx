@@ -14,6 +14,7 @@ import {
     type EaReference,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import {EA_DOCUMENT_ACCEPT} from '../../../../logic/eaUpload';
 import { UIContext, type UIContextType } from '../../../components/UIContext';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaEntryEditDialog from '../EaEntryEditDialog';
@@ -454,6 +455,10 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         const frame = within(section).getByTitle('Vorschau alter-beleg.pdf');
         expect(frame.tagName).toBe('IFRAME');
         expect(frame).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
+        expect(within(section).getByLabelText('Beleg auswählen'))
+            .toHaveAttribute('accept', EA_DOCUMENT_ACCEPT.join(','));
+        expect(within(section).getByText('Beleg auswählen').closest('label'))
+            .toHaveClass('min-h-11');
         expect(within(section).getByText('Beleg auswählen')).toBeVisible();
         expect(within(section).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'})).not.toBeChecked();
     });

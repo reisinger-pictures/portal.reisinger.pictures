@@ -15,6 +15,8 @@ interface Props {
     inputId: string;
     dropTestId: string;
     onSelect: (file: File | null) => void;
+    /** Override the default clear-selection action for flows with owned cleanup. */
+    onRemove?: () => void;
     hint: ReactNode;
     previewTestId?: string;
     className?: string;
@@ -29,10 +31,10 @@ const isPdfFile = (file: File): boolean =>
  * file is shown as a local preview before anything is uploaded.
  */
 export default function EaReceiptPicker({
-    file, previewUrl, inputId, dropTestId, onSelect, hint,
+    file, previewUrl, inputId, dropTestId, onSelect, onRemove, hint,
     previewTestId = 'ea-receipt-preview', className = '',
 }: Props) {
-    const [sizeError, setSizeError] = useState<string | null>(null);
+    const [selectionError, setSelectionError] = useState<string | null>(null);
     const fileName = file?.name ?? '';
     const select = (file: File | null) => {
         // #298/#399-R7: der native Picker darf weder die Accept-Liste noch die
@@ -44,12 +46,20 @@ export default function EaReceiptPicker({
                 rejectMessage: t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`,
             });
             if (rejection !== null) {
-                setSizeError(rejection);
+                setSelectionError(rejection);
                 return;
             }
         }
-        setSizeError(null);
+        setSelectionError(null);
         onSelect(file);
+    };
+    const remove = () => {
+        setSelectionError(null);
+        if (onRemove !== undefined) {
+            onRemove();
+        } else {
+            onSelect(null);
+        }
     };
 
     return (
@@ -60,16 +70,20 @@ export default function EaReceiptPicker({
                     type="file"
                     accept={EA_DOCUMENT_ACCEPT.join(',')}
                     className="peer sr-only"
-                    onChange={(event) => select(event.target.files?.[0] ?? null)}
+                    onChange={(event) => {
+                        const selected = event.target.files?.[0] ?? null;
+                        event.target.value = '';
+                        select(selected);
+                    }}
                 />
                 <label htmlFor={inputId}
-                       className="btn btn-outline btn-sm cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                       className="btn btn-outline btn-sm min-h-11 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                     <Trans>Beleg auswählen</Trans>
                 </label>
                 {file !== null && (
                     <>
                         <span className="text-xs opacity-70" aria-live="polite">{fileName}</span>
-                        <button type="button" className="btn btn-ghost btn-xs" onClick={() => onSelect(null)}>
+                        <button type="button" className="btn btn-ghost btn-xs min-h-11" onClick={remove}>
                             <Trans>Auswahl entfernen</Trans>
                         </button>
                     </>
@@ -95,8 +109,8 @@ export default function EaReceiptPicker({
                 hint={hint}
                 className="mt-2 w-full"
             />
-            {sizeError && (
-                <p className="alert alert-error mt-2 text-xs" role="alert">{sizeError}</p>
+            {selectionError && (
+                <p className="alert alert-error mt-2 text-xs" role="alert">{selectionError}</p>
             )}
         </div>
     );

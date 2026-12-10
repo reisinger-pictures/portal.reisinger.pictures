@@ -31,6 +31,13 @@ describe('UploadDropzone', () => {
         );
         const input = container.querySelector('input[type="file"]');
         expect(input).not.toBeNull();
+        const picker = screen.getByText('Dateien auswählen');
+        expect(picker).toBeVisible();
+        expect(picker).toHaveClass('min-h-11');
+        const openPicker = vi.spyOn(input as HTMLInputElement, 'click');
+        fireEvent.click(picker);
+        expect(openPicker).toHaveBeenCalledTimes(1);
+        openPicker.mockRestore();
 
         const file = new File(['image'], 'photo.jpg', {type: 'image/jpeg'});
         await user.upload(input as HTMLInputElement, file);

@@ -41,6 +41,11 @@ status: active
 
 The authenticated upload endpoint applies the photographer-role guard first: an actor without the photographer role receives the photographer 403 before any gallery is resolved, so the check reveals nothing about gallery existence. After that guard, a gallery of a foreign brand is answered with the unchanged 404 `Galerie nicht gefunden`, and gallery authorization runs through `AuthorizationService::canManageGallery()`.
 
+The gallery upload surface always keeps a labelled **„Dateien auswählen"**
+picker entry visible beside its drop guidance. It starts the same sequential,
+per-file validation and upload pipeline as drag-and-drop; the picker is the
+primary route on touch devices. The visible button has a minimum 44 px tap
+target, is keyboard-accessible, and opens the native file input.
 
 ## 4. Metadata Application & Gallery Defaults
 - **Upload Time:** Gallery metadata defaults (e.g., `default_city`) are copied directly to the `Photo` database row during upload if the original image lacks EXIF/IPTC data.

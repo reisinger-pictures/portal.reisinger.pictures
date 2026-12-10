@@ -283,7 +283,7 @@ export default function EaMonthlySignatureUploadDialog({
                             </p>
                         </li>
                         <li>
-                            <button type="button" className="btn btn-primary btn-sm"
+                            <button type="button" className="btn btn-primary btn-sm min-h-11"
                                     data-testid="ea-monthly-signature-upload"
                                     disabled={isWorking || correctionBlocked}
                                     aria-describedby={correctionBlocked ? `${titleId}-correction-missing` : undefined}

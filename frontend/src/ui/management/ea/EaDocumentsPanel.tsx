@@ -156,7 +156,7 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
                 required
             />
             <label htmlFor={signedInputId}
-                   className="btn btn-outline btn-xs cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                   className="btn btn-outline btn-xs min-h-11 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                 <Trans>Signiertes PDF auswählen</Trans>
             </label>
             <DocumentDropZone
@@ -1775,7 +1775,7 @@ export default function EaDocumentsPanel({
                                 }} required/>
                             <label
                                 htmlFor={fileInputId}
-                                className="btn btn-outline btn-sm w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                                className="btn btn-outline btn-sm min-h-11 w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                                 <Trans>Datei auswählen</Trans>
                             </label>
                             <DocumentDropZone
@@ -1901,7 +1901,7 @@ export default function EaDocumentsPanel({
                         />
                         <label
                             htmlFor={csvInputId}
-                            className="btn btn-outline btn-sm w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+                            className="btn btn-outline btn-sm min-h-11 w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
                         >
                             <Trans>CSV-Datei auswählen</Trans>
                         </label>

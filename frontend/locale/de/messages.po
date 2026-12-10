@@ -4626,6 +4626,10 @@ msgstr "Datei"
 msgid "Datei auswählen"
 msgstr "Datei auswählen"
 
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "Dateien auswählen"
+msgstr "Dateien auswählen"
+
 #. placeholder {0}: formatFileSizeMb(file.size)
 #: src/ui/ContractIdentityUpload.tsx
 #~ msgid "Datei bereit zur Prüfung ({0}, höchstens 10 MB)."
