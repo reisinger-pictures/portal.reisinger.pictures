@@ -140,7 +140,8 @@ export default function LicenseSelectorCard({photo}: LicenseSelectorCardProps) {
                                        }}/>
                                 <div className="flex-1">
                                     <div className="font-bold text-sm flex flex-wrap items-center gap-2">
-                                        {uc.name}
+                                        {/* Own element: exact-text locators (E2E) match the catalog name alone; the badge is a sibling, not part of the name. */}
+                                        <span>{uc.name}</span>
                                         {/* KK-05: which resolution this use case actually downloads (flatrate_tier). */}
                                         <ResolutionTierBadge tier={uc.flatrate_tier} />
                                     </div>

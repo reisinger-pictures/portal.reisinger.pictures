@@ -321,4 +321,19 @@ describe('LicenseSelectorCard', () => {
         expect(screen.getByText('Web-Nutzung').closest('label')).toHaveTextContent('Enthalten: Web & Social');
         expect(screen.getByText('Print').closest('label')).toHaveTextContent('Enthalten: Print (A4)');
     });
+
+    it('keeps each use-case name as its own exact-text element beside the resolution badge', () => {
+        renderCard();
+
+        // The E2E cart flow selects a scope licence by exact text
+        // (getByText(name, {exact: true}) in cart-pricing-coupons.spec.ts).
+        // That matches an element whose whole text is the catalog name, so
+        // the badge must be a sibling of the name, never merged into the
+        // name element's text (e.g. "Web & SocialEnthalten: Web & Social").
+        for (const [name, badge] of [['Web-Nutzung', 'Enthalten: Web & Social'], ['Print', 'Enthalten: Print (A4)']] as const) {
+            const nameElement = screen.getByText(name);
+            expect(nameElement.textContent).toBe(name);
+            expect(nameElement.closest('label')).toHaveTextContent(badge);
+        }
+    });
 });
