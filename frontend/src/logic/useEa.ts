@@ -1834,6 +1834,40 @@ export interface EaIntakeFingerprint {
     pre_marker_sha256: string;
 }
 
+/** #403: eine mit dem Beleg verknüpfte Buchung in der Duplikat-Vorschau (Beträge in ganzen Cent). */
+export interface EaSimilarLinkedEntry {
+    id: number;
+    year: number;
+    month: number;
+    amount_cents: number;
+    receipt_no: string | null;
+    category: string | null;
+}
+
+/**
+ * #403: ein vorhandener, ähnlicher Beleg aus dem nebenwirkungsfreien
+ * classify-Pfad (brand-scoped). `reasons` nennt die Signale als Codes —
+ * die deutsche Anzeige entscheidet die UI (Lingui). `weak` ist nur ein
+ * Hinweis (`requires_choice: false`); alle übrigen Stufen bieten die Auswahl.
+ */
+export interface EaSimilarDocument {
+    id: number;
+    original_name: string;
+    year: number;
+    month: number | null;
+    receipt_no: string | null;
+    size_bytes?: number;
+    sha256_match: boolean;
+    text_score: number | null;
+    amount_cents: number | null;
+    similarity: 'exact' | 'very_likely' | 'similar' | 'weak';
+    reasons: string[];
+    requires_choice: boolean;
+    month_locked?: boolean;
+    linked_entry_ids: number[];
+    linked_entries: EaSimilarLinkedEntry[];
+}
+
 /** #296: OCR-Werte sind ausschließlich Vorschläge, nie Buchungsquelle. */
 export interface EaIntakeSuggestions {
     is_suggestion: true;
@@ -1866,6 +1900,8 @@ export type EaIntakeDecision =
         suggestions?: EaIntakeSuggestions;
         reason?: string;
         reason_code?: string;
+        /** #403: ähnliche vorhandene Belege desselben Brands (nur Hinweis/Auswahl, nie ein stilles Verwerfen). */
+        similar_documents?: EaSimilarDocument[];
     };
 
 export interface EaIntakeTakeoverResult {

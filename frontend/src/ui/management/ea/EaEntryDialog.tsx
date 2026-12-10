@@ -69,6 +69,12 @@ export interface EaEntryDraft {
     sourceFileName?: string;
     file?: File;
     date?: string;
+    /**
+     * #403: Nutzer hat in der Duplikat-Vorschau „bestehende verwenden" gewählt.
+     * Die Buchung verknüpft über ihre Belegnummer mit diesem vorhandenen Beleg;
+     * es wird keine zweite Datei hochgeladen und kein zweites Dokument erzeugt.
+     */
+    existingDocumentId?: number;
 }
 
 
@@ -176,7 +182,11 @@ export default function EaEntryDialog({
     // eine ausdrückliche Bestätigung. Ein geprüfter Beleg wird nicht erneut
     // hochgeladen.
     const [svAnalysis, setSvAnalysis] = useState<EaOcrAnalysis | null>(null);
-    const [receiptDocumentId, setReceiptDocumentId] = useState<number | null>(null);
+    // #403: ein gewählter vorhandener Beleg zählt als geprüfter Beleg — das
+    // Speichern lädt dann nichts erneut hoch (Datei bleibt bewusst leer).
+    const [receiptDocumentId, setReceiptDocumentId] = useState<number | null>(
+        draft?.existingDocumentId ?? null,
+    );
     const [svUploading, setSvUploading] = useState(false);
     const [svError, setSvError] = useState<string | null>(null);
     const [deviationConfirmed, setDeviationConfirmed] = useState(false);
@@ -586,6 +596,11 @@ export default function EaEntryDialog({
                     <p className="opacity-70">
                         <Trans>Wählen Sie einen Beleg aus oder legen Sie ihn hier ab. Die Vorschau erscheint vor dem Speichern; hochgeladen wird erst mit „Buchung speichern".</Trans>
                     </p>
+                    {draft?.existingDocumentId !== undefined && (
+                        <p className="alert alert-info mt-2" role="status" data-testid="ea-entry-existing-document">
+                            <Trans>Es wird der vorhandene Beleg verwendet; es wird keine zweite Datei gespeichert. Die Buchung wird über die Belegnummer mit ihm verknüpft.</Trans>
+                        </p>
+                    )}
                     <EaReceiptPicker
                         file={receiptSelection?.file ?? null}
                         previewUrl={receiptSelection?.previewUrl ?? ''}

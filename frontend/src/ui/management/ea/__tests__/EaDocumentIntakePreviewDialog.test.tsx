@@ -3,6 +3,7 @@ import {screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {renderWithProviders} from '../../../../test-setup';
 import type {EaIntakePreviewPayload} from '../../../../logic/useEaDocumentIntake';
+import type {EaSimilarDocument} from '../../../../logic/useEa';
 import EaDocumentIntakePreviewDialog from '../EaDocumentIntakePreviewDialog';
 
 const payload = (overrides: Partial<EaIntakePreviewPayload> = {}): EaIntakePreviewPayload => ({
@@ -55,6 +56,8 @@ function renderDialog(
     onTravel = vi.fn(),
     onAsset = vi.fn(),
     signedDocumentName: string | null = null,
+    onUseExisting = vi.fn(),
+    onKeepNew = vi.fn(),
 ) {
     renderWithProviders(
         <EaDocumentIntakePreviewDialog
@@ -65,10 +68,34 @@ function renderDialog(
             onTravel={onTravel}
             onAsset={onAsset}
             signedDocumentName={signedDocumentName}
+            onUseExisting={onUseExisting}
+            onKeepNew={onKeepNew}
         />,
     );
-    return {onClose, onTarget, onSignature, onTravel, onAsset};
+    return {onClose, onTarget, onSignature, onTravel, onAsset, onUseExisting, onKeepNew};
 }
+
+const similarDocument = (overrides: Partial<EaSimilarDocument> = {}): EaSimilarDocument => ({
+    id: 77,
+    original_name: 'lieferant-april.pdf',
+    year: 2026,
+    month: 4,
+    receipt_no: 'R-42',
+    size_bytes: 4096,
+    sha256_match: false,
+    text_score: 0.97,
+    amount_cents: 123456,
+    similarity: 'very_likely' as const,
+    reasons: ['receipt_amount_date', 'text_similarity'],
+    requires_choice: true,
+    month_locked: false,
+    linked_entry_ids: [501],
+    linked_entries: [{
+        id: 501, year: 2026, month: 4, amount_cents: 123456,
+        receipt_no: 'R-42', category: 'Software',
+    }],
+    ...overrides,
+});
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -255,5 +282,107 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         expect(screen.queryByTestId('ea-intake-action-travel')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ea-intake-action-asset')).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Abbrechen'})).toBeVisible();
+    });
+
+    it('#403 zeigt beide Spalten: vorhandene Datei mit Gründen und Buchungen gegen die neue Datei', () => {
+        const similar = similarDocument();
+        renderDialog(payload({similarDocuments: [similar]}));
+
+        expect(screen.getByTestId('ea-intake-similar')).toBeVisible();
+        expect(screen.getByTestId('ea-intake-similar-existing')).toHaveTextContent('Vorhandene Datei');
+        expect(screen.getByTestId('ea-intake-similar-new')).toHaveTextContent('Neue Datei');
+        expect(screen.getByTestId('ea-intake-similar-new')).toHaveTextContent('beleg-2026-04-14.png');
+
+        const existing = screen.getByTestId('ea-intake-similar-77');
+        expect(existing).toHaveTextContent('lieferant-april.pdf');
+        expect(existing).toHaveTextContent('04/2026');
+        expect(existing).toHaveTextContent('R-42');
+        expect(existing).toHaveTextContent(/1\.234,56/);
+        expect(existing).toHaveTextContent('Monat offen');
+        expect(screen.getByTestId('ea-intake-similar-reasons-77'))
+            .toHaveTextContent('Gleiche Belegnummer, gleicher Betrag und Datum innerhalb von 3 Tagen');
+        expect(screen.getByTestId('ea-intake-similar-reasons-77'))
+            .toHaveTextContent('Ähnlicher Inhalt (Textübereinstimmung 97 %)');
+        expect(screen.getByTestId('ea-intake-similar-linked-501')).toHaveTextContent(/1\.234,56/);
+        expect(screen.getByTestId('ea-intake-similar-linked-501')).toHaveTextContent('Software');
+    });
+
+    it('#403 „Bestehende verwenden“ meldet den Treffer und bucht ohne Datei über die vorhandene Belegnummer', async () => {
+        const user = userEvent.setup();
+        const similar = similarDocument({receipt_no: 'R-ALT-9'});
+        const {onUseExisting, onTarget} = renderDialog(payload({similarDocuments: [similar]}));
+
+        const useButton = screen.getByTestId('ea-intake-similar-use-77');
+        expect(useButton).toHaveAttribute('aria-pressed', 'false');
+        await user.click(useButton);
+
+        expect(onUseExisting).toHaveBeenCalledTimes(1);
+        expect(onUseExisting).toHaveBeenCalledWith(similar);
+        expect(useButton).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('ea-intake-similar-selected')).toHaveTextContent('keine zweite Datei gespeichert');
+
+        await user.click(screen.getByTestId('ea-intake-action-expense'));
+        expect(onTarget).toHaveBeenCalledTimes(1);
+        const draft = onTarget.mock.calls[0][1];
+        expect(draft.existingDocumentId).toBe(77);
+        expect(draft.file).toBeUndefined();
+        expect(draft.receiptNo).toBe('R-ALT-9');
+    });
+
+    it('#403 Standard ist „neue Datei behalten“ — ohne Auswahl wird die Datei wie bisher übergeben', async () => {
+        const user = userEvent.setup();
+        const similar = similarDocument();
+        const {onTarget, onKeepNew} = renderDialog(payload({similarDocuments: [similar]}));
+
+        expect(screen.getByTestId('ea-intake-action-keep-new')).toBeVisible();
+        await user.click(screen.getByTestId('ea-intake-action-expense'));
+
+        const draft = onTarget.mock.calls[0][1];
+        expect(draft.file?.name).toBe('beleg-2026-04-14.png');
+        expect(draft.existingDocumentId).toBeUndefined();
+        expect(onKeepNew).not.toHaveBeenCalled();
+    });
+
+    it('#403 „Neue Datei behalten“ nach einer Auswahl stellt die Standardwahl wieder her', async () => {
+        const user = userEvent.setup();
+        const similar = similarDocument();
+        const {onTarget, onKeepNew} = renderDialog(payload({similarDocuments: [similar]}));
+
+        await user.click(screen.getByTestId('ea-intake-similar-use-77'));
+        expect(screen.getByTestId('ea-intake-similar-selected')).toBeVisible();
+        await user.click(screen.getByTestId('ea-intake-action-keep-new'));
+
+        expect(onKeepNew).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('ea-intake-similar-selected')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-intake-similar-use-77')).toHaveAttribute('aria-pressed', 'false');
+
+        await user.click(screen.getByTestId('ea-intake-action-income'));
+        const draft = onTarget.mock.calls[0][1];
+        expect(draft.file?.name).toBe('beleg-2026-04-14.png');
+        expect(draft.existingDocumentId).toBeUndefined();
+    });
+
+    it('#403 ein schwacher Treffer ist nur ein Hinweis ohne Auswahl-Aktionen', () => {
+        const weak = similarDocument({
+            id: 78,
+            similarity: 'weak',
+            requires_choice: false,
+            reasons: ['amount_adjacent_month'],
+            text_score: null,
+            sha256_match: false,
+            linked_entry_ids: [],
+            linked_entries: [],
+            month_locked: true,
+        });
+        renderDialog(payload({similarDocuments: [weak]}));
+
+        expect(screen.getByTestId('ea-intake-similar')).toHaveTextContent('Hinweis: ähnlicher Betrag in einem Nachbarmonat');
+        expect(screen.getByTestId('ea-intake-similar-78')).toHaveTextContent('Gleicher Betrag in einem benachbarten Monat');
+        expect(screen.getByTestId('ea-intake-similar-78')).toHaveTextContent('Monat abgeschlossen');
+        expect(screen.getByTestId('ea-intake-similar-78')).toHaveTextContent('Keine verknüpfte Buchung');
+        expect(screen.queryByTestId('ea-intake-similar-use-78')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-keep-new')).not.toBeInTheDocument();
+        // Die regulären Zielaktionen bleiben verfügbar.
+        expect(screen.getByTestId('ea-intake-action-expense')).toBeVisible();
     });
 });

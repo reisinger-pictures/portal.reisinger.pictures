@@ -1620,6 +1620,16 @@ export default function EaAssetsPanel({
                     && ocrAmountCents !== asset.cost_cents)) {
                 feedbackParts.push(t`Der erkannte Betrag weicht vom Anschaffungswert ab.`);
             }
+            // #403: die Karte zeigt den Duplikat-Hinweis aus derselben classify-Antwort.
+            if (decision.kind === 'preview') {
+                const similarDocuments = decision.similar_documents ?? [];
+                const similarHit = similarDocuments.find((similar) => similar.requires_choice)
+                    ?? similarDocuments[0];
+                if (similarHit !== undefined) {
+                    const similarName = similarHit.original_name;
+                    feedbackParts.push(t`Hinweis: Die ähnliche Datei ${similarName} ist bereits vorhanden.`);
+                }
+            }
             setDropFeedbackFor(asset.id, {
                 kind: 'success',
                 text: feedbackParts.join(' '),

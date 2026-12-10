@@ -12,6 +12,7 @@ import {
     type EaIntakeFingerprint,
     type EaIntakeSuggestions,
     type EaIntakeTakeoverResult,
+    type EaSimilarDocument,
 } from './useEa';
 
 /**
@@ -103,6 +104,8 @@ export interface EaIntakePreviewPayload {
     fingerprint: EaIntakeFingerprint | null;
     /** Null means there is no unsigned EA document this signature can be uploaded to. */
     signedDocumentId: number | null;
+    /** #403: brand-scoped similar existing documents from classify; empty when none. */
+    similarDocuments?: EaSimilarDocument[];
 }
 
 export interface EaDocumentIntakeOptions {
@@ -147,6 +150,7 @@ async function routeEaIntakeFile(
         const suggestions = decision.kind === 'preview' ? (decision.suggestions ?? null) : null;
         const reason = 'reason' in decision ? (decision.reason ?? null) : null;
         const reasonCode = decision.kind === 'preview' ? (decision.reason_code ?? null) : null;
+        const similarDocuments = decision.kind === 'preview' ? (decision.similar_documents ?? []) : [];
         const fingerprint = decision.kind === 'signed_document' ? decision.fingerprint : null;
         const signedDocument = findSignedDocumentForFingerprint(documents, fingerprint);
         onPreview({
@@ -158,6 +162,7 @@ async function routeEaIntakeFile(
             reasonCode,
             fingerprint,
             signedDocumentId: signedDocument?.id ?? null,
+            similarDocuments,
         });
         return null;
     } catch (cause) {

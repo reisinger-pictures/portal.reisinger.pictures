@@ -18,6 +18,7 @@ import DocumentDropZone from '../components/DocumentDropZone';
 import {selectedFileRejection, uploadFilesSequentially, useFileSelectionGuard} from '../../../logic/useDocumentDrop';
 import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES} from '../../../logic/eaUpload';
 import {
+    classifyEaIntakeFile,
     createEaCorrectionDocument,
     createEaDocumentPositions,
     deleteEaDocument,
@@ -298,6 +299,8 @@ interface DocumentUploadResult {
     error: string | null;
     hiddenByScope: boolean;
     scopeText: string;
+    /** #403: Name einer ähnlichen vorhandenen Datei aus classify (nur Hinweis; der Upload bleibt Standard). */
+    similarName: string | null;
 }
 
 const emptySplitPosition = () => ({name: '', amountCents: '', businessShare: '100', usefulLifeYears: '', label: ''});
@@ -961,12 +964,30 @@ export default function EaDocumentsPanel({
         try {
             const results = await uploadFilesSequentially(
                 filesToProcess,
-                (chosen) => uploadEaDocument({
-                    file: chosen,
-                    year,
-                    month: submittedMonth,
-                    receipt_no: submittedReceiptNo,
-                }),
+                async (chosen) => {
+                    // #403: die Stapelform hat keine Vorschau-Auswahl je Datei;
+                    // classify liefert nur den Hinweis (Standard bleibt der Upload).
+                    // Ein fehlgeschlagener Hinweis darf den Upload nie blockieren.
+                    let similarName: string | null = null;
+                    try {
+                        const decision = await classifyEaIntakeFile(chosen);
+                        if (decision.kind === 'preview') {
+                            const similarDocuments = decision.similar_documents ?? [];
+                            const similarHit = similarDocuments.find((similar) => similar.requires_choice)
+                                ?? similarDocuments[0];
+                            similarName = similarHit?.original_name ?? null;
+                        }
+                    } catch {
+                        similarName = null;
+                    }
+                    const uploaded = await uploadEaDocument({
+                        file: chosen,
+                        year,
+                        month: submittedMonth,
+                        receipt_no: submittedReceiptNo,
+                    });
+                    return {...uploaded, similarName};
+                },
                 {
                     validate: (chosen) => {
                         const rejection = selectedFileRejection(chosen, {
@@ -995,10 +1016,11 @@ export default function EaDocumentsPanel({
                         error: result.error,
                         hiddenByScope: false,
                         scopeText: successScopeText,
+                        similarName: null,
                     };
                 }
                 anySuccess = true;
-                const {document, ocr} = result.value;
+                const {document, ocr, similarName} = result.value;
                 // Der Beleg ist gespeichert, auch wenn OCR nichts lesen konnte.
                 setOcrAnalyses((previous) => ({...previous, [document.id]: ocr}));
                 const savedMonth = document.month ?? submittedMonth;
@@ -1015,6 +1037,7 @@ export default function EaDocumentsPanel({
                     error: null,
                     hiddenByScope,
                     scopeText: successScopeText,
+                    similarName: similarName ?? null,
                 };
             });
             setUploadResults(entries);
@@ -1514,6 +1537,7 @@ export default function EaDocumentsPanel({
                                     const resultMonthLabel = result.monthLabel;
                                     const resultErrorText = result.error ?? '';
                                     const resultScopeText = result.scopeText;
+                                    const resultSimilarName = result.similarName;
                                     return (
                                         <li key={`${result.fileName}-${index}`}
                                             data-testid={`ea-document-upload-result-${index}`}
@@ -1524,6 +1548,9 @@ export default function EaDocumentsPanel({
                                                     : <Trans>„{resultFileName}“ ({resultMonthLabel}): {resultErrorText}</Trans>}
                                                 {result.ok && result.hiddenByScope && (
                                                     <> <Trans>Aktuell angezeigt: {resultScopeText}. Der Beleg ist in dieser Ansicht nicht sichtbar.</Trans></>
+                                                )}
+                                                {result.ok && resultSimilarName !== null && (
+                                                    <> <Trans>Hinweis (#403): Die ähnliche Datei {resultSimilarName} ist bereits vorhanden; diese Datei wurde zusätzlich gespeichert.</Trans></>
                                                 )}
                                             </span>
                                         </li>

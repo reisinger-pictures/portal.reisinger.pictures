@@ -1,8 +1,9 @@
-import {useId} from 'react';
+import {useId, useState, type ReactNode} from 'react';
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import {formatEuro} from '../../../logic/formatCurrency';
 import {isCalendarIsoDate} from '../../../logic/eaInputGuards';
+import type {EaSimilarDocument} from '../../../logic/useEa';
 import {
     revokePreviewUrl,
     type EaIntakePreviewPayload,
@@ -24,6 +25,10 @@ interface Props {
     onAsset: (payload: EaIntakePreviewPayload) => void;
     /** Name of the unsigned document the signature would be uploaded to. */
     signedDocumentName?: string | null;
+    /** #403: the user explicitly chose to reuse an existing similar document. */
+    onUseExisting?: (similar: EaSimilarDocument) => void;
+    /** #403: the user explicitly confirmed keeping the new file (the default). */
+    onKeepNew?: () => void;
 }
 
 const formatSize = (bytes: number): string => {
@@ -61,10 +66,18 @@ function draftFromIntakePreview(payload: EaIntakePreviewPayload): EaEntryDraft {
  * explicit action is the signature upload to a matching unsigned document.
  */
 export default function EaDocumentIntakePreviewDialog({
-    payload, onClose, onTarget, onSignature, onTravel, onAsset, signedDocumentName,
+    payload, onClose, onTarget, onSignature, onTravel, onAsset, signedDocumentName, onUseExisting, onKeepNew,
 }: Props) {
     const titleId = useId();
     const {file, previewUrl, suggestions, reason, fingerprint, signedDocumentId, decision} = payload;
+    // #403: ähnliche vorhandene Belege (brand-scoped classify-Antwort). Standard
+    // bleibt „neue Datei behalten" — die Auswahl des vorhandenen Belegs ist
+    // eine ausdrückliche, sichtbare Entscheidung, nie ein stilles Zusammenführen.
+    const similarDocuments = payload.similarDocuments
+        ?? (decision.kind === 'preview' ? (decision.similar_documents ?? []) : []);
+    const hasChoice = similarDocuments.some((similar) => similar.requires_choice);
+    const [selectedExistingId, setSelectedExistingId] = useState<number | null>(null);
+    const selectedExisting = similarDocuments.find((similar) => similar.id === selectedExistingId) ?? null;
     const isSigned = decision.kind === 'signed_document';
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     const canUploadSignature = isSigned && fingerprint !== null && signedDocumentId !== null;
@@ -80,18 +93,41 @@ export default function EaDocumentIntakePreviewDialog({
 
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: close});
 
+    const chooseExisting = (similar: EaSimilarDocument) => {
+        setSelectedExistingId(similar.id);
+        onUseExisting?.(similar);
+    };
+
+    const keepNew = () => {
+        setSelectedExistingId(null);
+        onKeepNew?.();
+    };
+
     const chooseTarget = (direction: 'expense' | 'income') => {
         revokePreviewUrl(previewUrl);
-        onTarget(direction, draftFromIntakePreview(payload));
+        const draft = draftFromIntakePreview(payload);
+        if (selectedExisting === null) {
+            onTarget(direction, draft);
+            return;
+        }
+        // #403: mit dem vorhandenen Beleg buchen — keine Datei im Entwurf, also
+        // lädt der Ziel-Dialog beim Speichern nichts hoch; die Buchung verknüpft
+        // über die Belegnummer des vorhandenen Belegs.
+        const receiptNo = selectedExisting.receipt_no?.trim() ? selectedExisting.receipt_no.trim() : draft.receiptNo;
+        onTarget(direction, {...draft, file: undefined, existingDocumentId: selectedExisting.id, receiptNo});
     };
 
     const chooseTravel = () => {
         revokePreviewUrl(previewUrl);
+        // #403: Reise/Anlagegut laden die Datei selbst hoch — dafür gilt die
+        // neue Datei; eine vorhandene Auswahl wird ausdrücklich zurückgesetzt.
+        if (selectedExistingId !== null) keepNew();
         onTravel(payload);
     };
 
     const chooseAsset = () => {
         revokePreviewUrl(previewUrl);
+        if (selectedExistingId !== null) keepNew();
         onAsset(payload);
     };
 
@@ -100,6 +136,31 @@ export default function EaDocumentIntakePreviewDialog({
         revokePreviewUrl(previewUrl);
         onSignature(signedDocumentId, file);
     };
+
+    // #403: jeder Treffer nennt sein Signal — keine Blackbox-Ähnlichkeit.
+    const reasonLabel = (code: string, similar: EaSimilarDocument): ReactNode => {
+        switch (code) {
+            case 'sha256':
+                return <Trans>Dieselbe Datei (identischer Inhalt)</Trans>;
+            case 'receipt_amount_date':
+                return <Trans>Gleiche Belegnummer, gleicher Betrag und Datum innerhalb von 3 Tagen</Trans>;
+            case 'text_similarity': {
+                const pct = similar.text_score === null ? null : Math.round(similar.text_score * 100);
+                return pct === null
+                    ? <Trans>Ähnlicher Inhalt</Trans>
+                    : <Trans>Ähnlicher Inhalt (Textübereinstimmung {pct} %)</Trans>;
+            }
+            case 'filename_size':
+                return <Trans>Gleicher Dateiname und gleiche Größe</Trans>;
+            case 'amount_adjacent_month':
+                return <Trans>Gleicher Betrag in einem benachbarten Monat</Trans>;
+            default:
+                return code;
+        }
+    };
+
+    const monthLabel = (year: number, month: number | null): string =>
+        month === null ? String(year) : `${String(month).padStart(2, '0')}/${year}`;
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -189,6 +250,141 @@ export default function EaDocumentIntakePreviewDialog({
 
                 {reason && (
                     <p className="alert alert-warning mt-3" role="status" data-testid="ea-intake-preview-reason">{reason}</p>
+                )}
+
+                {!isSigned && similarDocuments.length > 0 && (
+                    <section className="mt-3 rounded-box border border-warning bg-warning/10 p-3 text-sm"
+                             data-testid="ea-intake-similar" aria-label={t`Ähnliche Datei bereits vorhanden`}>
+                        <p className="font-semibold">
+                            {hasChoice
+                                ? <Trans>Ähnliche Datei bereits vorhanden</Trans>
+                                : <Trans>Hinweis: ähnlicher Betrag in einem Nachbarmonat</Trans>}
+                        </p>
+                        {hasChoice && (
+                            <p className="opacity-70 mt-1">
+                                <Trans>Vergleichen Sie die vorhandene Datei mit der neuen. Standard ist „Neue Datei behalten“. „Bestehende verwenden“ verknüpft die neue Buchung mit dem vorhandenen Beleg, ohne eine zweite Datei zu speichern.</Trans>
+                            </p>
+                        )}
+
+                        <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
+                            <div data-testid="ea-intake-similar-existing">
+                                <p className="font-semibold"><Trans>Vorhandene Datei</Trans></p>
+                                <div className="mt-1 space-y-2">
+                                    {similarDocuments.map((similar) => (
+                                        <article key={similar.id}
+                                                 data-testid={`ea-intake-similar-${similar.id}`}
+                                                 className={`rounded-box border bg-base-100 p-2 ${selectedExistingId === similar.id ? 'border-primary' : 'border-base-300'}`}>
+                                            <p className="font-semibold break-all" title={similar.original_name}>
+                                                {similar.original_name}
+                                            </p>
+                                            <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
+                                                <div>
+                                                    <dt className="opacity-70"><Trans>Monat</Trans></dt>
+                                                    <dd className="font-semibold">{monthLabel(similar.year, similar.month)}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt className="opacity-70"><Trans>Betrag</Trans></dt>
+                                                    <dd className="font-semibold">
+                                                        {similar.amount_cents === null ? '—' : formatEuro(similar.amount_cents / 100)}
+                                                    </dd>
+                                                </div>
+                                                <div>
+                                                    <dt className="opacity-70"><Trans>Belegnummer</Trans></dt>
+                                                    <dd className="font-semibold">{similar.receipt_no ?? '—'}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt className="opacity-70"><Trans>Monatsstatus</Trans></dt>
+                                                    <dd className="font-semibold">
+                                                        {similar.month_locked
+                                                            ? <Trans>Monat abgeschlossen</Trans>
+                                                            : <Trans>Monat offen</Trans>}
+                                                    </dd>
+                                                </div>
+                                            </dl>
+                                            <ul className="mt-1 list-disc pl-4 text-xs" data-testid={`ea-intake-similar-reasons-${similar.id}`}>
+                                                {similar.reasons.map((code) => (
+                                                    <li key={code}>{reasonLabel(code, similar)}</li>
+                                                ))}
+                                            </ul>
+                                            {similar.linked_entries.length > 0 ? (
+                                                <ul className="mt-1 space-y-1 text-xs">
+                                                    {similar.linked_entries.map((entry) => (
+                                                        <li key={entry.id} data-testid={`ea-intake-similar-linked-${entry.id}`}>
+                                                            <Trans>Buchung</Trans> {monthLabel(entry.year, entry.month)} · {formatEuro(entry.amount_cents / 100)} · {entry.receipt_no ?? '—'} · {entry.category ?? '—'}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <p className="mt-1 text-xs opacity-70"><Trans>Keine verknüpfte Buchung</Trans></p>
+                                            )}
+                                            {similar.requires_choice ? (
+                                                <button type="button"
+                                                        className={selectedExistingId === similar.id ? 'btn btn-primary btn-sm mt-2' : 'btn btn-outline btn-sm mt-2'}
+                                                        data-testid={`ea-intake-similar-use-${similar.id}`}
+                                                        aria-pressed={selectedExistingId === similar.id}
+                                                        onClick={() => chooseExisting(similar)}>
+                                                    {selectedExistingId === similar.id
+                                                        ? <Trans>Bestehende wird verwendet</Trans>
+                                                        : <Trans>Bestehende verwenden</Trans>}
+                                                </button>
+                                            ) : (
+                                                <p className="mt-1 text-xs opacity-70"><Trans>Nur ein Hinweis — keine Auswahl nötig.</Trans></p>
+                                            )}
+                                        </article>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div data-testid="ea-intake-similar-new">
+                                <p className="font-semibold"><Trans>Neue Datei</Trans></p>
+                                <div className="mt-1 rounded-box border border-base-300 bg-base-100 p-2">
+                                    <p className="font-semibold break-all" title={file.name}>{file.name}</p>
+                                    <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
+                                        <div>
+                                            <dt className="opacity-70"><Trans>Größe</Trans></dt>
+                                            <dd className="font-semibold">{formatSize(file.size)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="opacity-70"><Trans>Betrag (Vorschlag)</Trans></dt>
+                                            <dd className="font-semibold">
+                                                {suggestions?.amount_cents === null || suggestions?.amount_cents === undefined
+                                                    ? '—'
+                                                    : formatEuro(suggestions.amount_cents / 100)}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="opacity-70"><Trans>Datum (Vorschlag)</Trans></dt>
+                                            <dd className="font-semibold">{suggestions?.date ?? '—'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="opacity-70"><Trans>Belegnummer (Vorschlag)</Trans></dt>
+                                            <dd className="font-semibold">{suggestions?.external_receipt_no ?? '—'}</dd>
+                                        </div>
+                                    </dl>
+                                </div>
+                            </div>
+                        </div>
+
+                        {hasChoice && (
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <button type="button"
+                                        className={selectedExistingId === null ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm'}
+                                        data-testid="ea-intake-action-keep-new"
+                                        aria-pressed={selectedExistingId === null}
+                                        onClick={keepNew}>
+                                    <Trans>Neue Datei behalten</Trans>
+                                </button>
+                                <span className="text-xs opacity-70">
+                                    <Trans>Standard: Die neue Datei bleibt erhalten. Erst „Bestehende verwenden“ verknüpft mit dem vorhandenen Beleg.</Trans>
+                                </span>
+                            </div>
+                        )}
+                        {selectedExisting !== null && (
+                            <p className="alert alert-info mt-2" role="status" data-testid="ea-intake-similar-selected">
+                                <Trans>Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei.</Trans>
+                            </p>
+                        )}
+                    </section>
                 )}
 
                 <div className="rounded-box border border-base-300 p-3 mt-4 text-sm" data-testid="ea-intake-suggestions">

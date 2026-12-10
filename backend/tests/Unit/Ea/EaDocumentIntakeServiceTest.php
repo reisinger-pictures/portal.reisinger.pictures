@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Ea;
 
+use App\Models\EaDocument;
+use App\Models\EaDocumentOcrAnalysis;
+use App\Models\EaEntry;
 use App\Services\Ea\EaDocumentIntakeService;
 use App\Services\Ea\EaInvoiceMarkerService;
 use App\Services\Ea\EaPdfFingerprintService;
@@ -171,6 +174,230 @@ class EaDocumentIntakeServiceTest extends TestCase
         $this->assertSame('preview', $zero['kind']);
 
         $this->assertNoSideEffects();
+    }
+
+    // #403: ähnliche vorhandene Belege im nebenwirkungsfreien classify-Pfad.
+
+    public function test_a_byte_identical_document_is_an_exact_hit(): void
+    {
+        $existing = $this->existingDocument([
+            'sha256' => hash('sha256', self::PDF),
+            'receipt_no' => 'R-403-EXAKT',
+            'total_cents' => 14900,
+        ]);
+        EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026, 'month' => 4, 'day' => 14,
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software',
+            'description' => 'Bestehende Buchung', 'business_share' => 100,
+            'amount_cents' => 14900, 'business_amount_cents' => 14900,
+            'receipt_no' => 'R-403-EXAKT',
+        ]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $this->assertSame('preview', $decision['kind']);
+        $this->assertCount(1, $decision['similar_documents']);
+        $hit = $decision['similar_documents'][0];
+        $this->assertSame((int) $existing->id, $hit['id']);
+        $this->assertTrue($hit['sha256_match']);
+        $this->assertSame('exact', $hit['similarity']);
+        $this->assertContains('sha256', $hit['reasons']);
+        $this->assertTrue($hit['requires_choice']);
+        $this->assertSame(14900, $hit['amount_cents']);
+        $this->assertSame('R-403-EXAKT', $hit['receipt_no']);
+        // #403: die Vorschau listet die verknüpften Buchungen in ganzen Cent.
+        $this->assertCount(1, $hit['linked_entries']);
+        $this->assertSame(14900, $hit['linked_entries'][0]['amount_cents']);
+        $this->assertIsInt($hit['linked_entries'][0]['amount_cents']);
+        $this->assertSame('Software', $hit['linked_entries'][0]['category']);
+        $this->assertSame($hit['linked_entries'][0]['id'], $hit['linked_entry_ids'][0]);
+        $this->assertFalse($hit['month_locked']);
+        $this->assertReadOnlyClassify();
+    }
+
+    public function test_same_receipt_number_amount_and_date_within_three_days_is_very_likely(): void
+    {
+        $this->useOcrText('Rechnung Nr. R-403-1 Summe 149,00 EUR am 15.04.2026 Lieferant Alpha');
+        $existing = $this->existingDocument([
+            'original_name' => 'lieferant-april.pdf',
+            'receipt_no' => 'R-403-1',
+            'total_cents' => 14900,
+        ]);
+        $this->existingOcr($existing, [
+            'text' => 'Rechnung Nr. R-403-1 Summe 149,00 EUR am 14.04.2026 Lieferant Alpha',
+            'external_receipt_no' => 'R-403-1',
+            'document_date' => '2026-04-14',
+            'amount_cents' => 14900,
+        ]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $this->assertCount(1, $decision['similar_documents']);
+        $hit = $decision['similar_documents'][0];
+        $this->assertSame('very_likely', $hit['similarity']);
+        $this->assertContains('receipt_amount_date', $hit['reasons']);
+        $this->assertTrue($hit['requires_choice']);
+        $this->assertSame(14900, $hit['amount_cents']);
+    }
+
+    public function test_text_similarity_hits_at_zero_point_nine_but_not_at_zero_point_eight_nine(): void
+    {
+        // Fester OCR-Anhang der neuen Datei: 6 Token (Summe 10,00 EUR 01.01.2026).
+        $fixed = 'Summe 10,00 EUR 01.01.2026';
+
+        // 0,90: neue Datei 84 Wort-Token + 6 = 90; Bestand teilt alle 90 und hat
+        // 10 zusätzliche → Schnitt 90, Vereinigung 100.
+        $words = implode(' ', array_map(static fn (int $i): string => 'wort'.$i, range(1, 84)));
+        $extra = implode(' ', array_map(static fn (int $i): string => 'extra'.$i, range(1, 10)));
+        $this->useOcrText($words.' '.$fixed);
+        $hitDoc = $this->existingDocument([
+            'original_name' => 'text-aehnlich.pdf',
+            'year' => 2026, 'month' => 1,
+            'size_bytes' => 4242,
+        ]);
+        $this->existingOcr($hitDoc, ['text' => $words.' '.$extra.' '.$fixed]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+        $hit = collect($decision['similar_documents'])->firstWhere('id', (int) $hitDoc->id);
+        $this->assertNotNull($hit, 'Textanteil 0,90 muss treffen');
+        $this->assertEqualsWithDelta(0.9, (float) $hit['text_score'], 0.0001);
+        $this->assertContains('text_similarity', $hit['reasons']);
+        $this->assertSame('similar', $hit['similarity']);
+
+        // 0,89: neue Datei 83 + 6 = 89; Bestand teilt alle 89 und hat 11
+        // zusätzliche → Schnitt 89, Vereinigung 100. Kein Treffer.
+        $words89 = implode(' ', array_map(static fn (int $i): string => 'wort'.$i, range(1, 83)));
+        $extra89 = implode(' ', array_map(static fn (int $i): string => 'extra'.$i, range(1, 11)));
+        $this->useOcrText($words89.' '.$fixed);
+        $missDoc = $this->existingDocument([
+            'original_name' => 'text-fast.pdf',
+            'year' => 2026, 'month' => 1,
+            'size_bytes' => 4343,
+        ]);
+        $this->existingOcr($missDoc, ['text' => $words89.' '.$extra89.' '.$fixed]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+        $ids = array_column($decision['similar_documents'], 'id');
+        $this->assertNotContains((int) $missDoc->id, $ids, 'Textanteil 0,89 darf nicht treffen');
+    }
+
+    public function test_same_filename_and_size_is_a_similar_hit(): void
+    {
+        $this->existingDocument([
+            'original_name' => 'rechnung.pdf',
+            'size_bytes' => strlen(self::PDF),
+            'sha256' => hash('sha256', 'andere bytes mit gleicher huelle'),
+        ]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $this->assertCount(1, $decision['similar_documents']);
+        $hit = $decision['similar_documents'][0];
+        $this->assertSame('similar', $hit['similarity']);
+        $this->assertContains('filename_size', $hit['reasons']);
+        $this->assertFalse($hit['sha256_match']);
+    }
+
+    public function test_same_amount_in_the_adjacent_month_is_only_a_weak_hint(): void
+    {
+        $this->useOcrText('Summe 50,00 EUR am 14.05.2026');
+        $this->existingDocument([
+            'original_name' => 'april-beleg.pdf',
+            'year' => 2026, 'month' => 4,
+            'total_cents' => 5000,
+            'size_bytes' => 31337,
+        ]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $this->assertCount(1, $decision['similar_documents']);
+        $hit = $decision['similar_documents'][0];
+        $this->assertSame('weak', $hit['similarity']);
+        $this->assertContains('amount_adjacent_month', $hit['reasons']);
+        $this->assertFalse($hit['requires_choice']);
+        $this->assertReadOnlyClassify();
+    }
+
+    public function test_no_similar_document_without_any_signal(): void
+    {
+        $this->useOcrText('Völlig anderer Inhalt 99,99 EUR am 01.03.2026');
+        $this->existingDocument([
+            'original_name' => 'fremd-beleg.pdf',
+            'receipt_no' => 'R-999',
+            'total_cents' => 9900,
+            'size_bytes' => 777,
+        ]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $this->assertSame([], $decision['similar_documents']);
+        $this->assertReadOnlyClassify();
+    }
+
+    public function test_a_document_of_another_brand_is_never_suggested(): void
+    {
+        $this->existingDocument([
+            'brand' => 'srp',
+            'sha256' => hash('sha256', self::PDF),
+            'original_name' => 'rechnung.pdf',
+            'size_bytes' => strlen(self::PDF),
+        ]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $this->assertSame([], $decision['similar_documents']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function existingDocument(array $overrides = []): EaDocument
+    {
+        static $sequence = 0;
+        $sequence++;
+
+        return EaDocument::create(array_merge([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 4,
+            'original_name' => 'bestehend-'.$sequence.'.pdf',
+            'storage_path' => 'ea/test/bestehend-'.$sequence.'.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 999,
+            'sha256' => hash('sha256', 'andere bytes '.$sequence),
+            'status' => 'uploaded',
+        ], $overrides));
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function existingOcr(EaDocument $document, array $overrides = []): EaDocumentOcrAnalysis
+    {
+        return EaDocumentOcrAnalysis::create(array_merge([
+            'brand' => BrandRegistry::currentId(),
+            'ea_document_id' => $document->id,
+            'status' => 'ok',
+            'checked_at' => now(),
+        ], $overrides));
+    }
+
+    private function useOcrText(string $text): void
+    {
+        app()->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            null,
+            null,
+            static fn (string $bytes): string => $text,
+        ));
+        $this->intake = app(EaDocumentIntakeService::class);
+    }
+
+    /** classify bleibt auch mit vorhandenen Belegen strikt lesend (#403). */
+    private function assertReadOnlyClassify(): void
+    {
+        $this->assertDatabaseCount('ea_audit_logs', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
     private function markedInvoice(

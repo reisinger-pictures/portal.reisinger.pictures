@@ -979,6 +979,19 @@ preview`:
 - `preview` — `{kind, filename, mime, size, booking_source: null}` und optional
   `suggestions`, `reason` und `reason_code`. `suggestions` trägt
   `is_suggestion: true` und ist ausschließlich ein Vorschlag, nie Buchungsquelle.
+  Zusätzlich trägt jede Vorschau `similar_documents` (Issue #403, brand-scoped,
+  nur lesend): vorhandene Belege derselben Marke mit den Signalen als Codes —
+  `exact` (gleicher SHA-256), `very_likely` (gleiche Belegnummer + Betrag ±0 +
+  Datum ±3 Tage), `similar` (normalisierte OCR-Token mit Jaccard-Anteil ≥ 0,9
+  oder gleicher Dateiname + Größe) und `weak` (gleicher Betrag im Nachbarmonat,
+  nur Hinweis, `requires_choice: false`). Je Treffer:
+  `{id, original_name, year, month, receipt_no, size_bytes, sha256_match,
+  text_score, amount_cents, similarity, reasons, requires_choice, month_locked,
+  linked_entry_ids, linked_entries: [{id, year, month, amount_cents,
+  receipt_no, category}]}`; Beträge bleiben ganze Cent, die Verknüpfung folgt
+  der Belegnummer. Die Auswahl („bestehende verwenden" / „neue Datei behalten")
+  trifft allein der Nutzer in der Vorschau — der Server führt nie still
+  zusammen und verwirft nie still (D-123).
 
 Ist ein `%EAINVOICE:`-Marker vorhanden, aber nicht übernehmbar, trägt die
 Vorschau einen konkreten deutschen `reason` und ein `reason_code` aus
