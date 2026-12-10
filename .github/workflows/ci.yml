@@ -8,7 +8,7 @@ name: CI
 # Dependabot-PR gegen main greift das nicht — deshalb kann `automerge.yml` mit
 # `secrets.GITHUB_TOKEN` mergen. Der
 # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-# sondern bewusst: die neunteilige E2E-Matrix soll pro Dependabot-PR einmal
+# sondern bewusst: die achtzehnteilige E2E-Matrix soll pro Dependabot-PR einmal
 # statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
 # Autoritativ ist der Push-Lauf auf demselben Head-SHA — `automerge.yml` wartet
 # exakt auf `CI gate (push)`. `pull_request` deckt normale Same-Repo-PRs
@@ -651,7 +651,7 @@ jobs:
 
   e2e:
     # Vier stabile Dateigruppen je Projekt (Desktop / Mobile) + 1 dedizierter,
-    # strikt serieller Matrix-Eintrag. Die Gruppen sind disjunkt und zusammen
+    # strikt serieller Matrix-Eintrag + 1 Monatszustand-Eintrag (#432). Die Gruppen sind disjunkt und zusammen
     # vollständig: jede Spec fällt allein durch ihren Pfad in genau eine Gruppe,
     # eine neue Spec braucht also keine Matrix-Änderung.
     #  * EA/Public: `admin/ea/` plus die gastseitigen Flächen (`guest/`,
@@ -666,10 +666,8 @@ jobs:
     #  * Photographer/Workspace: photographer/, crm/, auth/, delivery/ und jeder
     #    künftige Pfad ausserhalb der genannten Präfixe (Grep-Invert).
     # Seriell laufen:
-    #  * Board-Suites: teilen sich bekannte Board-/Settings-Zustände; unter
-    #    voller Parallelität kollidieren Drag&Drop/Status-Select und
-    #    Settings-Roundtrips. project-clear-fields und brand-settings verwenden
-    #    ebenfalls serialen Testmodus.
+    #  * brand-settings.spec.ts: schreibt die brandweite Settings-Oberfläche;
+    #    die Spec nutzt selbst serialen Testmodus (einzige verbliebene).
     #  * billing-details.spec.ts: schreibt globale (brand-weite) Bankdaten-Settings
     #    in /api/management/settings/billing-details. Desktop- UND Mobile-Shard
     #    führen dieselben Tests parallel gegen dieselbe DB -> gegenzeitige
@@ -680,8 +678,13 @@ jobs:
     #    Liste per PUT; zwei parallele Projekte überschreiben sich gegenseitig
     #    die frisch angelegte Art. Die Spec skippt Mobile selbst (siehe
     #    Testkommentar) und läuft im Serial-Shard damit genau einmal.
+    #  * ea-signature-batch.spec.ts: signiert brandweit alle vollständigen Monate
+    #    (sign-all, irreversibel) — eigener Job/eigene DB im Serial-Eintrag, kein
+    #    Lock kann das zurücknehmen.
+    # Die Board-Suites laufen seit #432 in den parallelen Admin-/Photographer-
+    # Einträgen unter dem benannten Lock `board-workflow` (Mutex statt Serial).
     # --project grenzt die Shards an Projektgrenzen ab (--shard splittet Dateien
-    # global über BEIDE Projekte und ist dafür ungeeignet). Die sechs unten
+    # global über BEIDE Projekte und ist dafür ungeeignet). Die vier unten
     # ausgewählten Specs werden im Serial-Shard isoliert.
     name: E2E (Playwright) — ${{ matrix.name }}
     # Job-level `if` darf KEINEN secrets-Context lesen (offizielle Context
@@ -692,7 +695,7 @@ jobs:
     # des PRs von Dependabot stammt; bei einem Dependabot-PR gegen main greift
     # das nicht (`automerge.yml` mergt dort mit `secrets.GITHUB_TOKEN`). Der
     # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-    # sondern bewusst: die siebzehnteilige E2E-Matrix soll pro Dependabot-PR einmal
+    # sondern bewusst: die achtzehnteilige E2E-Matrix soll pro Dependabot-PR einmal
     # statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
     # Autoritativ ist der Push-Lauf auf dem Dependabot-Branch (dort greifen die
     # Dependabot-Secrets) — `automerge.yml` wartet exakt auf `CI gate (push)`.
@@ -750,26 +753,35 @@ jobs:
           # begrenzte Limits, damit echte Hänger weiterhin fehlschlagen.
           # Each path group additionally splits via --shard=1/2|2/2 WITHIN the
           # group (project+grep already applied): union completeness measured
-          # locally via --list for all 8 groups (185=93+92, 105=53+52,
-          # 83=42+41, 41=21+20 per device). The serial entry stays unsharded:
+          # locally via --list for all 8 groups (167=84+83, 119=60+59,
+          # 93=47+46, 41=21+20 per device). The serial entry stays unsharded:
           # its suites must run exactly once (workers=1, see above).
-          - {name: 'Desktop (EA/Public) 1/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
-          - {name: 'Desktop (EA/Public) 2/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
-          - {name: 'Desktop (Admin) 1/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
-          - {name: 'Desktop (Admin) 2/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
-          - {name: 'Desktop (Client) 1/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
-          - {name: 'Desktop (Client) 2/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=2/2'}
-          - {name: 'Desktop (Photographer/Workspace) 1/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
-          - {name: 'Desktop (Photographer/Workspace) 2/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
-          - {name: 'Mobile (EA/Public) 1/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
-          - {name: 'Mobile (EA/Public) 2/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
-          - {name: 'Mobile (Admin) 1/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
-          - {name: 'Mobile (Admin) 2/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
-          - {name: 'Mobile (Client) 1/2', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
-          - {name: 'Mobile (Client) 2/2', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=2/2'}
-          - {name: 'Mobile (Photographer/Workspace) 1/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
-          - {name: 'Mobile (Photographer/Workspace) 2/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
-          - {name: 'serial (isolated suites)', args: '--grep "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
+          - {name: 'Desktop (EA/Public) 1/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=1/2'}
+          - {name: 'Desktop (EA/Public) 2/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=2/2'}
+          - {name: 'Desktop (Admin) 1/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Desktop (Admin) 2/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Desktop (Client) 1/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
+          - {name: 'Desktop (Client) 2/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=2/2'}
+          - {name: 'Desktop (Photographer/Workspace) 1/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Desktop (Photographer/Workspace) 2/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Mobile (EA/Public) 1/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=1/2'}
+          - {name: 'Mobile (EA/Public) 2/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=2/2'}
+          - {name: 'Mobile (Admin) 1/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Mobile (Admin) 2/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Mobile (Client) 1/2', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
+          - {name: 'Mobile (Client) 2/2', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=2/2'}
+          - {name: 'Mobile (Photographer/Workspace) 1/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Mobile (Photographer/Workspace) 2/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'serial (isolated suites)', args: '--grep "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
+          # #EA-Monatszustand: months are a shared, irreversible resource
+          # (closing/locking a month and signing its monthly PDF cannot be
+          # undone). These specs get their own job with its own database, so no
+          # other spec can observe or alter their month. Inside the job the
+          # named locks (lock: 'ea-month-<year>-<MM>' / 'ea-number-series-2026')
+          # are the mutex, so workers=2 stays possible (#432). They are
+          # grep-inverted in all EA/Public entries; the union over the whole
+          # matrix still equals the full suite (verified 898 = 898).
+          - {name: 'EA (Monatszustand)', args: '--grep "ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2'}
     env:
       # Zuordnung spiegelt backend/.env (lokales, funktionierendes E2E-Setup).
       JWT_SECRET: 2d093d84542d70f133a1689afb5866bed31edd1b520ce8c02ea9d25559fb0834
@@ -1055,7 +1067,7 @@ jobs:
     # run; only pull_request_target is excluded, and only when the PR base ref
     # was created by Dependabot — not the case for a Dependabot PR against main,
     # which is why automerge.yml merges with secrets.GITHUB_TOKEN), but to run
-    # the nine-part E2E matrix once per Dependabot PR instead of twice (see
+    # the eighteen-part E2E matrix once per Dependabot PR instead of twice (see
     # features/infrastructure/28-ci-test-image.md). The push aggregate on the
     # Dependabot branch is authoritative — it reads the Dependabot secret store
     # and runs the full E2E, and `automerge.yml` waits for exactly
