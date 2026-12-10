@@ -109,8 +109,21 @@ jobs:
           args: --no-ratchet
 
   backend:
-    name: Backend (PHPUnit)
+    # PHPUnit runs in two matrix shards (paratest --shard via gates.sh): the
+    # single-job suite outgrew the E2E shards as the suite passed ~2.9k tests.
+    # Measured locally on the Unit suite: 1465 tests split 834/631 with the
+    # assertion total preserved exactly (3390+8977=12367) — paratest shards
+    # over the full-suite order, so the union is complete by construction.
+    # Each shard keeps its own PostgreSQL/Meilisearch/Mailpit services and
+    # runs `artisan test --parallel` (per-process parallel databases).
+    name: Backend (PHPUnit) — shard ${{ matrix.shard }}/2
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      PHPUNIT_SHARD: ${{ matrix.shard }}
     defaults:
       run:
         working-directory: backend
@@ -260,7 +273,7 @@ jobs:
             STATUS_TEXT="FAIL"
           fi
           {
-            echo "## Backend (PHPUnit)"
+            echo "## Backend (PHPUnit) shard ${{ matrix.shard }}/2"
             echo ""
             echo "| Metrik | Wert |"
             echo "|---|---|"

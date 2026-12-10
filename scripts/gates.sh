@@ -61,7 +61,13 @@ case "$mode" in
       backend)
         [ "$#" -eq 0 ] || fail "backend accepts no arguments"
         docker exec php ./vendor/bin/pint --test
-        run_logged /tmp/phpunit.log docker exec php php artisan test --no-ansi --parallel
+        # PHPUNIT_SHARD (1|2, CI matrix) splits the suite via paratest's
+        # native --shard over the full-suite order; unset = whole suite.
+        case "${PHPUNIT_SHARD:-}" in
+          "") run_logged /tmp/phpunit.log docker exec php php artisan test --no-ansi --parallel ;;
+          1|2) run_logged /tmp/phpunit.log docker exec php php artisan test --no-ansi --parallel "--shard=${PHPUNIT_SHARD}/2" ;;
+          *) fail "PHPUNIT_SHARD must be 1 or 2, got: ${PHPUNIT_SHARD}" ;;
+        esac
         ;;
       postgres)
         [ "$#" -eq 0 ] || fail "postgres accepts no arguments"
