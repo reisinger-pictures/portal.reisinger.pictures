@@ -2726,6 +2726,16 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'PUT', 'uri' => '/api/management/ea/documents/{id}/group', 'route' => ['id'], 'query' => [], 'body' => ['group_id']],
             ],
             [
+                'name' => 'ea.document.group_batch',
+                'capability' => 'accounting',
+                'description' => 'Ordnet mehrere Belege in einem Schritt einer Anlagegut-Gruppe zu: bestehende Gruppe über group_id oder neue Gruppe über group_name/group_business_share. Atomar — ein fehlerhafter Beleg lässt keinen Teilzustand zurück.',
+                'annotations' => self::WRITE,
+                'schema' => ['document_ids' => 'json', 'group_id' => 'int', 'group_name' => 'string', 'group_business_share' => 'int'],
+                'required' => ['document_ids'],
+                'required_any' => [['group_id', 'group_name'], ['group_id', 'group_business_share']],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/ea/documents/group', 'route' => [], 'query' => [], 'body' => ['document_ids', 'group_id', 'group_name', 'group_business_share']],
+            ],
+            [
                 'name' => 'ea.document.correction',
                 'capability' => 'accounting',
                 'description' => 'Erzeugt ein Berichtigungs-PDF (unsigniert) für einen Beleg oder Bericht; es wird nichts versendet.',

@@ -96,7 +96,7 @@ test.describe('Product Batch Edit Workflow', () => {
         await priceInputs.nth(0).fill('');
         await page.locator('button:has-text("Speichern"):visible').last().click();
 
-        await expect(page.getByText(/gültigen Wert ein/).first()).toBeVisible();
+        await expect(page.getByText(/gültigen Wert ein/).and(page.locator(':visible')).first()).toBeVisible();
         // Batch mode is still open: the price fields are still there.
         await expect(priceInputs.first()).toBeVisible();
 

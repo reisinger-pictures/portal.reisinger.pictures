@@ -179,9 +179,9 @@ Operationen, die nach D-140 nicht im MCP angeboten werden, sondern einer
 Separataktion im Portal vorbehalten sind — insbesondere jeden
 Benachrichtigungsversand.
 
-**Katalogumfang (Messung, #365):** `McpToolRegistry::TOOLS` enthält **230
-Tool-Definitionen** in **128 Permission-IDs** mit 230 eindeutigen Tool-Namen.
-Die frühere Angabe „231" war ein Zählfehler. Reproduzierbar im Backend:
+**Katalogumfang (Messung, #365):** `McpToolRegistry::TOOLS` enthält **231
+Tool-Definitionen** in **128 Permission-IDs** mit 231 eindeutigen Tool-Namen.
+Reproduzierbar im Backend:
 
 ```bash
 php -r 'require "vendor/autoload.php"; $a = require "bootstrap/app.php";
@@ -195,6 +195,13 @@ printf("permissions=%d definitions=%d unique=%d\n", count($t), $d, count($n));'
 `McpCatalogCompletenessTest` sichert die Routenabdeckung, nicht die
 Gesamtzahl; ein neues Tool erhöht die Zahl, ohne einen Hardcode-Test zu
 brechen.
+
+**Hinweis zu `ea.document.group_batch`:** Das Batch-Tool kann eine
+Zuordnung nicht lösen: ein übergebenes `group_id: null` scheitert an der
+int-Typisierung, und das Weglassen von `group_id` ohne vollständige neue
+Gruppe (`group_name` + `group_business_share`) erfüllt die
+Gruppenanforderungen nicht. Zum Lösen der Zuordnung eines einzelnen
+Belegs `ea.document.group` mit `id` aufrufen und `group_id` weglassen.
 
 | Permission-ID | Tool | Rolle | Klasse |
 |---|---|---|---|
@@ -255,7 +262,7 @@ brechen.
 | `ea.applications.write` | `ea.application.create`, `ea.application.update` | accounting+ | Schreib |
 | `ea.signatures.read` | `ea.signatures.list` | accounting+ | Lese; Sign-all bleibt Mensch-Aktion |
 | `ea.signatures.write` | `ea.signature.create` | accounting+ | Schreib, externer Signatur-Eintrag |
-| `ea.document.create` | `ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`, `ea.document.signed_upload`, `ea.document.monthly_signed_upload`, `ea.document.position.create`, `ea.document.group`, `ea.document.correction` | accounting+ | Schreib, Datei-Transport; OCR prüft nur |
+| `ea.document.create` | `ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`, `ea.document.signed_upload`, `ea.document.monthly_signed_upload`, `ea.document.position.create`, `ea.document.group`, `ea.document.group_batch`, `ea.document.correction` | accounting+ | Schreib, Datei-Transport; OCR prüft nur |
 | `ea.pdf.read` | `ea.pdf.month`, `ea.pdf.annual`, `ea.pdf.assets`, `ea.pdf.ausfuellhilfe`, `ea.pdf.nutzungseinlage_beleg`, `ea.pdf.interne_ausgabe` | accounting+ | Lese, Datei-Transport (Base64/URL) |
 | `ea.export.read` | `ea.export.month`, `ea.export.year` | accounting+ | Lese, Datei-Transport (Base64/URL) |
 | `notification.read` | `notification.preferences_get` | alle | Lese |

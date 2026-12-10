@@ -315,4 +315,28 @@ final class McpToolRegistryTest extends TestCase
             ]),
         );
     }
+
+    /**
+     * `ea.document.group_batch` accepts an existing group (`group_id`) or a
+     * complete new-group spec (`group_name` + `group_business_share`). Two
+     * `required_any` groups express exactly that; one flat group would also
+     * permit name-only or share-only calls the controller rejects.
+     */
+    public function test_group_batch_requires_existing_group_or_complete_new_group_spec(): void
+    {
+        $tool = $this->registry(['isAccounting'])->resolve('ea.document.group_batch');
+
+        $this->assertNotNull($tool);
+        $this->assertSame(
+            [['group_id', 'group_name'], ['group_id', 'group_business_share']],
+            $tool['required_any'],
+        );
+        $this->assertSame(
+            ['allOf' => [
+                ['anyOf' => [['required' => ['group_id']], ['required' => ['group_name']]]],
+                ['anyOf' => [['required' => ['group_id']], ['required' => ['group_business_share']]]],
+            ]],
+            McpToolRegistry::alternativeRequirementsSchema($tool['required_any']),
+        );
+    }
 }
