@@ -9,6 +9,7 @@ import {
     type EaClosingPreparationResponse,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaInterneAusgabeDialog from '../EaInterneAusgabeDialog';
 
 vi.mock('../../../../api', async (importOriginal) => {
@@ -101,7 +102,7 @@ describe('EaInterneAusgabeDialog · interaktive Validierung (#175)', () => {
 
         await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
         await user.type(within(dialog).getByLabelText('Betrag (€)'), '0');
-        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(within(dialog).getByText('Bitte einen Betrag wie 1.234,56 angeben')).toBeVisible();
         expect(saveButton()).toBeDisabled();
 
         await user.clear(within(dialog).getByLabelText('Betrag (€)'));
@@ -124,7 +125,11 @@ describe('EaInterneAusgabeDialog · interaktive Validierung (#175)', () => {
         expect(createEaInterneAusgabe).toHaveBeenCalledWith({
             year: 2026,
             month: 11,
-            day: new Date().getDate(),
+            // SB-04: nur im laufenden Monat der heutige Tag, sonst der 1.
+            day: (() => {
+                const now = new Date();
+                return now.getFullYear() === 2026 && now.getMonth() + 1 === 11 ? now.getDate() : 1;
+            })(),
             description: 'Parkgebühr Messe',
             amount_cents: 4250,
             business_share: 100,
@@ -325,5 +330,108 @@ describe('EaInterneAusgabeDialog · Zukunftsdatum (#404)', () => {
         expect(await within(dialog).findByRole('alert'))
             .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
         expect(onCreated).not.toHaveBeenCalled();
+    });
+});
+
+describe('EaInterneAusgabeDialog · Sonderbuchungen-Reste (SB-02/03/04/05/24)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaInterneAusgabe).mockResolvedValue({
+            entry: {id: 1},
+            document: {id: 2},
+        } as unknown as Awaited<ReturnType<typeof createEaInterneAusgabe>>);
+    });
+
+    // SB-05: Tausenderpunkt wird als deutsche Euro-Eingabe gelesen, mehr als
+    // zwei Nachkommastellen sind ein Fehler statt stiller Rundung.
+    it('liest 1.250,00 als ganze Cent und lehnt 12,345 ab (SB-05)', async () => {
+        const user = userEvent.setup();
+        const {container} = renderDialog();
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+        void container;
+
+        const amount = within(dialog).getByLabelText('Betrag (€)');
+        await user.type(amount, '12,345');
+        expect(within(dialog).getByText('Bitte einen Betrag wie 1.234,56 angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+
+        await user.clear(amount);
+        await user.type(amount, '1.250,00');
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        expect(saveButton()).toBeEnabled();
+
+        await user.click(saveButton());
+        await waitFor(() => expect(createEaInterneAusgabe).toHaveBeenCalledWith(
+            expect.objectContaining({amount_cents: 125000}),
+        ));
+    });
+
+    // SB-04: außerhalb des laufenden Monats startet der Tag beim 1.
+    it('schlägt außerhalb des laufenden Monats den Tag 1 vor (SB-04)', () => {
+        const now = new Date();
+        const otherMonth = now.getMonth() + 1 === 2 ? 3 : 2;
+        renderWithProviders(
+            <EaInterneAusgabeDialog
+                year={now.getFullYear()} month={otherMonth}
+                onClose={onClose} onCreated={onCreated}/>,
+        );
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+
+        expect(within(dialog).getByLabelText('Tag')).toHaveValue(1);
+    });
+
+    // SB-02: nach dem Speichern sind die Felder gesperrt und der Erfolg steht
+    // sichtbar im Dialog — der Beleg zeigt den gespeicherten Schnappschuss.
+    it('sperrt die Felder nach dem Speichern und zeigt den Erfolg (SB-02)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        await user.click(saveButton());
+
+        expect(await within(dialog).findByTestId('ea-interne-ausgabe-created')).toBeVisible();
+        expect(within(dialog).getByLabelText('Beschreibung')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Betrag (€)')).toBeDisabled();
+    });
+
+    // SB-03: getippte Eingaben gehen per Schließen-Knopf nicht kommentarlos verloren.
+    it('fragt beim Schließen mit Eingaben nach und schließt erst nach Bestätigung (SB-03)', async () => {
+        const user = userEvent.setup();
+        const confirm = vi.fn()
+            .mockResolvedValueOnce(false)
+            .mockResolvedValueOnce(true);
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{confirm}}>
+                <EaInterneAusgabeDialog year={2026} month={11} onClose={onClose} onCreated={onCreated}/>
+            </ModalConfirmContext.Provider>,
+        );
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr');
+        const closeButton = within(dialog).getByRole('button', {name: 'Schließen'});
+
+        await user.click(closeButton);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+
+        await user.click(closeButton);
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    // SB-24: ein ungültiger Betriebsanteil zeigt keinen falschen Privatanteil.
+    it('zeigt bei ungültigem Betriebsanteil einen Gedankenstrich statt einer Zahl (SB-24)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+
+        await user.clear(share);
+        expect(within(dialog).getByText('Privatanteil: —')).toBeVisible();
+
+        await user.type(share, '7');
+        expect(within(dialog).getByText('Privatanteil: —')).toBeVisible();
+        expect(within(dialog).getByText('Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben')).toBeVisible();
     });
 });

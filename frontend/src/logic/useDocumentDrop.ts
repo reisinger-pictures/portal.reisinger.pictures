@@ -267,6 +267,11 @@ export function useDocumentDrop({
 
     const handleDragLeave = (event: DragEvent<HTMLElement>) => {
         event.preventDefault();
+        // RE-17: das Verlassen eines Kind-Elements (z. B. des Picker-Labels)
+        // feuert dragleave auf der Zone — nur wenn der Zeiger die Zone selbst
+        // verlässt, geht der Drag-Zustand aus.
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) return;
         setIsDragging(false);
     };
 

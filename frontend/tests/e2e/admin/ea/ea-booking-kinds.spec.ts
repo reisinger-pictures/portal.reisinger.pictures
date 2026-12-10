@@ -89,7 +89,7 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
             await expenseArtInputs(panel).last().fill(kindName);
             // Option values sind die KZ-Codes; im E2E-Lauf tragen die Labels nur
             // den Code (kein " - Bezeichnung"), ein Label-Match liefe in einen Timeout.
-            await panel.getByLabel(/^E1a-Kennzahl \d+ \(Ausgaben\)$/).last().selectOption('9130');
+            await panel.getByLabel(/^E1A\/E1B-Kennzahl \d+ \(Ausgaben\)$/).last().selectOption('9130');
             await panel.getByLabel(/^Nutzungsdauer \d+ \(Ausgaben\)$/).last().fill('7');
             await panel.getByRole('button', { name: 'Arten speichern' }).click();
             await expect(savedMessage).toBeVisible({ timeout: 20_000 });

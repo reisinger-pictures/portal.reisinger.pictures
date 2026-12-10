@@ -207,7 +207,7 @@ export interface EaPlanYear {
     scope?: 'business' | 'nutzungseinlage';
     /** D-85: set when this row was created by the idempotent year carry-over. */
     carry_over_from_year?: number | null;
-    /** D-85: documentation-only voucher of a Nutzungseinlage's theoretical AfA. */
+    /** D-85/D-133: Beleg der Nutzungseinlage; sein betrieblicher Anteil wird am 31.12. als Ausgabe gebucht. */
     nutzungseinlage_beleg_no?: string | null;
     /** Whole cents of the theoretical depreciation before the usage share. */
     theoretical_depreciation_cents?: number | null;
@@ -218,7 +218,7 @@ export interface EaPlanYear {
     nutzungseinlage_beleg_created_at?: string | null;
 }
 
-/** D-85: a Nutzungseinlage's documentation voucher; never a journal entry. */
+/** D-85/D-133: Beleg der Nutzungseinlage — er dokumentiert die theoretische AfA, während der betriebliche Anteil als Journalbuchung entsteht. */
 export interface EaNutzungseinlageBeleg {
     year: number;
     nutzungseinlage_beleg_no: string | null;
@@ -395,65 +395,6 @@ export function updateEaAsset(id: number, payload: EaCreateAssetPayload): Promis
 
 export async function deleteEaAsset(id: number): Promise<void> {
     await apiMutate(`/api/management/ea/assets/${id}`, 'DELETE');
-}
-
-/** #113: eine geplante Anteilsänderung je Anlagegut; ganze Prozent, 5-%-Schritte. */
-export interface EaShareSimulationChange {
-    id: number;
-    business_share: number;
-}
-
-/** #113: eine Zeile der read-only Vorschau; alle Beträge ganze Cent. */
-export interface EaShareSimulationRow {
-    id: number;
-    current_business_share: number;
-    simulated_business_share: number;
-    current_business_use_cents: number;
-    simulated_business_use_cents: number;
-    afa_delta_cents: number;
-    /** EUE-055: automatische Entnahme vor/nach der Änderung (0 = keine). */
-    current_entnahme_cents: number;
-    simulated_entnahme_cents: number;
-    /** Buchungsjahr der automatischen Entnahme (= Anschaffungsjahr). */
-    entnahme_year: number;
-    /** #376: keine Zeile im gewählten Jahr; sie wird erst beim Übernehmen angelegt. */
-    missing_year?: boolean;
-    /**
-     * #372: automatische Nutzungseinlage, getrennt von der AfA. Simulierter
-     * und bisheriger Betrag sowie die Differenz, alle in ganzen Cent; 0 bei
-     * einem betrieblichen Gut ohne Nutzungseinlage.
-     */
-    nutzungseinlage_cents?: number;
-    nutzungseinlage_previous_cents?: number;
-    nutzungseinlage_delta_cents?: number;
-    /** Buchungsmonat der automatischen Nutzungseinlage (31.12.). */
-    booking_month?: number;
-    /** Belegnummer der Nutzungseinlage, falls im Plan vorhanden. */
-    nutzungseinlage_beleg_no?: string | null;
-}
-
-/**
- * #113: Vorschau einer Anteilsänderung — der Endpunkt schreibt nichts. Er
- * liefert die Jahres-AfA und den Gesamtgewinn vor/nach der Änderung sowie die
- * Wirkung je Anlagegut; gespeichert wird erst über `updateEaAsset`.
- */
-export interface EaShareSimulation {
-    year: number;
-    current_afa_cents: number;
-    simulated_afa_cents: number;
-    current_profit_cents: number;
-    simulated_profit_cents: number;
-    profit_delta_cents: number;
-    /** Wirkung auf die automatische Entnahme im gewählten Jahr. */
-    entnahme_delta_cents: number;
-    assets: EaShareSimulationRow[];
-}
-
-export function simulateEaAssetShares(
-    year: number,
-    changes: EaShareSimulationChange[],
-): Promise<EaShareSimulation> {
-    return apiMutate('/api/management/ea/assets/share-simulation', 'POST', {year, changes});
 }
 
 export interface EaSettings {

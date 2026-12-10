@@ -1,5 +1,4 @@
 import type {ReactNode} from 'react';
-import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import {useDocumentDrop} from '../../../logic/useDocumentDrop';
 
@@ -48,12 +47,15 @@ export default function DocumentDropZone({
     });
 
     return (
+        // BE-18/SB-22/BV-17: die Zone ist eine reine Drag-Alternative zum
+        // sichtbaren Picker-Button daneben (#400) — als `note` gekennzeichnet,
+        // ohne vorgetäuschte Bedienelement-Semantik.
         <div
+            role="note"
             data-testid={testId}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            aria-label={t`Datei hierher ziehen`}
             className={`rounded-box border border-dashed p-2 text-sm ${isDragging ? 'border-primary bg-base-200' : 'border-base-300'} ${className}`}
         >
             <p className="font-medium"><Trans>Datei hierher ziehen</Trans></p>

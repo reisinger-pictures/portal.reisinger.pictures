@@ -760,8 +760,10 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
             'Ist-Kosten ersetzen die Pauschale nur in der betreffenden Nacht; es gibt keine prozentuale Aufteilung.',
         );
         expect(screen.getByTestId('ea-travel-split-hint')).toHaveTextContent(
-            'Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar.',
+            'Der betriebliche Anteil entsteht aus den Geschäftstagen und Geschäftsnächten; private Tage und Nächte bleiben ohne Abzug.',
         );
+        // SB-23: Einführung und Split-Hinweis sagen dasselbe auf dieselbe Weise.
+        expect(screen.getByText(/Abzugsfähig sind nur Geschäftstage und Geschäftsnächte; private Tage und Nächte bleiben ohne Abzug\./)).toBeVisible();
         expect(screen.getByText('Das Tagesgeld ist auf 5 Geschäftstage begrenzt.')).toBeVisible();
         expect(screen.getByText('Standard: Reisetage minus 1. Die 15-Nächte-Grenze gilt je Monat.')).toBeVisible();
     });

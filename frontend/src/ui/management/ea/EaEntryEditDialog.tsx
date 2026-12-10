@@ -70,7 +70,8 @@ const createEditSchema = (entry: EaEntry) => z.object({
         t`Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.`),
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
-    receiptNo: entry.receipt_no === null
+    // BE-17: auch ein leerer String aus Altbeständen gilt als „keine Nummer“.
+    receiptNo: entry.receipt_no === null || entry.receipt_no.trim() === ''
         ? z.string().trim().max(64, t`Belegnummer darf höchstens 64 Zeichen lang sein`)
         : z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
     // #172: optional own reference; 64 characters mirror the server rule.
@@ -535,7 +536,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             <label className="form-control">
                                 <span className="label-text"><Trans>Belegnummer</Trans></span>
                                 <input type="text" className="input input-bordered min-h-11 md:min-h-0" {...register('receiptNo')}
-                                    required={entry.receipt_no !== null}
+                                    required={entry.receipt_no !== null && entry.receipt_no.trim() !== ''}
                                     aria-invalid={errors.receiptNo ? true : undefined}
                                     aria-describedby={errors.receiptNo ? receiptNoErrorId : undefined}/>
                                 {errors.receiptNo && <span id={receiptNoErrorId} className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}

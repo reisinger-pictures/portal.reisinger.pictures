@@ -109,6 +109,10 @@ export default function EaReferencePanel({reference, isLoading, error, onRetry}:
                 <p className="text-sm">
                     <Trans>Inland: {domesticDay} Tag und {domesticNight} Nächtigung.</Trans>
                 </p>
+                {/* AW-17: die Auslandspauschalen je Land wendet das Reisemodul an. */}
+                <p className="text-sm opacity-70 mt-1">
+                    <Trans>Die Pauschalen je Reiseland werden im Modul „Reisen“ angewendet.</Trans>
+                </p>
 
                 <h3 className="font-semibold mt-4"><Trans>Grundfreibetrag</Trans></h3>
                 <p className="text-sm">
@@ -127,6 +131,10 @@ export default function EaReferencePanel({reference, isLoading, error, onRetry}:
                 {reference.usage_counts && (
                     <>
                         <h3 className="font-semibold mt-4"><Trans>Verwendungszähler</Trans></h3>
+                        {/* AW-17: Legende direkt über den Zählern. */}
+                        <p className="text-sm opacity-70 mt-1">
+                            <Trans>❯ = noch nicht verwendet; Zahlen = Verwendungen; 99+ / 999+ = mehr als die angezeigte Grenze.</Trans>
+                        </p>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-1">
                             <UsageList
                                 heading={<Trans>Ausgaben-Arten</Trans>}

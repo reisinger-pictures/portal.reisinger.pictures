@@ -14,23 +14,17 @@ export interface EaNutzungseinlageBelegDetailDialogProps {
     asset: EaAsset;
     plan: EaPlanYear;
     onClose: () => void;
-    /**
-     * #377: optional edit opt-in. The asset panel no longer passes it — the Beleg
-     * and its booking are created automatically — so the dialog is read-only there.
-     */
-    onEdit?: () => void;
 }
 
 /**
- * Read-only detail view of a generated Beleg der Nutzungseinlage. The status cell stays a
- * short badge; the details and the PDF preview live here. An edit action only
- * appears when a caller explicitly provides one.
+ * NE-11: read-only detail view of a generated Beleg der Nutzungseinlage —
+ * the only product contract since #377. There is no edit affordance; the
+ * Beleg and its booking are created automatically from the share change.
  */
 export default function EaNutzungseinlageBelegDetailDialog({
     asset,
     plan,
     onClose,
-    onEdit,
 }: EaNutzungseinlageBelegDetailDialogProps) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const previewUrl = nutzungseinlageBelegPreviewUrl(asset, plan);
@@ -100,15 +94,6 @@ export default function EaNutzungseinlageBelegDetailDialog({
                 <p className="text-sm opacity-70 mt-2">
                     <Trans>Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert.</Trans>
                 </p>
-
-                {onEdit && (
-                    <div className="form-actions mt-6">
-                        <button type="button" className="btn btn-primary" onClick={onEdit}
-                            data-testid="ea-nutzungseinlage-beleg-detail-edit">
-                            <Trans>Bearbeiten</Trans>
-                        </button>
-                    </div>
-                )}
             </div>
         </div>
     );

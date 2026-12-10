@@ -725,7 +725,7 @@ export default function EaTravelPanel({
                 <div className="card-body p-6">
                     <h2 className="card-title text-primary"><Trans>Reisekosten</Trans></h2>
                     <p className="text-sm opacity-70">
-                        <Trans>Tagesgeld für Geschäftstage, Nächtigung für Geschäftsnächte. Private Einheiten erzeugen keinen Abzug.</Trans>
+                        <Trans>Tagesgeld für Geschäftstage, Nächtigung für Geschäftsnächte. Abzugsfähig sind nur Geschäftstage und Geschäftsnächte; private Tage und Nächte bleiben ohne Abzug.</Trans>
                     </p>
 
                     {pendingIntakeFile !== null && (
@@ -978,7 +978,7 @@ export default function EaTravelPanel({
                             </label>
                             <div className="md:col-span-2">
                                 <p className="text-xs opacity-70 mt-3" data-testid="ea-travel-split-hint">
-                                    <Trans>Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar.</Trans>
+                                    <Trans>Der betriebliche Anteil entsteht aus den Geschäftstagen und Geschäftsnächten; private Tage und Nächte bleiben ohne Abzug.</Trans>
                                 </p>
                             </div>
                         </div>
@@ -1213,6 +1213,12 @@ export default function EaTravelPanel({
                     )}
 
                     {trips.data && trips.data.trips.length > 0 && (
+                        <>
+                        {/* SB-17: stehender Scroll-Hinweis — die Lösch-Spalte liegt rechts außen. */}
+                        <p className="mt-4 flex items-center gap-1 text-xs opacity-70">
+                            <span className="iconify mdi--chevron-right" aria-hidden="true"/>
+                            <Trans>Tabelle horizontal scrollen, um alle Spalten zu sehen.</Trans>
+                        </p>
                         <div className="overflow-x-auto mt-4">
                             <table className="table table-sm">
                                 <thead>
@@ -1283,6 +1289,7 @@ export default function EaTravelPanel({
                                 </tfoot>
                             </table>
                         </div>
+                        </>
                     )}
                 </div>
             </div>

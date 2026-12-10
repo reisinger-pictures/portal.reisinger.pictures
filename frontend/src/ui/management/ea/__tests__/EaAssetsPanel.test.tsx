@@ -830,7 +830,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(section).getByText('Geringwertige Wirtschaftsgüter (GWG)')).toBeVisible();
         expect(within(section).getByText('GWG-Gut')).toBeVisible();
         expect(within(section).queryByText('Teures Gut')).not.toBeInTheDocument();
-        expect(screen.getByTestId('ea-gwg-pinned-hint')).toHaveTextContent('Unter GWG-Grenze (1000€)');
+        // AN-16: auch der Bereichshinweis trägt die formatierte Kataloggrenze.
+        expect(screen.getByTestId('ea-gwg-pinned-hint')).toHaveTextContent(/Unter GWG-Grenze \(1\.000,00/);
+        expect(screen.getByTestId('ea-gwg-pinned-hint')).not.toHaveTextContent('1000€');
     });
 
     // AN-16/AN-21: der Kartenhinweis nennt die formatierte Kataloggrenze
@@ -2271,7 +2273,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge.querySelector('[aria-hidden="true"]')).not.toBeNull();
     });
 
-    it('hält Entnahme- und Linear-Badges ohne Zeilenumbruch und ohne Breiten-Cap (#156, F2/F6)', () => {
+    // AN-19 ersetzt die F2/F6-Einzeiligkeit: Badges dürfen auf schmalen Karten umbrechen.
+    it('lässt Entnahme- und Linear-Badges umbrechen statt einzeilig zu zwingen (AN-19)', () => {
         setAssets(asset({
             id: 1,
             name: 'Betrieb-Gut',
@@ -2286,17 +2289,19 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const entnahme = within(status).getByText('Entnahme fehlt');
         const linear = within(status).getByText('Linear (fest)');
         for (const label of [entnahme, linear]) {
-            // F2/F6: keine Breiten-Kappe und kein inneres Truncate mehr — das
-            // Badge bleibt einzeilig in natürlicher Breite, der Title bleibt.
-            expect(label).toHaveClass('whitespace-nowrap');
-            expect(label).not.toHaveClass('max-w-20', 'truncate');
+            // AN-19: keine Breiten-Kappe, kein Truncate — aber Umbruch erlaubt
+            // (whitespace-normal), der Title bleibt.
+            expect(label).toHaveClass('whitespace-normal', 'h-auto', 'text-left');
+            expect(label).not.toHaveClass('whitespace-nowrap', 'max-w-20', 'truncate');
             expect(label.querySelector('.truncate')).toBeNull();
         }
         expect(entnahme).toHaveAttribute('title');
         expect(linear).toHaveAttribute('title');
     });
 
-    it('kürzt lange Belegnamen in der Karte und hält den vollen Namen im title (#154)', () => {
+    // AN-18: lange Belegnamen brechen in der Karte um (voll sichtbar) statt
+    // abgeschnitten nur im `title` zu stehen.
+    it('bricht lange Belegnamen in der Karte um statt sie abzuschneiden (AN-18)', () => {
         const longName = 'rechnung-mit-sehr-langem-dateinamen-2026.pdf';
         setAssets(asset({
             documents: [{id: 7, receipt_no: 'R-7', original_name: longName, sha256: 'abc'}],
@@ -2305,7 +2310,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const documentName = assetCards().getByText(longName);
-        expect(documentName).toHaveClass('max-w-40', 'min-w-0', 'truncate');
+        expect(documentName).toHaveClass('break-all', 'whitespace-normal');
+        expect(documentName).not.toHaveClass('truncate');
         expect(documentName).toHaveAttribute('title', longName);
     });
 

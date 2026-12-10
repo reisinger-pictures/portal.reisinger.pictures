@@ -135,18 +135,22 @@ export default function EaAssetDisposeDialog({
                     <label className="form-control">
                         <span className="label-text"><Trans>Ausscheidungsdatum (Stichtag)</Trans></span>
                         <input type="date" className="input input-bordered" {...register('disposedOn')} required
+                               aria-invalid={errors.disposedOn ? true : undefined}
+                               aria-describedby={errors.disposedOn ? 'ea-asset-dispose-date-error' : undefined}
                                data-testid="ea-dispose-date" />
                         {errors.disposedOn && (
-                            <span className="text-error-strong text-xs mt-1" role="alert">{errors.disposedOn.message}</span>
+                            <span id="ea-asset-dispose-date-error" className="text-error-strong text-xs mt-1">{errors.disposedOn.message}</span>
                         )}
                     </label>
                     {!istNutzungseinlage && (
                         <label className="form-control">
                             <span className="label-text"><Trans>Verkaufserlös</Trans></span>
                             <input type="text" inputMode="decimal" className="input input-bordered"
+                                   aria-invalid={errors.proceedsEuro ? true : undefined}
+                                   aria-describedby={errors.proceedsEuro ? 'ea-asset-dispose-proceeds-error' : undefined}
                                    {...register('proceedsEuro')} data-testid="ea-dispose-proceeds" />
                             {errors.proceedsEuro && (
-                                <span className="text-error-strong text-xs mt-1" role="alert">{errors.proceedsEuro.message}</span>
+                                <span id="ea-asset-dispose-proceeds-error" className="text-error-strong text-xs mt-1">{errors.proceedsEuro.message}</span>
                             )}
                             <span className="text-xs opacity-70 mt-1">
                                 <Trans>Deutscher Euro-Betrag; leer bedeutet 0 €.</Trans>
@@ -156,9 +160,11 @@ export default function EaAssetDisposeDialog({
                     <label className="form-control">
                         <span className="label-text"><Trans>Begründung</Trans></span>
                         <textarea className="textarea textarea-bordered" rows={3} {...register('reason')}
+                                  aria-invalid={errors.reason ? true : undefined}
+                                  aria-describedby={errors.reason ? 'ea-asset-dispose-reason-error' : undefined}
                                   maxLength={2000} data-testid="ea-dispose-reason" />
                         {errors.reason && (
-                            <span className="text-error-strong text-xs mt-1" role="alert">{errors.reason.message}</span>
+                            <span id="ea-asset-dispose-reason-error" className="text-error-strong text-xs mt-1">{errors.reason.message}</span>
                         )}
                     </label>
                 </div>

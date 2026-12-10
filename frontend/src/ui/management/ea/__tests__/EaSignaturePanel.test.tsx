@@ -141,3 +141,31 @@ describe('EaSignaturePanel (#91)', () => {
         await waitFor(() => expect(screen.queryByTestId('ea-signature-dialog')).not.toBeInTheDocument());
     });
 });
+
+// MS-20: Lade- und Fehlerzweige sind mit Retry-Verdrahtung gepinnt.
+describe('EaSignaturePanel Lade- und Fehlerzustand (MS-20)', () => {
+    it('zeigt den Ladezustand mit deutschem Text', () => {
+        vi.mocked(useEaSignatures).mockReturnValue({
+            data: undefined, error: undefined, isLoading: true, mutate: vi.fn(),
+        } as unknown as ReturnType<typeof useEaSignatures>);
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
+
+        renderWithProviders(<EaSignaturePanel year={2026} month={5}/>);
+
+        expect(screen.getByRole('status')).toHaveTextContent('Signaturen werden geladen …');
+    });
+
+    it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20)', async () => {
+        const mutate = vi.fn();
+        vi.mocked(useEaSignatures).mockReturnValue({
+            data: undefined, error: new Error('offline'), isLoading: false, mutate,
+        } as unknown as ReturnType<typeof useEaSignatures>);
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
+
+        renderWithProviders(<EaSignaturePanel year={2026} month={5}/>);
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Signaturen nicht verfügbar');
+        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
+        expect(mutate).toHaveBeenCalledTimes(1);
+    });
+});

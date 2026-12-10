@@ -496,7 +496,7 @@ describe('EaDocumentsPanel signed upload', () => {
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
 
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
-        await user.click(within(row).getByRole('button', {name: 'OCR-Hinweise'}));
+        await user.click(within(row).getByRole('button', {name: /^OCR-Hinweise:/}));
 
         expect(ocrEaDocument).toHaveBeenCalledWith(42);
         // #228: the click answers with a visible dialog, not only an inline cell.
@@ -587,7 +587,7 @@ describe('EaDocumentsPanel signed upload', () => {
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
-        await user.click(within(row).getByRole('button', {name: 'OCR-Hinweise'}));
+        await user.click(within(row).getByRole('button', {name: /^OCR-Hinweise:/}));
 
         const dialog = screen.getByRole('dialog', {name: 'OCR-Hinweise: korrektur-2026-01.pdf'});
         expect(dialog).toBeVisible();
@@ -614,7 +614,7 @@ describe('EaDocumentsPanel signed upload', () => {
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
-        await user.click(within(row).getByRole('button', {name: 'OCR-Hinweise'}));
+        await user.click(within(row).getByRole('button', {name: /^OCR-Hinweise:/}));
 
         const dialog = screen.getByRole('dialog', {name: 'OCR-Hinweise: korrektur-2026-01.pdf'});
         const alert = await within(dialog).findByRole('alert');
@@ -655,7 +655,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
     it('names the linked booking count and the consequence, and does not delete on the first click', async () => {
         const row = renderLinkedDocument();
 
-        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
+        await userEvent.click(within(row).getByRole('button', {name: /^Löschen:/}));
 
         const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
         expect(dialog).toHaveTextContent('Dieser Beleg ist mit 2 Buchungen verknüpft.');
@@ -665,7 +665,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
 
     it('cancelling the dialog does not delete the document', async () => {
         const row = renderLinkedDocument();
-        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
+        await userEvent.click(within(row).getByRole('button', {name: /^Löschen:/}));
 
         const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
         await userEvent.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
@@ -678,7 +678,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
     it('deletes only after confirmation and then revalidates the bookkeeping', async () => {
         vi.mocked(deleteEaDocument).mockResolvedValue(undefined);
         const row = renderLinkedDocument();
-        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
+        await userEvent.click(within(row).getByRole('button', {name: /^Löschen:/}));
 
         await userEvent.click(within(screen.getByRole('dialog', {name: 'Beleg löschen?'}))
             .getByRole('button', {name: 'Beleg löschen'}));
@@ -693,7 +693,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
     it('traps focus inside the dialog, closes on Escape and via its close button', async () => {
         const user = userEvent.setup();
         const row = renderLinkedDocument();
-        await user.click(within(row).getByRole('button', {name: 'Löschen'}));
+        await user.click(within(row).getByRole('button', {name: /^Löschen:/}));
 
         const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
         expect(dialog.contains(document.activeElement)).toBe(true);
@@ -702,7 +702,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
         expect(screen.queryByRole('dialog', {name: 'Beleg löschen?'})).not.toBeInTheDocument();
         expect(deleteEaDocument).not.toHaveBeenCalled();
 
-        await user.click(within(row).getByRole('button', {name: 'Löschen'}));
+        await user.click(within(row).getByRole('button', {name: /^Löschen:/}));
         const reopened = screen.getByRole('dialog', {name: 'Beleg löschen?'});
         await user.click(within(reopened).getByRole('button', {name: 'Schließen'}));
         expect(screen.queryByRole('dialog', {name: 'Beleg löschen?'})).not.toBeInTheDocument();
@@ -718,7 +718,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
             },
         }));
         const row = renderLinkedDocument();
-        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
+        await userEvent.click(within(row).getByRole('button', {name: /^Löschen:/}));
 
         await userEvent.click(within(screen.getByRole('dialog', {name: 'Beleg löschen?'}))
             .getByRole('button', {name: 'Beleg löschen'}));
@@ -990,6 +990,45 @@ describe('EaDocumentsPanel Monats- und Jahresumfang (#264)', () => {
         expect(toggle).not.toBeChecked();
         await userEvent.click(toggle);
         expect(onScopeChange).toHaveBeenCalledWith(true);
+    });
+
+    // BV-10: leerer Monat bei vollem Jahr — der Leertext nennt den Scope und
+    // bietet die Jahresansicht an, statt zum erneuten Upload einzuladen.
+    it('nennt im leeren Monatsumfang den Scope und bietet das ganze Jahr an (BV-10)', async () => {
+        const onScopeChange = vi.fn();
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [september, jahresBeleg],
+        }));
+
+        renderWithProviders(
+            <EaDocumentsPanel
+                year={2026} month={9} visibleDocuments={[]} scopeLabel="September 2026"
+                isYearScope={false} onScopeChange={onScopeChange}/>,
+        );
+
+        expect(screen.getByText('Keine Belege in September 2026.')).toBeVisible();
+        expect(screen.getByText(/Jahresbelege ohne Monat sind in der Jahresansicht sichtbar\./)).toBeVisible();
+        expect(screen.queryByText(/Noch keine Belege hinterlegt/)).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByTestId('ea-documents-empty-show-year'));
+        expect(onScopeChange).toHaveBeenCalledWith(true);
+    });
+
+    // BV-10/BV-16: Suche filtert die Anzeige; die Monatsspalte nennt den Monat.
+    it('filtert die Belege über die Suche und zeigt Monatsnamen (BV-10/BV-16)', async () => {
+        const user = userEvent.setup();
+        renderScoped([september, jahresBeleg], 'Jahr 2026', true, () => {});
+
+        const table = screen.getByTestId('ea-documents-table');
+        expect(table).toHaveTextContent('September');
+
+        await user.type(screen.getByTestId('ea-documents-search'), 'september');
+        expect(screen.getByTestId('ea-documents-table')).toHaveTextContent('beleg-september.pdf');
+        expect(screen.queryByText('beleg-jahr.pdf')).not.toBeInTheDocument();
+
+        await user.clear(screen.getByTestId('ea-documents-search'));
+        await user.type(screen.getByTestId('ea-documents-search'), 'gibt-es-nicht');
+        expect(screen.getByTestId('ea-documents-search-empty')).toBeVisible();
     });
 
     it('springt nicht zurück, während der Router die neue Adresse noch nicht geliefert hat (#264)', async () => {

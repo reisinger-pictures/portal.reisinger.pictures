@@ -247,6 +247,26 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(result).not.toHaveTextContent('already_signed');
     });
 
+    // MS-15: das Erfolgsbanner gehört zu seinem Jahr — nach einem
+    // Jahreswechsel darf es nicht für den falschen Kontext weiterlaufen.
+    it('verwirft das Erfolgsbanner beim Jahreswechsel (MS-15)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(signAllEaSignatures).mockResolvedValue({
+            created: [{year: 2026, month: 1}],
+            skipped: [],
+            count: 1,
+        });
+        const {rerender} = renderPanel();
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+        await user.click(screen.getByTestId('ea-signature-batch-confirm'));
+        expect(await screen.findByTestId('ea-signature-batch-result')).toBeVisible();
+
+        rerender(<EaSignaturePanel year={2027} month={5}/>);
+        expect(screen.queryByTestId('ea-signature-batch-result')).not.toBeInTheDocument();
+    });
+
     it('zeigt bei einem Fehler eine deutsche Meldung, lässt den Dialog offen und lädt die Liste nicht neu', async () => {
         const user = userEvent.setup();
         const mutate = vi.fn();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -96,6 +96,25 @@ function tabLabel(id: TabId): ReactNode {
     }
 }
 
+/** NAV-11: kurze Inhaltsbeschreibung je Bereich (für Screenreader hinterlegt). */
+function tabDescription(id: TabId): ReactNode {
+    switch (id) {
+        case 'buchungen': return <Trans>Einnahmen und Ausgaben erfassen und pflegen</Trans>;
+        case 'wareneingang': return <Trans>Wareneinkäufe mit Belegnummer erfassen</Trans>;
+        case 'belege': return <Trans>Belege hochladen, prüfen und verwalten</Trans>;
+        case 'anlagen': return <Trans>Betriebliche Anlagegüter und Abschreibung</Trans>;
+        case 'nutzungseinlagen': return <Trans>Private Güter mit Betriebsanteil bis 50 %</Trans>;
+        case 'monat': return <Trans>Monatsabschluss und Stunden</Trans>;
+        case 'auswertungen': return <Trans>Jahresauswertungen und Abgleich</Trans>;
+        case 'reisen': return <Trans>Reisekosten erfassen und buchen</Trans>;
+        case 'steuer': return <Trans>Einkommensteuer und Ausfüllhilfe für FinanzOnline</Trans>;
+        case 'ust': return <Trans>Umsatzsteuer je Monat</Trans>;
+        case 'antraege': return <Trans>Anträge für das Jahr verwalten</Trans>;
+        case 'signatur': return <Trans>Signaturen je Monat erfassen</Trans>;
+        case 'einstellungen': return <Trans>Unternehmens- und EA-Einstellungen</Trans>;
+    }
+}
+
 // Offline-Fallback, solange `/ea/years` nicht antwortet. `YEARS` ist nur die
 // Regelbasis (2024/2025 dienen Vorjahresvergleichen), buchbar ist ab 2026.
 const YEARS = [2024, 2025, 2026];
@@ -129,7 +148,8 @@ const display = (value: string | undefined): string => (value && value.trim() !=
  * hidden when every tab fits, which is the desktop case that had no arrows.
  */
 function tabArrowClass(isScrollable: boolean): string {
-    return isScrollable ? 'btn btn-circle btn-sm shrink-0' : 'btn btn-circle btn-sm shrink-0 hidden';
+    // NAV-04: 44-px-Touchfläche für die Pfeile.
+    return isScrollable ? 'btn btn-circle btn-sm shrink-0 min-h-11 min-w-11 md:min-h-0 md:min-w-0' : 'btn btn-circle btn-sm shrink-0 hidden';
 }
 
 /**
@@ -169,7 +189,7 @@ const EA_BOOKINGS_DROP_ACCEPT = EA_DOCUMENT_ACCEPT;
 function EaBookingDropArea({onFile, children, disabled = false}: {
     onFile: (file: File) => void; children: ReactNode; disabled?: boolean;
 }) {
-    const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
+    const {handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
         accept: EA_BOOKINGS_DROP_ACCEPT,
         onFile,
         maxBytes: EA_DOCUMENT_MAX_BYTES,
@@ -191,12 +211,8 @@ function EaBookingDropArea({onFile, children, disabled = false}: {
              onDragOver={disabled ? undefined : onDragOver}
              onDragLeave={disabled ? undefined : handleDragLeave}
              onDrop={disabled ? undefined : onDrop}>
-            {!disabled && isDragging && (
-                <div role="status" data-testid="ea-bookings-drop-hint"
-                     className="rounded-box border-2 border-dashed border-primary bg-base-200 p-4 text-center">
-                    <Trans>Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht.</Trans>
-                </div>
-            )}
+            {/* NAV-02: der einzige Drag-Hinweis ist das Fullpage-Overlay in
+                <main> — derselbe geprüft-nichts-gebucht-Text, keine Dublette. */}
             {children}
         </div>
     );
@@ -369,6 +385,10 @@ export default function ManagementEaView() {
      * the German reason stays visible in context.
      */
     const [monthSignatureMode, setMonthSignatureMode] = useState<'initial' | 'correction' | null>(null);
+    // MS-17: die Berichtigungserzeugung läuft im Klick; ein zweiter Klick
+    // währenddessen würde ein zweites unsigniertes Berichtigungs-Dokument
+    // erzeugen. Beide Einstiegsknöpfe bleiben bis zum Öffnen gesperrt.
+    const [isOpeningMonthSignature, setIsOpeningMonthSignature] = useState(false);
     const [correctionDocumentId, setCorrectionDocumentId] = useState<number | null>(null);
     const [correctionPreparationError, setCorrectionPreparationError] = useState<MonthPdfFailure | null>(null);
     /** #384: die Verzeichnis-PDFs bereiten den Jahresabschluss vor dem Download vor. */
@@ -686,6 +706,18 @@ export default function ManagementEaView() {
             ? loadedDocuments
             : loadedDocuments.filter((document) => document.month === month));
 
+    // NAV-05: solange die Buchungen laden, zeigen Kennzahlen und Monatskarten
+    // „wird geladen …“ statt falscher 0,00 €; im Fehlerfall steht „—“ und das
+    // Fehlerbanner in <main> bietet den Retry.
+    const euroOrLoading = (centsValue: number): string =>
+        entries.data === undefined
+            ? (entries.error ? '—' : t`wird geladen …`)
+            : euro(centsValue);
+    // NAV-05: nur der Einträge-Fehler speist die Shell-Kennzahlen falsch.
+    // Der Jahres-Fallback bleibt vertragsgemäß bannerfrei und die Summary
+    // meldet sich mit eigener Fehlerkarte samt Retry im Panel.
+    const shellLoadFailed = entries.error !== undefined;
+
     const totalMinutes = hours.data?.total_minutes ?? 0;
     const hoursText = `${Math.floor(totalMinutes / 60)} h ${totalMinutes % 60} min`;
     const openDocuments = summary.data?.open_documents ?? 0;
@@ -747,6 +779,22 @@ export default function ManagementEaView() {
         }, {replace: true});
     };
 
+    // NAV-03 (APG-Tabs): Pfeiltasten/Home/End bewegen den Fokus und aktivieren
+    // den Zielbereich; der aktive Reiter trägt den einzigen Tabstop (roving).
+    const onTabListKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return;
+        const currentIndex = TABS.indexOf(tab);
+        const nextIndex = event.key === 'ArrowRight'
+            ? (currentIndex + 1) % TABS.length
+            : event.key === 'ArrowLeft'
+                ? (currentIndex - 1 + TABS.length) % TABS.length
+                : event.key === 'Home' ? 0 : TABS.length - 1;
+        event.preventDefault();
+        const nextId = TABS[nextIndex];
+        selectTab(nextId);
+        document.getElementById(`ea-tab-${nextId}`)?.focus();
+    };
+
     const selectYear = (value: number) => {
         setSearchParams((previous) => {
             const next = new URLSearchParams(previous);
@@ -787,20 +835,26 @@ export default function ManagementEaView() {
      * document. The POST lives in this click handler, not in an effect.
      */
     const openMonthSignature = async (mode: 'initial' | 'correction') => {
+        if (isOpeningMonthSignature) return;
+        setIsOpeningMonthSignature(true);
         setCorrectionDocumentId(null);
         setCorrectionPreparationError(null);
-        if (mode === 'correction') {
-            try {
-                const {document} = await createEaCorrectionDocument({kind: 'berichtigung', year, month});
-                setCorrectionDocumentId(document.id);
-            } catch (cause) {
-                setCorrectionPreparationError(monthPdfFailure(
-                    cause,
-                    t`Die Berichtigung konnte nicht erstellt werden. Prüfen Sie die Hinweise und versuchen Sie es erneut.`,
-                ));
+        try {
+            if (mode === 'correction') {
+                try {
+                    const {document} = await createEaCorrectionDocument({kind: 'berichtigung', year, month});
+                    setCorrectionDocumentId(document.id);
+                } catch (cause) {
+                    setCorrectionPreparationError(monthPdfFailure(
+                        cause,
+                        t`Die Berichtigung konnte nicht erstellt werden. Prüfen Sie die Hinweise und versuchen Sie es erneut.`,
+                    ));
+                }
             }
+            setMonthSignatureMode(mode);
+        } finally {
+            setIsOpeningMonthSignature(false);
         }
-        setMonthSignatureMode(mode);
     };
 
     /** #384: erst die Vorbereitung, dann der Download — kein GET ohne POST. */
@@ -1002,19 +1056,18 @@ export default function ManagementEaView() {
                             <span className="iconify mdi--upload" aria-hidden="true"/>
                             <Trans>Beleg hochladen</Trans>
                         </button>
-                        <label className="flex items-center gap-2 text-sm">
+                        <label className="flex items-center gap-2 text-sm min-h-11 md:min-h-0">
                             <span><Trans>Jahr</Trans></span>
-                            <select className="select select-bordered select-sm" value={year}
+                            <select className="select select-bordered select-sm min-h-11 md:min-h-0" value={year}
                                 onChange={(event) => selectYear(Number(event.target.value))} required>
                                 {visibleYears.map((value) => (
                                     <option key={value} value={value}>{value}</option>
                                 ))}
                             </select>
                         </label>
-                        <button type="button" className="btn btn-outline btn-sm" onClick={() => selectTab('einstellungen')}>
-                            <Trans>Einstellungen</Trans>
-                        </button>
-                        <Link to="/" className="btn btn-ghost btn-sm"><Trans>Zurück zum Portal</Trans></Link>
+                        {/* NAV-08: kein zweiter Einstellungen-Einstieg im Kopf —
+                            der Reiter selbst führt dorthin. */}
+                        <Link to="/" className="btn btn-ghost btn-sm min-h-11 md:min-h-0"><Trans>Zurück zum Portal</Trans></Link>
                     </div>
                 </div>
             </header>
@@ -1024,20 +1077,26 @@ export default function ManagementEaView() {
                     horizontal scroll; both arrows stay mounted while it overflows
                     (only their edge state changes), so the affordance is visible,
                     the strip does not change width and focus survives at an edge. */}
-                <div className="flex items-center gap-2">
+                {/* NAV-07: die Bereichsleiste bleibt beim Scrollen in langen Panels sichtbar. */}
+                <div className="flex items-center gap-2 sticky top-0 z-30 bg-base-200 py-2">
                     <button type="button" className={tabArrowClass(isScrollable)}
                         aria-disabled={tabScrollEdges.start ? undefined : true}
                         aria-label={t`Vorherige Bereiche anzeigen`} onClick={() => scrollTabs(-1)}>
                         <span className="iconify mdi--chevron-left text-xl" aria-hidden="true"/>
                     </button>
-                    <div ref={tabStripRef} role="tablist"
+                    <div ref={tabStripRef} role="tablist" aria-label={t`EA-Bereiche`}
+                        onKeyDown={onTabListKeyDown}
                         className="tabs tabs-box ea-tabs bg-base-100 min-w-0 flex-1 overflow-x-auto whitespace-nowrap flex-nowrap">
                         {TABS.map((id) => (
                             <button
                                 key={id}
+                                id={`ea-tab-${id}`}
                                 type="button"
                                 role="tab"
                                 aria-selected={tab === id}
+                                aria-controls={`ea-tabpanel-${id}`}
+                                aria-describedby={`ea-tab-desc-${id}`}
+                                tabIndex={tab === id ? 0 : -1}
                                 className={`tab ${tab === id ? 'tab-active' : ''}`}
                                 onClick={() => selectTab(id)}
                             >
@@ -1045,6 +1104,10 @@ export default function ManagementEaView() {
                             </button>
                         ))}
                     </div>
+                    {/* NAV-11: Bereichsbeschreibungen nur für Screenreader hinterlegt. */}
+                    {TABS.map((id) => (
+                        <span key={id} id={`ea-tab-desc-${id}`} className="sr-only">{tabDescription(id)}</span>
+                    ))}
                     <button type="button" className={tabArrowClass(isScrollable)}
                         aria-disabled={tabScrollEdges.end ? undefined : true}
                         aria-label={t`Weitere Bereiche anzeigen`} onClick={() => scrollTabs(1)}>
@@ -1065,7 +1128,7 @@ export default function ManagementEaView() {
                         <button
                             type="button"
                             ref={monthToggleRef}
-                            className="flex w-full items-center justify-between gap-3 text-left lg:hidden"
+                            className="flex w-full items-center justify-between gap-3 text-left lg:hidden min-h-11"
                             aria-expanded={isMonthListOpen}
                             aria-controls="ea-month-list"
                             onClick={() => setIsMonthListOpen((open) => !open)}
@@ -1107,19 +1170,19 @@ export default function ManagementEaView() {
                                     <dd className={`text-right font-semibold ${yearBalanceClass}`}
                                         data-testid="ea-year-balance"
                                         data-cents={yearBalance}>
-                                        {euro(yearBalance)}
+                                        {euroOrLoading(yearBalance)}
                                     </dd>
                                     <dt className="opacity-60"><Trans>Einnahmen</Trans></dt>
                                     <dd className="text-right text-emerald-700"
                                         data-testid="ea-year-income"
                                         data-cents={yearIncome}>
-                                        {euro(yearIncome)}
+                                        {euroOrLoading(yearIncome)}
                                     </dd>
                                     <dt className="opacity-60"><Trans>Ausgaben betrieblich</Trans></dt>
                                     <dd className="text-right text-rose-700"
                                         data-testid="ea-year-expense"
                                         data-cents={yearExpense}>
-                                        {euro(yearExpense)}
+                                        {euroOrLoading(yearExpense)}
                                     </dd>
                                 </dl>
                                 <div className="mt-1 text-xs opacity-60">
@@ -1167,19 +1230,19 @@ export default function ManagementEaView() {
                                                 <dd className={`text-right font-semibold ${balanceClass}`}
                                                     data-testid={`ea-month-balance-${value}`}
                                                     data-cents={balance}>
-                                                    {euro(balance)}
+                                                    {euroOrLoading(balance)}
                                                 </dd>
                                                 <dt className="opacity-60"><Trans>Einnahmen</Trans></dt>
                                                 <dd className="text-right text-emerald-700"
                                                     data-testid={`ea-month-income-${value}`}
                                                     data-cents={income}>
-                                                    {euro(income)}
+                                                    {euroOrLoading(income)}
                                                 </dd>
                                                 <dt className="opacity-60"><Trans>Ausgaben betrieblich</Trans></dt>
                                                 <dd className="text-right text-rose-700"
                                                     data-testid={`ea-month-expense-${value}`}
                                                     data-cents={expense}>
-                                                    {euro(expense)}
+                                                    {euroOrLoading(expense)}
                                                 </dd>
                                             </dl>
                                             <div className="mt-1 text-xs opacity-60">
@@ -1205,6 +1268,17 @@ export default function ManagementEaView() {
                         rechnet das Backend mit den Regeln des letzten eingepflegten
                         Jahres; die Ansicht nennt beide Jahreszahlen. Der Hinweis steht
                         im Hauptbereich, weil er den Inhalt dieses Jahres betrifft (D-10). */}
+                    {/* NAV-05: ein Ladefehler der Shell-Daten steht hier mit Retry,
+                        statt nur in den Panels darunter aufzutauchen. */}
+                    {shellLoadFailed && (
+                        <div className="rounded-box border border-error/40 bg-error/10 px-4 py-3 text-sm flex flex-wrap items-center gap-3" role="alert"
+                             data-testid="ea-shell-load-error">
+                            <span><Trans>Die Buchhaltungsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Übersicht erneut.</Trans></span>
+                            <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={reloadAll}>
+                                <Trans>Erneut laden</Trans>
+                            </button>
+                        </div>
+                    )}
                     {year > lastPinnedYear && (
                         <div className="rounded-box border border-warning/30 bg-warning/10 px-4 py-2 text-sm" role="alert">
                             <Trans>⚠ Die Regeln für {year} sind noch nicht eingepflegt. Es werden derzeit die Berechnungsregeln für {lastPinnedYear} verwendet.</Trans>
@@ -1239,6 +1313,8 @@ export default function ManagementEaView() {
                                 {(!signedPdfAvailable || needsCorrection) && (
                                     <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0"
                                             data-testid="ea-month-sign"
+                                            disabled={isOpeningMonthSignature}
+                                            aria-busy={isOpeningMonthSignature}
                                             onClick={() => void openMonthSignature(needsCorrection ? 'correction' : 'initial')}>
                                         {needsCorrection
                                             ? <Trans>Berichtigung signieren</Trans>
@@ -1254,6 +1330,11 @@ export default function ManagementEaView() {
                                     <Trans>Alles als ZIP herunterladen</Trans>
                                 </button>
                             </div>
+                            {(signedPdfAvailable || needsCorrection) && (
+                                <p className="w-full text-sm text-warning-strong" data-testid="ea-month-interne-ausgabe-hint">
+                                    <Trans>Eine interne Ausgabe ändert den signierten Monat und macht eine Berichtigung erforderlich.</Trans>
+                                </p>
+                            )}
                             {isDownloadingMonthZip && (
                                 <p className="alert alert-info text-sm mt-3" role="status" data-testid="ea-export-month-all-working">
                                     <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
@@ -1270,19 +1351,19 @@ export default function ManagementEaView() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-5">
                             <div className="rounded-box border border-base-300 p-4">
                                 <div className="text-sm opacity-60"><Trans>Einnahmen betrieblich</Trans></div>
-                                <div className="text-2xl font-bold text-emerald-700">{euro(monthIncome)}</div>
+                                <div className="text-2xl font-bold text-emerald-700">{euroOrLoading(monthIncome)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
                                 <div className="text-sm opacity-60"><Trans>Ausgaben betrieblich ohne AfA</Trans></div>
-                                <div className="text-2xl font-bold text-rose-700">{euro(monthExpense)}</div>
+                                <div className="text-2xl font-bold text-rose-700">{euroOrLoading(monthExpense)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
                                 <div className="text-sm opacity-60"><Trans>Gewinn</Trans></div>
-                                <div className={`text-2xl font-bold ${monthProfitClass}`}>{euro(monthProfit)}</div>
+                                <div className={`text-2xl font-bold ${monthProfitClass}`}>{euroOrLoading(monthProfit)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
                                 <div className="text-sm opacity-60"><Trans>Privatanteil</Trans></div>
-                                <div className="text-2xl font-bold">{euro(monthPrivate)}</div>
+                                <div className="text-2xl font-bold">{euroOrLoading(monthPrivate)}</div>
                             </div>
                         </div>
 
@@ -1310,7 +1391,7 @@ export default function ManagementEaView() {
                     </section>
 
                     {tab === 'buchungen' && (
-                        <>
+                        <div role="tabpanel" id="ea-tabpanel-buchungen" aria-labelledby="ea-tab-buchungen" className="space-y-6">
                             <EaEntriesPanel
                                 data={scopedEntries}
                                 isLoading={entries.isLoading}
@@ -1333,12 +1414,17 @@ export default function ManagementEaView() {
                                 onRetry={() => void summary.mutate()}
                                 onPrepareSvBooking={prepareSvBooking}
                             />
-                        </>
+                        </div>
                     )}
 
-                    {tab === 'wareneingang' && <EaWarehousePanel year={year} month={month}/>}
+                    {tab === 'wareneingang' && (
+                        <div role="tabpanel" id="ea-tabpanel-wareneingang" aria-labelledby="ea-tab-wareneingang" className="space-y-6">
+                            <EaWarehousePanel year={year} month={month}/>
+                        </div>
+                    )}
 
                     {tab === 'belege' && (
+                        <div role="tabpanel" id="ea-tabpanel-belege" aria-labelledby="ea-tab-belege" className="space-y-6">
                         <EaDocumentsPanel
                             year={year}
                             month={month}
@@ -1347,10 +1433,11 @@ export default function ManagementEaView() {
                             isYearScope={isYearScope}
                             onScopeChange={toggleYearScope}
                         />
+                        </div>
                     )}
 
                     {tab === 'anlagen' && (
-                        <>
+                        <div role="tabpanel" id="ea-tabpanel-anlagen" aria-labelledby="ea-tab-anlagen" className="space-y-6">
                             <div className="rounded-box border border-base-300 bg-base-100 p-5">
                                 <p className="opacity-70">
                                     <Trans>Betriebliche Anlagen ab 50 % Betriebsanteil; bei genau 50 % kann das Gut in beiden Verzeichnissen geführt werden. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht.</Trans>
@@ -1383,11 +1470,11 @@ export default function ManagementEaView() {
                                 onSwitchScope={switchAssetScope}
                             />
                             <EaAssetGroupsPanel/>
-                        </>
+                        </div>
                     )}
 
                     {tab === 'nutzungseinlagen' && (
-                        <>
+                        <div role="tabpanel" id="ea-tabpanel-nutzungseinlagen" aria-labelledby="ea-tab-nutzungseinlagen" className="space-y-6">
                             <div className="rounded-box border border-base-300 bg-base-100 p-5">
                                 <button type="button" className="btn btn-outline btn-sm"
                                         data-testid="ea-pdf-assets-nutzungseinlage"
@@ -1416,60 +1503,84 @@ export default function ManagementEaView() {
                                 onDraftHandled={() => setAssetDraft(null)}
                                 onSwitchScope={switchAssetScope}
                             />
-                        </>
+                            {/* AN-10: die Anlagegruppen (inkl. privater Gruppen) leben im Anlagenverzeichnis —
+                                von hier führt ein sichtbarer Sprung dorthin. */}
+                            <div className="rounded-box border border-base-300 bg-base-100 p-4 flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-sm"><Trans>Anlagegruppen — auch private — stehen im Anlagenverzeichnis.</Trans></p>
+                                <button type="button" className="btn btn-outline btn-sm min-h-11"
+                                        data-testid="ea-asset-groups-link"
+                                        onClick={() => selectTab('anlagen')}>
+                                    <Trans>Anlagegruppen verwalten</Trans>
+                                </button>
+                            </div>
+                        </div>
                     )}
 
                     {tab === 'monat' && (
-                        <>
+                        <div role="tabpanel" id="ea-tabpanel-monat" aria-labelledby="ea-tab-monat" className="space-y-6">
                             <EaMonthPanel year={year} month={month} onMonthChange={selectMonth}
+                                          signCorrectionDisabled={isOpeningMonthSignature}
                                           onSignCorrection={() => void openMonthSignature('correction')}/>
                             <EaHoursPanel year={year} month={month}/>
-                        </>
+                        </div>
                     )}
 
                     {tab === 'auswertungen' && (
-                        <>
+                        <div role="tabpanel" id="ea-tabpanel-auswertungen" aria-labelledby="ea-tab-auswertungen" className="space-y-6">
                             <EaAnalyticsPanel year={year}/>
                             <EaAnalyticsMatricesPanel year={year}/>
                             <EaProjectAnalyticsPanel year={year}/>
-                        </>
+                        </div>
                     )}
 
                     {tab === 'reisen' && (
+                        <div role="tabpanel" id="ea-tabpanel-reisen" aria-labelledby="ea-tab-reisen" className="space-y-6">
                         <EaTravelPanel reference={reference.data} year={year} month={month}
                                        intakeFile={intakeTravelFile?.file}
                                        intakeVersion={intakeTravelFile?.version}/>
+                        </div>
                     )}
 
                     {tab === 'steuer' && (
-                        <>
+                        <div role="tabpanel" id="ea-tabpanel-steuer" aria-labelledby="ea-tab-steuer" className="space-y-6">
                             <EaIncomeTaxPanel
                                 key={year}
                                 year={year}
+                                month={month}
                                 defaultProfitCents={summary.data?.profit_cents ?? 0}
                                 e1ByCode={monthData.data?.e1_by_code}
                             />
                             <EaAusfuellhilfePanel year={year}/>
-                        </>
+                        </div>
                     )}
 
                     {/* #254: a cockpit month change remounts the panel so its
                         editable month select starts from the new value. */}
-                    {tab === 'ust' && <EaVatPanel key={`${year}-${month}`} year={year} month={month}/>}
+                    {tab === 'ust' && (
+                        <div role="tabpanel" id="ea-tabpanel-ust" aria-labelledby="ea-tab-ust" className="space-y-6">
+                        <EaVatPanel key={`${year}-${month}`} year={year} month={month}/>
+                        </div>
+                    )}
 
-                    {tab === 'antraege' && <EaApplicationsPanel year={year}/>}
+                    {tab === 'antraege' && (
+                        <div role="tabpanel" id="ea-tabpanel-antraege" aria-labelledby="ea-tab-antraege" className="space-y-6">
+                        <EaApplicationsPanel year={year}/>
+                        </div>
+                    )}
 
                     {tab === 'signatur' && (
+                        <div role="tabpanel" id="ea-tabpanel-signatur" aria-labelledby="ea-tab-signatur">
                         <EaSignaturePanel
                             year={year}
                             month={month}
                             onOpenReceipts={() => selectTab('belege')}
                             onOpenMonth={() => selectTab('monat')}
                         />
+                        </div>
                     )}
 
                     {tab === 'einstellungen' && (
-                        <>
+                        <div role="tabpanel" id="ea-tabpanel-einstellungen" aria-labelledby="ea-tab-einstellungen" className="space-y-6">
                             <CompanyCard billing={billingDetails}/>
                             <EaSettingsForm
                                 key={`${String(settings.data?.default_business_share)}-${String(settings.data?.sv_mode)}-${String(settings.data?.kleinunternehmer)}`}
@@ -1487,7 +1598,7 @@ export default function ManagementEaView() {
                                 error={reference.error}
                                 onRetry={() => void reference.mutate()}
                             />
-                        </>
+                        </div>
                     )}
                     </EaBookingDropArea>
 

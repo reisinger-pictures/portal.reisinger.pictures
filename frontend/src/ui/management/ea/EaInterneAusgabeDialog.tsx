@@ -9,7 +9,9 @@ import { firstServerValidationError } from '../../../logic/eaInputGuards';
 import { createEaInterneAusgabe, eaInterneAusgabePdfUrl, prepareEaClosing } from '../../../logic/useEa';
 import { monthPdfFailure } from '../../../logic/eaMonthlySignatureUpload';
 import { saveDownloadedFile } from '../../../logic/saveDownloadedFile';
+import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
@@ -26,11 +28,12 @@ const createSchema = () => z.object({
         return value.trim() !== '' && Number.isInteger(day) && day >= 1 && day <= 31;
     }, t`Tag zwischen 1 und 31 angeben`),
     description: z.string().trim().min(1, t`Bitte eine Beschreibung angeben`),
+    // SB-05: deutscher Euro-Text über den gemeinsamen Parser (Tausenderpunkt,
+    // Komma als Dezimaltrenner) — nie Float-Rechnung.
     amountEuro: z.string().refine((value) => {
-        if (value.trim() === '') return false;
-        const amount = Number(value.replace(',', '.'));
-        return Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) >= 1;
-    }, t`Bitte einen gültigen Betrag angeben`),
+        const cents = parseGermanEuroCents(value);
+        return cents !== null && cents > 0;
+    }, t`Bitte einen Betrag wie 1.234,56 angeben`),
     businessShare: z.string().refine((value) => {
         const share = Number(value);
         return value.trim() !== '' && Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
@@ -63,11 +66,16 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
     const [error, setError] = useState<string | null>(null);
     const [created, setCreated] = useState<{description: string; amountCents: number} | null>(null);
     const [isPreparingPdf, setIsPreparingPdf] = useState(false);
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
-    const {register, handleSubmit, control, formState: {errors, isValid}} = useForm<FormValues>({
+    // SB-04: der Tag folgt dem Dialog-Monat — nur im laufenden Monat der
+    // heutige Tag, sonst der 1. (kein 31. im Februar aus dem Kalendertag).
+    const initialNow = new Date();
+    const initialDay = initialNow.getFullYear() === year && initialNow.getMonth() + 1 === month
+        ? String(initialNow.getDate())
+        : '1';
+    const {register, handleSubmit, control, formState: {errors, isValid, isDirty}} = useForm<FormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
-            day: String(new Date().getDate()),
+            day: initialDay,
             description: '',
             amountEuro: '',
             businessShare: '100',
@@ -78,8 +86,17 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
         // Feld erscheint, statt den Nutzer erst mit dem Server-422 zu bremsen.
         mode: 'onChange',
     });
+    // SB-03: Escape, X und Abbrechen fragen bei ungespeicherten Eingaben nach;
+    // nach dem Erstellen ist Schließen der freie Ausstieg (nichts zu verwerfen).
+    const requestClose = useGuardedClose(onClose, isDirty && created === null);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
     const shareValue = useWatch({control, name: 'businessShare'}) ?? '';
-    const privateShare = 100 - Number(shareValue);
+    // SB-24: der abgeleitete Privatanteil folgt derselben Gültigkeitsregel wie
+    // das Schema — bei ungültigem Feld steht „—“ statt einer falschen Zahl.
+    const shareNumber = Number(shareValue);
+    const shareIsValid = shareValue.trim() !== '' && Number.isInteger(shareNumber)
+        && shareNumber >= 0 && shareNumber <= 100 && shareNumber % 5 === 0;
+    const privateShareText = shareIsValid ? `${100 - shareNumber} %` : '—';
     // #404: im laufenden Monat endet der Tag heute; in vergangenen Monaten
     // bleibt 31, künftige Monate weist der Server mit der deutschen Meldung ab.
     const now = new Date();
@@ -92,7 +109,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
         setIsSaving(true);
         setError(null);
         try {
-            const amountCents = Math.round(Number(values.amountEuro.replace(',', '.')) * 100);
+            const amountCents = parseGermanEuroCents(values.amountEuro) ?? 0;
             await createEaInterneAusgabe({
                 year,
                 month,
@@ -152,9 +169,12 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                     title={<Trans>Interne Ausgabe erstellen</Trans>}
                     titleClassName="card-title text-primary"
                     intro={<Trans>Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss.</Trans>}
-                    onClose={onClose}
+                    onClose={requestClose}
                 />
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
+                    {/* SB-02: nach dem Erstellen ist der Schnappschuss gebucht —
+                        die Felder sperren, statt Werte gegen den Beleg änderbar zu lassen. */}
+                    <fieldset disabled={created !== null} className="m-0 min-w-0 border-0 p-0">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
                         {/*
                           * #175: die Meldung steht außerhalb des `<label>`, damit
@@ -164,51 +184,67 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                         <div>
                             <label className="form-control">
                                 <span className="label-text"><Trans>Tag</Trans></span>
-                                <input type="number" className="input input-bordered input-sm" min={1} max={dayMax}
+                                <input type="number" className="input input-bordered input-sm min-h-11 md:min-h-0" min={1} max={dayMax}
+                                       aria-invalid={errors.day ? true : undefined}
+                                       aria-describedby={errors.day ? 'ea-interne-ausgabe-day-error' : undefined}
                                        {...register('day')} required/>
                             </label>
-                            {errors.day && <span className="text-error-strong text-xs mt-1">{errors.day.message}</span>}
+                            {errors.day && <span id="ea-interne-ausgabe-day-error" className="text-error-strong text-xs mt-1">{errors.day.message}</span>}
                         </div>
                         <div>
                             <label className="form-control">
                                 <span className="label-text"><Trans>Betrag (€)</Trans></span>
-                                <input type="text" inputMode="decimal" className="input input-bordered input-sm"
+                                <input type="text" inputMode="decimal" className="input input-bordered input-sm min-h-11 md:min-h-0"
+                                       aria-invalid={errors.amountEuro ? true : undefined}
+                                       aria-describedby={errors.amountEuro ? 'ea-interne-ausgabe-amount-error' : undefined}
                                        {...register('amountEuro')} required/>
                             </label>
-                            {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
+                            {errors.amountEuro && <span id="ea-interne-ausgabe-amount-error" className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
                         </div>
                         <div className="md:col-span-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Beschreibung</Trans></span>
-                                <input type="text" className="input input-bordered input-sm"
+                                <input type="text" className="input input-bordered input-sm min-h-11 md:min-h-0"
+                                       aria-invalid={errors.description ? true : undefined}
+                                       aria-describedby={errors.description ? 'ea-interne-ausgabe-description-error' : undefined}
                                        {...register('description')} required/>
                             </label>
-                            {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
+                            {errors.description && <span id="ea-interne-ausgabe-description-error" className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
                         </div>
                         <div className="md:col-span-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
-                                <input type="text" className="input input-bordered input-sm" maxLength={64}
+                                <input type="text" className="input input-bordered input-sm min-h-11 md:min-h-0" maxLength={64}
                                        aria-label={t`Eigene Belegnummer`}
+                                       aria-invalid={errors.ownReceiptNo ? true : undefined}
+                                       aria-describedby={errors.ownReceiptNo ? 'ea-interne-ausgabe-own-receipt-error' : undefined}
                                        {...register('ownReceiptNo')}/>
                                 <span className="text-xs opacity-70 mt-1">
                                     <Trans>Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System.</Trans>
                                 </span>
                             </label>
-                            {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
+                            {errors.ownReceiptNo && <span id="ea-interne-ausgabe-own-receipt-error" className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
                         </div>
                         <div className="md:col-span-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                                <input type="number" className="input input-bordered input-sm" min={0} max={100} step={5}
+                                <input type="number" className="input input-bordered input-sm min-h-11 md:min-h-0" min={0} max={100} step={5}
+                                       aria-invalid={errors.businessShare ? true : undefined}
+                                       aria-describedby={errors.businessShare ? 'ea-interne-ausgabe-share-error' : undefined}
                                        {...register('businessShare')} required/>
                             </label>
-                            {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
+                            {errors.businessShare && <span id="ea-interne-ausgabe-share-error" className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                         </div>
                         <p className="md:col-span-2 text-xs opacity-70">
-                            <Trans>Privatanteil: {privateShare} %</Trans>
+                            <Trans>Privatanteil: {privateShareText}</Trans>
                         </p>
                     </div>
+                    </fieldset>
+                    {created && (
+                        <p className="alert alert-success mt-3" role="status" data-testid="ea-interne-ausgabe-created">
+                            <Trans>Interne Ausgabe gespeichert. Sie können jetzt den Beleg herunterladen.</Trans>
+                        </p>
+                    )}
                     <div className="form-actions mt-6">
                         {created && (
                             <button type="button" className="btn btn-ghost btn-sm min-h-11"
@@ -218,7 +254,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                                 <Trans>PDF der internen Ausgabe herunterladen</Trans>
                             </button>
                         )}
-                        <button type="submit" className="btn btn-primary btn-sm"
+                        <button type="submit" className="btn btn-primary btn-sm min-h-11"
                             disabled={!isValid || isSaving || created !== null} data-testid="ea-month-interne-ausgabe-save">
                             <Trans>Interne Ausgabe speichern</Trans>
                         </button>

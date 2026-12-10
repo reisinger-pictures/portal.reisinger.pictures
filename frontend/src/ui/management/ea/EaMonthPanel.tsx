@@ -23,6 +23,8 @@ interface Props {
      * Der Callback öffnet den vorhandenen Signier-Dialog der Monatsübersicht.
      */
     onSignCorrection?: () => void;
+    /** MS-17: die View sperrt den zweiten Einstieg, während die Berichtigung entsteht. */
+    signCorrectionDisabled?: boolean;
 }
 
 function lineTypeLabel(type: EaMonthLine['type']): ReactNode {
@@ -139,7 +141,7 @@ const readCloseCompletenessFailure = (cause: unknown): CloseCompletenessFailure 
     return {message, missing};
 };
 
-export default function EaMonthPanel({year, month, onMonthChange, onSignCorrection}: Props) {
+export default function EaMonthPanel({year, month, onMonthChange, onSignCorrection, signCorrectionDisabled = false}: Props) {
     const monthData = useEaMonth(year, month);
     const { confirm } = useUI();
     const [isClosing, setIsClosing] = useState(false);
@@ -273,6 +275,7 @@ export default function EaMonthPanel({year, month, onMonthChange, onSignCorrecti
                             </span>
                         ) : needsCorrection ? (
                             <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => onSignCorrection?.()}
+                                disabled={signCorrectionDisabled} aria-busy={signCorrectionDisabled}
                                 data-testid="ea-month-sign-correction">
                                 <Trans>Berichtigung signieren</Trans>
                             </button>

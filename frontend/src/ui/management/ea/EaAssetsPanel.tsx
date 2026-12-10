@@ -92,10 +92,9 @@ const depreciationLabel = (asset: EaAsset): string => {
 // Die API ist authoritative (EUE-051); dieser Wert ist nur ein Anzeige-Fallback.
 const GWG_LIMIT_FALLBACK_CENTS = 100000;
 
-// EUE-051: wörtlich gepinnter Hinweis aus rules.json (AV!B3). Die Grenze selbst
-// kommt aus der Referenz-API; der Text ist ein unveränderliches Artefakt und
-// bleibt ausdrücklich nicht blockierend (asset-register.md: das Gut bleibt erfassbar).
-const GWG_HINT = '• Unter GWG-Grenze (1000€) - evtl. sofort im A-Blatt erfassen';
+// EUE-051: der Hinweis aus rules.json (AV!B3) trägt die Grenze aus der
+// Referenz-API formatiert (AN-16) und bleibt nicht blockierend
+// (asset-register.md: das Gut bleibt erfassbar).
 
 // DEG-007: Anzeige der gepinnten Enum-Werte; die Zulässigkeit prüft die API
 // gegen das DEG-Artefakt, nicht diese Übersetzung.
@@ -569,7 +568,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                     // nicht nur im Hover-`title`, der auf Touch und für
                     // Screenreader-Nutzer:innen unerreichbar ist.
                     <>
-                        <span className="badge badge-ghost badge-outline whitespace-nowrap"
+                        <span className="badge badge-ghost badge-outline whitespace-normal h-auto text-left"
                             title={nutzungseinlageBelegOpenTitle}
                             data-testid="ea-asset-status-badge">
                             <Trans>Beleg der Nutzungseinlage offen</Trans>
@@ -582,37 +581,38 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                 )
             ) : (
                 plan && plan.ea_entry_id != null ? (
-                    <span className="badge badge-success whitespace-nowrap"
+                    <span className="badge badge-success whitespace-normal h-auto text-left"
                         data-testid="ea-asset-status-badge">
                         <Trans>Gebucht</Trans>
                     </span>
                 ) : (
-                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
+                    <span className="badge badge-ghost badge-outline whitespace-normal h-auto text-left"
                         data-testid="ea-asset-status-badge">
                         <Trans>Offen</Trans>
                     </span>
                 )
             )}
             {bookingStatus !== '' && (
-                <span className="block whitespace-nowrap text-xs opacity-70" data-testid="ea-asset-booking-status">
+                // AN-19: Statuszeilen brechen auf schmalen Karten um.
+                <span className="block break-words text-xs opacity-70" data-testid="ea-asset-booking-status">
                     {bookingStatus}
                 </span>
             )}
             {plan && !isGroupMember && !istNutzungseinlage && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
-                    <span className="badge badge-success ml-1 whitespace-nowrap"
+                    <span className="badge badge-success ml-1 whitespace-normal h-auto text-left"
                         title={withdrawalTitle}>
                         <Trans>Entnahme erledigt</Trans>
                     </span>
                 ) : (
-                    <span className="badge badge-warning ml-1 whitespace-nowrap"
+                    <span className="badge badge-warning ml-1 whitespace-normal h-auto text-left"
                         title={withdrawalTitle}>
                         <Trans>Entnahme fehlt</Trans>
                     </span>
                 )
             )}
             {switched && (
-                <span className="badge badge-neutral badge-outline ml-1 whitespace-nowrap" title={switchTitle}>
+                <span className="badge badge-neutral badge-outline ml-1 whitespace-normal h-auto text-left" title={switchTitle}>
                     <Trans>Linear (fest)</Trans>
                 </span>
             )}
@@ -759,7 +759,9 @@ function AssetDocuments({
             <ul className="text-xs" data-testid="ea-asset-documents">
                 {(asset.documents ?? []).map((document) => (
                     <li key={document.id} className="flex items-center gap-1">
-                        <button type="button" className="link link-hover inline-flex min-h-11 md:min-h-0 items-center text-left max-w-40 min-w-0 truncate"
+                        {/* AN-18: der volle Dateiname bricht um statt nur im
+                            Touch-unerreichbaren `title` zu stehen. */}
+                        <button type="button" className="link link-hover inline-flex min-h-11 md:min-h-0 items-center text-left min-w-0 break-all whitespace-normal h-auto"
                             title={document.original_name}
                             data-testid="ea-asset-document-preview-open"
                             onClick={() => setPreviewDocument(document)}>
@@ -2068,7 +2070,7 @@ export default function EaAssetsPanel({
                         <p className="text-sm opacity-70">
                             <Trans>Güter unter der GWG-Grenze können im Erwerbsjahr sofort erfasst werden. Die Grenze kommt aus dem gepinnten Katalog ({gwgLimitText}); der Hinweis blockiert keine Buchung.</Trans>
                         </p>
-                        <p className="text-sm text-info mt-1" data-testid="ea-gwg-pinned-hint">{GWG_HINT}</p>
+                        <p className="text-sm text-info mt-1" data-testid="ea-gwg-pinned-hint">{`• Unter GWG-Grenze (${cents(gwgLimitCents)}) - evtl. sofort im A-Blatt erfassen`}</p>
                         <ul className="mt-2 space-y-1 text-sm">
                             {gwgAssets.map((asset) => (
                                 <li key={asset.id} className="flex flex-wrap items-center gap-2">

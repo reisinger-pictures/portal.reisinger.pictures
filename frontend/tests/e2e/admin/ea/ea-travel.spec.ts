@@ -123,7 +123,7 @@ test.describe('Reisekosten speichern (D-99)', () => {
 
         await main.getByLabel('Reiseveranlassung').selectOption('Privat');
         await expect(main.getByTestId('ea-travel-split-hint'))
-            .toContainText('private Einheiten sind nicht abziehbar');
+            .toContainText('private Tage und Nächte bleiben ohne Abzug');
         // #285 supersedes #207: purpose makes every unit private, so the
         // business share is a derived 0 without a percentage input. `exact`
         // keeps this from matching "Standard-Betriebsanteil (%)" in <main>.

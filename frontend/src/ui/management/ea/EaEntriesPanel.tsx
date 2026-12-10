@@ -171,7 +171,8 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                             {cents(total)}
                         </span>
                     </p>
-                    <button type="button" className={`btn btn-sm min-h-11 md:min-h-0 ${isExpense ? 'btn-error' : 'btn-success'}`}
+                    {/* BE-13: Anlegen ist keine destruktive Aktion — kein Fehlerrot für „+ Ausgabe". */}
+                    <button type="button" className={`btn btn-sm min-h-11 md:min-h-0 ${isExpense ? 'btn-primary' : 'btn-success'}`}
                         onClick={onCreate}>
                         {isExpense ? <Trans>+ Ausgabe</Trans> : <Trans>+ Einnahme</Trans>}
                     </button>

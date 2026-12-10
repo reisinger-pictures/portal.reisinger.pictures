@@ -322,6 +322,79 @@ describe('EaLeistungstauschDialog', () => {
         expect(createEaLeistungstausch).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Beschreibung')).toHaveValue('Tausch Fotoshooting');
     });
+
+    // SB-08: eine selbst getippte Belegnummer überlebt Monats- und
+    // Datumswechsel — der Vorschlag folgt nur dem unberührten Feld.
+    it('behält eine getippte Belegnummer beim Monats- und Datumswechsel (SB-08)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const receipt = screen.getByLabelText('Belegnummer');
+        await user.clear(receipt);
+        await user.type(receipt, 'EIGENE-1');
+
+        await user.selectOptions(screen.getByLabelText('Monat'), '2');
+        expect(screen.getByLabelText('Belegnummer')).toHaveValue('EIGENE-1');
+
+        fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2026-08-10'}});
+        expect(screen.getByLabelText('Monat')).toHaveValue('8');
+        expect(screen.getByLabelText('Belegnummer')).toHaveValue('EIGENE-1');
+    });
+
+    // SB-09: Upload ok + Buchung schlägt fehl → der Retry verwendet die
+    // gespeicherte Dokument-ID statt dieselbe Datei erneut hochzuladen, und
+    // die Meldung benennt den bereits gespeicherten Beleg.
+    it('verwendet den hochgeladenen Beleg beim Retry wieder und sagt es (SB-09)', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'tausch.pdf', {type: 'application/pdf'});
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 12} as EaDocument, ocr: {} as never,
+        });
+        vi.mocked(createEaLeistungstausch)
+            .mockRejectedValueOnce(new Error('422'))
+            .mockResolvedValue({
+                income: resultEntry('income'),
+                expense: resultEntry('expense'),
+            });
+        renderDialog();
+
+        await user.upload(screen.getByLabelText('Beleg auswählen'), file);
+        await fillComplete(user);
+        await user.click(saveButton());
+
+        expect(await screen.findByRole('alert'))
+            .toHaveTextContent('Der Beleg wurde bereits gespeichert und wird beim erneuten Speichern wiederverwendet.');
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+
+        await user.click(saveButton());
+
+        await waitFor(() => expect(createEaLeistungstausch).toHaveBeenCalledTimes(2));
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+    });
+
+    // SB-05/SB-07: Tausenderbetrag parst deutsch; Enter im Feld speichert.
+    it('liest 1.250,00 als ganze Cent und speichert per Enter im Formular (SB-05/SB-07)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await fillComplete(user, '1.250,00');
+        await user.keyboard('{Enter}');
+
+        await waitFor(() => expect(createEaLeistungstausch).toHaveBeenCalledWith(expect.objectContaining({
+            income: expect.objectContaining({amount_cents: 125000}),
+            expense: expect.objectContaining({amount_cents: 125000}),
+        })));
+    });
+
+    // SB-10: ohne geladenen Katalog steht ein erklärender Hinweis am Select.
+    it('erklärt den leeren Kategorie-Katalog statt nur „—“ zu zeigen (SB-10)', () => {
+        renderWithProviders(
+            <EaLeistungstauschDialog
+                year={2026} month={5} entries={[]} onClose={vi.fn()} onCreated={vi.fn()}/>,
+        );
+
+        expect(screen.getAllByText('Kategorien werden geladen …')).toHaveLength(2);
+    });
 });
 
 describe('EaLeistungstauschDialog · Schließen-Konvention (#176)', () => {

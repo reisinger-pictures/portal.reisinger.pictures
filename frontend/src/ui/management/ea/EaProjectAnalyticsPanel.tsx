@@ -100,7 +100,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                 <table className="table table-sm">
                                     <thead>
                                         <tr>
-                                            <th scope="col"><Trans>Projekt</Trans></th>
+                                            <th scope="col" className="sticky left-0 z-10 bg-base-100"><Trans>Projekt</Trans></th>
                                             {MONTHS.map((month) => <th key={month} scope="col" className="text-right">{month.slice(0, 3)}</th>)}
                                             <th scope="col" className="text-right"><Trans>Summe</Trans></th>
                                             <th scope="col" className="text-right"><Trans>Anteil an den Einnahmen</Trans></th>
@@ -110,7 +110,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                     <tbody>
                                         {data.projects.map((row) => (
                                             <tr key={row.project} data-testid={`ea-project-row-${row.project}`}>
-                                                <th scope="row" className="text-left font-normal">{row.project}</th>
+                                                <th scope="row" className="text-left font-normal sticky left-0 z-10 bg-base-100">{row.project}</th>
                                                 {row.months.map((cell: EaProjectAnalyticsMonth) => (
                                                     <td
                                                         key={cell.month}
@@ -134,7 +134,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                     </tbody>
                                     <tfoot>
                                         <tr className="font-semibold">
-                                            <th scope="row" className="text-left"><Trans>Summe</Trans></th>
+                                            <th scope="row" className="text-left sticky left-0 z-10 bg-base-100"><Trans>Summe</Trans></th>
                                             {data.month_totals.map((cell) => (
                                                 <td key={cell.month} className="text-right text-xs whitespace-nowrap">
                                                     <CellNumbers cell={cell}/>

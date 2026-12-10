@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import useSWR from 'swr';
 import { formatEuro } from '../../../logic/formatCurrency';
@@ -84,7 +85,9 @@ export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }:
                 )}
 
                 {projection.data && linearRows.length > 0 && (
-                    <div className="mt-2 w-full overflow-x-auto" data-testid="ea-depreciation-scroll">
+                    // AN-20: die Scrollregion ist per Tastatur erreichbar und benannt.
+                    <div className="mt-2 w-full overflow-x-auto" data-testid="ea-depreciation-scroll"
+                         tabIndex={0} role="region" aria-label={t`Abschreibungsverlauf (horizontal scrollbar)`}>
                         <table className="table table-sm min-w-max">
                             <thead>
                                 <tr>

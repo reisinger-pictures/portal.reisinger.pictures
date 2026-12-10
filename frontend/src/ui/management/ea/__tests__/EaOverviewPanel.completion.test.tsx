@@ -40,10 +40,11 @@ describe('EaOverviewPanel completion blocks', () => {
         expect(screen.getByRole('heading', {name: 'Sozialversicherung je Monat'})).toBeVisible();
         const table = screen.getAllByRole('table')[0]!;
         const rows = within(table).getAllByRole('row');
-        expect(rows[0]).toHaveTextContent('KV');
-        expect(rows[0]).toHaveTextContent('PV');
-        expect(rows[0]).toHaveTextContent('SVS');
-        expect(rows[0]).toHaveTextContent('UV');
+        // MS-18: die Kürzel stehen ausgeschrieben in der Kopfzeile.
+        expect(rows[0]).toHaveTextContent('Krankenversicherung (KV)');
+        expect(rows[0]).toHaveTextContent('Pensionsversicherung (PV)');
+        expect(rows[0]).toHaveTextContent('Selbständigenvorsorge (SVS)');
+        expect(rows[0]).toHaveTextContent('Unfallversicherung (UV)');
         expect(rows[1]).toHaveTextContent('Jänner');
         expect(rows[1]).toHaveTextContent('100,00 €');
         expect(rows[1]).toHaveTextContent('200,00 €');
@@ -62,6 +63,36 @@ describe('EaOverviewPanel completion blocks', () => {
         const modeSelect = screen.getByRole('combobox', {name: 'SV-Modus'});
         expect(modeSelect).toHaveValue('');
         expect(within(modeSelect).getAllByRole('option')).toHaveLength(5);
+    });
+
+    // MS-18: die Auswahl wirkt wirklich — der GSVG-Block bleibt, UV fällt aus,
+    // und der Filterhinweis steht am Feld.
+    it('filtert die weiteren Versicherungen erst nach gewähltem SV-Modus (MS-18)', async () => {
+        const user = userEvent.setup();
+        renderPanel(summary({insurance_blocks: [
+            {label: 'Krankenversicherung GSVG', monthly_cents: 5000},
+            {label: 'Unfallversicherung UV', monthly_cents: 1200},
+        ]}));
+
+        expect(screen.getByText(/Der SV-Modus-Filter zeigt nur Blöcke/)).toBeVisible();
+        await user.selectOptions(screen.getByRole('combobox', {name: 'SV-Modus'}), 'gsvg');
+
+        expect(screen.getByText('Krankenversicherung GSVG')).toBeVisible();
+        expect(screen.queryByText('Unfallversicherung UV')).not.toBeInTheDocument();
+    });
+
+    // MS-19: im leeren Jahr nennt die Übersicht den nächsten Schritt.
+    it('zeigt im leeren Jahr einen Hinweis zum nächsten Schritt (MS-19)', () => {
+        renderPanel(summary({entry_count: 0, asset_count: 0}));
+
+        expect(screen.getByTestId('ea-overview-empty-hint')).toBeVisible();
+        expect(screen.getByTestId('ea-overview-empty-hint')).toHaveTextContent('Noch keine Buchungen in 2026');
+    });
+
+    it('zeigt den Leer-Hinweis nicht, sobald Buchungen vorliegen (MS-19)', () => {
+        renderPanel(summary({entry_count: 2}));
+
+        expect(screen.queryByTestId('ea-overview-empty-hint')).not.toBeInTheDocument();
     });
 
     it('renders the AfA card with book value, private share and residual value', () => {

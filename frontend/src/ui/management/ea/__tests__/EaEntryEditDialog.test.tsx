@@ -698,6 +698,20 @@ describe('EaEntryEditDialog · Buchung ohne Belegnummer (#393)', () => {
         expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({receipt_no: null}));
     });
 
+    // BE-17: ein leerer String aus Altbeständen gilt wie null als nummerlos.
+    it('behandelt einen leeren Belegnummer-String aus Altbeständen wie null (BE-17)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, receipt_no: ''});
+
+        const receiptNo = within(dialog).getByLabelText('Belegnummer');
+        expect(receiptNo).toHaveValue('');
+        expect(receiptNo).not.toBeRequired();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({receipt_no: null}));
+    });
+
     it('findet den Beleg einer nummerlosen Buchung über linked_entry_ids', () => {
         renderDocuments([receiptDocument({
             id: 43,

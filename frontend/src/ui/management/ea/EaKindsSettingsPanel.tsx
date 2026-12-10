@@ -253,7 +253,7 @@ function KindListSection({
                             <span className="label-text"><Trans>E1A/E1B-Kennzahl</Trans></span>
                             <select
                                 className="select select-bordered select-sm"
-                                aria-label={t`E1a-Kennzahl ${position} (${label})`}
+                                aria-label={t`E1A/E1B-Kennzahl ${position} (${label})`}
                                 disabled={disabled}
                                 {...register(`${direction}.${index}.e1a`, {
                                     // Eine Vorgabe-Nutzungsdauer gilt nur für AfA-

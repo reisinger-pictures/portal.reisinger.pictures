@@ -1121,6 +1121,23 @@ describe('EaEntryDialog', () => {
         expect(saveButton()).toBeEnabled();
     });
 
+    // BE-17: scheitert „Beleg prüfen", steht die deutsche Servermeldung als
+    // Alert im Dialog und das Formular bleibt erhalten.
+    it('zeigt den deutschen Servergrund, wenn „Beleg prüfen“ abgelehnt wird (BE-17)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(uploadEaDocument).mockRejectedValue(Object.assign(new Error('422'), {
+            status: 422,
+            info: {error: 'Die Datei ist größer als 10 MB.'},
+        }));
+        renderSvDialog();
+
+        await uploadSvReceipt(user);
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Die Datei ist größer als 10 MB.');
+        expect(screen.getByRole('dialog', {name: /Neue Ausgabe/})).toBeVisible();
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('Sozialversicherung Q2 2026');
+    });
+
     it('zeigt den Beleg-Abschnitt in jedem Modus (normal, Intake, SV)', () => {
         renderDialog();
         expect(screen.getByTestId('ea-entry-receipt-section')).toBeInTheDocument();

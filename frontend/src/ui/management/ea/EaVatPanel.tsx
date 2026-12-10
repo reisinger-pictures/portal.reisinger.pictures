@@ -312,9 +312,9 @@ export default function EaVatPanel({year, month}: Props) {
                         <table className="table table-sm">
                             <thead>
                                 <tr>
-                                    <th><Trans>Kennzahl</Trans></th>
-                                    <th><Trans>Bedeutung</Trans></th>
-                                    <th className="text-right"><Trans>Betrag</Trans></th>
+                                    <th scope="col"><Trans>Kennzahl</Trans></th>
+                                    <th scope="col"><Trans>Bedeutung</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Betrag</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>

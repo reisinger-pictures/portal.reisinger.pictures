@@ -135,7 +135,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                     <table className="table table-sm">
                         <thead>
                             <tr>
-                                <th scope="col"><Trans>Art</Trans></th>
+                                <th scope="col" className="sticky left-0 z-10 bg-base-100"><Trans>Art</Trans></th>
                                 {MONTHS.map((month) => <th key={month} scope="col" className="text-right">{month.slice(0, 3)}</th>)}
                                 <th scope="col" className="text-right"><Trans>Summe</Trans></th>
                                 <th scope="col" className="text-right"><Trans>Anteil an der Summe</Trans></th>
@@ -145,7 +145,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                         <tbody>
                             {rows.map((row) => (
                                 <tr key={row.type}>
-                                    <td>{row.type}</td>
+                                    <td className="sticky left-0 z-10 bg-base-100">{row.type}</td>
                                     {MONTHS.map((_, index) => (
                                         <td key={index} className="text-right">{cents(row.months[String(index + 1)] ?? 0)}</td>
                                     ))}
@@ -163,7 +163,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                         </tbody>
                         <tfoot>
                             <tr className="font-semibold">
-                                <td><Trans>Summe</Trans></td>
+                                <td className="sticky left-0 z-10 bg-base-100"><Trans>Summe</Trans></td>
                                 {MONTHS.map((_, index) => (
                                     <td key={index} className="text-right">{cents(matrix.month_totals[String(index + 1)] ?? 0)}</td>
                                 ))}
@@ -173,7 +173,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                             </tr>
                             {checks.length > 0 && (
                                 <tr>
-                                    <th><Trans>Abgleich je Monat</Trans></th>
+                                    <th scope="row" className="sticky left-0 z-10 bg-base-100"><Trans>Abgleich je Monat</Trans></th>
                                     {MONTHS.map((_, index) => (
                                         <td key={index} className="text-right">{monthCheckLabel(checksByMonth.get(index + 1))}</td>
                                     ))}
@@ -251,7 +251,7 @@ function PaymentTable({data}: PaymentTableProps) {
                 <table className="table table-sm">
                     <thead>
                         <tr>
-                            <th scope="col" rowSpan={2}><Trans>Zahlungsart</Trans></th>
+                            <th scope="col" rowSpan={2} className="sticky left-0 z-10 bg-base-100"><Trans>Zahlungsart</Trans></th>
                             <th scope="col" rowSpan={2} className="text-right"><Trans>Startsaldo</Trans></th>
                             {MONTHS.map((month) => <th key={month} scope="col" className="text-center">{month.slice(0, 3)}</th>)}
                             <th scope="col" rowSpan={2} className="text-right"><Trans>SOLL E/A</Trans></th>
@@ -276,7 +276,7 @@ function PaymentTable({data}: PaymentTableProps) {
                             const expenseSollTotal = money(row.soll_expense_cents);
                             return (
                                 <tr key={`${row.method}-${rowIndex}`}>
-                                    <td>{row.method}</td>
+                                    <td className="sticky left-0 z-10 bg-base-100">{row.method}</td>
                                     <td className="text-right">
                                         {fieldIndex === undefined ? (
                                             money(row.opening_balance_cents)

@@ -88,15 +88,13 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
         expect(url).toContain('amount_cents=4273');
     });
 
-    it('ist standardmäßig eine reine Leseansicht mit PDF-Vorschau und explizitem Bearbeiten', async () => {
-        const user = userEvent.setup();
-        const onEdit = vi.fn();
+    // NE-11: rein lesend — kein Bearbeiten-Einstieg existiert mehr.
+    it('ist eine reine Leseansicht mit PDF-Vorschau und ohne Bearbeiten (NE-11)', () => {
         renderWithProviders(
             <EaNutzungseinlageBelegDetailDialog
                 asset={asset()}
                 plan={plan()}
                 onClose={vi.fn()}
-                onEdit={onEdit}
             />,
         );
 
@@ -110,10 +108,8 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
         expect(screen.queryAllByRole('textbox')).toHaveLength(0);
         expect(screen.queryAllByRole('spinbutton')).toHaveLength(0);
         expect(screen.getByTestId('ea-nutzungseinlage-beleg-detail-preview')).toBeInTheDocument();
-        expect(onEdit).not.toHaveBeenCalled();
-
-        await user.click(screen.getByTestId('ea-nutzungseinlage-beleg-detail-edit'));
-        expect(onEdit).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('button', {name: 'Bearbeiten'})).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-nutzungseinlage-beleg-detail-edit')).not.toBeInTheDocument();
     });
 
     // #394/L6: without a number yet, the title says the number follows
@@ -181,11 +177,12 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
 
 describe('EaNutzungseinlageBelegDetailDialog · Schließen-Konvention (#176)', () => {
     // #176/#293: der Detaildialog trug „Schließen" doppelt (Kopf und Fuß).
-    // Jetzt schließt nur noch das beschriftete Icon im Kopf; der Fuß trägt allein „Bearbeiten".
+    // Jetzt schließt nur das beschriftete Icon im Kopf; ein Fuß-Button
+    // existiert nicht mehr (NE-11: kein Bearbeiten).
     it('bietet genau eine Schließen-Aktion mit sichtbarem Label im Kopf (#176, #293)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
-        renderWithProviders(<EaNutzungseinlageBelegDetailDialog asset={asset()} plan={plan()} onClose={onClose} onEdit={vi.fn()}/>);
+        renderWithProviders(<EaNutzungseinlageBelegDetailDialog asset={asset()} plan={plan()} onClose={onClose}/>);
         const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
@@ -193,7 +190,7 @@ describe('EaNutzungseinlageBelegDetailDialog · Schließen-Konvention (#176)', (
         expect(dismissals[0]).toHaveClass('shrink-0');
         expect(within(dismissals[0]).getByText('Schließen')).toBeVisible();
         expect(dismissals[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-        expect(within(dialog).getAllByRole('button', {name: 'Bearbeiten'})).toHaveLength(1);
+        expect(within(dialog).queryByRole('button', {name: 'Bearbeiten'})).not.toBeInTheDocument();
 
         await user.click(dismissals[0]);
         expect(onClose).toHaveBeenCalledTimes(1);

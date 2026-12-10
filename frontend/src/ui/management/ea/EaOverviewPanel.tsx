@@ -111,9 +111,11 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
         (customerFilter === '' || row.customer === customerFilter)
         && (projectFilter === '' || row.project === projectFilter),
     );
+    // MS-18: nur die Blockbezeichnung selbst wird geprüft. Früher stand der
+    // gewählte Modus-Code in der Prüfzeichenkette und traf dadurch jeden Block.
     const visibleInsuranceBlocks = insuranceBlocks.filter((row) => {
         if (svModeFilter === '') return true;
-        const label = `${row.label} ${svModeFilter} ${svModeLabel(svModeFilter)}`.toLowerCase();
+        const label = row.label.toLowerCase();
         return label.includes(svModeFilter.toLowerCase()) || label.includes(svModeLabel(svModeFilter).toLowerCase());
     });
 
@@ -132,6 +134,13 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                 <p className="text-sm opacity-70 mt-4">
                     <Trans>{entryCount} Buchungen und {assetCount} Anlagegüter im Wirtschaftsjahr.</Trans>
                 </p>
+                {/* MS-19: im leeren Jahr führt die Übersicht zum nächsten Schritt,
+                    statt nur vier Null-Karten zu zeigen. */}
+                {entryCount === 0 && (
+                    <p className="text-sm mt-1" data-testid="ea-overview-empty-hint">
+                        <Trans>Noch keine Buchungen in {year}. Erfassen Sie eine Einnahme oder Ausgabe im Bereich „Buchungen“ — Auswertung und Sozialversicherung füllen sich daraus.</Trans>
+                    </p>
+                )}
                 {settings && (
                     <p className="text-sm opacity-70">
                         <Trans>Standard-Betriebsanteil: {defaultShare} %, Sozialversicherung: {svLabel}, Kleinunternehmer: {kleinunternehmerLabel}.</Trans>
@@ -177,11 +186,12 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                         <table className="table table-sm">
                             <thead>
                                 <tr>
-                                    <th><Trans>Monat</Trans></th>
-                                    <th className="text-right"><Trans>KV</Trans></th>
-                                    <th className="text-right"><Trans>PV</Trans></th>
-                                    <th className="text-right"><Trans>SVS</Trans></th>
-                                    <th className="text-right"><Trans>UV</Trans></th>
+                                    <th scope="col"><Trans>Monat</Trans></th>
+                                    {/* MS-18: die Kürzel ausschreiben — KV/PV/SVS/UV sind ohne Erklärung nicht lesbar. */}
+                                    <th scope="col" className="text-right"><Trans>Krankenversicherung (KV)</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Pensionsversicherung (PV)</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Selbständigenvorsorge (SVS)</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Unfallversicherung (UV)</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -217,6 +227,11 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                         </select>
                     </label>
                 </div>
+                {/* MS-18: der Filter sucht nach dem SV-Modus in der Blockbezeichnung — die Wirkung muss am Feld stehen,
+                    sonst wirkt ein leeres Ergebnis wie ein fehlender Datensatz. */}
+                <p className="text-xs opacity-70 mt-1">
+                    <Trans>Der SV-Modus-Filter zeigt nur Blöcke, deren Bezeichnung den gewählten Modus enthält.</Trans>
+                </p>
                 {visibleInsuranceBlocks.length === 0 ? (
                     <p className="text-sm opacity-70 mt-1">
                         <Trans>Keine weiteren Versicherungen für diesen Filter hinterlegt.</Trans>
@@ -302,11 +317,11 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                         <table className="table table-sm">
                             <thead>
                                 <tr>
-                                    <th><Trans>Kunde</Trans></th>
-                                    <th><Trans>Projekt</Trans></th>
-                                    <th className="text-right"><Trans>Umsatz</Trans></th>
-                                    <th className="text-right"><Trans>Kosten</Trans></th>
-                                    <th className="text-right"><Trans>Deckungsbeitrag</Trans></th>
+                                    <th scope="col"><Trans>Kunde</Trans></th>
+                                    <th scope="col"><Trans>Projekt</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Umsatz</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Kosten</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Deckungsbeitrag</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>

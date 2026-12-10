@@ -60,6 +60,15 @@ function MarginTable({heading, rows}: TableProps) {
                             </tr>
                         ))}
                     </tbody>
+                    {/* AW-16: die Jahressumme macht die Tabelle gegen das Journal abstimmbar. */}
+                    <tfoot>
+                        <tr className="font-semibold">
+                            <td><Trans>Summe</Trans></td>
+                            <td className="text-right">{cents(rows.reduce((sum, row) => sum + row.revenue_cents, 0))}</td>
+                            <td className="text-right">{cents(rows.reduce((sum, row) => sum + row.cost_cents, 0))}</td>
+                            <td className="text-right">{cents(rows.reduce((sum, row) => sum + row.margin_cents, 0))}</td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
@@ -275,6 +284,14 @@ export default function EaAnalyticsPanel({year}: Props) {
                                         </tr>
                                     ))}
                                 </tbody>
+                                <tfoot>
+                                    <tr className="font-semibold">
+                                        <td><Trans>Summe</Trans></td>
+                                        <td className="text-right">{cents(data.by_month.reduce((sum, row) => sum + row.income_cents, 0))}</td>
+                                        <td className="text-right">{cents(data.by_month.reduce((sum, row) => sum + row.expense_cents, 0))}</td>
+                                        <td className="text-right">{cents(data.by_month.reduce((sum, row) => sum + row.profit_cents, 0))}</td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                     )}

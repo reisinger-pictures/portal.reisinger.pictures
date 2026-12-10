@@ -489,6 +489,15 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         await user.type(share, '10');
 
         expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/Nutzungseinlagen/);
+        // AN-17: unter 50 % gehört in die Nutzungseinlagen; genau 50 % passt beiden.
+        expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/unter 50 %/);
+        expect(within(dialog).getByTestId('ea-scope-hint')).not.toHaveTextContent(/höchstens 50 %/);
+        await user.clear(share);
+        await user.type(share, '50');
+        expect(within(dialog).queryByTestId('ea-scope-hint')).not.toBeInTheDocument();
+
+        await user.clear(share);
+        await user.type(share, '10');
         await user.click(within(dialog).getByTestId('ea-switch-scope'));
 
         expect(onSwitchScope).toHaveBeenCalledWith('nutzungseinlage', expect.objectContaining({
@@ -572,6 +581,11 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(await screen.findByText('Bitte eine Bezeichnung angeben')).toBeVisible();
         expect(screen.getByText('Bitte den Lieferanten angeben')).toBeVisible();
         expect(createEaAsset).not.toHaveBeenCalled();
+        // AN-23: der Feldfehler ist per aria-invalid/describedby am Feld.
+        const nameInput = screen.getByLabelText(/Bezeichnung/);
+        expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+        expect(nameInput).toHaveAttribute('aria-describedby', 'ea-asset-create-name-error');
+        expect(document.getElementById('ea-asset-create-name-error')).toHaveTextContent('Bitte eine Bezeichnung angeben');
     });
 
     it('verlangt die AfA-Kategorie interaktiv und blockiert ohne sie (#121)', async () => {

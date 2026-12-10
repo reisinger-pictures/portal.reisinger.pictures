@@ -60,17 +60,17 @@ describe('EaDocumentsPanel Vorschau (#104)', () => {
 
         // #232: the download is a clearly named link with an external-link
         // icon; the preview stays a visually distinct dialog button.
-        const openLink = within(row).getByRole('link', {name: 'Dokument öffnen'});
+        const openLink = within(row).getByRole('link', {name: /^Dokument öffnen:/});
         expect(openLink).toHaveAttribute('href', '/api/management/ea/documents/42/download');
         expect(within(openLink).getByText('Öffnen')).toBeVisible();
         expect(openLink.querySelector('span.iconify.mdi--open-in-new'))
             .toHaveAttribute('aria-hidden', 'true');
 
-        const previewButton = within(row).getByRole('button', {name: 'Vorschau'});
+        const previewButton = within(row).getByRole('button', {name: /^Vorschau:/});
         expect(previewButton).toBeVisible();
         expect(previewButton.querySelector('span.iconify')).toBeNull();
 
-        await user.click(within(row).getByRole('button', {name: 'Vorschau'}));
+        await user.click(within(row).getByRole('button', {name: /^Vorschau:/}));
 
         const dialog = screen.getByRole('dialog', {name: 'Vorschau: beleg-2026.pdf'});
         const frame = within(dialog).getByTitle('Vorschau beleg-2026.pdf');
@@ -97,7 +97,7 @@ describe('EaDocumentsPanel Vorschau (#104)', () => {
         const thumbnail = within(row).getByRole('img', {name: 'Belegvorschau beleg-2026.png'});
         expect(thumbnail).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
 
-        await user.click(within(row).getByRole('button', {name: 'Vorschau'}));
+        await user.click(within(row).getByRole('button', {name: /^Vorschau:/}));
 
         const dialog = screen.getByRole('dialog', {name: 'Vorschau: beleg-2026.png'});
         expect(within(dialog).getByRole('img', {name: 'Belegvorschau beleg-2026.png'}))
@@ -110,7 +110,7 @@ describe('EaDocumentsPanel Vorschau (#104)', () => {
         const open = vi.spyOn(window, 'open').mockImplementation(() => null);
         const row = renderDocuments([baseDocument()]);
 
-        await user.click(within(row).getByRole('button', {name: 'Vorschau'}));
+        await user.click(within(row).getByRole('button', {name: /^Vorschau:/}));
 
         expect(open).not.toHaveBeenCalled();
         expect(screen.getByRole('dialog', {name: 'Vorschau: beleg-2026.pdf'})).toBeVisible();

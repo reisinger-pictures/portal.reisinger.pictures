@@ -250,3 +250,70 @@ describe('EaWarehousePanel · Zukunftsdatum (#404)', () => {
             .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
     });
 });
+
+// SB-Reste: deutscher Betrag, Erfolgsmeldung, Anteilsspalte, Monatswechsel-Reset.
+describe('EaWarehousePanel · Sonderbuchungen-Reste (SB-05/16/18/19)', () => {
+    beforeEach(() => {
+        vi.mocked(createEaWarehouse).mockReset();
+        vi.mocked(createEaWarehouse).mockResolvedValue(undefined);
+        vi.mocked(useEaWarehouse).mockReset();
+        vi.mocked(useEaReference).mockReset();
+        vi.mocked(useEaEntries).mockReset();
+    });
+
+    // SB-05: 1.250,00 wird als deutsche Euro-Eingabe zu ganzen Cent.
+    it('speichert 1.250,00 als 125000 Cent (SB-05)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.type(screen.getByLabelText('Tag'), '6');
+        await user.type(screen.getByLabelText('Beschreibung'), 'Druckerpapier');
+        await user.type(screen.getByLabelText('Lieferant'), 'Bürobedarf GmbH');
+        await user.type(screen.getByLabelText('Betrag (€)'), '1.250,00');
+        await user.type(screen.getByLabelText('Belegnummer'), 'WE-2026-0003');
+        await user.selectOptions(screen.getByRole('combobox'), 'Klimaticket');
+
+        await user.click(screen.getByRole('button', {name: 'Wareneingang speichern'}));
+
+        await waitFor(() => expect(createEaWarehouse).toHaveBeenCalledWith(
+            expect.objectContaining({amount_cents: 125000}),
+        ));
+    });
+
+    // SB-16: nach dem Speichern steht die Erfolgsmeldung im Formular.
+    it('zeigt nach dem Speichern „Wareneingang gespeichert.“ (SB-16)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await fillBasics(user, 'WE-2026-0004');
+        await user.selectOptions(screen.getByRole('combobox'), 'Klimaticket');
+        await user.click(screen.getByRole('button', {name: 'Wareneingang speichern'}));
+
+        expect(await screen.findByTestId('ea-warehouse-saved')).toBeVisible();
+    });
+
+    // SB-18: die Tabelle zeigt den Betriebsanteil je Zeile.
+    it('zeigt den Betriebsanteil je Wareneingangszeile (SB-18)', () => {
+        renderPanel([warehouseEntry()]);
+
+        expect(screen.getByText('50 %')).toBeVisible();
+    });
+
+    // SB-19: ein Monatswechsel setzt begonnene Eingaben zurück.
+    it('setzt das Formular beim Monatswechsel zurück (SB-19)', async () => {
+        const user = userEvent.setup();
+        const {rerender} = renderPanel([], [], kinds, 2026, 5);
+
+        await user.type(screen.getByLabelText('Beschreibung'), 'Nicht speichern');
+
+        // Der Mock liefert für jeden Aufruf dieselbe (leere) Liste; entscheidend
+        // ist allein, dass die Eingabe des alten Monats nicht stehen bleibt.
+        vi.mocked(useEaWarehouse).mockReturnValue(swrResult<ReturnType<typeof useEaWarehouse>>({
+            entries: [warehouseEntry({month: 6})],
+            total_cents: 1250,
+        }));
+        rerender(<EaWarehousePanel year={2026} month={6}/>);
+
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('');
+    });
+});

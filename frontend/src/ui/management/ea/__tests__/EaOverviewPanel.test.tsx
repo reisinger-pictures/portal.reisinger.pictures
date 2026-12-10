@@ -252,3 +252,25 @@ describe('EaOverviewPanel settings labels', () => {
         expect(screen.queryByRole('button', {name: 'SV-Buchung vorbereiten'})).not.toBeInTheDocument();
     });
 });
+
+// MS-20: Lade- und Fehlerzweige sind mit Retry-Verdrahtung gepinnt.
+describe('EaOverviewPanel Lade- und Fehlerzustand (MS-20)', () => {
+    it('zeigt den Ladezustand mit deutschem Text', () => {
+        renderWithProviders(
+            <EaOverviewPanel summary={undefined} settings={undefined} isLoading={true} error={undefined} onRetry={vi.fn()}/>,
+        );
+
+        expect(screen.getByRole('status')).toHaveTextContent('Übersicht wird geladen …');
+    });
+
+    it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20)', async () => {
+        const onRetry = vi.fn();
+        renderWithProviders(
+            <EaOverviewPanel summary={undefined} settings={undefined} isLoading={false} error={new Error('offline')} onRetry={onRetry}/>,
+        );
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Übersicht nicht verfügbar');
+        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
+        expect(onRetry).toHaveBeenCalledTimes(1);
+    });
+});

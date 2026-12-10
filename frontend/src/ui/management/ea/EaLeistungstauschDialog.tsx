@@ -17,6 +17,7 @@ import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
 import { firstServerValidationError, localTodayIsoDate } from '../../../logic/eaInputGuards';
+import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { createPreviewUrl, revokePreviewUrl } from '../../../logic/useEaDocumentIntake';
 import { suggestReceiptNo } from './receiptSuggestion';
 import EaDialogHeader from './EaDialogHeader';
@@ -44,7 +45,7 @@ const LEISTUNGSTAUSCH = 'Leistungstausch';
  */
 const SHARED_RECEIPT_DIRECTION = 'income' as const;
 
-/** Mirrors the amount parsing of `EaEntryDialog`; whole cents only. */
+/** SB-05: deutscher Euro-Text über den gemeinsamen Parser — ganze Cent, nie Float. */
 const amountCentsOrNull = (value: string): number | null => {
     if (value.trim() === '') return null;
     // #402/Item 11: derselbe deutsche Parser wie überall — „1.234,56“ wird
@@ -154,9 +155,16 @@ export default function EaLeistungstauschDialog({
     // #298: exactly one optional receipt belongs to both bookings. The local
     // file is only uploaded together with the shared save.
     const [receiptSelection, setReceiptSelection] = useState<{file: File; previewUrl: string} | null>(null);
+    // SB-09: nach erfolgreichem Upload bleibt die Dokument-ID für den Retry
+    // erhalten — dieselbe Datei wird nie ein zweites Mal hochgeladen.
+    const [uploadedReceiptDocumentId, setUploadedReceiptDocumentId] = useState<number | null>(null);
+    // SB-08: eine selbst getippte Belegnummer wird vom Monatswechsel nicht
+    // mehr still durch den neuen Vorschlag ersetzt.
+    const [receiptEdited, setReceiptEdited] = useState(false);
     const receiptInputId = useId();
     const chooseReceiptFile = (file: File | null) => {
         if (receiptSelection !== null) revokePreviewUrl(receiptSelection.previewUrl);
+        setUploadedReceiptDocumentId(null);
         setReceiptSelection(file === null ? null : {file, previewUrl: createPreviewUrl(file)});
     };
     const close = () => {
@@ -224,15 +232,25 @@ export default function EaLeistungstauschDialog({
         if (!Number.isInteger(month) || month < 1 || month > 12) return;
         const day = Math.min(Number(dayFromDate(getValues('date'))), daysInMonth(year, month));
         setValue('date', dateForMonth(year, month, String(day).padStart(2, '0')), {shouldValidate: true});
-        setValue('receiptNo', suggestReceiptNo(entries, year, month, SHARED_RECEIPT_DIRECTION), {shouldValidate: true});
+        // SB-08: den Vorschlag nur nachziehen, solange das Feld unberührt ist.
+        if (!receiptEdited) {
+            setValue('receiptNo', suggestReceiptNo(entries, year, month, SHARED_RECEIPT_DIRECTION), {shouldValidate: true});
+        }
     };
 
     const changeDate = (value: string) => {
         if (!isIsoDate(value)) return;
-        setValue('month', String(Number(value.slice(5, 7))), {shouldValidate: true});
+        const month = Number(value.slice(5, 7));
+        const previousMonth = getValues('month');
+        setValue('month', String(month), {shouldValidate: true});
+        // SB-08: derselbe Schutz beim Datumswechsel in einen anderen Monat.
+        if (!receiptEdited && String(month) !== previousMonth) {
+            setValue('receiptNo', suggestReceiptNo(entries, year, month, SHARED_RECEIPT_DIRECTION), {shouldValidate: true});
+        }
     };
 
     const dateField = register('date');
+    const receiptField = register('receiptNo');
 
     const submit = async (values: EaLeistungstauschFormValues) => {
         if (isSaving) return;
@@ -269,10 +287,14 @@ export default function EaLeistungstauschDialog({
         // #298: der Beleg wird genau einmal hochgeladen, bevor eine der beiden
         // Buchungen entsteht. Ein Fehler lässt das Formular stehen und legt
         // keine der beiden Seiten an.
-        if (receiptSelection !== null) {
+        // SB-09: gelingt der Upload und scheitert danach das Speichern, bleibt
+        // die Dokument-ID stehen — der Retry lädt dieselbe Datei nicht erneut
+        // hoch und die Meldung sagt, dass der Beleg bereits gespeichert ist.
+        let receiptDocumentId = uploadedReceiptDocumentId;
+        if (receiptSelection !== null && receiptDocumentId === null) {
             try {
                 const uploadedMonth = Number(values.date.slice(5, 7));
-                await uploadEaDocument({
+                const uploaded = await uploadEaDocument({
                     file: receiptSelection.file,
                     year,
                     month: Number.isInteger(uploadedMonth) && uploadedMonth >= 1 && uploadedMonth <= 12
@@ -283,8 +305,8 @@ export default function EaLeistungstauschDialog({
                     expected_date: values.date,
                     draft_kind: null,
                 });
-                revokePreviewUrl(receiptSelection.previewUrl);
-                setReceiptSelection(null);
+                receiptDocumentId = uploaded.document.id;
+                setUploadedReceiptDocumentId(receiptDocumentId);
             } catch {
                 setSaveError(t`Der Beleg konnte nicht hochgeladen werden. Der Leistungstausch wurde nicht gespeichert.`);
                 setIsSaving(false);
@@ -295,12 +317,15 @@ export default function EaLeistungstauschDialog({
         try {
             await createEaLeistungstausch(payload);
             onCreated();
-            onClose();
+            close();
         } catch (cause) {
-            setSaveError(readServerError(
+            const serverText = readServerError(
                 cause,
                 t`Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten.`,
-            ));
+            );
+            setSaveError(receiptDocumentId !== null
+                ? `${serverText} ${t`Der Beleg wurde bereits gespeichert und wird beim erneuten Speichern wiederverwendet.`}`
+                : serverText);
         } finally {
             setIsSaving(false);
         }
@@ -318,6 +343,9 @@ export default function EaLeistungstauschDialog({
                     onClose={requestClose}
                 />
 
+                {/* SB-07: ein echtes Formular — Enter in einem Textfeld speichert
+                    wie in den Schwester-Dialogen. */}
+                <form onSubmit={handleSubmit((values) => void submit(values))} noValidate>
                 {/* Error texts sit outside the <label> so the accessible name of
                     each field stays the short label, even while invalid. */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
@@ -325,43 +353,55 @@ export default function EaLeistungstauschDialog({
                         <label className="form-control">
                             <span className="label-text"><Trans>Monat</Trans></span>
                             {/* #235: chronological order is factual — months stay in calendar order. */}
-                            <select className="select select-bordered" {...register('month')}
+                            <select className="select select-bordered min-h-11 md:min-h-0" {...register('month')}
+                                aria-invalid={errors.month ? true : undefined}
+                                aria-describedby={errors.month ? 'ea-leistungstausch-month-error' : undefined}
                                 onChange={(event) => changeMonth(event.target.value)} required>
                                 {MONTHS.map((name, index) => (
                                     <option key={name} value={String(index + 1)}>{name}</option>
                                 ))}
                             </select>
                         </label>
-                        {errors.month && <span className="block text-error-strong text-xs mt-1">{errors.month.message}</span>}
+                        {errors.month && <span id="ea-leistungstausch-month-error" className="block text-error-strong text-xs mt-1">{errors.month.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Datum</Trans></span>
-                            <input type="date" className="input input-bordered" max={localTodayIsoDate()} {...dateField}
+                            <input type="date" className="input input-bordered min-h-11 md:min-h-0" max={localTodayIsoDate()} {...dateField}
+                                aria-invalid={errors.date ? true : undefined}
+                                aria-describedby={errors.date ? 'ea-leistungstausch-date-error' : undefined}
                                 onChange={(event) => {
                                     void dateField.onChange(event);
                                     changeDate(event.target.value);
                                 }} required/>
                         </label>
-                        {errors.date && <span className="block text-error-strong text-xs mt-1">{errors.date.message}</span>}
+                        {errors.date && <span id="ea-leistungstausch-date-error" className="block text-error-strong text-xs mt-1">{errors.date.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Belegnummer</Trans></span>
-                            <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
+                            <input type="text" className="input input-bordered min-h-11 md:min-h-0" {...receiptField}
+                                aria-invalid={errors.receiptNo ? true : undefined}
+                                aria-describedby={errors.receiptNo ? 'ea-leistungstausch-receipt-error' : undefined}
+                                onChange={(event) => {
+                                    void receiptField.onChange(event);
+                                    setReceiptEdited(true);
+                                }} required/>
                         </label>
-                        {errors.receiptNo && <span className="block text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                        {errors.receiptNo && <span id="ea-leistungstausch-receipt-error" className="block text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Beschreibung</Trans></span>
-                            <input type="text" className="input input-bordered" {...register('description')} required/>
+                            <input type="text" className="input input-bordered min-h-11 md:min-h-0" {...register('description')}
+                                aria-invalid={errors.description ? true : undefined}
+                                aria-describedby={errors.description ? 'ea-leistungstausch-description-error' : undefined} required/>
                         </label>
-                        {errors.description && <span className="block text-error-strong text-xs mt-1">{errors.description.message}</span>}
+                        {errors.description && <span id="ea-leistungstausch-description-error" className="block text-error-strong text-xs mt-1">{errors.description.message}</span>}
                     </div>
                 </div>
 
-                <label className="label cursor-pointer justify-start gap-3 mt-4">
+                <label className="label cursor-pointer justify-start gap-3 mt-4 min-h-11">
                     <input type="checkbox" className="checkbox checkbox-sm" {...register('sameAmounts')}/>
                     <span className="label-text"><Trans>Beträge gleich</Trans></span>
                 </label>
@@ -373,45 +413,61 @@ export default function EaLeistungstauschDialog({
                             <div>
                                 <label className="form-control">
                                     <span className="label-text"><Trans>Kategorie Einnahme</Trans></span>
-                                    <select className="select select-bordered" {...register('incomeType')} required>
+                                    <select className="select select-bordered min-h-11 md:min-h-0" {...register('incomeType')}
+                                        aria-invalid={errors.incomeType ? true : undefined}
+                                        aria-describedby={errors.incomeType ? 'ea-leistungstausch-income-type-error' : undefined} required>
                                         <option value="">—</option>
                                         {sortedIncomeKinds.map((kind) => (
                                             <option key={kind.type} value={kind.type}>{kind.type}</option>
                                         ))}
                                     </select>
                                 </label>
-                                {errors.incomeType && <span className="block text-error-strong text-xs mt-1">{errors.incomeType.message}</span>}
+                                {/* SB-10: leere Liste von „nichts gewählt“ unterscheiden. */}
+                                {incomeKinds.length === 0 && (
+                                    <span className="block text-xs opacity-70 mt-1">
+                                        {reference === undefined
+                                            ? <Trans>Kategorien werden geladen …</Trans>
+                                            : <Trans>Keine Einnahme-Kategorie verfügbar.</Trans>}
+                                    </span>
+                                )}
+                                {errors.incomeType && <span id="ea-leistungstausch-income-type-error" className="block text-error-strong text-xs mt-1">{errors.incomeType.message}</span>}
                             </div>
                             {sameAmounts && (
                                 <div>
                                     <label className="form-control">
                                         <span className="label-text"><Trans>Betrag (€)</Trans></span>
-                                        <input type="text" inputMode="decimal" className="input input-bordered"
+                                        <input type="text" inputMode="decimal" className="input input-bordered min-h-11 md:min-h-0"
+                                            aria-invalid={errors.incomeAmountEuro ? true : undefined}
+                                            aria-describedby={errors.incomeAmountEuro ? 'ea-leistungstausch-income-amount-error' : undefined}
                                             {...register('incomeAmountEuro')} required/>
                                     </label>
                                     <span className="block text-xs opacity-70 mt-1">
                                         <Trans>Der Betrag gilt für Einnahme und Ausgabe.</Trans>
                                     </span>
-                                    {errors.incomeAmountEuro && <span className="block text-error-strong text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
+                                    {errors.incomeAmountEuro && <span id="ea-leistungstausch-income-amount-error" className="block text-error-strong text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
                                 </div>
                             )}
                             {!sameAmounts && (
                                 <div>
                                     <label className="form-control">
                                         <span className="label-text"><Trans>Betrag Einnahme (€)</Trans></span>
-                                        <input type="text" inputMode="decimal" className="input input-bordered"
+                                        <input type="text" inputMode="decimal" className="input input-bordered min-h-11 md:min-h-0"
+                                            aria-invalid={errors.incomeAmountEuro ? true : undefined}
+                                            aria-describedby={errors.incomeAmountEuro ? 'ea-leistungstausch-income-amount-error' : undefined}
                                             {...register('incomeAmountEuro')} required/>
                                     </label>
-                                    {errors.incomeAmountEuro && <span className="block text-error-strong text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
+                                    {errors.incomeAmountEuro && <span id="ea-leistungstausch-income-amount-error" className="block text-error-strong text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
                                 </div>
                             )}
                             <div>
                                 <label className="form-control">
                                     <span className="label-text"><Trans>Betriebsanteil Einnahme (%)</Trans></span>
-                                    <input type="number" min={0} max={100} step={5} className="input input-bordered"
+                                    <input type="number" min={0} max={100} step={5} className="input input-bordered min-h-11 md:min-h-0"
+                                        aria-invalid={errors.incomeBusinessShare ? true : undefined}
+                                        aria-describedby={errors.incomeBusinessShare ? 'ea-leistungstausch-income-share-error' : undefined}
                                         {...register('incomeBusinessShare')} required/>
                                 </label>
-                                {errors.incomeBusinessShare && <span className="block text-error-strong text-xs mt-1">{errors.incomeBusinessShare.message}</span>}
+                                {errors.incomeBusinessShare && <span id="ea-leistungstausch-income-share-error" className="block text-error-strong text-xs mt-1">{errors.incomeBusinessShare.message}</span>}
                             </div>
                         </div>
                     </fieldset>
@@ -422,32 +478,45 @@ export default function EaLeistungstauschDialog({
                             <div>
                                 <label className="form-control">
                                     <span className="label-text"><Trans>Kategorie Ausgabe</Trans></span>
-                                    <select className="select select-bordered" {...register('expenseType')} required>
+                                    <select className="select select-bordered min-h-11 md:min-h-0" {...register('expenseType')}
+                                        aria-invalid={errors.expenseType ? true : undefined}
+                                        aria-describedby={errors.expenseType ? 'ea-leistungstausch-expense-type-error' : undefined} required>
                                         <option value="">—</option>
                                         {sortedExpenseKinds.map((kind) => (
                                             <option key={kind.type} value={kind.type}>{kind.type}</option>
                                         ))}
                                     </select>
                                 </label>
-                                {errors.expenseType && <span className="block text-error-strong text-xs mt-1">{errors.expenseType.message}</span>}
+                                {expenseKinds.length === 0 && (
+                                    <span className="block text-xs opacity-70 mt-1">
+                                        {reference === undefined
+                                            ? <Trans>Kategorien werden geladen …</Trans>
+                                            : <Trans>Keine Ausgabe-Kategorie verfügbar.</Trans>}
+                                    </span>
+                                )}
+                                {errors.expenseType && <span id="ea-leistungstausch-expense-type-error" className="block text-error-strong text-xs mt-1">{errors.expenseType.message}</span>}
                             </div>
                             {!sameAmounts && (
                                 <div>
                                     <label className="form-control">
                                         <span className="label-text"><Trans>Betrag Ausgabe (€)</Trans></span>
-                                        <input type="text" inputMode="decimal" className="input input-bordered"
+                                        <input type="text" inputMode="decimal" className="input input-bordered min-h-11 md:min-h-0"
+                                            aria-invalid={errors.expenseAmountEuro ? true : undefined}
+                                            aria-describedby={errors.expenseAmountEuro ? 'ea-leistungstausch-expense-amount-error' : undefined}
                                             {...register('expenseAmountEuro')} required/>
                                     </label>
-                                    {errors.expenseAmountEuro && <span className="block text-error-strong text-xs mt-1">{errors.expenseAmountEuro.message}</span>}
+                                    {errors.expenseAmountEuro && <span id="ea-leistungstausch-expense-amount-error" className="block text-error-strong text-xs mt-1">{errors.expenseAmountEuro.message}</span>}
                                 </div>
                             )}
                             <div>
                                 <label className="form-control">
                                     <span className="label-text"><Trans>Betriebsanteil Ausgabe (%)</Trans></span>
-                                    <input type="number" min={0} max={100} step={5} className="input input-bordered"
+                                    <input type="number" min={0} max={100} step={5} className="input input-bordered min-h-11 md:min-h-0"
+                                        aria-invalid={errors.expenseBusinessShare ? true : undefined}
+                                        aria-describedby={errors.expenseBusinessShare ? 'ea-leistungstausch-expense-share-error' : undefined}
                                         {...register('expenseBusinessShare')} required/>
                                 </label>
-                                {errors.expenseBusinessShare && <span className="block text-error-strong text-xs mt-1">{errors.expenseBusinessShare.message}</span>}
+                                {errors.expenseBusinessShare && <span id="ea-leistungstausch-expense-share-error" className="block text-error-strong text-xs mt-1">{errors.expenseBusinessShare.message}</span>}
                             </div>
                         </div>
                     </fieldset>
@@ -488,12 +557,13 @@ export default function EaLeistungstauschDialog({
                 )}
 
                 <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-outline" onClick={requestClose}><Trans>Abbrechen</Trans></button>
-                    <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
+                    <button type="button" className="btn btn-outline min-h-11" onClick={requestClose}><Trans>Abbrechen</Trans></button>
+                    <button type="submit" className="btn btn-primary min-h-11"
                         disabled={!isValid || isSaving}>
                         <Trans>Leistungstausch speichern</Trans>
                     </button>
                 </div>
+                </form>
             </div>
         </div>
     );

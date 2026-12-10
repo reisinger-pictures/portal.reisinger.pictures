@@ -76,7 +76,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         renderPanel();
 
         expect(screen.getByLabelText('Art 1 (Ausgaben)')).toHaveValue('Bürobedarf');
-        expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).toHaveValue('9230');
+        expect(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)')).toHaveValue('9230');
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toHaveValue(100);
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).not.toBeRequired();
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toHaveAttribute('step', '5');
@@ -96,12 +96,12 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         const user = userEvent.setup();
         renderPanel();
 
-        const select = screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)');
+        const select = screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)');
         expect(select.tagName).toBe('SELECT');
-        expect(screen.queryByRole('textbox', {name: 'E1a-Kennzahl 1 (Ausgaben)'})).toBeNull();
+        expect(screen.queryByRole('textbox', {name: 'E1A/E1B-Kennzahl 1 (Ausgaben)'})).toBeNull();
         expect(select).toHaveTextContent('9160 - Reisen, Fahrten und Diäten');
         expect(select).toHaveTextContent('9135 - Vermietung (E1B)');
-        expect(screen.getByLabelText('E1a-Kennzahl 1 (Einnahmen)')).toHaveTextContent('9040 - Honorare');
+        expect(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Einnahmen)')).toHaveTextContent('9040 - Honorare');
 
         await user.selectOptions(select, '');
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
@@ -115,7 +115,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
     it('zeigt auch einen Katalog aus Kennzahl-zu-Bezeichnung-Zuordnungen mit Label an', () => {
         renderPanel(lists, undefined, {'9160': 'Reisen, Fahrten und Diäten'});
 
-        expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).toHaveTextContent('9160 - Reisen, Fahrten und Diäten');
+        expect(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)')).toHaveTextContent('9160 - Reisen, Fahrten und Diäten');
     });
 
     it('behält eine alte KZ-Label-Zuordnung ohne stille Änderung bei', async () => {
@@ -125,7 +125,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
             income: [],
         });
 
-        const select = screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)');
+        const select = screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)');
         expect(select).toHaveValue('9230 - Bürobedarf');
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
 
@@ -143,7 +143,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         expect(add).toHaveTextContent('Kategorie hinzufügen');
         await user.click(add);
         await user.type(screen.getByLabelText('Art 2 (Ausgaben)'), 'Reisekosten');
-        await user.selectOptions(screen.getByLabelText('E1a-Kennzahl 2 (Ausgaben)'), '9160');
+        await user.selectOptions(screen.getByLabelText('E1A/E1B-Kennzahl 2 (Ausgaben)'), '9160');
 
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
 
@@ -239,7 +239,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         });
 
         expect(screen.getByLabelText('Betriebsanteil 1 (Einnahmen)')).toHaveValue(0);
-        expect(screen.getByLabelText('E1a-Kennzahl 1 (Einnahmen)')).toHaveValue('');
+        expect(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Einnahmen)')).toHaveValue('');
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
 
         expect(saveEaKinds).toHaveBeenCalledWith({
@@ -293,7 +293,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         expect(screen.getByTestId('ea-kinds-readonly')).toHaveTextContent('Nur Super-Admins können die Arten ändern');
         expect(screen.queryByTestId('ea-kinds-validity')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Art 1 (Ausgaben)')).toBeDisabled();
-        expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).toBeDisabled();
+        expect(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)')).toBeDisabled();
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toBeDisabled();
         expect(screen.getByRole('button', {name: 'Ausgaben-Art hinzufügen'})).toBeDisabled();
         expect(screen.getByRole('button', {name: 'Art 1 (Ausgaben) entfernen'})).toBeDisabled();
@@ -343,11 +343,11 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         // Nicht-AfA: kein Feld für die Nutzungsdauer.
         expect(screen.queryByLabelText('Nutzungsdauer 2 (Ausgaben)')).toBeNull();
 
-        await user.selectOptions(screen.getByLabelText('E1a-Kennzahl 2 (Ausgaben)'), '9130');
+        await user.selectOptions(screen.getByLabelText('E1A/E1B-Kennzahl 2 (Ausgaben)'), '9130');
         await user.type(screen.getByLabelText('Nutzungsdauer 2 (Ausgaben)'), '5');
 
         // Der Wechsel weg von der AfA-Kennzahl leert den Wert statt ihn zu behalten.
-        await user.selectOptions(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)'), '9230');
+        await user.selectOptions(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)'), '9230');
         expect(screen.queryByLabelText('Nutzungsdauer 1 (Ausgaben)')).toBeNull();
 
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
@@ -394,7 +394,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         renderPanel();
 
         expect(screen.getByLabelText('Art 1 (Ausgaben)')).toBeRequired();
-        expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).not.toBeRequired();
+        expect(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)')).not.toBeRequired();
         const share = screen.getByLabelText('Betriebsanteil 1 (Ausgaben)');
         expect(share).not.toBeRequired();
         expect(screen.getAllByText(/Leere Kennzahl, Anteil oder Nutzungsdauer bleiben ungesetzt\./))

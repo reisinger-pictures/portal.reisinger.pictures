@@ -205,6 +205,23 @@ export default function EaDocumentIntakePreviewDialog({
                     onClose={close}
                 />
 
+                {/* BV-12: die Klassifikation steht oben — der Servergrund darf
+                    nicht erst unter den Aktionen auftauchen. */}
+                <p className="mt-3 text-sm" data-testid="ea-intake-classification">
+                    <span className="badge badge-outline">
+                        {isSigned
+                            ? <Trans>Signiertes Portal-Dokument</Trans>
+                            : isSignedMonthly
+                                ? <Trans>Signierte Monats-PDF</Trans>
+                                : reason !== null
+                                    ? <Trans>Datei mit Hinweis</Trans>
+                                    : <Trans>Unbekannte Datei — Vorschau</Trans>}
+                    </span>
+                    {reason !== null && (
+                        <span className="block mt-1" data-testid="ea-intake-preview-reason">{reason}</span>
+                    )}
+                </p>
+
                 <div className="mt-3 flex justify-center">
                     <div data-testid="ea-intake-preview-a4"
                          className="a4-portrait-preview overflow-hidden rounded-box border border-base-300 bg-base-200">
@@ -262,11 +279,13 @@ export default function EaDocumentIntakePreviewDialog({
                                     onClick={() => chooseAsset('nutzungseinlage')}>
                                 <Trans>Nutzungseinlage anlegen</Trans>
                             </button>
-                            <button type="button" className="btn btn-success btn-sm" data-testid="ea-intake-action-income"
+                            {/* BV-13: beide Richtungen sind Buchungen, keine
+                                Erfolgs-/Fehlerfarben — destruktiv bleibt nur Abbrechen. */}
+                            <button type="button" className="btn btn-outline btn-sm" data-testid="ea-intake-action-income"
                                     onClick={() => chooseTarget('income')}>
                                 <Trans>Einnahme erfassen</Trans>
                             </button>
-                            <button type="button" className="btn btn-error btn-sm" data-testid="ea-intake-action-expense"
+                            <button type="button" className="btn btn-outline btn-sm" data-testid="ea-intake-action-expense"
                                     onClick={() => chooseTarget('expense')}>
                                 <Trans>Ausgabe erfassen</Trans>
                             </button>
@@ -290,10 +309,6 @@ export default function EaDocumentIntakePreviewDialog({
                         <dd className="font-semibold">{file.type || '—'}</dd>
                     </div>
                 </dl>
-
-                {reason && (
-                    <p className="alert alert-warning mt-3" role="status" data-testid="ea-intake-preview-reason">{reason}</p>
-                )}
 
                 {!isSigned && similarDocuments.length > 0 && (
                     <section className="mt-3 rounded-box border border-warning bg-warning/10 p-3 text-sm"

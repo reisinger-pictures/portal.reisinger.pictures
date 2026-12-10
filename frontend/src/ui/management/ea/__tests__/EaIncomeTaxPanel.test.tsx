@@ -51,10 +51,10 @@ function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
-function renderPanel(e1ByCode?: EaIncomeTaxResult['e1_by_code'], profitCents = 100000, year?: number) {
+function renderPanel(e1ByCode?: EaIncomeTaxResult['e1_by_code'], profitCents = 100000, year?: number, month?: number) {
     vi.mocked(useEaHelpTexts).mockReturnValue(swrResult<ReturnType<typeof useEaHelpTexts>>({help: []}));
     return renderWithProviders(
-        <EaIncomeTaxPanel year={year} defaultProfitCents={profitCents} e1ByCode={e1ByCode}/>,
+        <EaIncomeTaxPanel year={year} month={month} defaultProfitCents={profitCents} e1ByCode={e1ByCode}/>,
     );
 }
 
@@ -278,6 +278,15 @@ describe('EaIncomeTaxPanel completion controls', () => {
         expect(screen.getByTestId('ea-e1-row-E1A-9040')).toHaveTextContent('E1A 9040');
         expect(screen.getByTestId('ea-e1-row-E1B-9460')).toHaveTextContent('E1B 9460');
         expect(screen.queryByRole('heading', {name: 'Weitere Kennzahlen'})).not.toBeInTheDocument();
+    });
+
+    // AW-12: die E1-Tabelle trägt ihren Zeitraum; der Tarif folgt dem Jahr.
+    it('labels the E1 table with its period and the tariff with the year (AW-12)', () => {
+        vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
+        renderPanel({'9040': {income_cents: 50000, expense_cents: 0}}, 100000, 2027, 5);
+
+        expect(screen.getByRole('heading', {name: 'E1A/E1B je Kennzahl — Mai 2027'})).toBeVisible();
+        expect(screen.getByText(/gepinnten Tarif 2027/)).toBeVisible();
     });
 
     it('shows both sides and a signed, coloured saldo for the grouped additive payload', () => {

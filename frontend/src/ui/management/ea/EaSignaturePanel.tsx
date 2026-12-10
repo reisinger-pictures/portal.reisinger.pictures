@@ -348,18 +348,26 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
     const monthData = useEaMonth(year, month);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isBatchDialogOpen, setIsBatchDialogOpen] = useState(false);
-    const [lastWasTest, setLastWasTest] = useState(false);
-    const [batchResult, setBatchResult] = useState<{result: EaSignatureBatchResult; isTest: boolean} | null>(null);
+    // MS-15: Erfolgskontext (Jahr/Monat) mitführen — ein Banner aus einem
+    // anderen Jahr/Monat darf nach einem Wechsel nicht weiterlaufen.
+    const [lastWasTest, setLastWasTest] = useState<{year: number; month: number} | null>(null);
+    const [batchResult, setBatchResult] = useState<{result: EaSignatureBatchResult; isTest: boolean; year: number} | null>(null);
 
     const signed = (isTest: boolean) => {
-        setLastWasTest(isTest);
+        setLastWasTest(isTest ? {year, month} : null);
+        // MS-15: eine spätere Einzelsignatur ersetzt den Batch-Kontext.
+        setBatchResult(null);
         void signatures.mutate();
     };
 
     const batchSigned = (result: EaSignatureBatchResult, isTest: boolean) => {
-        setBatchResult({result, isTest});
+        setBatchResult({result, isTest, year});
+        setLastWasTest(null);
         void signatures.mutate();
     };
+
+    const visibleBatchResult = batchResult !== null && batchResult.year === year ? batchResult : null;
+    const showLastWasTest = lastWasTest !== null && lastWasTest.year === year && lastWasTest.month === month;
 
     if (signatures.isLoading) {
         return (
@@ -435,23 +443,23 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                     </div>
                 </div>
 
-                {batchResult && (
+                {visibleBatchResult && (
                     <div className="alert alert-success mt-4" role="status" data-testid="ea-signature-batch-result">
                         <div>
                             <p className="font-semibold">
-                                <Plural value={batchResult.result.count} one="# Signatur erfasst." other="# Signaturen erfasst."/>
+                                <Plural value={visibleBatchResult.result.count} one="# Signatur erfasst." other="# Signaturen erfasst."/>
                             </p>
                             <p className="text-sm"><Trans>Bereits signierte Monate blieben unverändert.</Trans></p>
-                            {batchResult.isTest && (
+                            {visibleBatchResult.isTest && (
                                 <p className="text-sm">
                                     <Trans>Testanbieter: Diese Signaturen ersetzen keine rechtsverbindliche Signatur.</Trans>
                                 </p>
                             )}
-                            {batchResult.result.skipped.length > 0 && (
+                            {visibleBatchResult.result.skipped.length > 0 && (
                                 <div className="mt-2">
                                     <p className="text-sm font-semibold"><Trans>Übersprungene Monate:</Trans></p>
                                     <ul className="text-sm list-disc list-inside">
-                                        {batchResult.result.skipped.map((entry) => (
+                                        {visibleBatchResult.result.skipped.map((entry) => (
                                             <li key={`${entry.month}-${entry.reason}`}>
                                                 {monthName(entry.month)}: {batchSkippedReasonLabel(entry)}
                                             </li>
@@ -463,7 +471,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                     </div>
                 )}
 
-                {lastWasTest && (
+                {showLastWasTest && (
                     <div className="alert alert-warning mt-4" role="status">
                         <span><Trans>Testmodus: Die zuletzt erfasste Signatur dient nur zur Erprobung.</Trans></span>
                     </div>

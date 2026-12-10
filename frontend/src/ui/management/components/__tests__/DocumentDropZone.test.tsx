@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {fireEvent, screen} from '@testing-library/react';
+import {createEvent, fireEvent, screen} from '@testing-library/react';
 import {renderWithProviders} from '../../../../test-setup';
 import {UIContext, type UIContextType} from '../../../components/UIContext';
 import DocumentDropZone from '../DocumentDropZone';
@@ -42,6 +42,35 @@ const dropFiles = (files: File[]) => fireEvent.drop(zone(), {dataTransfer: {file
 beforeEach(() => vi.clearAllMocks());
 
 describe('DocumentDropZone · gemeinsamer Upload-Drop (#297)', () => {
+    // RE-17: dragleave in ein Kind-Element löscht den Drag-Zustand nicht;
+    // erst das Verlassen der Zone selbst tut es.
+    it('flackert beim Wechsel auf Kind-Elemente nicht (RE-17)', () => {
+        renderZone(vi.fn());
+        const el = zone();
+
+        fireEvent.dragOver(el);
+        expect(el).toHaveClass('border-primary');
+
+        const leaveToChild = createEvent.dragLeave(el);
+        Object.defineProperty(leaveToChild, 'relatedTarget', {value: el.querySelector('p')});
+        fireEvent(el, leaveToChild);
+        expect(el).toHaveClass('border-primary');
+
+        const leaveZone = createEvent.dragLeave(el);
+        Object.defineProperty(leaveZone, 'relatedTarget', {value: null});
+        fireEvent(el, leaveZone);
+        expect(el).not.toHaveClass('border-primary');
+    });
+
+    // BE-18/SB-22/BV-17: die Zone trägt eine note-Rolle statt einer
+    // bedeutungslosen aria-Beschriftung am generischen div.
+    it('ist als note gekennzeichnet statt mit aria-label am div (BE-18)', () => {
+        renderZone(vi.fn());
+
+        expect(screen.getByRole('note')).toBe(zone());
+        expect(zone()).not.toHaveAttribute('aria-label');
+    });
+
     it('übergibt die erste gültige Datei und zeigt keinen Fehler', () => {
         const onFile = vi.fn();
         renderZone(onFile);

@@ -290,7 +290,7 @@ export default function EaMonthlySignatureUploadDialog({
                                     onClick={() => fileInputRef.current?.click()}>
                                 <Trans>Signierte PDF hochladen</Trans>
                             </button>
-                            <label className={`mt-2 block rounded-box border border-dashed p-3 ${correctionBlocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${isDragging ? 'border-primary bg-base-200' : 'border-base-300'}`}
+                            <label className={`mt-2 block rounded-box border border-dashed p-3 focus-within:ring-2 focus-within:ring-primary ${correctionBlocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${isDragging ? 'border-primary bg-base-200' : 'border-base-300'}`}
                                    data-testid="ea-monthly-signature-drop">
                                 <span className="font-medium block"><Trans>Datei hierher ziehen</Trans></span>
                                 <span className="opacity-70 block"><Trans>Oder klicken, um die signierte PDF auszuwählen.</Trans></span>
@@ -300,7 +300,7 @@ export default function EaMonthlySignatureUploadDialog({
                                            ? t`Signierte Berichtigung auswählen`
                                            : t`Signierte Monats-PDF auswählen`}
                                        data-testid="ea-monthly-signature-file"
-                                       className="hidden" onChange={chooseFile}/>
+                                       className="sr-only" onChange={chooseFile}/>
                             </label>
                             {correctionBlocked && (
                                 <p className="text-sm text-error-strong mt-1" role="alert"

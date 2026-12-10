@@ -551,6 +551,39 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:monthly');
     });
 
+    // BV-12: die Klassifikation steht oben im Dialog; der Servergrund
+    // („Datei mit Hinweis“) reist mit dem Badge statt erst unter den Aktionen.
+    it('zeigt die Klassifikation und den Servergrund oben im Dialog (BV-12)', () => {
+        renderDialog(payload({reason: 'Die Datei konnte nicht eindeutig zugeordnet werden.'}));
+
+        expect(screen.getByTestId('ea-intake-classification')).toHaveTextContent('Datei mit Hinweis');
+        expect(screen.getByTestId('ea-intake-preview-reason'))
+            .toHaveTextContent('Die Datei konnte nicht eindeutig zugeordnet werden.');
+    });
+
+    it('zeigt bei unbekannter Datei die Vorschau-Klassifikation (BV-12)', () => {
+        renderDialog(payload());
+
+        expect(screen.getByTestId('ea-intake-classification')).toHaveTextContent('Unbekannte Datei — Vorschau');
+    });
+
+    it('zeigt beim signierten Portal-Dokument die Signatur-Klassifikation (BV-12)', () => {
+        renderDialog(signedPayload({signedDocumentId: 9}));
+
+        expect(screen.getByTestId('ea-intake-classification')).toHaveTextContent('Signiertes Portal-Dokument');
+    });
+
+    // BV-13: Einnahme/Ausgabe sind neutrale Buchungsaktionen — kein Erfolgsgrün
+    // und kein Fehlerrot.
+    it('rendert Einnahme und Ausgabe neutral ohne Erfolgs-/Fehlerfarbe (BV-13)', () => {
+        renderDialog(payload());
+
+        expect(screen.getByTestId('ea-intake-action-income')).toHaveClass('btn-outline');
+        expect(screen.getByTestId('ea-intake-action-income')).not.toHaveClass('btn-success');
+        expect(screen.getByTestId('ea-intake-action-expense')).toHaveClass('btn-outline');
+        expect(screen.getByTestId('ea-intake-action-expense')).not.toHaveClass('btn-error');
+    });
+
     it('#403 „Abbrechen“ im Monats-Vergleich lädt nichts hoch', async () => {
         const user = userEvent.setup();
         const similar = similarDocument({id: 90, requires_choice: true, reasons: ['sha256'], sha256_match: true});

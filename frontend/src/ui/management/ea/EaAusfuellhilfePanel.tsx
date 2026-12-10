@@ -18,11 +18,20 @@ function unitSuffix(unit: string): string {
     }
 }
 
+/** AW-18: „8:30“ ist eine Dauer, keine Uhrzeit mit Minuten-Suffix. */
+function minutesText(valueText: string): string {
+    const match = /^(\d+):(\d{1,2})$/.exec(valueText.trim());
+    if (match !== null) return `${Number(match[1])} Std. ${Number(match[2])} Min.`;
+    return `${valueText} Min.`;
+}
+
 /** D-91: null bleibt leer; ein vorhandener Cent-Wert wird erst hier in Euro formatiert. */
 function fieldValue(field: EaAusfuellhilfeField): string {
     if (field.value_cents !== null) return formatEuro(field.value_cents / 100);
     if (field.value_text !== null && field.value_text !== '') {
-        return `${field.value_text}${unitSuffix(field.unit)}`;
+        return field.unit === 'minutes'
+            ? minutesText(field.value_text)
+            : `${field.value_text}${unitSuffix(field.unit)}`;
     }
     return '—';
 }
@@ -39,9 +48,12 @@ export default function EaAusfuellhilfePanel({year}: Props) {
                         <Trans>Leere Felder bleiben leer und werden nicht als Null ausgewiesen.</Trans>
                     </p>
                 </div>
-                <a className="btn btn-outline" href={eaPdfAusfuellhilfeUrl(year)} download>
-                    <Trans>Ausfüllhilfe als PDF herunterladen</Trans>
-                </a>
+                {/* AW-18: der PDF-Link steht erst mit geladenen Daten bereit. */}
+                {data !== undefined && (error === undefined || error === null) && (
+                    <a className="btn btn-outline" href={eaPdfAusfuellhilfeUrl(year)} download>
+                        <Trans>Ausfüllhilfe als PDF herunterladen</Trans>
+                    </a>
+                )}
             </div>
 
             {error !== undefined && error !== null && (
@@ -59,6 +71,13 @@ export default function EaAusfuellhilfePanel({year}: Props) {
                         <p className="alert alert-info mt-4" role="status">{data.notice}</p>
                     )}
 
+                    {/* AW-18: ohne Werte sagt die Panel, was der nächste Schritt ist. */}
+                    {data.sections.length === 0 && (
+                        <p className="text-sm opacity-70 mt-4" role="status">
+                            <Trans>Noch keine Werte für {year} — erfassen Sie zuerst Buchungen.</Trans>
+                        </p>
+                    )}
+
                     {data.sections.map((section) => (
                         <section className="mt-6" key={section.id}>
                             <h3 className="text-lg font-semibold">{section.title_de}</h3>
@@ -66,12 +85,11 @@ export default function EaAusfuellhilfePanel({year}: Props) {
                                 <table className="table table-sm">
                                     <thead>
                                         <tr>
-                                            <th><Trans>Reihenfolge</Trans></th>
-                                            <th><Trans>Formularfeld</Trans></th>
-                                            <th><Trans>Kennzahl</Trans></th>
-                                            <th><Trans>Bezeichnung</Trans></th>
-                                            <th className="text-right"><Trans>Wert</Trans></th>
-                                            <th><Trans>Quelle</Trans></th>
+                                            <th scope="col"><Trans>Reihenfolge</Trans></th>
+                                            <th scope="col"><Trans>Formularfeld</Trans></th>
+                                            <th scope="col"><Trans>Kennzahl</Trans></th>
+                                            <th scope="col"><Trans>Bezeichnung</Trans></th>
+                                            <th scope="col" className="text-right"><Trans>Wert</Trans></th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -101,7 +119,6 @@ export default function EaAusfuellhilfePanel({year}: Props) {
                                                             </details>
                                                         ))}
                                                     </td>
-                                                    <td className="text-sm opacity-70">{field.source}</td>
                                                 </tr>
                                             ))}
                                     </tbody>

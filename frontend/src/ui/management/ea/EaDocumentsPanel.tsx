@@ -109,7 +109,7 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
     if (hasSignedVersion(current)) {
         return (
             <div className="flex flex-col gap-1">
-                <a className="btn btn-ghost btn-xs" href={eaDocumentSignedDownloadUrl(document.id)}
+                <a className="btn btn-ghost btn-xs min-h-11 md:min-h-0" href={eaDocumentSignedDownloadUrl(document.id)}
                    aria-label={t`Signiertes PDF herunterladen`}>
                     <span className="iconify mdi--open-in-new" aria-hidden="true"/>
                     <Trans>Signiertes PDF herunterladen</Trans>
@@ -167,7 +167,7 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
                 onFile={(file) => onUpload(document.id, file)}
                 rejectMessage={t`Bitte laden Sie eine PDF-Datei hoch.`}
                 hint={<Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei.</Trans>}
-                className="mt-2 w-full"
+                className="mt-2 w-56 max-w-full"
             />
             {/* #279: the rules are visible before the first upload attempt. */}
             <span className="text-xs opacity-70 mt-1">
@@ -1117,6 +1117,9 @@ export default function EaDocumentsPanel({
     const [batchGroupShare, setBatchGroupShare] = useState('100');
     const [batchBusy, setBatchBusy] = useState(false);
     const [batchMessage, setBatchMessage] = useState<{text: string; error: boolean} | null>(null);
+    // BV-10: rein anzeigende Textsuche über der bereits geladenen Liste —
+    // sie filtert nur die Anzeige (Dateiname, Belegnummer, Status).
+    const [documentSearch, setDocumentSearch] = useState('');
     const fileInputId = useId();
     const csvInputId = useId();
     const correctionMonthReasonId = useId();
@@ -1431,6 +1434,13 @@ export default function EaDocumentsPanel({
     // The cockpit hands down the already-loaded documents filtered to the
     // active scope; without that prop the panel keeps its standalone behaviour.
     const items = visibleDocuments ?? loadedItems;
+    const documentSearchQuery = documentSearch.trim().toLocaleLowerCase('de-DE');
+    const visibleItems = documentSearchQuery === ''
+        ? items
+        : items.filter((document) => [document.original_name, document.receipt_no ?? '', document.status]
+            .join(' ')
+            .toLocaleLowerCase('de-DE')
+            .includes(documentSearchQuery));
     // Dialogs read the current row from the loaded list, so a post-write
     // refetch updates the open editor instead of leaving stale values.
     const previewDocument = items.find((document) => document.id === previewTargetId) ?? null;
@@ -1498,7 +1508,8 @@ export default function EaDocumentsPanel({
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Belege</Trans></h2>
                 <p className="text-sm opacity-70">
-                    <Trans>Belege bleiben privat gespeichert. Jede Betriebsausgabe sollte über eine Belegnummer auffindbar sein.</Trans>
+                    {/* SB-12: der CSV-Import weiter unten erzeugt Buchungen — die Ablage erklärt das hier. */}
+                    <Trans>Belege bleiben privat gespeichert. Jede Betriebsausgabe sollte über eine Belegnummer auffindbar sein. Über den CSV-Import weiter unten entstehen zusätzlich Buchungen.</Trans>
                 </p>
 
                 {onScopeChange !== undefined && (
@@ -1538,9 +1549,31 @@ export default function EaDocumentsPanel({
                 )}
 
                 {items.length === 0 ? (
-                    <p className="opacity-70 mt-4">
-                        <Trans>Noch keine Belege hinterlegt. Laden Sie unten die erste Datei hoch.</Trans>
-                    </p>
+                    // BV-10: ein leerer Monat bei vollem Jahr sagt, wo die Belege
+                    // stehen — statt zum (doppelten) Upload einzuladen.
+                    loadedItems.length > 0 && onScopeChange !== undefined && isYearScope !== true ? (
+                        <div className="mt-4">
+                            <p className="opacity-70">
+                                {scopeLabel !== undefined
+                                    ? <Trans>Keine Belege in {scopeLabel}.</Trans>
+                                    : <Trans>Keine Belege in diesem Monat.</Trans>}
+                            </p>
+                            {loadedItems.some((document) => document.month === null) && (
+                                <p className="text-sm opacity-70 mt-1">
+                                    <Trans>Jahresbelege ohne Monat sind in der Jahresansicht sichtbar.</Trans>
+                                </p>
+                            )}
+                            <button type="button" className="btn btn-outline btn-sm min-h-11 mt-2"
+                                    data-testid="ea-documents-empty-show-year"
+                                    onClick={() => onScopeChange(true)}>
+                                <Trans>Ganzes Jahr anzeigen</Trans>
+                            </button>
+                        </div>
+                    ) : (
+                        <p className="opacity-70 mt-4">
+                            <Trans>Noch keine Belege hinterlegt. Laden Sie unten die erste Datei hoch.</Trans>
+                        </p>
+                    )
                 ) : (
                     <>
                         {/* #229: overflow-x-auto alone has no affordance on macOS;
@@ -1550,6 +1583,20 @@ export default function EaDocumentsPanel({
                             <span className="iconify mdi--chevron-right" aria-hidden="true"/>
                             <Trans>Tabelle horizontal scrollen, um alle Aktionen zu sehen.</Trans>
                         </p>
+                        {/* BV-10: Textsuche über Dateiname, Belegnummer und Status. */}
+                        <label className="form-control mt-2 max-w-sm">
+                            <span className="label-text"><Trans>Belege suchen</Trans></span>
+                            <input type="search" className="input input-bordered min-h-11 md:min-h-0"
+                                   value={documentSearch}
+                                   placeholder={t`Dateiname, Belegnummer oder Status`}
+                                   data-testid="ea-documents-search"
+                                   onChange={(event) => setDocumentSearch(event.target.value)}/>
+                        </label>
+                        {visibleItems.length === 0 && (
+                            <p className="text-sm opacity-70 mt-2" data-testid="ea-documents-search-empty">
+                                <Trans>Keine Belege für diese Suche.</Trans>
+                            </p>
+                        )}
                         {/* #397 (n→n): mehrere Belege in einem Schritt zu einer Gruppe zusammenfassen. */}
                         <div className="mt-3 rounded-box border border-base-300 p-3 space-y-2"
                              data-testid="ea-documents-group-batch">
@@ -1629,7 +1676,7 @@ export default function EaDocumentsPanel({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {items.map((document) => {
+                                    {visibleItems.map((document) => {
                                         const name = document.original_name;
                                         const allocation = allocationView(document);
                                         const total = allocation.totalCents === null ? '—' : cents(allocation.totalCents);
@@ -1657,7 +1704,8 @@ export default function EaDocumentsPanel({
                                                             onChange={(event) => toggleBatchDocument(document.id, event.target.checked)}/>
                                                         <Trans>Für Gruppe auswählen</Trans>
                                                     </label>
-                                                    {name}
+                                                    {/* BV-09: lange Dateinamen kürzen statt die Tabelle zu sprengen. */}
+                                                    <span className="block max-w-56 truncate" title={name}>{name}</span>
                                                     {isImageDocument(document) && (
                                                         <img
                                                             src={eaDocumentPreviewUrl(document.id)}
@@ -1679,13 +1727,14 @@ export default function EaDocumentsPanel({
                                                         ? document.linked_own_receipt_nos.join(', ')
                                                         : '—'}
                                                 </td>
-                                                <td>{document.month ?? '—'}</td>
+                                                {/* BV-16: Monatsname statt Monatszahl. */}
+                                                <td>{document.month === null ? '—' : (EUR_MONTHS[document.month - 1] ?? document.month)}</td>
                                                 <td>{formatSize(document.size_bytes)}</td>
                                                 <td>
                                                     {document.status === 'uploaded' ? <Trans>Hochgeladen</Trans>
                                                         : document.status === 'unsigned' ? <Trans>Unsigniert</Trans>
                                                             : document.status === 'signed' ? <Trans>Signiert</Trans>
-                                                                : document.status}
+                                                                : <Trans>Unbekannt</Trans>}
                                                 </td>
                                                 <td>
                                                     <SignedCell
@@ -1698,21 +1747,25 @@ export default function EaDocumentsPanel({
                                                 </td>
                                                 <td>
                                                     <div className="flex flex-wrap gap-1">
-                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                        {/* BV-08/BV-16: 44-px-Ziele und Namen mit Dokumentkontext. */}
+                                                        <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
+                                                            aria-label={t`Vorschau: ${name}`}
                                                             onClick={() => setPreviewTargetId(document.id)}>
                                                             <Trans>Vorschau</Trans>
                                                         </button>
-                                                        <a className="btn btn-ghost btn-xs" href={eaDocumentDownloadUrl(document.id)}
-                                                           aria-label={t`Dokument öffnen`}>
+                                                        <a className="btn btn-ghost btn-xs min-h-11 md:min-h-0" href={eaDocumentDownloadUrl(document.id)}
+                                                           aria-label={t`Dokument öffnen: ${name}`}>
                                                             <span className="iconify mdi--open-in-new" aria-hidden="true"/>
                                                             <Trans>Öffnen</Trans>
                                                         </a>
-                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                        <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
+                                                            aria-label={t`OCR-Hinweise: ${name}`}
                                                             disabled={ocrBusyId === document.id}
                                                             onClick={() => void runOcr(document.id)}>
                                                             <Trans>OCR-Hinweise</Trans>
                                                         </button>
-                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                        <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
+                                                            aria-label={t`Löschen: ${name}`}
                                                             onClick={() => requestDelete(document)}>
                                                             {/* #230: deleting the file is "Löschen", in
                                                                 the row and in the dialog. */}
@@ -1727,7 +1780,7 @@ export default function EaDocumentsPanel({
                                                                 ? <Trans>Beleg — · nicht zugeordnet</Trans>
                                                                 : <Trans>Beleg {totalLabel} · verteilt {allocated} · offen {remaining}</Trans>}
                                                         </span>
-                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                        <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
                                                             disabled={splitBlocked}
                                                             title={splitBlocked ? splitBlockReason : undefined}
                                                             aria-describedby={splitBlocked ? splitReasonId : undefined}
@@ -1868,7 +1921,7 @@ export default function EaDocumentsPanel({
 
                     <div className="form-actions mt-4">
                         <button type="submit" data-testid="ea-document-upload-submit"
-                                className="btn btn-primary btn-sm"
+                                className="btn btn-primary btn-sm min-h-11 md:min-h-0"
                                 disabled={!uploadIsValid || selectedFiles.length === 0 || isSaving}>
                             <Trans>Hochladen</Trans>
                         </button>
@@ -1882,9 +1935,10 @@ export default function EaDocumentsPanel({
 
                 <div className="divider my-4"/>
 
-                <h3 className="font-semibold"><Trans>CSV-Import</Trans></h3>
+                {/* SB-11/SB-12: Buchungen entstehen hier — Überschrift, Zielmonat und Format stehen am Feld. */}
+                <h3 className="font-semibold"><Trans>Buchungen importieren (CSV)</Trans></h3>
                 <p className="text-sm opacity-70">
-                    <Trans>Buchungen aus einer CSV-Datei in den gewählten Monat importieren. Bereits vorhandene Zeilen werden übersprungen.</Trans>
+                    <Trans>Buchungen für {`${EUR_MONTHS[month - 1]} ${year}`} importieren. Die Datei braucht eine Kopfzeile (zum Beispiel Datum;Richtung;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer), Trennzeichen ; oder , — Datum als TT.MM.JJJJ oder JJJJ-MM-TT, Betrag deutsch wie 1.234,56, Richtung E oder A. Fehlt das Datum, gilt der gewählte Monat. Bereits vorhandene Zeilen werden übersprungen.</Trans>
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 items-end">
                     <div className="form-control">
@@ -1925,31 +1979,41 @@ export default function EaDocumentsPanel({
                         )}
                     </div>
                     <div className="form-actions">
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void importCsv()}
+                        <button type="button" className="btn btn-primary btn-sm min-h-11" onClick={() => void importCsv()}
+                            aria-busy={isImporting}
                             disabled={!csvFile || isImporting}>
-                            <Trans>CSV importieren</Trans>
+                            {isImporting
+                                ? <span className="inline-flex items-center gap-2"><span className="loading loading-spinner loading-sm" aria-hidden="true"/><Trans>Import läuft …</Trans></span>
+                                : <Trans>CSV importieren</Trans>}
                         </button>
                     </div>
                 </div>
 
                 {csvMessage && <p className="alert alert-success mt-3" role="status">{csvMessage}</p>}
                 {csvError && <p className="alert alert-error mt-3" role="alert">{csvError}</p>}
+                {/* SB-14: Ergebnislisten begrenzen — bei großen Dateien sonst hunderte Zeilen unter dem Formular. */}
                 {csvResult && csvResult.duplicate_rows.length > 0 && (
                     <ul className="mt-2 space-y-1 text-sm" aria-label={t`Übersprungene Duplikate`}>
-                        {csvResult.duplicate_rows.map(({line, receipt_no, message}) => (
+                        {csvResult.duplicate_rows.slice(0, 20).map(({line, receipt_no, message}) => (
                             <li key={`${line}-${receipt_no}`}>
                                 <Trans>Zeile {line}: {message}</Trans>
                             </li>
                         ))}
+                        {csvResult.duplicate_rows.length > 20 && (
+                            <li>{t`und weitere ${csvResult.duplicate_rows.length - 20} Zeilen`}</li>
+                        )}
                     </ul>
                 )}
                 {csvResult && csvResult.errors.length > 0 && (
                     <ul className="mt-2 space-y-1 text-sm text-error-strong" aria-label={t`Importfehler`}>
-                        {csvResult.errors.map(({line, message}) => (
+                        {csvResult.errors.slice(0, 20).map(({line, message}) => (
                             <li key={`${line}-${message}`}>
                                 <Trans>Zeile {line}: {message}</Trans>
                             </li>
                         ))}
+                        {csvResult.errors.length > 20 && (
+                            <li>{t`und weitere ${csvResult.errors.length - 20} Zeilen`}</li>
+                        )}
                     </ul>
                 )}
 

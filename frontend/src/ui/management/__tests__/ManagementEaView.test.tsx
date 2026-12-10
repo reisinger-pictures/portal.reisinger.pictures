@@ -1682,6 +1682,128 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () =>
         );
         expect(within(dialog).getByTestId('ea-monthly-signature-download')).toBeDisabled();
     });
+
+    // MS-17: ein Doppelklick auf „Berichtigung signieren“ erzeugt kein
+    // zweites Berichtigungs-Dokument — beide Einstiege sperren währenddessen.
+    it('sperrt beide Berichtigung-Einstiege, während die Berichtigung entsteht (MS-17)', async () => {
+        mockHooks();
+        mockMonthState('open', true, true, 'correction');
+        let resolveCorrection: (value: {document: EaDocument}) => void = () => undefined;
+        vi.mocked(createEaCorrectionDocument).mockReset().mockReturnValue(
+            new Promise((resolve) => { resolveCorrection = resolve; }),
+        );
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+        const headerButton = main().getByTestId('ea-month-sign');
+        await userEvent.click(headerButton);
+
+        expect(createEaCorrectionDocument).toHaveBeenCalledTimes(1);
+        expect(headerButton).toBeDisabled();
+
+        resolveCorrection({document: {id: 42} as unknown as EaDocument});
+        expect(await screen.findByRole('dialog', {name: 'Berichtigung signieren'})).toBeVisible();
+        expect(createEaCorrectionDocument).toHaveBeenCalledTimes(1);
+    });
+
+    // MS-21: der Interne-Ausgabe-Einstieg nennt die Berichtigungspflicht,
+    // bevor die Buchung den signierten Monat dirty macht.
+    it('warnt am Interne-Ausgabe-Knopf vor der Berichtigungspflicht im signierten Monat (MS-21)', () => {
+        mockHooks();
+        mockMonthState('closed', true, false, null);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        expect(main().getByTestId('ea-month-interne-ausgabe-hint')).toBeVisible();
+        expect(main().getByTestId('ea-month-interne-ausgabe-hint')).toHaveTextContent(
+            'Eine interne Ausgabe ändert den signierten Monat und macht eine Berichtigung erforderlich.',
+        );
+    });
+
+    it('zeigt den Berichtigungshinweis im offenen Monat ohne Signatur nicht (MS-21)', () => {
+        mockHooks();
+        mockMonthState('open', false, false, 'initial');
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        expect(main().queryByTestId('ea-month-interne-ausgabe-hint')).not.toBeInTheDocument();
+    });
+});
+
+// NAV-03/04/05/08/11: APG-Tabs mit Roving Tabindex und Panelbezug, Ladezustand
+// statt Nullwerten in der Shell, kein doppelter Einstellungen-Einstieg.
+describe('ManagementEaView Shell-Tabs und Ladezustand (NAV)', () => {
+    it('aktiviert per Pfeiltaste den nächsten Bereich und führt den Fokus mit (NAV-03)', async () => {
+        mockHooks();
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const active = screen.getByRole('tab', {name: 'Buchungen'});
+        expect(active).toHaveAttribute('tabindex', '0');
+        expect(screen.getByRole('tab', {name: 'Wareneingang'})).toHaveAttribute('tabindex', '-1');
+
+        active.focus();
+        await userEvent.keyboard('{ArrowRight}');
+
+        const next = screen.getByRole('tab', {name: 'Wareneingang'});
+        expect(next).toHaveAttribute('aria-selected', 'true');
+        expect(next).toHaveFocus();
+    });
+
+    it('verknüpft Tabs und Panels und beschreibt die Bereiche (NAV-03/NAV-11)', () => {
+        mockHooks();
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const tab = screen.getByRole('tab', {name: 'Buchungen'});
+        expect(tab).toHaveAttribute('aria-controls', 'ea-tabpanel-buchungen');
+        expect(document.getElementById('ea-tab-desc-buchungen'))
+            .toHaveTextContent('Einnahmen und Ausgaben erfassen und pflegen');
+
+        const panel = screen.getByRole('tabpanel', {name: 'Buchungen'});
+        expect(panel).toHaveAttribute('id', 'ea-tabpanel-buchungen');
+    });
+
+    // AN-10: aus den Nutzungseinlagen führt ein sichtbarer Sprung zu den Anlagegruppen.
+    it('verlinkt aus den Nutzungseinlagen zu den Anlagegruppen (AN-10)', () => {
+        mockHooks();
+        renderView('/steuern?bereich=nutzungseinlagen&jahr=2026&monat=5');
+
+        expect(screen.getByTestId('ea-asset-groups-link')).toBeVisible();
+        expect(screen.getByTestId('ea-asset-groups-link')).toHaveTextContent('Anlagegruppen verwalten');
+    });
+
+    it('hat keinen zweiten Einstellungen-Knopf im Kopf (NAV-08)', () => {
+        mockHooks();
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        expect(screen.queryByRole('button', {name: 'Einstellungen'})).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Einstellungen'})).toBeInTheDocument();
+    });
+
+    it('zeigt in den Kennzahlen „wird geladen“ statt 0,00 €, solange Buchungen fehlen (NAV-05)', () => {
+        mockHooks();
+        vi.mocked(useEaEntries).mockReturnValue({
+            data: undefined, error: undefined, isLoading: true, mutate: vi.fn(),
+        } as unknown as ReturnType<typeof useEaEntries>);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        expect(screen.getByTestId('ea-year-balance')).toHaveTextContent('wird geladen …');
+        expect(screen.getByTestId('ea-month-balance-5')).toHaveTextContent('wird geladen …');
+    });
+
+    it('zeigt ein Fehlerbanner mit Retry, wenn die Shell-Daten nicht laden (NAV-05)', async () => {
+        mockHooks();
+        const mutate = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(useEaEntries).mockReturnValue({
+            data: undefined, error: new Error('offline'), isLoading: false, mutate,
+        } as unknown as ReturnType<typeof useEaEntries>);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const banner = screen.getByTestId('ea-shell-load-error');
+        expect(banner).toBeVisible();
+        await userEvent.click(within(banner).getByRole('button', {name: 'Erneut laden'}));
+        expect(mutate).toHaveBeenCalled();
+    });
 });
 
 describe('Reisekosten-Ziel aus dem Upload-Intake (#305)', () => {

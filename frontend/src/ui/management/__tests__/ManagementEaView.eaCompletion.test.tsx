@@ -357,7 +357,7 @@ describe('ManagementEaView EAR completion UI', () => {
             await userEvent.clear(day);
             await userEvent.type(day, '5');
             await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
-            await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '12.34');
+            await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '12,34');
             await userEvent.click(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'}));
 
             expect(createEaInterneAusgabe).toHaveBeenCalledWith({
@@ -426,7 +426,7 @@ describe('ManagementEaView EAR completion UI', () => {
 
         expect(within(dialog).getByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
         expect(within(dialog).getByText('Bitte eine Beschreibung angeben')).toBeVisible();
-        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(within(dialog).getByText('Bitte einen Betrag wie 1.234,56 angeben')).toBeVisible();
         expect(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'})).toBeDisabled();
         expect(createEaInterneAusgabe).not.toHaveBeenCalled();
     });
@@ -467,7 +467,7 @@ describe('ManagementEaView EAR completion UI', () => {
         await userEvent.type(share, '0');
         await userEvent.click(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'}));
 
-        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(within(dialog).getByText('Bitte einen Betrag wie 1.234,56 angeben')).toBeVisible();
         expect(createEaInterneAusgabe).not.toHaveBeenCalled();
     });
 
@@ -558,7 +558,8 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(screen.queryByRole('button', {name: 'Anlagenverzeichnis als PDF'})).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Steuer'}));
-        expect(screen.getByRole('heading', {name: 'E1A/E1B je Kennzahl'})).toBeVisible();
+        // AW-12: die Überschrift trägt den Zeitraum der Monatsdaten.
+        expect(screen.getByRole('heading', {name: /E1A\/E1B je Kennzahl/})).toBeVisible();
         // #252: the Kennzahl keeps its group prefix so 9135 stays unambiguous.
         expect(screen.getByText('E1A 9040')).toBeVisible();
         click.mockRestore();

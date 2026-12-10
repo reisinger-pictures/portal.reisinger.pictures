@@ -204,8 +204,9 @@ describe('EaAnalyticsPanel months empty state', () => {
         // MS-09: die Monatstabelle meint betriebliche Ausgaben ohne AfA.
         expect(within(table).getByRole('columnheader', {name: 'Ausgaben betrieblich'})).toBeVisible();
         expect(within(table).getByText('Mai')).toBeVisible();
-        expect(within(table).getByText(/125,00/)).toBeVisible();
-        expect(within(table).getByText(/100,00/)).toBeVisible();
+        // AW-16: Zeile und Summenzeile tragen denselben Monatsbetrag.
+        expect(within(table).getAllByText(/125,00/)).toHaveLength(2);
+        expect(within(table).getAllByText(/100,00/)).toHaveLength(2);
     });
 
     // AW-05/AW-10: precondition and gross amounts are visible text, not title-only.
@@ -235,5 +236,31 @@ describe('EaAnalyticsPanel months empty state', () => {
 
         resolvePreparation?.(preparationResponse);
         await waitFor(() => expect(screen.queryByTestId('ea-export-year-all-working')).not.toBeInTheDocument());
+    });
+});
+
+// MS-20/AW-07: Lade- und Fehlerzweige sind mit Retry-Verdrahtung gepinnt.
+describe('EaAnalyticsPanel Lade- und Fehlerzustand (MS-20/AW-07)', () => {
+    it('zeigt den Ladezustand mit deutschem Text', () => {
+        vi.mocked(useEaAnalytics).mockReturnValue({
+            data: undefined, error: undefined, isLoading: true, mutate: vi.fn(),
+        } as unknown as ReturnType<typeof useEaAnalytics>);
+
+        renderWithProviders(<EaAnalyticsPanel year={2026}/>);
+
+        expect(screen.getByRole('status')).toHaveTextContent('Auswertungen werden geladen …');
+    });
+
+    it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20/AW-07)', async () => {
+        const mutate = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(useEaAnalytics).mockReturnValue({
+            data: undefined, error: new Error('offline'), isLoading: false, mutate,
+        } as unknown as ReturnType<typeof useEaAnalytics>);
+
+        renderWithProviders(<EaAnalyticsPanel year={2026}/>);
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Auswertungen nicht verfügbar');
+        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 });

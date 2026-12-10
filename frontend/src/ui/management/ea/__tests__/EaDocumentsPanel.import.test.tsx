@@ -164,4 +164,52 @@ describe('EaDocumentsPanel CSV import', () => {
 
         expect(screen.getByLabelText('Importfehler')).toHaveTextContent('Zeile 2: ungültiger Betrag');
     });
+
+    // SB-11/SB-12: Überschrift benennt Buchungen; der Zielmonat und das
+    // erwartete Format stehen über der Auswahl.
+    it('benennt Zielmonat und CSV-Format am Import (SB-11/SB-12)', () => {
+        renderPanel();
+
+        expect(screen.getByRole('heading', {name: 'Buchungen importieren (CSV)'})).toBeVisible();
+        expect(screen.getByText(/Buchungen für März 2026 importieren/)).toBeVisible();
+        expect(screen.getByText(/Kopfzeile/)).toBeVisible();
+        expect(screen.getByText(/Betrag deutsch wie 1\.234,56/)).toBeVisible();
+    });
+
+    // SB-14: während des Imports zeigt der Knopf den Arbeitszustand.
+    it('zeigt während des Imports „Import läuft …“ am Knopf (SB-14)', async () => {
+        let resolveImport: (value: {created: number; skipped: number; duplicates: number; errors: []; duplicate_rows: []}) => void = () => undefined;
+        vi.mocked(importEaEntries).mockReturnValue(new Promise((resolve) => { resolveImport = resolve; }));
+        renderPanel();
+
+        await userEvent.upload(screen.getByLabelText('CSV-Datei auswählen'),
+            new File(['x'], 'buchungen.csv', {type: 'text/csv'}));
+        await userEvent.click(screen.getByRole('button', {name: 'CSV importieren'}));
+
+        const running = screen.getByRole('button', {name: /Import läuft/});
+        expect(running).toBeDisabled();
+        expect(running).toHaveAttribute('aria-busy', 'true');
+
+        resolveImport({created: 0, skipped: 0, duplicates: 0, errors: [], duplicate_rows: []});
+        expect(await screen.findByRole('button', {name: 'CSV importieren'})).toBeVisible();
+    });
+
+    // SB-14: große Ergebnislisten werden begrenzt und zusammengefasst.
+    it('begrenzt lange Fehlerlisten und zählt den Rest zusammen (SB-14)', async () => {
+        vi.mocked(importEaEntries).mockResolvedValue({
+            created: 0,
+            skipped: 25,
+            duplicates: 0,
+            errors: Array.from({length: 25}, (_, index) => ({line: index + 2, message: 'ungültiger Betrag'})),
+            duplicate_rows: [],
+        });
+        renderPanel();
+
+        await importFile();
+
+        const list = screen.getByLabelText('Importfehler');
+        expect(list).toHaveTextContent('Zeile 2: ungültiger Betrag');
+        expect(list).toHaveTextContent('und weitere 5 Zeilen');
+        expect(list.querySelectorAll('li')).toHaveLength(21);
+    });
 });

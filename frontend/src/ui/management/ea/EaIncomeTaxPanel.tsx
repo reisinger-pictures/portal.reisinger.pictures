@@ -7,6 +7,7 @@ import { sortGerman } from '../../../logic/sortGerman';
 import {
     calculateEaIncomeTax,
     e1ByCodeRows,
+    EUR_MONTHS,
     useEaHelpTexts,
     type EaE1ByCode,
     type EaIncomeTaxMode,
@@ -20,6 +21,8 @@ const cents = (value: number): string => formatEuro(value / 100);
 interface Props {
     /** Year selected in the EA cockpit; shown beside the calculation controls. */
     year?: number;
+    /** Cockpit month the E1A/E1B month data belongs to (AW-12 period label). */
+    month?: number;
     defaultProfitCents?: number;
     /** E1A/E1B amounts keyed by code, supplied by the month endpoint when available. */
     e1ByCode?: EaE1ByCode;
@@ -85,7 +88,7 @@ function isMoneyEntry(entry: [string, unknown]): entry is [string, number] {
     return entry[0] !== 'pauschalen' && typeof entry[1] === 'number';
 }
 
-export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode}: Props) {
+export default function EaIncomeTaxPanel({year, month, defaultProfitCents = 0, e1ByCode}: Props) {
     const help = useEaHelpTexts();
     const [ergonomicsEuro, setErgonomicsEuro] = useState('');
     const [workplaceEuro, setWorkplaceEuro] = useState('');
@@ -242,7 +245,8 @@ export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode
                 </p>
             )}
             <p className="text-sm opacity-70">
-                <Trans>Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif 2026. Der Gewinn wird serverseitig versteuert.</Trans>
+                {/* AW-12: das Tarifjahr folgt dem gewählten Jahr statt eines Harttexts. */}
+                <Trans>Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif {year ?? 2026}. Der Gewinn wird serverseitig versteuert.</Trans>
             </p>
 
             {/* #219: elf Eingaben in fachliche Abschnitte gegliedert; auf dem
@@ -513,10 +517,10 @@ export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode
                         <table className="table table-sm">
                             <thead>
                                 <tr>
-                                    <th><Trans>Stufe</Trans></th>
-                                    <th className="text-right"><Trans>Von</Trans></th>
-                                    <th className="text-right"><Trans>Bis</Trans></th>
-                                    <th className="text-right"><Trans>Satz</Trans></th>
+                                    <th scope="col"><Trans>Stufe</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Von</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Bis</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Satz</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -541,8 +545,8 @@ export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode
                                 <table className="table table-sm">
                                     <thead>
                                         <tr>
-                                            <th><Trans>Kennzahl</Trans></th>
-                                            <th className="text-right"><Trans>Betrag</Trans></th>
+                                            <th scope="col"><Trans>Kennzahl</Trans></th>
+                                            <th scope="col" className="text-right"><Trans>Betrag</Trans></th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -566,8 +570,8 @@ export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode
                                     <table className="table table-sm">
                                         <thead>
                                             <tr>
-                                                <th><Trans>Position</Trans></th>
-                                                <th className="text-right"><Trans>Betrag</Trans></th>
+                                                <th scope="col"><Trans>Position</Trans></th>
+                                                <th scope="col" className="text-right"><Trans>Betrag</Trans></th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -614,9 +618,9 @@ export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode
                                 <table className="table table-sm">
                                     <thead>
                                         <tr>
-                                            <th><Trans>Kennzahl</Trans></th>
-                                            <th><Trans>Bezeichnung</Trans></th>
-                                            <th className="text-right"><Trans>Betrag</Trans></th>
+                                            <th scope="col"><Trans>Kennzahl</Trans></th>
+                                            <th scope="col"><Trans>Bezeichnung</Trans></th>
+                                            <th scope="col" className="text-right"><Trans>Betrag</Trans></th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -639,15 +643,22 @@ export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode
 
             {e1Rows.length > 0 && (
                 <div className="mt-6">
-                    <h3 className="font-semibold"><Trans>E1A/E1B je Kennzahl</Trans></h3>
+                    {/* AW-12/AW-08: Zeitraum an der Überschrift; die Tabelle hängt per aria-labelledby daran. */}
+                    <h3 className="font-semibold" id="ea-e1-by-code-heading">
+                        {e1ByCode !== undefined && month !== undefined && year !== undefined
+                            ? <Trans>E1A/E1B je Kennzahl — {EUR_MONTHS[month - 1]} {year}</Trans>
+                            : year !== undefined
+                                ? <Trans>E1A/E1B je Kennzahl — {year}</Trans>
+                                : <Trans>E1A/E1B je Kennzahl</Trans>}
+                    </h3>
                     <div className="overflow-x-auto mt-2">
-                        <table className="table table-sm">
+                        <table className="table table-sm" aria-labelledby="ea-e1-by-code-heading">
                             <thead>
                                 <tr>
-                                    <th><Trans>Kennzahl</Trans></th>
-                                    <th className="text-right"><Trans>Einnahmen</Trans></th>
-                                    <th className="text-right"><Trans>Ausgaben</Trans></th>
-                                    <th className="text-right"><Trans>Saldo</Trans></th>
+                                    <th scope="col"><Trans>Kennzahl</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Einnahmen</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Ausgaben</Trans></th>
+                                    <th scope="col" className="text-right"><Trans>Saldo</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>

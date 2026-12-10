@@ -385,3 +385,29 @@ describe('EaMonthPanel Belegnummer (#173)', () => {
         expect(cell).toHaveClass('whitespace-nowrap');
     });
 });
+
+// MS-20: Lade- und Fehlerzweige sind mit Retry-Verdrahtung gepinnt.
+describe('EaMonthPanel Lade- und Fehlerzustand (MS-20)', () => {
+    it('zeigt den Ladezustand mit deutschem Text', () => {
+        vi.mocked(useEaMonth).mockReturnValue({
+            data: undefined, error: undefined, isLoading: true, mutate: vi.fn(),
+        } as unknown as ReturnType<typeof useEaMonth>);
+
+        renderWithProviders(<EaMonthPanel year={2026} month={5} onMonthChange={vi.fn()}/>);
+
+        expect(screen.getByRole('status')).toHaveTextContent('Monatsdaten werden geladen …');
+    });
+
+    it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20)', async () => {
+        const mutate = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(useEaMonth).mockReturnValue({
+            data: undefined, error: new Error('offline'), isLoading: false, mutate,
+        } as unknown as ReturnType<typeof useEaMonth>);
+
+        renderWithProviders(<EaMonthPanel year={2026} month={5} onMonthChange={vi.fn()}/>);
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Monatsdaten nicht verfügbar');
+        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
+        expect(mutate).toHaveBeenCalledTimes(1);
+    });
+});

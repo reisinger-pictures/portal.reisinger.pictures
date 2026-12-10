@@ -128,7 +128,8 @@ describe('EaAusfuellhilfePanel', () => {
         expect(rows[2]).toHaveTextContent('Arbeitsplatzpauschale');
         expect(rows[2]).toHaveTextContent('400,00');
         expect(rows[3]).toHaveTextContent('Nichtselbständige Einkünfte');
-        expect(rows[3]).toHaveTextContent('8:30 Min.');
+        // AW-18: die Dauer steht ausgeschrieben statt „8:30 Min.“.
+        expect(rows[3]).toHaveTextContent('8 Std. 30 Min.');
 
         expect(within(rows[1]).getByText('9216')).toHaveClass('badge', 'badge-outline');
         expect(within(rows[2]).getByText('E1A!C40')).toBeVisible();
@@ -153,13 +154,23 @@ describe('EaAusfuellhilfePanel', () => {
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
     });
 
+    // AW-18: ohne Abschnitte steht ein deutscher Leerzustand mit nächstem Schritt.
+    it('shows a German empty state when there are no sections yet (AW-18)', () => {
+        mockPayload({...payload, sections: []});
+        renderWithProviders(<EaAusfuellhilfePanel year={2026}/>);
+
+        expect(screen.getByText(/Noch keine Werte für 2026/)).toBeVisible();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
+
     it('shows E1A!C6 with the saved Branchenkennzahl without recalculating it', () => {
         mockPayload(payloadWithC6('742'));
         renderWithProviders(<EaAusfuellhilfePanel year={2026}/>);
 
         const row = c6Row();
         expect(row).toHaveTextContent('C6 – Branchenkennzahl');
-        expect(row).toHaveTextContent('settings.branchenkennzahl');
+        // AW-18: die interne Quelle steht nicht mehr in der Tabelle.
+        expect(row).not.toHaveTextContent('settings.branchenkennzahl');
         const valueCell = within(row).getAllByRole('cell')[4];
         expect(valueCell).toHaveTextContent('742');
         expect(valueCell).not.toHaveTextContent('€');
