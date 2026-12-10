@@ -7,6 +7,9 @@
     "gates-untouched": {
       "value": 0
     },
+    "glossary-term-count": {
+      "value": 28
+    },
     "inventory-not-forwarded": {
       "value": 0
     },
@@ -21,8 +24,8 @@
       "value": 0
     },
     "rule-file-max-lines": {
-      "value": 97,
-      "reason": "2026-12-07: the AGENTS.md shrink moved rationale and specification detail into the domain documents under features/ and dissolved the central owner-decisions file. The longest rule file (the root AGENTS.md) fell from 122 to 97 lines; the ceiling may only fall from here. No product code is involved."
+      "value": 98,
+      "reason": "terminology glossary bullet (owner-requested Fachbegriff rule) — one deliberate line, fixed ceiling follows"
     },
     "rule-file-name": {
       "value": 0

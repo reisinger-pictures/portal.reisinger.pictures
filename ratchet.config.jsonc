@@ -87,6 +87,23 @@
         "count": {
           "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nfrom urllib.parse import unquote\nimport re\nroot = Path('.').resolve()\nlinks = re.compile(re.escape('[') + '[^]]*' + re.escape(']') + re.escape('(') + '([^)]+)' + re.escape(')'))\nskip = {'vendor', 'node_modules', '.agents', '.git'}\ncleanroom = Path('features/eur/cleanroom')\nbroken = 0\nfor page in Path('.').rglob('*.md'):\n    if set(page.parts) & skip or cleanroom in page.parents:\n        continue\n    for m in links.finditer(page.read_text(errors='replace')):\n        target = m.group(1).strip().split('#', 1)[0].split('?', 1)[0]\n        if not target or target.startswith(('/', '#', '//', 'http', 'mailto', 'tel', 'data')):\n            continue\n        if ':' in target.split('/')[0]:\n            continue\n        resolved = (page.parent / unquote(target)).resolve()\n        if resolved.is_relative_to(root) and not resolved.exists():\n            broken += 1\nprint(broken)\nPY"]
         }
+      },
+      // The glossary is append-only: the baseline is `fixed`, so a growing
+      // count passes but does not move the floor on check — the floor rises
+      // only via `baseline update` in the commit that adds a term, and
+      // lowering it is only via `raise --reason` (an `auto` baseline refuses
+      // `raise`). Verified against ratchet 0.8.0.
+      "glossary-term-count": {
+        "class": "a canonical term deleted from the glossary",
+        "incident": "the canonical vocabulary existed only in a transient audit outside the repository — a defined term could be deleted or silently redefined and no gate noticed the glossary shrinking",
+        "unit": "canonical glossary terms",
+        "direction": "floor",
+        "baseline": "fixed",
+        "tier": "fast",
+        "description": "counts the data rows of the canonical vocabulary table in features/tech/10-terminology.md (header and separator excluded, counted only within that section). The glossary is append-only: the floor may only rise, via `ratchet baseline update` in the same commit that adds a term; lowering it requires `ratchet baseline raise --reason`, justified in the commit. Measured 28 today",
+        "count": {
+          "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nimport re, sys\nlines = Path('features/tech/10-terminology.md').read_text().splitlines()\ntry:\n    start = next(i for i, l in enumerate(lines) if l.startswith('## ') and 'canonical vocabulary' in l.lower()) + 1\nexcept StopIteration:\n    sys.exit('canonical vocabulary section not found')\nend = next((i for i in range(start, len(lines)) if lines[i].startswith('## ')), len(lines))\nrows = [l for l in lines[start:end] if l.startswith('|') and not l.startswith('| Begriff') and not re.fullmatch(r'\\|[\\s:|-]+\\|', l)]\nprint(len(rows))\nPY"]
+        }
       }
     }
   }
