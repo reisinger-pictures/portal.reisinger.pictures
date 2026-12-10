@@ -15,7 +15,18 @@ vi.mock('../../../components/UIContext', () => ({
     useUI: vi.fn(),
 }));
 
+vi.mock('../../../../logic/useModels', () => ({
+    ageProofDownloadUrl: vi.fn((id: string) => `/api/management/models/${id}/age-proof`),
+    createModelAccessLink: vi.fn(),
+    deleteModel: vi.fn(),
+    deleteModelPhoto: vi.fn(),
+    isModelOutdated: vi.fn(() => false),
+    revokeModelAccessLink: vi.fn(),
+    setPrimaryModelPhoto: vi.fn(),
+}));
+
 import { usePermissions } from '../../../../logic/usePermissions';
+import { deleteModelPhoto, revokeModelAccessLink, setPrimaryModelPhoto } from '../../../../logic/useModels';
 import { downloadModelContactSheet } from '../../../../logic/modelContactSheet';
 import { useUI } from '../../../components/UIContext';
 import ModelDetailModal from '../ModelDetailModal';
@@ -149,6 +160,83 @@ describe('ModelDetailModal contact sheet actions', () => {
 
         await waitFor(() => expect(downloadModelContactSheet).toHaveBeenCalledWith('model-1', 'external'));
         expect(showToast).toHaveBeenCalledWith('error', 'HTTP Fehler 422');
+    });
+});
+
+/**
+ * MD-12: the admin photo/link actions (set primary, delete photo, revoke the
+ * profile access link) were unclicked on every level. They are exercised here
+ * against the mocked logic boundary with their accessible names (MD-10).
+ */
+describe('ModelDetailModal photo and access-link actions (MD-12)', () => {
+    const photo = {
+        id: 'photo-1',
+        visibility: 'public' as const,
+        is_primary: false,
+        original_name: 'anna.jpg',
+        mime_type: 'image/jpeg',
+        size_bytes: 10,
+        download_url: '/api/management/models/model-1/photos/photo-1',
+        created_at: null,
+    };
+
+    function renderWithPhotoAndLink() {
+        return renderWithProviders(
+            <ModelDetailModal
+                model={{
+                    ...model,
+                    photos: [photo],
+                    access_link: { url: 'https://portal.example/profile/abc', expires_at: '2027-01-01T00:00:00Z' },
+                }}
+                onClose={vi.fn()}
+                onChanged={vi.fn()}
+            />,
+        );
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(useUI).mockReturnValue({ showToast, confirm: vi.fn().mockResolvedValue(true), hasUnsavedChanges: false, setUnsavedChanges: vi.fn() });
+        vi.mocked(usePermissions).mockReturnValue(basePermissions);
+        vi.mocked(setPrimaryModelPhoto).mockResolvedValue(undefined);
+        vi.mocked(deleteModelPhoto).mockResolvedValue(undefined);
+        vi.mocked(revokeModelAccessLink).mockResolvedValue(undefined);
+    });
+
+    it('sets the primary photo via its accessible name', async () => {
+        const user = userEvent.setup();
+        renderWithPhotoAndLink();
+
+        await user.click(screen.getByRole('button', { name: 'Foto 1 als Hauptbild setzen' }));
+
+        await waitFor(() => expect(setPrimaryModelPhoto).toHaveBeenCalledWith('model-1', 'photo-1'));
+        expect(showToast).toHaveBeenCalledWith('success', expect.stringContaining('Hauptbild'));
+    });
+
+    it('deletes a photo after confirmation', async () => {
+        const user = userEvent.setup();
+        renderWithPhotoAndLink();
+
+        await user.click(screen.getByRole('button', { name: 'Foto 1 löschen' }));
+
+        await waitFor(() => expect(deleteModelPhoto).toHaveBeenCalledWith('model-1', 'photo-1'));
+    });
+
+    it('revokes the profile access link after confirmation', async () => {
+        const user = userEvent.setup();
+        renderWithPhotoAndLink();
+
+        const revoke = within(screen.getByTestId('model-access-link')).getByRole('button', { name: /Widerrufen/ });
+        await user.click(revoke);
+
+        await waitFor(() => expect(revokeModelAccessLink).toHaveBeenCalledWith('customer-1'));
+        expect(showToast).toHaveBeenCalledWith('success', expect.stringContaining('widerrufen'));
+    });
+
+    it('warns that anyone with the extern link can download without login (MD-07)', () => {
+        renderWithPhotoAndLink();
+
+        expect(screen.getByTestId('model-contact-sheet-share-panel')).toHaveTextContent(/ohne Login herunterladen/);
     });
 });
 

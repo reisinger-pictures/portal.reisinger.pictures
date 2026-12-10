@@ -34,6 +34,8 @@ interface KanbanBoardProps<T extends BoardItem> {
     disallowDrag?: boolean;
     /** Unterdrückt den Board-Header inkl. Toptitel (Einbettung in eine Tabs-View). */
     embedded?: boolean;
+    /** Optionaler Slot zwischen Header und Spaltenraster (z. B. mobile Spalten-Sprungleiste, PJ-08). */
+    beforeColumns?: ReactNode;
 }
 
 interface CardData {
@@ -235,7 +237,11 @@ function BoardColumn<T extends BoardItem>({
     const dropClass = columnActive ? 'bg-base-200 ring-2 ring-primary/40 ring-inset' : 'bg-base-200';
 
     return (
-        <div className="flex flex-col w-full min-w-0 max-h-full bg-base-200 rounded-box border border-base-300 overflow-hidden">
+        <div
+            id={`kanban-column-${status}`}
+            data-kanban-column={status}
+            className="flex flex-col w-full min-w-0 max-h-full bg-base-200 rounded-box border border-base-300 overflow-hidden scroll-mt-24">
+
             {renderColumnHeader(status, label)}
             <div ref={ref} className={`relative flex-1 overflow-y-auto p-2 flex flex-col gap-2 min-h-24 ${dropClass}`}>
                 {sorted.map(item =>
@@ -270,6 +276,7 @@ export default function KanbanBoard<T extends BoardItem>({
     renderColumnHeader,
     disallowDrag = false,
     embedded = false,
+    beforeColumns,
 }: KanbanBoardProps<T>) {
     const itemsRef = useRef(items);
     const onMoveRef = useRef(onMove);
@@ -334,6 +341,7 @@ export default function KanbanBoard<T extends BoardItem>({
                     </h1>
                 </div>
             )}
+            {beforeColumns}
             <div className={`grid kanban-grid gap-4 items-start ${embedded ? 'mt-3' : 'mt-8'}`}>
                 {columns.map(col => (
                     <BoardColumn

@@ -188,6 +188,62 @@ describe('LicenseSelectorCard', () => {
         expect(screen.getByText('Lizenz wählen')).toBeInTheDocument();
         expect(screen.getByText('Web-Nutzung')).toBeInTheDocument();
         expect(screen.getByText('Print')).toBeInTheDocument();
+
+        // KK-16: the prices are asserted as German euro text — a unit mix-up
+        // (cents read as euro) must fail here, not render 150.000,00 €.
+        // The default user holds a web flatrate, so uc1 shows „Inklusive"
+        // and uc2 its base price of 15000 cents.
+        const exactEuro = (amount: string) => (_: string, el: Element | null) =>
+            el?.textContent?.replace(/\u00A0/g, ' ').trim() === amount;
+        expect(screen.getByText('Inklusive')).toBeInTheDocument();
+        expect(screen.getByText(exactEuro('150,00 €'))).toBeInTheDocument();
+        // Final price in the action row: covered base ⇒ exactly 0,00 €.
+        expect(screen.getByText(exactEuro('0,00 €'))).toBeInTheDocument();
+    });
+
+    // KK-06/KK-16: one rounding rule for the surcharge display and the sum,
+    // with crooked cents: 999 × 33 % = 329.67 → 330 displayed, total 1329.
+    it('rounds the surcharge display exactly like the total sum', async () => {
+        const user = userEvent.setup();
+        const addToCart = vi.fn();
+
+        vi.mocked(useLicenseCatalog).mockReturnValue({
+            catalog: {
+                use_cases: [
+                    { id: 'uc9', name: 'Krumm', description: '', base_price: 999, flatrate_tier: 'web', sort_order: 0, is_commercial: false },
+                ],
+                modifiers: [
+                    { id: 'm9', name: 'Aufschlag', description: '', percent_surcharge: 33, is_included_in_flatrate: false, sort_order: 0 },
+                ],
+            },
+            isLoading: false,
+            createUseCase: vi.fn(), updateUseCase: vi.fn(), deleteUseCase: vi.fn(),
+            createModifier: vi.fn(), updateModifier: vi.fn(), deleteModifier: vi.fn(),
+        });
+        vi.mocked(useAuth).mockReturnValue({
+            ...defaultAuth,
+            user: {...defaultAuth.user, flatrate_level: 'none' as const},
+        });
+        vi.mocked(useCart).mockReturnValue({
+            items: [], quoteToken: null, addToCart, setQuoteToken: vi.fn(),
+            removeFromCart: vi.fn(), clearCart: vi.fn(), totalAmount: 0,
+            itemCount: 0, unresolvedItemCount: 0,
+        });
+
+        renderCard();
+
+        const totalText = () =>
+            document.querySelector('div.text-2xl')?.textContent?.replace(/\u00A0/g, ' ').trim();
+        // Before selecting: base price (999) is the total.
+        expect(totalText()).toBe('9,99 €');
+        await user.click(screen.getByText('Aufschlag'));
+
+        expect(screen.getByText(/\+3,30\s*€ \(\+33%\)/)).toBeInTheDocument();
+        // 999 + round(999 × 33 %) = 999 + 330 = 1329 — display and sum agree.
+        expect(totalText()).toBe('13,29 €');
+
+        await user.click(screen.getByText('In den Warenkorb'));
+        expect(addToCart).toHaveBeenCalledWith(expect.objectContaining({ price: 1329 }));
     });
 
     it('selects a use case by clicking its radio button', async () => {
@@ -238,6 +294,9 @@ describe('LicenseSelectorCard', () => {
                 galleryId: 'g1',
                 galleryGroupId: 'group-a',
                 useCaseId: 'uc1',
+                // KK-16: no modifier selected ⇒ the cart price is the base
+                // price in cents (5000), asserted — not just the ids.
+                price: 5000,
             }),
         );
         expect(showToast).toHaveBeenCalledWith('success', 'In den Warenkorb gelegt');

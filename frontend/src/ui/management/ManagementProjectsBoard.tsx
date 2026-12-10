@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useState } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { useProjectsBoard, Project, ProjectInput } from '../../logic/useProjectsBoard';
-import { useIsDesktop } from '../../logic/useMediaQuery';
+import { useIsDesktop, useIsPointerFine } from '../../logic/useMediaQuery';
 import { usePermissions } from '../../logic/usePermissions';
 import { useUI } from '../components/UIContext';
 import { useProjectPdfDrop } from '../../logic/useProjectPdfDrop';
@@ -42,7 +42,10 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
     const { projects, isLoading, error, create, update, move, remove, handoff } = useProjectsBoard();
     const { canAccessProjectsBoard, isSuperAdmin } = usePermissions();
     const isDesktop = useIsDesktop();
-    const disallowDrag = !isSuperAdmin || !isDesktop;
+    // PB-02: a wide tablet is not a drag device — (pointer: fine) joins the
+    // width gate so touch scrolling a column is never blocked by touch-none.
+    const hasFinePointer = useIsPointerFine();
+    const disallowDrag = !isSuperAdmin || !isDesktop || !hasFinePointer;
     const { showToast, confirm } = useUI();
     const columns = createProjectColumns();
 
@@ -60,11 +63,47 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
             email: data.customer_email || undefined,
         });
         setEditing(null);
-        setDefaultStatus(columns[0].status);
+        // PB-08: an imported document is an Angebot, not an Anfrage — open the
+        // prefilled form in that column instead of leaving the status switch
+        // to be discovered after saving.
+        setDefaultStatus('angebot');
         setModalOpen(true);
     };
 
     const { isDragging, isExtracting, handleDragOver, handleDragLeave, handleDrop, handleFileUpload } = useProjectPdfDrop(handlePdfExtracted);
+
+    // PB-07 (board-local, shared useDocumentDrop untouched): only a Files drag
+    // shows the offer overlay — an internal Kanban drag must not — and a
+    // counter keeps child enter/leave pairs from flickering it.
+    const dragCounterRef = useRef(0);
+    const [isFileDragging, setIsFileDragging] = useState(false);
+    const isFilesDrag = (event: DragEvent<HTMLElement>) =>
+        Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    const boardDragEnter = (event: DragEvent<HTMLElement>) => {
+        if (!isFilesDrag(event)) return;
+        event.preventDefault();
+        dragCounterRef.current += 1;
+        setIsFileDragging(true);
+    };
+    const boardDragOver = (event: DragEvent<HTMLElement>) => {
+        if (!isFilesDrag(event)) return;
+        handleDragOver(event);
+    };
+    const boardDragLeave = (event: DragEvent<HTMLElement>) => {
+        if (!isFilesDrag(event)) return;
+        dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+        if (dragCounterRef.current === 0) {
+            setIsFileDragging(false);
+            handleDragLeave(event);
+        }
+    };
+    const boardDrop = (event: DragEvent<HTMLElement>) => {
+        dragCounterRef.current = 0;
+        setIsFileDragging(false);
+        if (!isFilesDrag(event)) return;
+        handleDrop(event);
+    };
+    const showDragOverlay = isDragging && isFileDragging;
 
     if (!canAccessProjectsBoard) {
         return <div className="p-10"><ErrorMessage message={t`Kein Zugriff auf dieses Board.`} /></div>;
@@ -132,18 +171,59 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
                 {label}
                 <span className="badge badge-ghost badge-sm">{items.filter(i => i.status === status).length}</span>
             </div>
-            <button type="button" className="btn btn-primary btn-sm btn-circle border-0" title={t`Neues Projekt`} onClick={() => openNew(status)}>
+            <button type="button" className="btn btn-primary min-h-11 min-w-11 btn-circle border-0" title={t`Neues Projekt`} aria-label={t`Neues Projekt in ${label}`} onClick={() => openNew(status)}>
                 <span className="iconify mdi--plus"></span>
             </button>
         </div>
     );
 
-    const renderCard = (item: Project) => (
+    // PB-03: keyboard reorder inside the column — the status select only
+    // ever appends at the end, so without these buttons the order within a
+    // column is unreachable without a mouse.
+    const moveWithinColumn = (item: Project, delta: number) => {
+        const siblings = items
+            .filter(i => i.status === item.status)
+            .sort((a, b) => a.position - b.position);
+        const index = siblings.findIndex(i => i.id === item.id);
+        const target = index + delta;
+        if (index < 0 || target < 0 || target >= siblings.length) return;
+        move(item.id, item.status, target).catch((err: unknown) => {
+            showToast('error', err instanceof Error ? err.message : t`Verschieben fehlgeschlagen`);
+        });
+    };
+
+    const renderCard = (item: Project) => {
+        const siblings = items.filter(i => i.status === item.status);
+        const siblingIndex = [...siblings].sort((a, b) => a.position - b.position).findIndex(i => i.id === item.id);
+        // An accessible name must never be empty — an untitled project still
+        // gets a readable one.
+        const cardName = item.name?.trim() || t`Unbenannt`;
+        return (
         <div className={`card card-body p-3 bg-base-100 shadow-sm border border-base-300 rounded-lg hover:border-primary ${item.status === 'storniert' ? 'opacity-70' : ''}`}>
             <div className="flex items-start justify-between gap-2">
                 <div className="font-semibold leading-tight">{item.name}</div>
-                <button type="button" className="btn btn-circle btn-xs btn-ghost" onClick={() => handleDelete(item)}>
+                <button type="button" className="btn btn-circle min-h-11 min-w-11 btn-ghost" aria-label={t`Projekt ${cardName} löschen`} onClick={() => handleDelete(item)}>
                     <span className="iconify mdi--trash-can-outline text-error"></span>
+                </button>
+            </div>
+            <div className="flex items-center gap-1" role="group" aria-label={t`Position von ${cardName}`}>
+                <button
+                    type="button"
+                    className="btn btn-ghost min-h-11 min-w-11"
+                    aria-label={t`Projekt ${cardName} nach oben`}
+                    disabled={siblingIndex <= 0}
+                    onClick={() => moveWithinColumn(item, -1)}
+                >
+                    <span className="iconify mdi--arrow-up"></span>
+                </button>
+                <button
+                    type="button"
+                    className="btn btn-ghost min-h-11 min-w-11"
+                    aria-label={t`Projekt ${cardName} nach unten`}
+                    disabled={siblingIndex < 0 || siblingIndex >= siblings.length - 1}
+                    onClick={() => moveWithinColumn(item, 1)}
+                >
+                    <span className="iconify mdi--arrow-down"></span>
                 </button>
             </div>
             {item.email && <div className="text-xs opacity-60 break-all">{item.email}</div>}
@@ -166,7 +246,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
                 </span>
             </div>
             <select
-                className="select select-xs select-bordered mt-2 w-full"
+                className="select min-h-11 select-bordered mt-2 w-full"
                 aria-label={t`Status ändern`}
                 value={item.status}
                 onChange={(e) => {
@@ -182,23 +262,25 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
                 ))}
             </select>
             <div className="flex flex-wrap items-center gap-2 mt-2">
-                <button type="button" onClick={() => openEdit(item)} className="btn btn-xs btn-outline"><Trans>Details</Trans></button>
+                <button type="button" onClick={() => openEdit(item)} className="btn min-h-11 btn-outline" aria-label={t`Details zu Projekt ${cardName}`}><Trans>Details</Trans></button>
                 {isSuperAdmin && (item.other_track_status !== null
                     ? <span className="badge badge-success"><Trans>Übernommen</Trans></span>
                     : (
-                        <button type="button" onClick={() => handleHandoff(item)} className="btn btn-xs btn-outline btn-success">
+                        <button type="button" onClick={() => handleHandoff(item)} className="btn min-h-11 btn-outline btn-success" aria-label={t`Projekt ${cardName} in Bildbearbeitung übernehmen`}>
                             <Trans>In Bildbearbeitung übernehmen</Trans>
                         </button>
                     ))}
             </div>
         </div>
-    );
+        );
+    };
 
     return (
-        <div className="relative" onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+        <div className="relative" onDragEnter={boardDragEnter} onDragOver={boardDragOver} onDragLeave={boardDragLeave} onDrop={boardDrop}>
             {isExtracting && (
-                <div className="absolute top-4 right-4 z-40">
-                    <span className="loading loading-spinner loading-md text-primary"></span>
+                <div className="absolute top-4 right-4 z-40" role="status">
+                    <span className="loading loading-spinner loading-md text-primary" aria-hidden="true"></span>
+                    <span className="ml-2 text-sm font-bold"><Trans>Angebot wird gelesen …</Trans></span>
                 </div>
             )}
             {/* #400: sichtbarer, beschrifteter Einstieg für den Angebots-PDF-Drop
@@ -245,7 +327,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
                 onSave={handleSave}
                 initial={prefill}
             />
-            {isDragging && (
+            {showDragOverlay && (
                 <div className="absolute inset-0 z-40 pointer-events-none flex items-center justify-center">
                     <div className="border-2 border-dashed border-primary bg-primary/10 rounded-box p-10 text-xl font-bold text-primary">
                         <Trans>Angebot hier ablegen</Trans>

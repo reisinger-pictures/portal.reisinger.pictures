@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
     createActionDraft: vi.fn(),
     updateActionDraft: vi.fn(),
     deleteActionDraft: vi.fn(),
-    sendActionDraft: vi.fn(),
     useSWR: vi.fn(),
     mutate: vi.fn(),
 }));
@@ -54,8 +53,8 @@ describe('action draft display derivation', () => {
         expect(actionDraftActionLabel('future.action')).toBe('future.action');
     });
 
-    it('labels draft as pending and sent/published as already executed', () => {
-        expect(actionDraftStatusLabel('draft')).toBe('Freigabe ausstehend');
+    it('labels draft as not yet executed and sent/published as already executed', () => {
+        expect(actionDraftStatusLabel('draft')).toBe('Noch nicht ausgeführt');
         expect(actionDraftStatusLabel('sent')).toBe('Bereits ausgeführt');
         expect(actionDraftStatusLabel('published')).toBe('Bereits ausgeführt');
         expect(actionDraftStatusLabel('cancelled')).toBe('Abgebrochen');
@@ -80,7 +79,12 @@ describe('action draft display derivation', () => {
 describe('useActionDrafts overview actions', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.useSWR.mockReturnValue({ data: { drafts: [draft, sentDraft] }, error: undefined, isLoading: false });
+        mocks.useSWR.mockReturnValue({
+            data: { drafts: [draft, sentDraft] },
+            error: undefined,
+            isLoading: false,
+            mutate: mocks.mutate,
+        });
         mocks.createActionDraft.mockResolvedValue({ draft, confirmation_url: '/aktionen/draft-1' });
         mocks.updateActionDraft.mockResolvedValue({ draft });
         mocks.deleteActionDraft.mockResolvedValue({ success: true });
@@ -98,10 +102,9 @@ describe('useActionDrafts overview actions', () => {
         mocks.useSWR.mockClear();
         renderHook(() => useActionDrafts(false));
         expect(mocks.useSWR).toHaveBeenCalledWith(null, mocks.fetchActionDrafts, expect.any(Object));
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
-    it('creates, updates and loads without calling a send endpoint', async () => {
+    it('creates, updates and loads drafts', async () => {
         const { result } = renderHook(() => useActionDrafts(true));
         await act(async () => {
             await result.current.createDraft({ action: 'quote', payload: { order_id: 7 }, summary: 'Angebot 42' });
@@ -123,15 +126,19 @@ describe('useActionDrafts overview actions', () => {
         });
         expect(mocks.fetchActionDraft).toHaveBeenCalledWith(draft.id);
         expect(loaded).toEqual({ ...draft, payload: { order_id: 7 } });
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
-    it('deletes and revalidates without sending', async () => {
+    it('deletes and revalidates the draft list', async () => {
         const { result } = renderHook(() => useActionDrafts(true));
         mocks.mutate.mockClear();
         await act(async () => { await result.current.deleteDraft(draft.id); });
         expect(mocks.deleteActionDraft).toHaveBeenCalledWith(draft.id);
         expect(mocks.mutate).toHaveBeenCalledWith(ACTION_DRAFTS_KEY);
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('exposes an explicit list reload', async () => {
+        const { result } = renderHook(() => useActionDrafts(true));
+        await act(async () => { await result.current.reload(); });
+        expect(mocks.mutate).toHaveBeenCalledOnce();
     });
 });

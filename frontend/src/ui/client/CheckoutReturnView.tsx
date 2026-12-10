@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
 import {Trans} from '@lingui/react/macro';
 import {fetcher, type OrderPaymentStatus} from '../../api';
+import {useBrand} from '../../logic/useBrand';
 import PageLayout from '../components/PageLayout';
 
 const POLL_INTERVAL_MS = 3000;
@@ -35,6 +36,10 @@ export default function CheckoutReturnView({
 }: CheckoutReturnViewProps) {
     const [searchParams] = useSearchParams();
     const orderId = searchParams.get('order_id');
+    // KK-11: the ambiguous state names a real contact (brand from_address),
+    // never a dead-end "contact support" without a way to reach them.
+    const {config} = useBrand();
+    const supportEmail = config?.from_address ?? null;
     const [phase, setPhase] = useState<Phase>(orderId ? 'polling' : 'invalid');
     const [paymentStatus, setPaymentStatus] = useState<OrderPaymentStatus | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -134,7 +139,16 @@ export default function CheckoutReturnView({
                         {paymentStatus?.invoice_number && (
                             <p className="opacity-70 mb-6"><Trans>Beleg</Trans>: {paymentStatus.invoice_number}</p>
                         )}
-                        <Link to="/orders" className="btn btn-primary"><Trans>Zu meinen Einkäufen</Trans></Link>
+                        {/* KK-11: the download is one tap away — primary CTA is
+                            the ZIP of the order just paid, /orders stays secondary. */}
+                        <div className="flex flex-wrap gap-3">
+                            {orderId && (
+                                <a href={`/api/orders/${encodeURIComponent(orderId)}/download-zip`} download className="btn btn-primary">
+                                    <span className="iconify mdi--zip-box mr-1"></span> <Trans>Bilder herunterladen</Trans>
+                                </a>
+                            )}
+                            <Link to="/orders" className="btn btn-outline"><Trans>Zu meinen Einkäufen</Trans></Link>
+                        </div>
                     </div>
                 )}
 
@@ -157,6 +171,15 @@ export default function CheckoutReturnView({
                         </div>
                         <p className="mb-6">
                             <Trans>Der Zahlungsvorgang konnte nicht eindeutig abgeschlossen werden. Bitte wende dich an den Support, damit die Zahlung geprüft wird.</Trans>
+                            {supportEmail && (
+                                <span>
+                                    {' '}<Trans>Du erreichst uns unter</Trans>{' '}
+                                    <a href={`mailto:${supportEmail}`} className="link link-primary font-bold">{supportEmail}</a>
+                                    {orderId && (
+                                        <><Trans> unter Angabe der Bestellnummer</Trans> <strong>{orderId}</strong></>
+                                    )}
+                                </span>
+                            )}
                         </p>
                         <Link to="/orders" className="btn btn-outline"><Trans>Zu meinen Einkäufen</Trans></Link>
                     </div>

@@ -365,7 +365,7 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                                 <button
                                     key={action.variant}
                                     type="button"
-                                    className="btn btn-outline btn-sm"
+                                    className="btn btn-outline min-h-11"
                                     disabled={isWorking}
                                     onClick={() => handleContactSheet(action.variant)}
                                     data-testid={action.testId}
@@ -378,7 +378,7 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                             ))}
                             <button
                                 type="button"
-                                className="btn btn-outline btn-sm"
+                                className="btn btn-outline min-h-11"
                                 disabled={isWorking}
                                 onClick={handleCreateShareLink}
                                 data-testid="model-contact-sheet-share"
@@ -466,7 +466,9 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                         <p className="opacity-50 text-sm"><Trans>Keine Fotos hinterlegt.</Trans></p>
                     ) : (
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                            {model.photos.map(photo => (
+                            {model.photos.map((photo, index) => {
+                                const photoNumber = index + 1;
+                                return (
                                 <div key={photo.id} className="border border-base-300 rounded-box overflow-hidden bg-base-200" data-testid={`model-photo-${photo.id}`}>
                                     <div className="h-32 bg-base-300 flex items-center justify-center overflow-hidden">
                                         <img src={photo.download_url} alt={photo.original_name ?? t`Foto`} loading="lazy" className="w-full h-full object-cover" />
@@ -476,23 +478,25 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                                             <span className={`badge badge-xs ${photo.visibility === 'public' ? 'badge-success' : 'badge-ghost'}`}>
                                                 {photo.visibility === 'public' ? t`Öffentlich` : t`Intern`}
                                             </span>
-                                            {photo.is_primary && <span className="iconify mdi--star text-warning" title={t`Hauptbild`}></span>}
+                                            {photo.is_primary && <span className="iconify mdi--star text-warning" role="img" aria-label={t`Hauptbild`} title={t`Hauptbild`}></span>}
                                         </div>
                                         <div className="flex items-center gap-1">
                                             <a
                                                 href={photo.download_url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="btn btn-ghost btn-xs"
+                                                className="btn btn-ghost min-h-11 min-w-11"
                                                 title={t`Öffnen`}
+                                                aria-label={t`Foto ${photoNumber} öffnen`}
                                             >
                                                 <span className="iconify mdi--open-in-new"></span>
                                             </a>
                                             {!photo.is_primary && (
                                                 <button
                                                     type="button"
-                                                    className="btn btn-ghost btn-xs"
+                                                    className="btn btn-ghost min-h-11 min-w-11"
                                                     title={t`Als Hauptbild`}
+                                                    aria-label={t`Foto ${photoNumber} als Hauptbild setzen`}
                                                     disabled={isWorking}
                                                     onClick={() => handleSetPrimary(photo.id)}
                                                 >
@@ -501,8 +505,9 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                                             )}
                                             <button
                                                 type="button"
-                                                className="btn btn-ghost btn-xs text-error"
+                                                className="btn btn-ghost min-h-11 min-w-11 text-error"
                                                 title={t`Löschen`}
+                                                aria-label={t`Foto ${photoNumber} löschen`}
                                                 disabled={isWorking}
                                                 onClick={() => handleDeletePhoto(photo.id)}
                                             >
@@ -511,7 +516,8 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                                         </div>
                                     </div>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>
@@ -525,11 +531,11 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                                 <Trans>Läuft ab:</Trans> {formatDateTime(accessLink.expires_at)}
                             </p>
                             <div className="flex flex-wrap gap-2 mt-2">
-                                <button type="button" className="btn btn-sm btn-primary" onClick={() => handleCopy(accessLink.url)}>
+                                <button type="button" className="btn min-h-11 btn-primary" onClick={() => handleCopy(accessLink.url)}>
                                     <span className="iconify mdi--content-copy"></span>
                                     <Trans>Kopieren</Trans>
                                 </button>
-                                <button type="button" className="btn btn-sm btn-ghost text-error" disabled={isWorking} onClick={handleRevokeAccessLink}>
+                                <button type="button" className="btn min-h-11 btn-ghost text-error" disabled={isWorking} onClick={handleRevokeAccessLink}>
                                     <span className="iconify mdi--cancel"></span>
                                     <Trans>Widerrufen</Trans>
                                 </button>
@@ -538,7 +544,7 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                     ) : (
                         <div className="flex flex-wrap items-center gap-3">
                             <p className="text-sm opacity-60"><Trans>Kein aktiver Profil-Link.</Trans></p>
-                            <button type="button" className="btn btn-sm btn-primary" disabled={isWorking} onClick={handleCreateAccessLink} data-testid="model-access-link-create">
+                            <button type="button" className="btn min-h-11 btn-primary" disabled={isWorking} onClick={handleCreateAccessLink} data-testid="model-access-link-create">
                                 {isWorking ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--link-variant"></span>}
                                 <Trans>Profil-Link erstellen</Trans>
                             </button>
@@ -548,6 +554,9 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
 
                 <div className="mb-6" data-testid="model-contact-sheet-share-panel">
                     <h4 className={groupHeadingClass}><Trans>Extern-Link</Trans></h4>
+                    <p className="text-sm text-warning mb-2" role="status">
+                        <Trans>Wer diesen Link hat, kann das Contact Sheet ohne Login herunterladen. Bitte nur an vertraute Personen weitergeben und den Link geheim halten.</Trans>
+                    </p>
                     {shareLink ? (
                         <div className="rounded-box bg-base-200 p-3">
                             <input type="text" readOnly value={shareLink.url} className="input input-bordered input-sm w-full font-mono text-xs" data-testid="model-contact-sheet-share-url" />
@@ -555,7 +564,7 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                                 <Trans>Läuft ab:</Trans> {formatDateTime(shareLink.expires_at)}
                             </p>
                             <div className="flex flex-wrap gap-2 mt-2">
-                                <button type="button" className="btn btn-sm btn-primary" onClick={() => handleCopy(shareLink.url)} data-testid="model-contact-sheet-share-copy">
+                                <button type="button" className="btn min-h-11 btn-primary" onClick={() => handleCopy(shareLink.url)} data-testid="model-contact-sheet-share-copy">
                                     <span className="iconify mdi--content-copy"></span>
                                     <Trans>Kopieren</Trans>
                                 </button>

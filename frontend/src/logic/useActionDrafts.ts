@@ -45,7 +45,7 @@ export function actionDraftDisplayStatus(draft: Pick<ActionDraft, 'status' | 'se
 
 export function actionDraftStatusLabel(status: string): string {
     switch (status) {
-        case 'draft': return t`Freigabe ausstehend`;
+        case 'draft': return t`Noch nicht ausgeführt`;
         case 'sent':
         case 'published': return t`Bereits ausgeführt`;
         case 'cancelled': return t`Abgebrochen`;
@@ -121,6 +121,7 @@ export function useActionDrafts(enabled: boolean) {
         drafts: drafts.data?.drafts ?? [],
         error: drafts.error,
         isLoading: drafts.isLoading,
+        reload: () => drafts.mutate(),
         loadDraft,
         createDraft,
         updateDraft,

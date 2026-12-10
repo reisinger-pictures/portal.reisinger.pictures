@@ -111,7 +111,9 @@ test.describe('Quote Checkout Workflow', () => {
 
             // Warte auf Toast + korrekten Preis
             await expect(page.locator('.toast')).toContainText('Angebot aus Link wiederhergestellt.', { timeout: 10000 });
-            const totalAmount = page.locator('.text-3xl.font-mono.text-primary');
+            // KK-17: the total is addressed by its test id inside <main>
+            // (D-10), not by Tailwind classes that a restyle silently breaks.
+            const totalAmount = page.getByRole('main').getByTestId('cart-total');
             await expect(totalAmount).toHaveText('1.500,00 €');
         });
 

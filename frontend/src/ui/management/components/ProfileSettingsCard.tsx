@@ -64,6 +64,7 @@ export default function ProfileSettingsCard() {
     const [newPassword, setNewPassword] = useState<string | null>(null);
     const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
     const nameInputId = `${profileFormId}-name`;
+    const nameErrorId = `${profileFormId}-name-error`;
     const ftpSlugInputId = `${profileFormId}-ftp-slug`;
     const copyrightInputId = `${profileFormId}-metadata-copyright`;
     const profileSchema = createProfileSchema();
@@ -136,9 +137,13 @@ export default function ProfileSettingsCard() {
                             id={nameInputId}
                             type="text"
                             required
+                            autoComplete="name"
+                            aria-invalid={errors.name ? true : undefined}
+                            aria-describedby={errors.name ? nameErrorId : undefined}
                             {...profileForm.register('name')}
                             className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`}
                         />
+                        {errors.name && <span id={nameErrorId} role="alert" className="text-error text-sm mt-1">{errors.name.message}</span>}
                     </div>
                     
                     {isPhotographer && (

@@ -144,10 +144,10 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
                 <div
                     className="flex flex-wrap gap-1.5 items-center border border-base-300 bg-base-100 rounded-box p-1.5 focus-within:outline-1 focus-within:outline-offset-0 focus-within:outline-primary transition-all min-h-10 relative pr-8 shadow-inner">
                     {keywordsArray.map((kw, i) => (
-                        <div key={i} className="badge badge-neutral gap-1 pl-2 pr-1 h-7 text-sm">
+                        <div key={i} className="badge badge-neutral gap-1 pl-2 pr-1 h-11 md:h-7 text-sm">
                             {kw}
                             <button type="button" onClick={() => removeKeyword(kw)} aria-label={t`Schlagwort ${kw} entfernen`}
-                                    className="btn btn-ghost btn-xs btn-circle h-4 w-4 min-h-0 opacity-70 hover:opacity-100 hover:bg-base-300/50">✕
+                                    className="btn btn-ghost btn-xs btn-circle opacity-70 hover:opacity-100 hover:bg-base-300/50 min-h-11 min-w-11 md:min-h-0 md:min-w-0">✕
                             </button>
                         </div>
                     ))}
@@ -163,7 +163,7 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
                     />
                     {keywordsArray.length > 0 && (
                         <button type="button" onClick={clearAllKeywords} aria-label={t`Alle Schlagwörter löschen`}
-                                className="btn btn-ghost btn-xs btn-circle absolute right-2 opacity-40 hover:opacity-100 text-error bg-base-200 hover:bg-error hover:text-white transition-colors"
+                                className="btn btn-ghost btn-xs btn-circle absolute right-2 min-h-11 min-w-11 md:min-h-0 md:min-w-0 opacity-40 hover:opacity-100 text-error bg-base-200 hover:bg-error hover:text-white transition-colors"
                                 title={t`Alle löschen`}>
                             <span className="iconify mdi--close"></span>
                         </button>

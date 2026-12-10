@@ -2,6 +2,7 @@ import {expect, test} from '@playwright/test';
 import {AuthHelper} from '../helpers/AuthHelper';
 import {E2ESessionHelper} from '../helpers/E2ESessionHelper';
 import {GalleryHelper} from '../helpers/GalleryHelper';
+import {UploadHelper} from '../helpers/UploadHelper';
 
 // NOTE: Tests that fundamentally require control over AI service responses
 // (e.g. generation flows, error scenarios) have been removed because they
@@ -53,6 +54,40 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
         // "Alle speichern" starts disabled (nothing dirty to save yet).
         await expect(page.getByLabel('Globaler Kontext (Für alle Bilder)')).toBeVisible();
         await expect(page.getByRole('button', {name: 'Alle speichern'})).toBeDisabled();
+    });
+
+    // FS-21: without a live AI service the manual path still proves the real
+    // contract — upload a photo, edit its title in the modal, save against
+    // the real backend, reopen and read the persisted value back.
+    test('saves a manual title edit and shows it after reopening', { tag: ['@feature:photographer:ai'] }, async ({page}) => {
+        const auth = new AuthHelper(page);
+        await auth.login(testUser.email, testUser.password);
+
+        const galleryHelper = new GalleryHelper(page, helper);
+        await galleryHelper.createAndOpenDeliveryGallery(`AI Test ${Math.random().toString(36).substring(2, 8)}`);
+        await new UploadHelper(page).uploadSampleImage();
+
+        const uniqueTitle = `E2E Titel ${Math.random().toString(36).substring(2, 8)}`;
+        const dialog = page.getByRole('dialog', {name: 'KI Beschriftung'});
+
+        await page.getByRole('button', {name: 'KI Beschriftung'}).click();
+        await expect(dialog).toBeVisible({timeout: 15000});
+
+        const titleField = dialog.getByLabel('Titel für sample.jpg');
+        await expect(titleField).toBeVisible();
+        await titleField.fill(uniqueTitle);
+
+        const saveAll = dialog.getByRole('button', {name: 'Alle speichern'});
+        await expect(saveAll).toBeEnabled();
+        await saveAll.click();
+        await expect(page.locator('.toast').filter({hasText: 'Alle Bilder gespeichert.'})).toBeVisible({timeout: 15000});
+
+        await dialog.getByRole('button', {name: 'Schließen'}).click();
+        await expect(dialog).toBeHidden({timeout: 15000});
+
+        await page.getByRole('button', {name: 'KI Beschriftung'}).click();
+        await expect(dialog).toBeVisible({timeout: 15000});
+        await expect(dialog.getByLabel('Titel für sample.jpg')).toHaveValue(uniqueTitle, {timeout: 15000});
     });
 
     // Test 'hides AI button when AI is unconfigured' was removed because it

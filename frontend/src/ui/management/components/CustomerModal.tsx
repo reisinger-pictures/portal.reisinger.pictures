@@ -277,6 +277,10 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
             // where it has been since before the migration, and the rendered
             // markup is unchanged by either spelling.
             boxClassName="max-w-2xl"
+            // KV-06: nine fields plus the identity section (with preview) can
+            // exceed a short viewport; bound the box and scroll only the body
+            // so the footer stays reachable.
+            scrollableBody
         >
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -404,12 +408,17 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                     />
                                 </label>
                             </div>
+                            {/* KV-03: formats and the 10-MB cap are visible before
+                                picking a file, not only in the rejection text. */}
+                            <p className="text-xs opacity-60 mt-2" data-testid="customer-identity-format-hint">
+                                <Trans>PNG, JPEG, WebP oder PDF, maximal 10 MB.</Trans>
+                            </p>
                             {hasIdentityDocument && (
                                 <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="customer-identity-actions">
-                                    <button type="button" className="btn btn-sm btn-outline" disabled={previewBusy} onClick={() => void openStoredPreview()}>
+                                    <button type="button" className="btn min-h-11 btn-outline" disabled={previewBusy} onClick={() => void openStoredPreview()}>
                                         <Trans>Ausweis ansehen</Trans>
                                     </button>
-                                    <button type="button" className="btn btn-sm btn-outline" data-testid="customer-identity-download" disabled={previewBusy} onClick={() => void downloadStored()}>
+                                    <button type="button" className="btn min-h-11 btn-outline" data-testid="customer-identity-download" disabled={previewBusy} onClick={() => void downloadStored()}>
                                         <Trans>Herunterladen</Trans>
                                     </button>
                                 </div>
@@ -437,7 +446,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                     )}
                                     <div className="mt-2 flex flex-wrap items-center gap-2">
                                         <span className="text-xs opacity-60">{preview.filename}</span>
-                                        <button type="button" className="btn btn-ghost btn-xs" onClick={clearPreview}>
+                                        <button type="button" className="btn btn-ghost min-h-11" onClick={clearPreview}>
                                             <Trans>Vorschau schließen</Trans>
                                         </button>
                                     </div>

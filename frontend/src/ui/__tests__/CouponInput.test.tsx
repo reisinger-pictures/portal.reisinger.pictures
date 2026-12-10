@@ -286,7 +286,8 @@ describe('organisation scope label in ManagementCouponsView', () => {
         );
 
         await vi.waitFor(() => {
-            expect(screen.getByText('Organisation')).toBeInTheDocument();
+            // PR-07 renders the scope label in the desktop table and the mobile card.
+        expect(screen.getAllByText('Organisation').length).toBeGreaterThan(0);
         });
     });
 });

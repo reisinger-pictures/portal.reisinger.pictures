@@ -1,7 +1,9 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, type APIRequestContext, type Page} from '@playwright/test';
 import {AuthHelper} from '../helpers/AuthHelper';
 import {E2ESessionHelper} from '../helpers/E2ESessionHelper';
+import {FormHelper} from '../helpers/FormHelper';
 import {GalleryHelper} from '../helpers/GalleryHelper';
+import {ModalHelper} from '../helpers/ModalHelper';
 import {PRICING_STRATEGY_SETTINGS_LOCK, withGlobalSettingsLock} from '../helpers/GlobalSettingsLock';
 import {SidebarHelper} from '../helpers/SidebarHelper';
 import {UploadHelper} from '../helpers/UploadHelper';
@@ -34,10 +36,11 @@ test.describe('Mobile cart sticky total and touch targets', () => {
         if (helper) await helper.teardown();
     });
 
-    test('sticky bar shows the total and a 44px submit naming the amount (KK-02/KK-03)', {tag: ['@mobile', '@feature:client:cart', '@regression']}, async ({page, request}) => {
-        test.setTimeout(120000);
+    // KK-18 fixture: photographer creates a public delivery gallery with one
+    // photo and a 1.500,00 € quote link, then logs out. Returns the token the
+    // buyer injects into the cart (same pattern as cart-persistence.spec.ts).
+    const arrangeQuoteToken = async (page: Page, request: APIRequestContext): Promise<string> => {
         const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
         const galleryHelper = new GalleryHelper(page, helper);
         const upload = new UploadHelper(page);
 
@@ -71,20 +74,31 @@ test.describe('Mobile cart sticky total and touch targets', () => {
             ? new URL(quoteData.link, 'http://localhost:4321').searchParams.get('quote_token')
             : null;
         if (!quoteToken) throw new Error('Quote link did not contain a token');
+        return quoteToken;
+    };
+
+    const openCartWithToken = async (page: Page, quoteToken: string) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+        await auth.login(testUser.email, testUser.password);
+        await sidebar.navigateTo('Warenkorb');
+        await page.evaluate((token) => {
+            const url = new URL(window.location.href);
+            url.searchParams.set('quote_token', token);
+            window.history.pushState({}, '', url.toString());
+            window.dispatchEvent(new PopStateEvent('popstate'));
+        }, quoteToken);
+        await expect(page.locator('.toast')).toContainText('Angebot aus Link wiederhergestellt.');
+        return page.getByRole('main');
+    };
+
+    test('sticky bar shows the total and a 44px submit naming the amount (KK-02/KK-03)', {tag: ['@mobile', '@feature:client:cart', '@regression']}, async ({page, request}) => {
+        test.setTimeout(120000);
+        const quoteToken = await arrangeQuoteToken(page, request);
 
         // Same brand-default pricing lock as cart-persistence.spec.ts.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(testUser.email, testUser.password);
-            await sidebar.navigateTo('Warenkorb');
-            await page.evaluate((token) => {
-                const url = new URL(window.location.href);
-                url.searchParams.set('quote_token', token);
-                window.history.pushState({}, '', url.toString());
-                window.dispatchEvent(new PopStateEvent('popstate'));
-            }, quoteToken);
-
-            await expect(page.locator('.toast')).toContainText('Angebot aus Link wiederhergestellt.');
-            const main = page.getByRole('main');
+            const main = await openCartWithToken(page, quoteToken);
             await expect(main.getByTestId('cart-total')).toHaveText('1.500,00 €');
 
             // KK-02: the sticky bar is visible in the phone viewport from the
@@ -112,6 +126,48 @@ test.describe('Mobile cart sticky total and touch targets', () => {
             expect(removeBox).not.toBeNull();
             expect(removeBox!.height).toBeGreaterThanOrEqual(44);
             expect(removeBox!.width).toBeGreaterThanOrEqual(44);
+        });
+    });
+
+    // KK-18: the whole purchase on a phone — cart total + CTA in the viewport,
+    // form filled, invoice payment tapped in the sticky bar, order visible
+    // under /orders. Invoice (no hosted provider) keeps the flow completable
+    // without a Mollie test account; the hosted redirect is covered by
+    // quote-checkout.spec.ts on desktop.
+    test('completes a mobile purchase and finds the order under /orders (KK-18)', {tag: ['@mobile', '@feature:client:cart']}, async ({page, request}) => {
+        test.setTimeout(120000);
+        const quoteToken = await arrangeQuoteToken(page, request);
+
+        await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
+            const main = await openCartWithToken(page, quoteToken);
+            await expect(main.getByTestId('cart-total')).toHaveText('1.500,00 €');
+
+            const form = new FormHelper(page, new ModalHelper(page));
+            await form.fillCheckoutForm({
+                name: 'Mobile Buyer',
+                street: 'Handy Str 1',
+                zip: '1010',
+                city: 'Wien',
+                acceptAgb: true,
+                waiveWithdrawal: true,
+            });
+
+            await main.getByRole('radio', {name: 'Kauf auf Rechnung'}).check();
+
+            const stickySubmit = main.getByTestId('checkout-submit-sticky');
+            await expect(stickySubmit).toBeEnabled({timeout: 10000});
+            const submitBox = await stickySubmit.boundingBox();
+            expect(submitBox).not.toBeNull();
+            expect(submitBox!.height).toBeGreaterThanOrEqual(44);
+            // The CTA sits inside the 844px-high phone viewport without scrolling.
+            expect(submitBox!.y + submitBox!.height).toBeLessThanOrEqual(844);
+
+            await stickySubmit.click();
+
+            await expect(page).toHaveURL(/\/orders/, {timeout: 20000});
+            const ordersMain = page.getByRole('main');
+            await expect(ordersMain.getByText(/Zahlung ausständig \(Kauf auf Rechnung\)/)).toBeVisible({timeout: 15000});
+            await expect(ordersMain.getByText('1.500,00 €').first()).toBeVisible();
         });
     });
 });

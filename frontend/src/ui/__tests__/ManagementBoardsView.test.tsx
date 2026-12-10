@@ -74,7 +74,30 @@ describe('ManagementBoardsView', () => {
         expect(screen.getByTestId('location-search')).toHaveTextContent('tab=projects');
     });
 
-    it('renders tabs for super admins and defaults to the projects board', () => {
+    // PB-06: the switcher must be real, keyboard-focusable buttons.
+    it('renders the board switcher as focusable buttons with aria-pressed (PB-06)', () => {
+        vi.mocked(usePermissions).mockReturnValue({
+            ...basePermissions,
+            isSuperAdmin: true,
+            isAdmin: true,
+            canAccessProjectsBoard: true,
+            canAccessProductionBoard: true,
+        });
+        renderView();
+
+        const projectsTab = screen.getByRole('button', { name: /Projekte/ });
+        const productionTab = screen.getByRole('button', { name: /Bildbearbeitung/ });
+        expect(projectsTab).toHaveAttribute('type', 'button');
+        expect(projectsTab).toHaveAttribute('aria-pressed', 'true');
+        expect(productionTab).toHaveAttribute('aria-pressed', 'false');
+        expect(projectsTab).toHaveClass('min-h-11');
+        projectsTab.focus();
+        expect(document.activeElement).toBe(projectsTab);
+        productionTab.focus();
+        expect(document.activeElement).toBe(productionTab);
+    });
+
+    it('keeps the projects board when tab=projects is already in the URL', () => {
         vi.mocked(usePermissions).mockReturnValue({
             ...basePermissions,
             isSuperAdmin: true,
@@ -98,7 +121,7 @@ describe('ManagementBoardsView', () => {
         });
         renderView();
 
-        fireEvent.click(screen.getByText('Bildbearbeitung'));
+        fireEvent.click(screen.getByRole('button', { name: /Bildbearbeitung/ }));
 
         expect(screen.getByText('ProductionBoardMock')).toBeInTheDocument();
         expect(screen.queryByText('ProjectsBoardMock')).not.toBeInTheDocument();

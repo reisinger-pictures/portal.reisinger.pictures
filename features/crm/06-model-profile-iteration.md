@@ -283,6 +283,31 @@ Die Foto-Funktion ist **umgesetzt** und Teil des aktuellen Single-v1-Contracts.
   „AGB"-Pfad existiert nicht. Sollte ein separater AGB-Link gewünscht sein, ist
   das eine reine Routing-Frage (§6.12).
 
+### 2.10 Gast-Führung und Zugänglichkeit (Registrierung & Profil-Link)
+
+- **Vor dem ersten Feld** erklärt eine Intro-Karte den Zweck (Altersnachweis vor
+  Zusammenarbeit, Fotos für das Profil), die verschlüsselte Ablage auf privatem
+  Speicher (nicht öffentlich abrufbar), die Gültigkeit des Links
+  (`expires_at`, deutsches Datumsformat) und den Ablauf nach dem Absenden
+  (Studio prüft und meldet sich; Portal-Konto kommt per E-Mail).
+- **Nach dem Absenden** nennt die Erfolgsseite den nächsten Schritt; die
+  Fehlerseite (404/410/409) sagt, dass ein **neuer Link bei der einladenden
+  Person** angefordert werden muss, und dass die Eingaben nicht übermittelt
+  wurden. Dasselbe gilt für den Profil-Link (Ablauf aus `profile.expires_at`).
+- **„Meine Profile":** Das `MyModel`-Payload enthält keinen Link; die Ansicht
+  erklärt deshalb, dass den persönlichen Profil-Link das Studio bzw. die
+  einladende Person vergibt (kein Link-Button, solange kein Backend-Feld
+  existiert).
+- **Fehler-Erreichbarkeit:** Ein Validierungsfehler fokussiert das erste
+  fehlerhafte Feld; Fehlertexte sind über `aria-describedby`/`aria-invalid` mit
+  dem Control verknüpft; die eingeklappte Sektion „Aussehen & Maße" öffnet sich,
+  wenn sie einen Fehler enthält; ein ungespeichertes Formular warnt beim
+  Verlassen (`beforeunload`), der Submit-Button bleibt sichtbar (`sticky`).
+- **Foto-Zeilen:** Sichtbarkeit und Hauptbild tragen den Fotoindex im
+  Accessible Name („Sichtbarkeit für Foto 2", „Foto 2 als Hauptbild"); alle
+  Zeilenaktionen sind ≥ 44 px. Dasselbe Muster gilt für die Profil-Ansicht
+  (kein Upload über den Profil-Link, nur Sichtbarkeit/Hauptbild).
+
 ---
 
 ## 3. Lifecycle / Retention

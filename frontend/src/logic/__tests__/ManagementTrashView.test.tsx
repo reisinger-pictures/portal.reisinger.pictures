@@ -8,7 +8,7 @@ import { usePermissions } from '../usePermissions';
 import { useTrash } from '../useTrash';
 
 const toasts = vi.hoisted(() => ({ showToast: vi.fn() }));
-const actions = vi.hoisted(() => ({ restoreItem: vi.fn() }));
+const actions = vi.hoisted(() => ({ restoreItem: vi.fn(), reload: vi.fn() }));
 
 vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../useTrash', async (importOriginal) => {
@@ -31,11 +31,12 @@ const item: TrashItem = {
     domain: 'ea_entry',
 };
 
-function mockTrash(rows: TrashItem[]) {
+function mockTrash(rows: TrashItem[], error: unknown = undefined) {
     vi.mocked(useTrash).mockReturnValue({
         items: rows,
-        error: undefined,
+        error,
         isLoading: false,
+        reload: actions.reload,
         restoreItem: actions.restoreItem,
     } as never);
 }
@@ -45,6 +46,7 @@ describe('ManagementTrashView', () => {
         vi.clearAllMocks();
         vi.mocked(usePermissions).mockReturnValue({ isAdmin: true } as never);
         actions.restoreItem.mockReset();
+        actions.reload.mockReset();
         actions.restoreItem.mockResolvedValue(item);
         mockTrash([item]);
     });
@@ -65,7 +67,8 @@ describe('ManagementTrashView', () => {
 
         const mainElement = screen.getByRole('main');
         const main = within(mainElement);
-        await user.click(main.getByRole('button', { name: /eintrag rechnung 12 wiederherstellen/i }));
+        const row = within(main.getByTestId('trash-row'));
+        await user.click(row.getByRole('button', { name: /eintrag rechnung 12 wiederherstellen/i }));
         expect(actions.restoreItem).not.toHaveBeenCalled();
 
         const dialogElement = screen.getByTestId('trash-restore-dialog');
@@ -90,12 +93,15 @@ describe('ManagementTrashView', () => {
         renderWithProviders(<ManagementTrashView />);
 
         const main = within(screen.getByRole('main'));
-        await user.click(main.getByRole('button', { name: /eintrag rechnung 12 wiederherstellen/i }));
+        const row = within(main.getByTestId('trash-row'));
+        await user.click(row.getByRole('button', { name: /eintrag rechnung 12 wiederherstellen/i }));
         const dialog = within(screen.getByTestId('trash-restore-dialog'));
         await user.click(dialog.getByRole('button', { name: 'Wiederherstellen' }));
 
         await waitFor(() => expect(toasts.showToast).toHaveBeenCalledWith('error', serverError.message));
         expect(main.getByTestId('trash-row')).toBeInTheDocument();
+        expect(screen.getByTestId('trash-restore-dialog')).toHaveTextContent(serverError.message);
+        expect(screen.getByTestId('trash-restore-dialog')).toBeInTheDocument();
         expect(actions.restoreItem).toHaveBeenCalledTimes(1);
     });
 
@@ -107,13 +113,14 @@ describe('ManagementTrashView', () => {
             items: domain === 'ea_entry' ? [eaItem] : [projectItem],
             error: undefined,
             isLoading: false,
+            reload: actions.reload,
             restoreItem: actions.restoreItem,
         } as never));
         renderWithProviders(<ManagementTrashView />);
 
         const main = within(screen.getByRole('main'));
-        expect(main.getByText('Projekt 42')).toBeInTheDocument();
-        await user.click(main.getByRole('button', { name: /eintrag projekt 42 wiederherstellen/i }));
+        expect(within(main.getByTestId('trash-row')).getByText('Projekt 42')).toBeInTheDocument();
+        await user.click(within(main.getByTestId('trash-row')).getByRole('button', { name: /eintrag projekt 42 wiederherstellen/i }));
         const dialog = within(screen.getByTestId('trash-restore-dialog'));
         await user.click(dialog.getByRole('button', { name: 'Wiederherstellen' }));
         await waitFor(() => expect(actions.restoreItem).toHaveBeenCalledWith(projectItem));
@@ -128,10 +135,31 @@ describe('ManagementTrashView', () => {
 
     it('shows the domain, relative deletion date and deleting actor in the row', () => {
         renderWithProviders(<ManagementTrashView />);
-        const row = within(screen.getByRole('main')).getByTestId('trash-row');
+        const main = within(screen.getByRole('main'));
+        expect(main.getByText('Einträge werden 30 Tage nach dem Löschen automatisch endgültig entfernt. Bis dahin kannst du sie wiederherstellen.')).toBeInTheDocument();
+        const row = main.getByTestId('trash-row');
         expect(within(row).getByText('Rechnung 12')).toBeInTheDocument();
         expect(within(row).getByText('EA-Buchungen')).toBeInTheDocument();
         expect(within(row).getByText('Ada')).toBeInTheDocument();
         expect(within(row).getByText('vorgestern')).toBeInTheDocument();
+        expect(within(row).getAllByRole('button')).toHaveLength(1);
+    });
+
+    it('shows the retention notice even when the selected domain is empty', () => {
+        mockTrash([]);
+        renderWithProviders(<ManagementTrashView />);
+
+        expect(within(screen.getByRole('main')).getByText(
+            'Einträge werden 30 Tage nach dem Löschen automatisch endgültig entfernt. Bis dahin kannst du sie wiederherstellen.',
+        )).toBeInTheDocument();
+    });
+
+    it('offers retry when the trash list fails to load', async () => {
+        mockTrash([], new Error('network'));
+        const user = userEvent.setup();
+        renderWithProviders(<ManagementTrashView />);
+
+        await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+        expect(actions.reload).toHaveBeenCalledOnce();
     });
 });

@@ -54,4 +54,11 @@ describe('MCP secret reveal helper', () => {
         expect(canRevealMcpToken(token({secret_available: false}))).toBe(false);
         expect(canRevealMcpToken(token({revoked_at: '2026-12-07T12:00:00Z'}))).toBe(false);
     });
+
+    // KZ-11: an expired token must not offer a reveal, however valid its
+    // stored secret copy still is.
+    it('does not offer reveal for an expired token', () => {
+        expect(canRevealMcpToken(token({expires_at: '2020-01-01T00:00:00Z'}))).toBe(false);
+        expect(canRevealMcpToken(token({expires_at: new Date(Date.now() + 3600_000).toISOString()}))).toBe(true);
+    });
 });

@@ -355,7 +355,7 @@ kein `data-testid` — die übrigen Dialoge bleiben byte-gleich.
 | 6 | KI-Vorgaben-Vorschlag | `ModalShell` | nein | `ui/management/components/AIGalleryDefaultsModal.tsx` |
 | 7 | Rabattcode anlegen/bearbeiten | `ModalDialogShell` | ja | `ui/management/components/CouponFormDrawer.tsx` |
 | 8 | Nutzer einladen | `ModalDialogShell` | nein | `ui/management/components/CreateUserModal.tsx` |
-| 9 | Kunde anlegen/bearbeiten | `ModalDialogShell` | nein | `ui/management/components/CustomerModal.tsx` |
+| 9 | Kunde anlegen/bearbeiten | `ModalDialogShell` | ja | `ui/management/components/CustomerModal.tsx` |
 | 10 | Nachricht an Kunden | `ModalShell` | nein | `ui/management/components/EmailComposerModal.tsx` |
 | 11 | Nutzer-Zugriff (Galerie) | `ModalShell` | ja | `ui/management/components/GalleryAccessModal.tsx` |
 | 12 | Metadaten-Vorgaben | `ModalShell` | nein | `ui/management/components/GalleryMetadataDefaultsModal.tsx` |

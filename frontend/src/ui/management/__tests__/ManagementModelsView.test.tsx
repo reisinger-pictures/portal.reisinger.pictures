@@ -207,6 +207,9 @@ describe('ManagementModelsView selection toolbar', () => {
         renderView();
         selectModel();
 
+        // MD-07: the risk of a login-free link is stated before it is created.
+        expect(screen.getByTestId('model-bulk-share-warning')).toHaveTextContent(/ohne Login herunterladen/);
+
         fireEvent.click(screen.getByTestId('model-bulk-contact-sheet-share'));
 
         // Der Link ist erzeugt und wird angezeigt.

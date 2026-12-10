@@ -80,6 +80,33 @@ describe('CustomerModal identity document (#351/#354)', () => {
             .toHaveAttribute('accept', IDENTITY_DOCUMENT_ACCEPT.join(','));
     });
 
+    // KV-03/KV-05/KV-06: the format + 10-MB cap is stated before picking a
+    // file, identity actions are 44px targets, and the dialog bounds its body
+    // (scrollableBody) so the footer stays reachable on short viewports.
+    it('states the format bound before selection and keeps identity actions at 44px in a bounded dialog', () => {
+        renderWithProviders(
+            <CustomerModal
+                isOpen
+                onClose={vi.fn()}
+                onSave={vi.fn()}
+                editingCustomer={{ ...customer, has_identity_document: true }}
+            />,
+        );
+
+        expect(screen.getByTestId('customer-identity-format-hint')).toHaveTextContent('PNG, JPEG, WebP oder PDF, maximal 10 MB');
+        expect(screen.getByRole('button', { name: 'Ausweis ansehen' })).toHaveClass('min-h-11');
+        expect(screen.getByTestId('customer-identity-download')).toHaveClass('min-h-11');
+
+        const box = screen.getByRole('dialog').querySelector('.modal-box');
+        // ModalShell puts the bounded body inside the <form> (flex chain),
+        // so it is a descendant of the box, not a direct child.
+        const body = box?.querySelector('.flex.flex-col.flex-1.min-h-0 > .overflow-y-auto');
+        expect(body).not.toBeNull();
+        expect(body).toHaveTextContent('Ausweisdokument');
+        expect(body?.querySelector('button[type="submit"]')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Speichern' })).toBeInTheDocument();
+    });
+
     it('uploads the encrypted document and reports the new presence flag', async () => {
         const user = userEvent.setup();
         const onUploaded = vi.fn();

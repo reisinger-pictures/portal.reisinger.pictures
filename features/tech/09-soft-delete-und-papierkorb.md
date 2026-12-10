@@ -86,6 +86,8 @@ Eine Wiederherstellung außerhalb dieser Grenze ist ein `404`, kein Datenleck.
 
 - Portal-UI: `/papierkorb` listet Domäne, Label, `deleted_at` und den
   ausführenden Nutzer; pro Zeile gibt es genau eine Wiederherstellen-Aktion.
+  Der sichtbare Hinweis lautet: „Einträge werden 30 Tage nach dem Löschen
+  automatisch endgültig entfernt. Bis dahin kannst du sie wiederherstellen.“
 - API: `GET /api/management/trash`, `POST /api/management/trash/{domain}/{id}/restore`.
 - MCP: Löschen ist ausschließlich Soft-Delete; kein Tool erreicht eine
   endgültige Löschung ([MCP-Vertrag](../mcp/01-access-tokens-and-tool-permissions.md), D-140).

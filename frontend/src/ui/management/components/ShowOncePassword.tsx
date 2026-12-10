@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { t } from '@lingui/core/macro';
 import { Trans } from "@lingui/react/macro";
 
 /**
@@ -16,6 +18,17 @@ import { Trans } from "@lingui/react/macro";
  * exactly how one of the two paths would end up without the "shown once" notice.
  */
 export default function ShowOncePassword({password, notice, onDismiss}: {password: string; notice: string; onDismiss: () => void}) {
+    const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
+    const copyPassword = async () => {
+        try {
+            await navigator.clipboard.writeText(password);
+            setCopyStatus(t`Passwort kopiert`);
+        } catch {
+            setCopyStatus(t`Kopieren nicht möglich. Bitte markiere das Passwort und kopiere es manuell.`);
+        }
+    };
+
     return (
         <div className="alert alert-warning shadow-sm mt-3" role="status">
             <span className="iconify mdi--key-outline text-xl"></span>
@@ -23,7 +36,13 @@ export default function ShowOncePassword({password, notice, onDismiss}: {passwor
                 <h3 className="font-bold"><Trans>Neues Kamera-Passwort</Trans></h3>
                 <code className="font-mono text-lg font-bold select-all break-all">{password}</code>
                 <p className="text-sm mt-1">{notice}</p>
-                <button className="btn btn-xs btn-outline mt-2" onClick={onDismiss}><Trans>Verstanden, ausblenden</Trans></button>
+                <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" className="btn btn-outline min-h-11" onClick={() => void copyPassword()}>
+                        <Trans>Passwort kopieren</Trans>
+                    </button>
+                    <button type="button" className="btn btn-outline min-h-11" onClick={onDismiss}><Trans>Verstanden, ausblenden</Trans></button>
+                </div>
+                {copyStatus && <p role="status" className="mt-1 text-sm">{copyStatus}</p>}
             </div>
         </div>
     );

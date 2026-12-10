@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import userEvent from '@testing-library/user-event';
 import ManagementProjectsBoard from '../management/ManagementProjectsBoard';
@@ -16,36 +16,63 @@ vi.mock('../components/UIContext', () => ({
     useUI: vi.fn(),
 }));
 
-const { projectPdfFileUploadMock } = vi.hoisted(() => ({ projectPdfFileUploadMock: vi.fn() }));
-
-vi.mock('../../logic/useProjectPdfDrop', () => ({
-    useProjectPdfDrop: () => ({
-        isDragging: false,
-        isExtracting: false,
-        handleDragOver: vi.fn(),
-        handleDragLeave: vi.fn(),
-        handleDrop: vi.fn(),
-        handleFileUpload: projectPdfFileUploadMock,
-    }),
+const { projectPdfFileUploadMock, projectPdfCb, pdfDropState } = vi.hoisted(() => ({
+    projectPdfFileUploadMock: vi.fn(),
+    projectPdfCb: { current: null as ((data: never) => void) | null },
+    pdfDropState: { isDragging: false, isExtracting: false },
 }));
 
+vi.mock('../../logic/useProjectPdfDrop', () => ({
+    useProjectPdfDrop: (cb: (data: never) => void) => {
+        projectPdfCb.current = cb;
+        return {
+            isDragging: pdfDropState.isDragging,
+            isExtracting: pdfDropState.isExtracting,
+            handleDragOver: vi.fn(),
+            handleDragLeave: vi.fn(),
+            handleDrop: vi.fn(),
+            handleFileUpload: projectPdfFileUploadMock,
+        };
+    },
+}));
+
+// PB-09: render cards inside their column (via renderColumnHeader) instead of
+// flat — a wrong column placement must now fail a test.
 vi.mock('../components/KanbanBoard', () => ({
-    default: ({ title, columns, items, renderCard }: {
+    default: ({ title, columns, items, renderCard, renderColumnHeader }: {
         title: string;
         columns: Array<{ status: string; label: string }>;
         items: Array<{ id: string; status: string }>;
-        renderCard: (item: { id: string; status: string }) => React.ReactNode;
+        renderCard: (item: never) => React.ReactNode;
+        renderColumnHeader?: (status: string, label: string) => React.ReactNode;
     }) => (
         <div>
             <h1>{title}</h1>
-            {columns.map(c => <div key={c.status}>{c.label}</div>)}
-            {items.map(item => <div key={item.id} data-testid="project-card">{renderCard(item)}</div>)}
+            {columns.map(c => (
+                <div key={c.status} data-testid={`column-${c.status}`}>
+                    {renderColumnHeader?.(c.status, c.label)}
+                    {items.filter(item => item.status === c.status).map(item => (
+                        <div key={item.id} data-testid="project-card">{renderCard(item as never)}</div>
+                    ))}
+                </div>
+            ))}
         </div>
     ),
 }));
 
 vi.mock('../management/components/ProjectModal', () => ({
-    default: () => <div>ProjectModalMock</div>,
+    default: ({ isOpen, defaultStatus, editing, initial }: {
+        isOpen: boolean;
+        defaultStatus?: string;
+        editing?: { id: string } | null;
+        initial?: { name?: string };
+    }) => (isOpen ? (
+        <div data-testid="project-modal">
+            <span>status:{defaultStatus}</span>
+            <span>editing:{editing?.id ?? 'neu'}</span>
+            <span>name:{initial?.name ?? ''}</span>
+        </div>
+    ) : null),
 }));
 
 import { useProjectsBoard } from '../../logic/useProjectsBoard';
@@ -73,6 +100,7 @@ const unlinkedProject = {
 const handedOffProject = {
     ...unlinkedProject,
     id: 'p2',
+    position: 1,
     name: 'Beispiel AG',
     other_track_status: 'nicht_importiert',
 };
@@ -80,6 +108,7 @@ const handedOffProject = {
 function setupMocks(overrides: Record<string, unknown> = {}) {
     const handoff = vi.fn().mockResolvedValue(undefined);
     const move = vi.fn().mockResolvedValue(undefined);
+    const remove = vi.fn().mockResolvedValue(undefined);
     const showToast = vi.fn();
     const confirm = vi.fn().mockResolvedValue(true);
 
@@ -95,7 +124,7 @@ function setupMocks(overrides: Record<string, unknown> = {}) {
         create: vi.fn(),
         update: vi.fn(),
         move,
-        remove: vi.fn(),
+        remove,
         handoff,
         ...overrides,
     });
@@ -107,20 +136,25 @@ function setupMocks(overrides: Record<string, unknown> = {}) {
         setUnsavedChanges: vi.fn(),
     });
 
-    return { handoff, move, showToast, confirm };
+    return { handoff, move, remove, showToast, confirm };
 }
 
 describe('ManagementProjectsBoard', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        pdfDropState.isDragging = false;
+        pdfDropState.isExtracting = false;
         setupMocks();
     });
 
     it('renders the Veröffentlicht, Abgeschlossen and Storniert columns', () => {
         renderWithProviders(<ManagementProjectsBoard />);
-        expect(screen.getByText('Veröffentlicht', { selector: 'div' })).toBeInTheDocument();
-        expect(screen.getByText('Abgeschlossen', { selector: 'div' })).toBeInTheDocument();
-        expect(screen.getByText('Storniert', { selector: 'div' })).toBeInTheDocument();
+        expect(screen.getByTestId('column-veröffentlicht')).toBeInTheDocument();
+        expect(screen.getByTestId('column-abgeschlossen')).toBeInTheDocument();
+        expect(screen.getByTestId('column-storniert')).toBeInTheDocument();
+        // PB-09: both fixture projects sit in their own column, not flat.
+        expect(screen.getByTestId('column-anfrage')).toHaveTextContent('Muster GmbH');
+        expect(screen.getByTestId('column-angebot')).not.toHaveTextContent('Muster GmbH');
     });
 
     it('renders a handoff button for super admins when the project is not linked', () => {
@@ -238,5 +272,137 @@ describe('ManagementProjectsBoard', () => {
         for (const badge of badges) {
             expect(badge.closest('.badge')).not.toBeNull();
         }
+    });
+
+    // PB-09: gates and states that previously had no board-level test.
+    it('shows a spinner while loading and no cards', () => {
+        setupMocks({ projects: undefined, isLoading: true });
+        const { container } = renderWithProviders(<ManagementProjectsBoard />);
+
+        expect(container.querySelector('.loading-spinner')).not.toBeNull();
+        expect(screen.queryByTestId('project-card')).not.toBeInTheDocument();
+    });
+
+    it('shows the error state when loading fails', () => {
+        setupMocks({ projects: undefined, error: new Error('network') });
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        expect(screen.getByText('Fehler beim Laden der Projekte.')).toBeInTheDocument();
+        expect(screen.queryByTestId('project-card')).not.toBeInTheDocument();
+    });
+
+    it('blocks the board without projects-board access', () => {
+        vi.mocked(usePermissions).mockReturnValue({
+            canAccessProjectsBoard: false,
+            isSuperAdmin: true,
+        } as never);
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        expect(screen.getByText('Kein Zugriff auf dieses Board.')).toBeInTheDocument();
+        expect(screen.queryByTestId('project-card')).not.toBeInTheDocument();
+    });
+
+    it('does not delete when the confirmation is declined', async () => {
+        const user = userEvent.setup();
+        const { confirm, remove } = setupMocks();
+        confirm.mockResolvedValue(false);
+
+        renderWithProviders(<ManagementProjectsBoard />);
+        await user.click(screen.getByRole('button', { name: 'Projekt Muster GmbH löschen' }));
+
+        expect(confirm).toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('deletes after confirmation via the named delete button (PB-04/PB-05)', async () => {
+        const user = userEvent.setup();
+        const { remove, showToast } = setupMocks();
+
+        renderWithProviders(<ManagementProjectsBoard />);
+        const button = screen.getByRole('button', { name: 'Projekt Muster GmbH löschen' });
+        expect(button).toHaveClass('min-h-11');
+        await user.click(button);
+
+        expect(remove).toHaveBeenCalledWith('p1');
+        expect(showToast).toHaveBeenCalledWith('success', expect.stringContaining('gelöscht'));
+    });
+
+    it('opens a new-project modal with the column status via its + button', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        const button = screen.getByRole('button', { name: 'Neues Projekt in Angebot' });
+        expect(button).toHaveClass('min-h-11');
+        await user.click(button);
+
+        expect(screen.getByTestId('project-modal')).toHaveTextContent('status:angebot');
+        expect(screen.getByTestId('project-modal')).toHaveTextContent('editing:neu');
+    });
+
+    // PB-03: keyboard reorder within the column (adjacent positions).
+    it('moves a project down/up within its column by keyboard buttons', async () => {
+        const user = userEvent.setup();
+        const { move } = setupMocks();
+
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        const down = screen.getByRole('button', { name: 'Projekt Muster GmbH nach unten' });
+        const upFirst = screen.getByRole('button', { name: 'Projekt Muster GmbH nach oben' });
+        expect(upFirst).toBeDisabled();
+        expect(down).toHaveClass('min-h-11');
+        await user.click(down);
+        expect(move).toHaveBeenCalledWith('p1', 'anfrage', 1);
+
+        await user.click(screen.getByRole('button', { name: 'Projekt Beispiel AG nach oben' }));
+        expect(move).toHaveBeenCalledWith('p2', 'anfrage', 0);
+        expect(screen.getByRole('button', { name: 'Projekt Beispiel AG nach unten' })).toBeDisabled();
+    });
+
+    // PB-08: a PDF import opens the prefilled form in the Angebot column.
+    it('opens the PDF-prefilled form in the Angebot column', () => {
+        setupMocks();
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        act(() => {
+            (projectPdfCb.current as ((data: unknown) => void) | null)?.({
+                customer_name: 'Import GmbH',
+                customer_email: 'import@example.test',
+            });
+        });
+
+        expect(screen.getByTestId('project-modal')).toHaveTextContent('status:angebot');
+        expect(screen.getByTestId('project-modal')).toHaveTextContent('name:Import GmbH');
+    });
+
+    // PB-07: extraction spinner is announced, drag overlay needs a Files drag.
+    it('announces extraction with visible status text', () => {
+        pdfDropState.isExtracting = true;
+        setupMocks();
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        expect(screen.getByRole('status')).toHaveTextContent('Angebot wird gelesen');
+        pdfDropState.isExtracting = false;
+    });
+
+    it('shows the drop overlay only for a Files drag, not an internal drag', () => {
+        pdfDropState.isDragging = true;
+        setupMocks();
+        const { container } = renderWithProviders(<ManagementProjectsBoard />);
+        const root = container.querySelector('.relative') as HTMLElement;
+
+        fireEvent.dragEnter(root, { dataTransfer: { types: ['text/plain'] } });
+        expect(screen.queryByText('Angebot hier ablegen')).not.toBeInTheDocument();
+
+        fireEvent.dragEnter(root, { dataTransfer: { types: ['Files'] } });
+        expect(screen.getByText('Angebot hier ablegen')).toBeInTheDocument();
+
+        // Counter: entering a child raises it to 2; leaving the child (back
+        // to 1) must not hide the overlay, leaving the board (0) does.
+        fireEvent.dragEnter(root, { dataTransfer: { types: ['Files'] } });
+        fireEvent.dragLeave(root, { dataTransfer: { types: ['Files'] } });
+        expect(screen.getByText('Angebot hier ablegen')).toBeInTheDocument();
+        fireEvent.dragLeave(root, { dataTransfer: { types: ['Files'] } });
+        expect(screen.queryByText('Angebot hier ablegen')).not.toBeInTheDocument();
+        pdfDropState.isDragging = false;
     });
 });

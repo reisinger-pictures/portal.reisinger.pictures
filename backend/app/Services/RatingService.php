@@ -219,7 +219,10 @@ class RatingService
                         'filename' => $photo->title ?: 'Bild '.substr($photo->id, 0, 8),
                         'thumb_url' => $photo->thumb_url,
                         'lr_uuid' => $photo->lr_uuid,
-                        'avg_rating' => ceil($ratings->where('rating', '>', 0)->avg('rating') ?? 0),
+                        // FS-10: the true average (one decimal), not ceil() —
+                        // 4.6 must not render as five full stars. Display
+                        // formatting (de-DE) is the frontend's job.
+                        'avg_rating' => round((float) ($ratings->where('rating', '>', 0)->avg('rating') ?? 0), 1),
                         'all_comments' => implode("\n", $comments),
                     ];
                 }

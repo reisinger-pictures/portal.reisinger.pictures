@@ -76,7 +76,11 @@ describe('CouponFormDrawer', () => {
 
         await userEvent.selectOptions(scopeSelect, 'organisation');
 
-        expect(screen.getByPlaceholderText('Galerie-Gruppen-ID')).toBeInTheDocument();
+        // PR-06 regression: organisation must not offer the gallery-group placeholder.
+        expect(screen.getByPlaceholderText('Organisations-ID')).toBeInTheDocument();
+        expect(screen.getByLabelText('Organisations-ID')).toBeInTheDocument();
+        expect(screen.getByText(/Organisationsübersicht/)).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('Galerie-Gruppen-ID')).not.toBeInTheDocument();
     });
 
     it('organisation option appears in scope dropdown', () => {
@@ -99,15 +103,13 @@ describe('CouponFormDrawer', () => {
         await userEvent.selectOptions(selects[0], 'fixed');
         await userEvent.selectOptions(selects[1], 'global');
 
-        const spinbuttons = screen.getAllByRole('spinbutton');
-        const valueInput = spinbuttons.find(
-            input => input.getAttribute('step') === '0.01',
-        );
-        expect(valueInput).toBeDefined();
-        await userEvent.clear(valueInput!);
-        await userEvent.type(valueInput!, '25');
+        // PR-04: the money field is a labelled German text input, not a spinbutton.
+        const valueInput = screen.getByLabelText('Betrag in €');
+        await userEvent.clear(valueInput);
+        await userEvent.type(valueInput, '25');
 
         // Fill optional number fields to prevent NaN validation errors from valueAsNumber
+        const spinbuttons = screen.getAllByRole('spinbutton');
         const maxGlobalInput = spinbuttons.find(
             input => input.getAttribute('name') === 'max_uses_global',
         );
@@ -151,9 +153,7 @@ describe('CouponFormDrawer', () => {
         await userEvent.type(screen.getByPlaceholderText('z.B. SOMMER2026'), 'FIXEDX');
         const selects = screen.getAllByRole('combobox');
         await userEvent.selectOptions(selects[0], 'fixed');
-        const valueInput = screen.getAllByRole('spinbutton').find(
-            input => input.getAttribute('step') === '0.01',
-        )!;
+        const valueInput = screen.getByLabelText('Betrag in €');
         await userEvent.clear(valueInput);
         await userEvent.type(valueInput, '15');
         await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -169,9 +169,7 @@ describe('CouponFormDrawer', () => {
         await userEvent.type(screen.getByPlaceholderText('z.B. SOMMER2026'), 'PERCENTX');
         const percentSelects = screen.getAllByRole('combobox');
         await userEvent.selectOptions(percentSelects[0], 'percentage');
-        const percentInput = screen.getAllByRole('spinbutton').find(
-            input => input.getAttribute('step') === '0.01',
-        )!;
+        const percentInput = screen.getByLabelText('Prozent');
         await userEvent.clear(percentInput);
         await userEvent.type(percentInput, '15');
         await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -199,10 +197,9 @@ describe('CouponFormDrawer', () => {
             active: true,
             used_count: 0,
         });
-        const valueInput = screen.getAllByRole('spinbutton').find(
-            input => input.getAttribute('step') === '0.01',
-        )!;
-        expect(valueInput).toHaveValue(10);
+        // PR-04: prefill is German euro text, not a float number input.
+        const valueInput = screen.getByLabelText('Betrag in €');
+        expect(valueInput).toHaveValue('10,00');
         await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
         expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({value: 1000}));
@@ -218,10 +215,8 @@ describe('CouponFormDrawer', () => {
             active: true,
             used_count: 0,
         });
-        const percentInput = screen.getAllByRole('spinbutton').find(
-            input => input.getAttribute('step') === '0.01',
-        )!;
-        expect(percentInput).toHaveValue(15);
+        const percentInput = screen.getByLabelText('Prozent');
+        expect(percentInput).toHaveValue('15,00');
     });
 
     /**
@@ -258,8 +253,8 @@ describe('CouponFormDrawer', () => {
             active: true,
             used_count: 0,
         });
-        const priceInput = screen.getByPlaceholderText('z.B. 40');
-        expect(priceInput).toHaveValue(40);
+        const priceInput = screen.getByLabelText('Festpreis in € (Y)');
+        expect(priceInput).toHaveValue('40,00');
         await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
         expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -483,11 +478,46 @@ describe('CouponFormDrawer', () => {
 
         const codeInput = screen.getByPlaceholderText('z.B. SOMMER2026');
         await userEvent.type(codeInput, 'KEEPSOPEN');
+        // PR-05: value is required now, so a valid amount must be present for
+        // the save to reach onSave at all.
+        await userEvent.type(screen.getByLabelText('Betrag in €'), '10');
 
         await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByPlaceholderText('z.B. SOMMER2026')).toHaveValue('KEEPSOPEN');
+    });
+
+    // PR-05 regression: percent >100 and a missing scope target are blocked
+    // at the field with a German message, not by an English server 422.
+    it('blocks a percentage above 100 at the field', async () => {
+        renderDrawer();
+        await userEvent.type(screen.getByPlaceholderText('z.B. SOMMER2026'), 'TOOMUCH');
+        await userEvent.selectOptions(screen.getAllByRole('combobox')[0], 'percentage');
+        await userEvent.type(screen.getByLabelText('Prozent'), '150');
+        await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+        await waitFor(() => expect(screen.getByText('Prozent darf maximal 100 sein')).toBeInTheDocument());
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('blocks a scope that requires a target when the ID is empty', async () => {
+        renderDrawer();
+        await userEvent.type(screen.getByPlaceholderText('z.B. SOMMER2026'), 'NOTARGET');
+        await userEvent.type(screen.getByLabelText('Betrag in €'), '10');
+        await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'organisation');
+        await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+        await waitFor(() => expect(screen.getByText('Ziel-ID ist für diesen Geltungsbereich erforderlich')).toBeInTheDocument());
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    // PR-04 regression: a German thousands amount parses digit-wise.
+    it('parses a German thousands amount into whole cents', async () => {
+        renderDrawer();
+        await userEvent.type(screen.getByPlaceholderText('z.B. SOMMER2026'), 'THOUSAND');
+        await userEvent.type(screen.getByLabelText('Betrag in €'), '1.234,56');
+        await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+        await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ value: 123456 }));
     });
 });

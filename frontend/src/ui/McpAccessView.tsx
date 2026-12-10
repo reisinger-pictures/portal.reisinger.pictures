@@ -10,6 +10,7 @@ import { copyTextToClipboard } from '../logic/modelContactSheet';
 import {
     canRevealMcpToken,
     formatMcpRelativeTime,
+    isMcpTokenExpired,
     maskMcpIp,
     mcpScopesWithinCatalog,
     mcpTtlDaysFromSelect,
@@ -366,10 +367,16 @@ export default function McpAccessView() {
                                             </span>
                                         )}
                                     </div>
+                                    {/* KZ-10: the URL alone does not answer „what now?“ */}
+                                    <ol className="list-decimal list-inside space-y-1 mt-4 text-sm" data-testid="mcp-create-result-next-steps">
+                                        <li><Trans>URL kopieren (Button oben).</Trans></li>
+                                        <li><Trans>Im KI-Client als MCP-Server beziehungsweise Connector eintragen.</Trans></li>
+                                        <li><Trans>Verbindung testen – danach erscheint hier die letzte Nutzung.</Trans></li>
+                                    </ol>
                                     <div className="flex flex-wrap gap-2 mt-4">
                                         <button
                                             type="button"
-                                            className="btn btn-outline"
+                                            className="btn min-h-11 btn-outline"
                                             onClick={() => setResult(null)}
                                         >
                                             <Trans>Verstanden, ausblenden</Trans>
@@ -395,6 +402,7 @@ export default function McpAccessView() {
                                     <ul className="divide-y divide-base-300">
                                         {tokens.map(token => {
                                             const tokenName = token.name;
+                                            const tokenExpired = isMcpTokenExpired(token);
                                             const lastUsed = formatMcpRelativeTime(token.last_used_at);
                                             const maskedIp = maskMcpIp(token.last_used_ip_masked);
                                             return (
@@ -429,19 +437,21 @@ export default function McpAccessView() {
                                                             : <Trans>Keine</Trans>}
                                                     </p>
                                                     <p className="text-sm opacity-70">
-                                                        <Trans>Gültig bis:</Trans> {formatMcpDate(token.expires_at)}
+                                                        <Trans>Gültig bis:</Trans> {token.expires_at ? formatMcpDate(token.expires_at) : <Trans>Kein Ablauf</Trans>}
                                                     </p>
                                                 </div>
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    <span className={`badge ${token.revoked_at ? 'badge-error' : 'badge-success'}`}>
-                                                        {token.revoked_at ? <Trans>Widerrufen</Trans> : <Trans>Aktiv</Trans>}
+                                                {/* KZ-09/KZ-11: actions wrap on narrow screens at
+                                                    44px; an expired token reads as such, not „Aktiv“. */}
+                                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                                    <span className={`badge ${token.revoked_at ? 'badge-error' : tokenExpired ? 'badge-warning' : 'badge-success'}`}>
+                                                        {token.revoked_at ? <Trans>Widerrufen</Trans> : tokenExpired ? <Trans>Abgelaufen</Trans> : <Trans>Aktiv</Trans>}
                                                     </span>
                                                     {!token.revoked_at && (
                                                         <>
                                                             {canRevealMcpToken(token) && (
                                                                 <button
                                                                     type="button"
-                                                                    className="btn btn-sm btn-outline"
+                                                                    className="btn min-h-11 btn-outline"
                                                                     disabled={isRevealing}
                                                                     aria-label={t`URL von ${tokenName} anzeigen`}
                                                                     onClick={() => handleReveal(token)}
@@ -451,7 +461,7 @@ export default function McpAccessView() {
                                                             )}
                                                             <button
                                                                 type="button"
-                                                                className="btn btn-sm btn-outline"
+                                                                className="btn min-h-11 btn-outline"
                                                                 aria-label={t`Zugang ${tokenName} bearbeiten`}
                                                                 onClick={() => openEdit(token)}
                                                             >
@@ -459,7 +469,7 @@ export default function McpAccessView() {
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                className="btn btn-sm btn-error"
+                                                                className="btn min-h-11 btn-error"
                                                                 aria-label={t`Zugang ${tokenName} widerrufen`}
                                                                 onClick={() => {
                                                                     setEditingToken(null);

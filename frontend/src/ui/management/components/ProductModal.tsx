@@ -1,17 +1,42 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Product } from '../../../api';
 import ModalDialogShell from '../../components/ModalDialogShell';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 
+// PR-04/PR-05: the value is typed as German text (comma decimal, thousands
+// dot) and parsed digit-wise into whole cents — for `discount_percent` the
+// stored unit is percent-hundredths, which the same German decimal yields.
+// The percent bound (max 100) is enforced here at the field, not by an
+// English server error after saving.
 const createProductSchema = () => z.object({
     type: z.enum(['item', 'discount_fixed', 'discount_percent']),
     name: z.string().min(1, t`Name ist erforderlich`),
     description: z.string().optional(),
-    price: z.number().min(0, t`Wert muss positiv sein`)
+    price: z
+        .string()
+        .refine((raw) => parseGermanEuroCents(raw) !== null, {
+            message: t`Bitte einen gültigen Wert eingeben (z. B. 12,50)`,
+        }),
+}).superRefine((val, ctx) => {
+    const parsed = parseGermanEuroCents(val.price);
+    if (parsed === null || parsed < 0) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['price'],
+            message: t`Wert muss positiv sein`,
+        });
+    } else if (val.type === 'discount_percent' && parsed > 10000) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['price'],
+            message: t`Prozent darf maximal 100 sein`,
+        });
+    }
 });
 
 type ProductFormValues = z.infer<ReturnType<typeof createProductSchema>>;
@@ -29,9 +54,10 @@ interface Props {
 export default function ProductModal({ isOpen, onClose, editingProduct: product, onSave }: Props) {
     "use no memo";
     const productSchema = createProductSchema();
-    const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<ProductFormValues>({
+    const { register, handleSubmit, reset, control, formState: { errors, isSubmitting, isDirty } } = useForm<ProductFormValues>({
         resolver: zodResolver(productSchema)
     });
+    const watchType = useWatch({ control, name: 'type' });
 
     useEffect(() => {
         if (isOpen) {
@@ -39,14 +65,15 @@ export default function ProductModal({ isOpen, onClose, editingProduct: product,
                 type: product?.type || 'item',
                 name: product?.name || '',
                 description: product?.description || '',
-                price: product ? product.price / 100 : 0
+                // Stored cents (or percent-hundredths) read back as German text.
+                price: product ? formatGermanEuroInput(product.price) : ''
             });
         }
     }, [isOpen, product, reset]);
 
     const onSubmit = async (data: ProductFormValues) => {
         try {
-            await onSave({ ...data, price: Math.round(Number(data.price) * 100) });
+            await onSave({ ...data, price: parseGermanEuroCents(data.price) ?? 0 });
             onClose();
         } catch {
             // The parent reports the API error; keep the entered values and modal open.
@@ -77,25 +104,49 @@ export default function ProductModal({ isOpen, onClose, editingProduct: product,
                     entirely and is rendered by the shared footer. */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>Typ</Trans></span></label>
-                        <select required {...register('type')} className="select select-bordered">
+                        <label htmlFor="product-type" className="label"><span className="label-text font-bold"><Trans>Typ</Trans></span></label>
+                        <select id="product-type" required {...register('type')} className="select select-bordered">
                             <option value="item"><Trans>Leistung / Produkt</Trans></option>
                             <option value="discount_fixed"><Trans>Rabatt (Fixbetrag in €)</Trans></option>
                             <option value="discount_percent"><Trans>Rabatt (Prozentual in %)</Trans></option>
                         </select>
                     </div>
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>Titel / Name</Trans></span></label>
-                        <input required type="text" {...register('name')} className={`input input-bordered ${errors.name ? 'input-error' : ''}`} />
-                        {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
+                        <label htmlFor="product-name" className="label"><span className="label-text font-bold"><Trans>Titel / Name</Trans></span></label>
+                        <input
+                            id="product-name"
+                            required
+                            type="text"
+                            {...register('name')}
+                            aria-invalid={errors.name ? true : undefined}
+                            aria-describedby={errors.name ? 'product-name-error' : undefined}
+                            className={`input input-bordered ${errors.name ? 'input-error' : ''}`}
+                        />
+                        {errors.name && <span id="product-name-error" role="alert" className="text-error text-xs mt-1">{errors.name.message}</span>}
                     </div>
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>Zusatzbeschreibung</Trans></span></label>
-                        <input type="text" {...register('description')} className="input input-bordered" />
+                        <label htmlFor="product-description" className="label"><span className="label-text font-bold"><Trans>Zusatzbeschreibung</Trans></span></label>
+                        <input id="product-description" type="text" {...register('description')} className="input input-bordered" />
                     </div>
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>Standard-Wert</Trans></span></label>
-                        <input required type="number" step="0.01" min="0" {...register('price', { valueAsNumber: true })} className={`input input-bordered font-mono ${errors.price ? 'input-error' : ''}`} />
+                        <label htmlFor="product-price" className="label"><span className="label-text font-bold"><Trans>Standard-Wert</Trans></span></label>
+                        <input
+                            id="product-price"
+                            required
+                            type="text"
+                            inputMode="decimal"
+                            {...register('price')}
+                            aria-invalid={errors.price ? true : undefined}
+                            aria-describedby={errors.price ? 'product-price-error' : 'product-price-hint'}
+                            className={`input input-bordered font-mono ${errors.price ? 'input-error' : ''}`}
+                            placeholder={watchType === 'discount_percent' ? t`z.B. 12,50 %` : t`z.B. 12,50 €`}
+                        />
+                        <span id="product-price-hint" className="text-xs opacity-60 mt-1">
+                            {watchType === 'discount_percent'
+                                ? <Trans>Prozentualer Rabatt in % (max. 100)</Trans>
+                                : <Trans>Betrag in €</Trans>}
+                        </span>
+                        {errors.price && <span id="product-price-error" role="alert" className="text-error text-xs mt-1">{errors.price.message}</span>}
                     </div>
                 </div>
         </ModalDialogShell>

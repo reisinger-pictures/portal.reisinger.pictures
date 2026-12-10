@@ -19,6 +19,11 @@ interface PaginatedCoupons {
     total: number;
 }
 
+/** PR-09: the delete action is named after its coupon code. */
+const deleteCouponLabel = (code: string): string => {
+    return t`Coupon ${code} löschen`;
+};
+
 const couponTypeLabel = (type: Coupon['type']): string => {
     switch (type) {
         case 'fixed':
@@ -149,7 +154,7 @@ export default function GalleryCouponsTab({ galleryId }: Props) {
                         ? <Trans>Keine Coupons für diese Galerie.</Trans>
                         : t`${couponsLength} Coupon${couponsPlural} für diese Galerie`}
                 </div>
-                <button className="btn btn-primary btn-sm" onClick={openCreate}>
+                <button className="btn btn-primary btn-sm min-h-11" onClick={openCreate}>
                     <span className="iconify mdi--plus"></span>
                     <Trans>Coupon hinzufügen</Trans>
                 </button>
@@ -187,7 +192,8 @@ export default function GalleryCouponsTab({ galleryId }: Props) {
                                 </td>
                                 <td className="text-right">
                                     <button
-                                        className="btn btn-ghost btn-xs btn-square text-error"
+                                        aria-label={deleteCouponLabel(coupon.code)}
+                                        className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 text-error"
                                         title={
                                             !user?.is_admin && !user?.is_super_admin && coupon.used_count > 0
                                                 ? t`Löschen nicht möglich (bereits verwendet)`

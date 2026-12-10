@@ -19,7 +19,7 @@ import {
 export function useProjectPdfDrop(onExtracted: (data: ExtractedData) => void) {
     const {isExtracting, processPdfFile, handleFileUpload} = usePdfExtraction(onExtracted, {
         mapping: 'full',
-        successMessage: t`Angebot erkannt – Felder vorbefüllt`,
+        successMessage: t`Angebot erkannt – Kundenname und E-Mail vorbefüllt (neues Projekt in „Angebot“ prüfen)`,
     });
 
     const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({

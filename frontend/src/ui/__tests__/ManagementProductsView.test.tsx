@@ -8,6 +8,7 @@ import ManagementProductsView from '../management/ManagementProductsView';
 const PRODUCTS = [
     {id: 'p1', type: 'item', name: 'Teilstunde', description: 'Alt 1', price: 10000},
     {id: 'p2', type: 'item', name: 'Zusatzstunde', description: 'Alt 2', price: 20000},
+    {id: 'p3', type: 'discount_fixed', name: 'Stammkundenrabatt', description: 'Alt 3', price: 2500},
 ];
 
 const {apiMutateMock, showToastMock} = vi.hoisted(() => ({
@@ -34,11 +35,11 @@ describe('ManagementProductsView batch save (PR-03)', () => {
         vi.clearAllMocks();
     });
 
-    function renderView() {
+    function renderView(confirm = vi.fn().mockResolvedValue(true)) {
         return renderWithProviders(
             <UIContext.Provider value={{
                 showToast: showToastMock,
-                confirm: vi.fn().mockResolvedValue(true),
+                confirm,
                 hasUnsavedChanges: false,
                 setUnsavedChanges: vi.fn(),
             }}>
@@ -97,6 +98,57 @@ describe('ManagementProductsView batch save (PR-03)', () => {
         await waitFor(() => {
             expect(showToastMock).toHaveBeenCalledWith('success', 'Einträge erfolgreich aktualisiert');
         });
-        await waitFor(() => expect(screen.getByRole('button', {name: /Batch Edit/})).toBeInTheDocument());
+        // Two tables (items and discounts) now render their own batch toggle.
+        await waitFor(() => expect(screen.getAllByRole('button', {name: /Batch Edit/}).length).toBe(2));
+    });
+
+    // PR-11: grouping by type — items under Leistungen, discounts under Rabatte.
+    it('groups items and discounts into their own tables', () => {
+        renderView();
+        expect(screen.getByText('Leistungen & Produkte')).toBeInTheDocument();
+        expect(screen.getByText('Rabatte & Abzüge')).toBeInTheDocument();
+        expect(screen.getAllByText('Teilstunde').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Stammkundenrabatt').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Stammkundenrabatt').length).toBeGreaterThan(0);
+    });
+
+    // PR-11: deleting asks first and then calls DELETE for that product.
+    it('deletes a product only after confirmation', async () => {
+        apiMutateMock.mockResolvedValue({});
+        const confirm = vi.fn().mockResolvedValue(true);
+        renderView(confirm);
+
+        await userEvent.click(screen.getAllByRole('button', {name: 'Löschen: Teilstunde'})[0]);
+
+        await waitFor(() => expect(confirm).toHaveBeenCalled());
+        await waitFor(() => expect(apiMutateMock).toHaveBeenCalledWith('/api/management/products/p1', 'DELETE'));
+        expect(showToastMock).toHaveBeenCalledWith('success', 'Eintrag gelöscht');
+    });
+
+    it('does not delete when the confirmation is declined', async () => {
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderView(confirm);
+
+        await userEvent.click(screen.getAllByRole('button', {name: 'Löschen: Teilstunde'})[0]);
+
+        await waitFor(() => expect(confirm).toHaveBeenCalled());
+        expect(apiMutateMock).not.toHaveBeenCalledWith('/api/management/products/p1', 'DELETE');
+    });
+
+    // PR-11/PR-04: creating via the modal sends whole cents parsed from German text.
+    it('creates a product with the parsed German price', async () => {
+        apiMutateMock.mockResolvedValue({});
+        renderView();
+
+        await userEvent.click(screen.getByRole('button', {name: /Neuer Eintrag/}));
+        await userEvent.type(screen.getByLabelText('Titel / Name'), 'Neue Leistung');
+        await userEvent.type(screen.getByLabelText(/Standard-Wert/), '1.234,56');
+        await userEvent.click(screen.getByRole('button', {name: 'Speichern'}));
+
+        await waitFor(() => expect(apiMutateMock).toHaveBeenCalledWith(
+            '/api/management/products',
+            'POST',
+            expect.objectContaining({name: 'Neue Leistung', price: 123456}),
+        ));
     });
 });

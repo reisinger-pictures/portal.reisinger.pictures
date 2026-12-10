@@ -11,7 +11,9 @@ export class UploadHelper {
     }
 
     async uploadSampleImage() {
-        const fileInput = this.page.locator('input[type="file"].file-input').first();
+        // GA-04: the gallery picker is a labelled button driving a visually
+        // hidden input inside <main> — scope to the landmark (D-10).
+        const fileInput = this.page.getByRole('main').locator('input[type="file"]').first();
         const sampleImagePath = path.resolve(process.cwd(), '../backend/tests/Fixtures/sample.jpg');
 
         // Nutzt den NetworkHelper, um auf das Ende des Upload-Requests zu warten

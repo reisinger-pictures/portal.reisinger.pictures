@@ -162,6 +162,15 @@ link, and a superseded — possibly leaked — link must stop working), and the
 token is **consumed on successful reset** (`resetPassword()` deletes the row).
 Lifetime remains `config('auth.passwords.users.expire')` (60 minutes).
 
+The public reset form is inside a `<main>` landmark, uses associated labels,
+and sets `autocomplete="new-password"` on both password fields. Field
+validation is connected to its input with `aria-invalid` and
+`aria-describedby`. When a submitted token is rejected as invalid or expired
+(HTTP 400), the form is replaced by a recovery card that offers a new reset
+request and a route back to login; it must not invite repeated submission of
+the dead token. A reset URL missing its token or email shows the same recovery
+options and explains that a mailed personal link is required.
+
 On top of the route throttle, a stricter budget counts **every** well-formed
 request per `(normalised e-mail, IP)` before any account lookup —
 `config('auth.password_reset_request.max_per_window')` (default **3** per

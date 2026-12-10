@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Photo } from '../../../logic/useGallery';
 
 export interface DaisyUIRatingBridgeProps {
@@ -20,8 +21,23 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
     const currentRating = Number(photo.rating) || 0;
     const photoLabel = photo.title || photo.filename || photo.id;
 
+    // FS-13: visible "saved" feedback after rating/commenting instead of the
+    // placeholder's unverifiable promise; the keyboard hint explains the
+    // 0–5 shortcut that used to exist only as a hover title.
+    const [saved, setSaved] = useState(false);
+    const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => {
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    }, []);
+    const markSaved = () => {
+        setSaved(true);
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
+    };
+
     const handleRatingClick = (rating: number) => {
         ratePhoto(photo.id, rating, comment);
+        markSaved();
     };
 
     return (
@@ -50,15 +66,24 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
                 </div>
             </div>
 
+            <p className="hidden md:block text-xs text-muted pointer-events-none">
+                <Trans>Tasten 1–5: bewerten und weiter · 0: Auswahl zurücksetzen</Trans>
+            </p>
+            {saved && (
+                <p role="status" className="text-xs text-success pointer-events-none">
+                    <Trans>Gespeichert</Trans>
+                </p>
+            )}
+
             <label htmlFor={`lightbox-comment-${photo.id}`} className="sr-only">{t`Kommentar für ${photoLabel}`}</label>
             <input
                 id={`lightbox-comment-${photo.id}`}
                 type="text"
                 className="input input-bordered w-full bg-base-100/90 backdrop-blur-md shadow-2xl pointer-events-auto text-center placeholder-base-content/50 border-base-content/10"
-                placeholder={t`Kommentar hinzufügen... (Speichert automatisch)`}
+                placeholder={t`Kommentar hinzufügen...`}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                onBlur={() => { if (comment !== (photo.comment || '')) ratePhoto(photo.id, currentRating, comment); }}
+                onBlur={() => { if (comment !== (photo.comment || '')) { ratePhoto(photo.id, currentRating, comment); markSaved(); } }}
                 onKeyDown={(e) => {
                     e.stopPropagation();
                     if(e.key === 'Enter') e.currentTarget.blur();

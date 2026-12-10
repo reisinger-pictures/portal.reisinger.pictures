@@ -7,13 +7,17 @@ import {z} from 'zod';
 import {useBillingDetails} from '../../../logic/useLicenseTerms';
 import {usePermissions} from '../../../logic/usePermissions';
 import {useUI} from '../../components/UIContext';
+import {IBAN_MAX_LENGTH, isValidIban} from '../../../logic/iban';
 
-// IBAN: AT/DE format, basic structural check (country + checksum + alphanumerics), spaces allowed.
-const ibanRegex = /^(AT|DE)\d{2}[ ]?(\d{4}[ ]?){4,7}\d{0,4}$/i;
-
+// PJ-05: the old rule only checked the shape (two digits + groups of four),
+// so a wrong check digit reached the invoice PDF. `isValidIban` enforces the
+// country length (AT 20, DE 22) and the ISO 13616 mod-97 checksum.
 const createBillingDetailsSchema = () => z.object({
     bank_holder: z.string().min(2, t`Mindestens 2 Zeichen`),
-    bank_iban: z.string().regex(ibanRegex, t`Ungültige IBAN (AT/DE)`).max(42),
+    bank_iban: z
+        .string()
+        .max(IBAN_MAX_LENGTH, t`Ungültige IBAN (AT/DE)`)
+        .refine(isValidIban, t`Ungültige IBAN (AT/DE)`),
     bank_bic: z.string().max(12).optional().or(z.literal('')),
     company_street: z.string().min(2, t`Mindestens 2 Zeichen`),
     company_zip: z.string().min(3, t`Mindestens 3 Zeichen`),
@@ -104,49 +108,66 @@ export default function BillingDetailsCard() {
                 <form onSubmit={handleSubmit(onSubmit)} noValidate>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div className="form-control md:col-span-2">
-                            <label className="label"><span className="label-text font-bold"><Trans>Firmenname / Kontoinhaber</Trans></span></label>
-                            <input type="text"
-                                   className="input input-bordered"
+                            <label htmlFor="billing-bank-holder" className="label"><span className="label-text font-bold"><Trans>Firmenname / Kontoinhaber</Trans></span></label>
+                            <input id="billing-bank-holder"
+                                   type="text"
+                                   className={`input input-bordered ${errors.bank_holder ? 'input-error' : ''}`}
                                    placeholder={t`Name des Inhabers`}
                                    disabled={!canEdit}
                                    required
+                                   aria-invalid={errors.bank_holder ? true : undefined}
+                                   aria-describedby={errors.bank_holder ? 'billing-bank-holder-error' : undefined}
                                    {...register('bank_holder')} />
+                            {errors.bank_holder && <span id="billing-bank-holder-error" role="alert" className="text-error text-xs mt-1">{errors.bank_holder.message}</span>}
                         </div>
 
                         <div className="form-control md:col-span-2">
-                            <label className="label"><span className="label-text font-bold"><Trans>Straße & Hausnummer</Trans></span></label>
-                            <input type="text"
-                                   className="input input-bordered"
+                            <label htmlFor="billing-company-street" className="label"><span className="label-text font-bold"><Trans>Straße & Hausnummer</Trans></span></label>
+                            <input id="billing-company-street"
+                                   type="text"
+                                   className={`input input-bordered ${errors.company_street ? 'input-error' : ''}`}
                                    placeholder={t`Musterstraße 1`}
                                    disabled={!canEdit}
                                    required
+                                   aria-invalid={errors.company_street ? true : undefined}
+                                   aria-describedby={errors.company_street ? 'billing-company-street-error' : undefined}
                                    {...register('company_street')} />
+                            {errors.company_street && <span id="billing-company-street-error" role="alert" className="text-error text-xs mt-1">{errors.company_street.message}</span>}
                         </div>
 
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:col-span-2 w-full">
                             <div className="form-control sm:col-span-1">
-                                <label className="label"><span className="label-text font-bold">PLZ</span></label>
-                                <input type="text"
-                                       className="input input-bordered w-full"
+                                <label htmlFor="billing-company-zip" className="label"><span className="label-text font-bold">PLZ</span></label>
+                                <input id="billing-company-zip"
+                                       type="text"
+                                       className={`input input-bordered w-full ${errors.company_zip ? 'input-error' : ''}`}
                                        placeholder="4020"
                                        disabled={!canEdit}
                                        required
+                                       aria-invalid={errors.company_zip ? true : undefined}
+                                       aria-describedby={errors.company_zip ? 'billing-company-zip-error' : undefined}
                                        {...register('company_zip')} />
+                                {errors.company_zip && <span id="billing-company-zip-error" role="alert" className="text-error text-xs mt-1">{errors.company_zip.message}</span>}
                             </div>
                             <div className="form-control sm:col-span-2">
-                                <label className="label"><span className="label-text font-bold">Stadt</span></label>
-                                <input type="text"
-                                       className="input input-bordered w-full"
+                                <label htmlFor="billing-company-city" className="label"><span className="label-text font-bold">Stadt</span></label>
+                                <input id="billing-company-city"
+                                       type="text"
+                                       className={`input input-bordered w-full ${errors.company_city ? 'input-error' : ''}`}
                                        placeholder={t`Linz`}
                                        disabled={!canEdit}
                                        required
+                                       aria-invalid={errors.company_city ? true : undefined}
+                                       aria-describedby={errors.company_city ? 'billing-company-city-error' : undefined}
                                        {...register('company_city')} />
+                                {errors.company_city && <span id="billing-company-city-error" role="alert" className="text-error text-xs mt-1">{errors.company_city.message}</span>}
                             </div>
                         </div>
 
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold">Land</span></label>
-                            <input type="text"
+                            <label htmlFor="billing-company-country" className="label"><span className="label-text font-bold">Land</span></label>
+                            <input id="billing-company-country"
+                                   type="text"
                                    className="input input-bordered"
                                    placeholder={t`Österreich`}
                                    disabled={!canEdit}
@@ -154,13 +175,16 @@ export default function BillingDetailsCard() {
                         </div>
 
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>E-Mail für Rückfragen</Trans></span></label>
-                            <input type="email"
-                                   className="input input-bordered"
+                            <label htmlFor="billing-company-email" className="label"><span className="label-text font-bold"><Trans>E-Mail für Rückfragen</Trans></span></label>
+                            <input id="billing-company-email"
+                                   type="email"
+                                   className={`input input-bordered ${errors.company_email ? 'input-error' : ''}`}
                                    placeholder="hello@reisinger.pictures"
                                    disabled={!canEdit}
+                                   aria-invalid={errors.company_email ? true : undefined}
+                                   aria-describedby={errors.company_email ? 'billing-company-email-error' : undefined}
                                    {...register('company_email')} />
-                            {errors.company_email && <span className="text-error text-xs mt-1">{errors.company_email.message}</span>}
+                            {errors.company_email && <span id="billing-company-email-error" role="alert" className="text-error text-xs mt-1">{errors.company_email.message}</span>}
                         </div>
                     </div>
 
@@ -168,18 +192,22 @@ export default function BillingDetailsCard() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold">IBAN</span></label>
-                            <input type="text"
-                                   className="input input-bordered font-mono"
+                            <label htmlFor="billing-bank-iban" className="label"><span className="label-text font-bold">IBAN</span></label>
+                            <input id="billing-bank-iban"
+                                   type="text"
+                                   className={`input input-bordered font-mono ${errors.bank_iban ? 'input-error' : ''}`}
                                    placeholder={t`AT...`}
                                    disabled={!canEdit}
                                    required
+                                   aria-invalid={errors.bank_iban ? true : undefined}
+                                   aria-describedby={errors.bank_iban ? 'billing-bank-iban-error' : undefined}
                                    {...register('bank_iban')} />
-                            {errors.bank_iban && <span className="text-error text-xs mt-1">{errors.bank_iban.message}</span>}
+                            {errors.bank_iban && <span id="billing-bank-iban-error" role="alert" className="text-error text-xs mt-1">{errors.bank_iban.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold">BIC</span></label>
-                            <input type="text"
+                            <label htmlFor="billing-bank-bic" className="label"><span className="label-text font-bold">BIC</span></label>
+                            <input id="billing-bank-bic"
+                                   type="text"
                                    className="input input-bordered font-mono"
                                    placeholder={t`BIC`}
                                    disabled={!canEdit}
@@ -191,44 +219,52 @@ export default function BillingDetailsCard() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Steuernummer</Trans></span></label>
-                            <input type="text"
+                            <label htmlFor="billing-steuernummer" className="label"><span className="label-text font-bold"><Trans>Steuernummer</Trans></span></label>
+                            <input id="billing-steuernummer"
+                                   type="text"
                                    className="input input-bordered"
                                    placeholder={t`z. B. 12/345/67890`}
                                    disabled={!canEdit}
                                    {...register('steuernummer')} />
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Finanzamt</Trans></span></label>
-                            <input type="text"
+                            <label htmlFor="billing-finanzamt" className="label"><span className="label-text font-bold"><Trans>Finanzamt</Trans></span></label>
+                            <input id="billing-finanzamt"
+                                   type="text"
                                    className="input input-bordered"
                                    placeholder={t`Zuständiges Finanzamt`}
                                    disabled={!canEdit}
                                    {...register('finanzamt')} />
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>UID-Nummer</Trans></span></label>
-                            <input type="text"
+                            <label htmlFor="billing-uid" className="label"><span className="label-text font-bold"><Trans>UID-Nummer</Trans></span></label>
+                            <input id="billing-uid"
+                                   type="text"
                                    className="input input-bordered"
                                    placeholder={t`ATU...`}
                                    disabled={!canEdit}
                                    {...register('uid')} />
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Rechtsform</Trans></span></label>
-                            <input type="text"
+                            <label htmlFor="billing-rechtsform" className="label"><span className="label-text font-bold"><Trans>Rechtsform</Trans></span></label>
+                            <input id="billing-rechtsform"
+                                   type="text"
                                    className="input input-bordered"
                                    placeholder={t`z. B. Einzelunternehmen`}
                                    disabled={!canEdit}
                                    {...register('rechtsform')} />
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Branchenkennzahl</Trans></span></label>
-                            <input type="text"
-                                   className="input input-bordered"
+                            <label htmlFor="billing-branchenkennzahl" className="label"><span className="label-text font-bold"><Trans>Branchenkennzahl</Trans></span></label>
+                            <input id="billing-branchenkennzahl"
+                                   type="text"
+                                   className={`input input-bordered ${errors.branchenkennzahl ? 'input-error' : ''}`}
                                    placeholder={t`z. B. 742`}
                                    disabled={!canEdit}
+                                   aria-invalid={errors.branchenkennzahl ? true : undefined}
+                                   aria-describedby={errors.branchenkennzahl ? 'billing-branchenkennzahl-error' : undefined}
                                    {...register('branchenkennzahl')} />
+                            {errors.branchenkennzahl && <span id="billing-branchenkennzahl-error" role="alert" className="text-error text-xs mt-1">{errors.branchenkennzahl.message}</span>}
                         </div>
                     </div>
 

@@ -56,7 +56,16 @@ function uploadPage(settle: () => Promise<Response>) {
         filter: () => ({ first: () => ({}) }),
     });
     const waitForResponse = vi.fn(settle);
-    return { page: { locator, waitForResponse } as unknown as Page, fileInput, waitForResponse };
+    // UploadHelper scopes the field to the <main> landmark (D-10), so the fake
+    // page needs that same two-step shape: getByRole('main').locator(...).
+    const main = { locator };
+    const getByRole = vi.fn().mockReturnValue(main);
+    return {
+        page: { getByRole, locator, waitForResponse } as unknown as Page,
+        fileInput,
+        waitForResponse,
+        getByRole,
+    };
 }
 
 /** Run the upload and hand back the failure, whatever shape it arrives in. */

@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useUI } from '../../components/UIContext';
 import ModalDialogShell from '../../components/ModalDialogShell';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 
 export interface Coupon {
     id?: number;
@@ -35,10 +36,7 @@ const createCouponSchema = () => z.object({
         .min(1, t`Code ist erforderlich`)
         .max(50, t`Code darf maximal 50 Zeichen lang sein`),
     type: z.enum(['fixed', 'percentage', 'photo_package']),
-    value: z
-        .number(t`Wert muss eine Zahl sein`)
-        .min(0, t`Wert darf nicht negativ sein`)
-        .optional(),
+    value: z.string().optional(),
     max_items: z
         .number(t`Muss eine Zahl sein`)
         .min(1, t`Muss mindestens 1 sein`)
@@ -48,10 +46,7 @@ const createCouponSchema = () => z.object({
         .number(t`Muss eine Zahl sein`)
         .min(1, t`Muss mindestens 1 sein`)
         .optional(),
-    package_price_cents: z
-        .number(t`Muss eine Zahl sein`)
-        .min(0, t`Darf nicht negativ sein`)
-        .optional(),
+    package_price_cents: z.string().optional(),
     scope_type: z.enum(['global', 'gallery', 'meta_gallery', 'photographer', 'organisation']),
     scope_id: z.string().optional(),
     max_uses_global: z
@@ -65,6 +60,29 @@ const createCouponSchema = () => z.object({
     expires_at: z.string().optional(),
     active: z.boolean(),
 }).superRefine((val, ctx) => {
+    if (val.type !== 'photo_package') {
+        const valueCents = parseGermanEuroCents(val.value ?? '');
+        if (valueCents === null) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['value'],
+                message: t`Bitte einen gültigen Betrag eingeben (z. B. 12,50)`,
+            });
+        } else if (valueCents < 0) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['value'],
+                message: t`Wert darf nicht negativ sein`,
+            });
+        } else if (val.type === 'percentage' && valueCents > 10000) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['value'],
+                message: t`Prozent darf maximal 100 sein`,
+            });
+        }
+    }
+
     if (val.type === 'photo_package') {
         if (val.package_quantity == null || Number.isNaN(val.package_quantity) || val.package_quantity < 1) {
             ctx.addIssue({
@@ -73,19 +91,33 @@ const createCouponSchema = () => z.object({
                 message: t`Anzahl Fotos muss mindestens 1 sein`,
             });
         }
-        if (val.package_price_cents == null || Number.isNaN(val.package_price_cents) || val.package_price_cents < 0) {
+        const packagePriceCents = parseGermanEuroCents(val.package_price_cents ?? '');
+        if (packagePriceCents === null) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
                 path: ['package_price_cents'],
-                message: t`Festpreis darf nicht negativ sein`,
+                message: t`Bitte einen gültigen Betrag eingeben (z. B. 12,50)`,
+            });
+        } else if (packagePriceCents < 0) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['package_price_cents'],
+                message: t`Wert darf nicht negativ sein`,
             });
         }
+    }
+
+    if (SCOPE_REQUIRES_TARGET.has(val.scope_type) && !val.scope_id?.trim()) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['scope_id'],
+            message: t`Ziel-ID ist für diesen Geltungsbereich erforderlich`,
+        });
     }
 });
 
 // React Hook Form's `valueAsNumber` yields `NaN` (not `undefined`) for empty
-// number inputs, which `z.number().optional()` rejects. Map '' / null / NaN →
-// undefined so optional number fields stay truly optional.
+// number inputs. Map '' / null / NaN → undefined for optional count fields.
 const toOptionalNumber = (v: unknown): number | undefined =>
     v === '' || v == null || (typeof v === 'number' && Number.isNaN(v)) ? undefined : Number(v);
 
@@ -108,22 +140,26 @@ function toFormValues(coupon?: Coupon | null): CouponFormValues {
     return {
         code: coupon?.code ?? '',
         type: coupon?.type ?? 'fixed',
-        // The stored unit depends on `type`: cents for `fixed`, percent for
-        // `percentage`. Both are entered in the unit the admin reads (€ / %),
-        // and converted at the form boundary — see `onSubmit`. A single
-        // division here would be wrong for `percentage`, which is not money.
+        // Fixed coupons store cents; percentages store percentage points.
+        // Format both as German decimal text, using hundredths for the
+        // percentage input without treating that value as money.
         value: coupon?.value != null
-            ? (coupon.type === 'fixed' ? coupon.value / 100 : coupon.value)
-            : 0,
+            ? formatGermanEuroInput(
+                coupon.type === 'fixed'
+                    ? Math.trunc(coupon.value)
+                    : Math.round(coupon.value * 100),
+            )
+            : '',
         // CouponResource delivers null for unset optionals; the form schema
         // is `number|undefined`, and a hidden field (max_items/package_* for
         // a fixed coupon) has no error slot — a null there silently blocks
         // the whole save with no toast (CI 48598904888, expiry edit).
         max_items: coupon?.max_items ?? undefined,
         package_quantity: coupon?.package_quantity ?? undefined,
-        // Cents in, cents out: the form is the only place that knows this is
-        // an amount an admin types in euros.
-        package_price_cents: coupon?.package_price_cents != null ? coupon.package_price_cents / 100 : undefined,
+        // The API and database use cents; only the input displays German euros.
+        package_price_cents: coupon?.package_price_cents != null
+            ? formatGermanEuroInput(coupon.package_price_cents)
+            : '',
         scope_type: coupon?.scope_type ?? 'global',
         scope_id: coupon?.scope_id ?? '',
         max_uses_global: coupon?.max_uses_global ?? undefined,
@@ -175,6 +211,12 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
     const watchActive = useWatch({ control, name: 'active' });
 
     const valueLabel = (watchType ?? 'fixed') === 'percentage' ? t`Prozent` : t`Betrag in €`;
+    const scopeTargetLabel = watchScopeType === 'organisation' ? t`Organisations-ID` : t`Ziel-ID`;
+    const scopeTargetPlaceholder = watchScopeType === 'organisation'
+        ? t`Organisations-ID`
+        : watchScopeType === 'gallery'
+            ? t`Galerie-ID`
+            : t`Galerie-Gruppen-ID`;
     const showScopeTarget = watchScopeType !== undefined && SCOPE_REQUIRES_TARGET.has(watchScopeType);
     const showMaxItems = watchType === 'percentage';
     const showPackageFields = watchType === 'photo_package';
@@ -183,20 +225,20 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
         const payload: Partial<Coupon> = {
             code: data.code.trim(),
             type: data.type,
-            // The wire is cents (cents rule, AGENTS.md §5), so the euro the
-            // admin typed is converted here and nowhere else. For `percentage`
-            // the value passes through untouched — it is a percent, and
-            // multiplying it by 100 would turn 10 % into 1000 %.
-            value: data.value == null
-                ? undefined
-                : (data.type === 'fixed' ? Math.round(data.value * 100) : data.value),
+            // Money crosses the boundary as whole cents. Percentage text is
+            // parsed as hundredths, then converted to percentage points; it is
+            // not a monetary amount.
+            value: data.type === 'photo_package'
+                ? 0
+                : (() => {
+                    const parsed = parseGermanEuroCents(data.value ?? '');
+                    return data.type === 'fixed' ? parsed ?? 0 : (parsed ?? 0) / 100;
+                })(),
             max_items: data.max_items,
             package_quantity: data.package_quantity,
-            // Same boundary for the package price: euro in the field, cents on
-            // the wire. The backend no longer scales this value.
             package_price_cents: data.package_price_cents == null
                 ? undefined
-                : Math.round(data.package_price_cents * 100),
+                : parseGermanEuroCents(data.package_price_cents) ?? undefined,
             scope_type: data.scope_type,
             scope_id: emptyToUndefined(data.scope_id),
             max_uses_global: data.max_uses_global,
@@ -249,26 +291,29 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="form-control">
-                            <label className="label">
+                            <label htmlFor="coupon-code" className="label">
                                 <span className="label-text font-bold"><Trans>Code</Trans></span>
                             </label>
                             <input
+                                id="coupon-code"
                                 type="text"
                                 required
                                 {...register('code')}
+                                aria-invalid={errors.code ? true : undefined}
+                                aria-describedby={errors.code ? 'coupon-code-error' : undefined}
                                 className={`input input-bordered uppercase ${errors.code ? 'input-error' : ''}`}
                                 placeholder={t`z.B. SOMMER2026`}
                             />
                             {errors.code && (
-                                <span className="text-error text-xs mt-1">{errors.code.message}</span>
+                                <span id="coupon-code-error" role="alert" className="text-error text-xs mt-1">{errors.code.message}</span>
                             )}
                         </div>
 
                         <div className="form-control">
-                            <label className="label">
+                            <label htmlFor="coupon-type" className="label">
                                 <span className="label-text font-bold"><Trans>Typ</Trans></span>
                             </label>
-                            <select required {...register('type')} className="select select-bordered">
+                            <select id="coupon-type" required {...register('type')} className="select select-bordered">
                                 <option value="fixed"><Trans>Festbetrag</Trans></option>
                                 <option value="percentage"><Trans>Prozent</Trans></option>
                                 <option value="photo_package"><Trans>Foto-Paket</Trans></option>
@@ -280,19 +325,22 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
 
                         {!showPackageFields && (
                             <div className="form-control">
-                                <label className="label">
+                                <label htmlFor="coupon-value" className="label">
                                     <span className="label-text font-bold">{valueLabel}</span>
                                 </label>
                                 <input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                    id="coupon-value"
+                                    type="text"
+                                    inputMode="decimal"
                                     required
-                                    {...register('value', { setValueAs: toOptionalNumber })}
+                                    {...register('value')}
+                                    aria-invalid={errors.value ? true : undefined}
+                                    aria-describedby={errors.value ? 'coupon-value-error' : undefined}
                                     className={`input input-bordered font-mono ${errors.value ? 'input-error' : ''}`}
+                                    placeholder={watchType === 'percentage' ? t`z.B. 12,50 %` : t`z.B. 12,50 €`}
                                 />
                                 {errors.value && (
-                                    <span className="text-error text-xs mt-1">{errors.value.message}</span>
+                                    <span id="coupon-value-error" role="alert" className="text-error text-xs mt-1">{errors.value.message}</span>
                                 )}
                             </div>
                         )}
@@ -300,10 +348,11 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
                         {showPackageFields && (
                             <>
                                 <div className="form-control">
-                                    <label className="label">
+                                    <label htmlFor="coupon-package-quantity" className="label">
                                         <span className="label-text font-bold"><Trans>Anzahl Fotos (N)</Trans></span>
                                     </label>
                                     <input
+                                        id="coupon-package-quantity"
                                         type="number"
                                         step="1"
                                         min="1"
@@ -318,30 +367,32 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
                                 </div>
 
                                 <div className="form-control">
-                                    <label className="label">
+                                    <label htmlFor="coupon-package-price" className="label">
                                         <span className="label-text font-bold"><Trans>Festpreis in € (Y)</Trans></span>
                                     </label>
                                     <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
+                                        id="coupon-package-price"
+                                        type="text"
+                                        inputMode="decimal"
                                         required
-                                        {...register('package_price_cents', { setValueAs: toOptionalNumber })}
+                                        {...register('package_price_cents')}
+                                        aria-invalid={errors.package_price_cents ? true : undefined}
+                                        aria-describedby={errors.package_price_cents ? 'coupon-package-price-error' : undefined}
                                         className={`input input-bordered font-mono ${errors.package_price_cents ? 'input-error' : ''}`}
                                         placeholder={t`z.B. 40`}
                                     />
                                     {errors.package_price_cents && (
-                                        <span className="text-error text-xs mt-1">{errors.package_price_cents.message}</span>
+                                        <span id="coupon-package-price-error" role="alert" className="text-error text-xs mt-1">{errors.package_price_cents.message}</span>
                                     )}
                                 </div>
                             </>
                         )}
 
                         <div className="form-control">
-                            <label className="label">
+                            <label htmlFor="coupon-scope-type" className="label">
                                 <span className="label-text font-bold"><Trans>Geltungsbereich</Trans></span>
                             </label>
-                            <select required {...register('scope_type')} className="select select-bordered">
+                            <select id="coupon-scope-type" required {...register('scope_type')} className="select select-bordered">
                                 <option value="global"><Trans>Global</Trans></option>
                                 <option value="gallery"><Trans>Galerie</Trans></option>
                                 <option value="meta_gallery"><Trans>Galerie-Gruppe</Trans></option>
@@ -355,27 +406,40 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
 
                         {showScopeTarget && (
                             <div className="form-control md:col-span-2">
-                                <label className="label">
-                                    <span className="label-text font-bold"><Trans>Ziel-ID</Trans></span>
+                                <label htmlFor="coupon-scope-id" className="label">
+                                    <span className="label-text font-bold">{scopeTargetLabel}</span>
                                 </label>
                                 <input
+                                    id="coupon-scope-id"
                                     type="text"
+                                    required
                                     {...register('scope_id')}
+                                    aria-invalid={errors.scope_id ? true : undefined}
+                                    aria-describedby={[
+                                        watchScopeType === 'organisation' ? 'coupon-scope-id-hint' : null,
+                                        errors.scope_id ? 'coupon-scope-id-error' : null,
+                                    ].filter(Boolean).join(' ') || undefined}
                                     className={`input input-bordered font-mono ${errors.scope_id ? 'input-error' : ''}`}
-                                    placeholder={watchScopeType === 'gallery' ? t`Galerie-ID` : t`Galerie-Gruppen-ID`}
+                                    placeholder={scopeTargetPlaceholder}
                                 />
+                                {watchScopeType === 'organisation' && (
+                                    <span id="coupon-scope-id-hint" className="text-xs opacity-70 mt-1">
+                                        <Trans>Die Organisations-ID findest du in der Organisationsübersicht.</Trans>
+                                    </span>
+                                )}
                                 {errors.scope_id && (
-                                    <span className="text-error text-xs mt-1">{errors.scope_id.message}</span>
+                                    <span id="coupon-scope-id-error" role="alert" className="text-error text-xs mt-1">{errors.scope_id.message}</span>
                                 )}
                             </div>
                         )}
 
                         {showMaxItems && (
                             <div className="form-control md:col-span-2">
-                                <label className="label">
+                                <label htmlFor="coupon-max-items" className="label">
                                     <span className="label-text font-bold"><Trans>Auf X günstigste Bilder beschränken</Trans></span>
                                 </label>
                                 <input
+                                    id="coupon-max-items"
                                     type="number"
                                     min="1"
                                     max="999"
@@ -391,10 +455,11 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
                         )}
 
                         <div className="form-control">
-                            <label className="label">
+                            <label htmlFor="coupon-max-uses-global" className="label">
                                 <span className="label-text font-bold"><Trans>Max. globale Verwendungen</Trans></span>
                             </label>
                             <input
+                                id="coupon-max-uses-global"
                                 type="number"
                                 min="1"
                                 step="1"
@@ -408,10 +473,11 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
                         </div>
 
                         <div className="form-control">
-                            <label className="label">
+                            <label htmlFor="coupon-max-uses-per-account" className="label">
                                 <span className="label-text font-bold"><Trans>Max. Verwendungen pro Account</Trans></span>
                             </label>
                             <input
+                                id="coupon-max-uses-per-account"
                                 type="number"
                                 min="1"
                                 step="1"
@@ -425,10 +491,11 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
                         </div>
 
                         <div className="form-control">
-                            <label className="label">
+                            <label htmlFor="coupon-expires-at" className="label">
                                 <span className="label-text font-bold"><Trans>Gültig bis</Trans></span>
                             </label>
                             <input
+                                id="coupon-expires-at"
                                 type="date"
                                 {...register('expires_at')}
                                 className="input input-bordered"

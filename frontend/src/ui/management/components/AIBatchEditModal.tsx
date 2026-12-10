@@ -336,7 +336,7 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                     <div className="flex flex-col lg:flex-row items-start lg:items-center gap-4 mb-4 bg-base-100 p-4 rounded-box shadow-sm border border-base-300">
                         <div className="flex-1 w-full">
                             <label htmlFor="ai-batch-global-context" className="label py-0"><span className="label-text font-bold"><Trans>Globaler Kontext (Für alle Bilder)</Trans></span></label>
-                            <input id="ai-batch-global-context" type="text" value={globalContext} onChange={e => setGlobalContextOverride(e.target.value)} placeholder={t`z.B. Sommerfest der Firma XYZ in Wien, 2026`} className="input input-sm input-bordered w-full" />
+                            <input id="ai-batch-global-context" type="text" value={globalContext} onChange={e => setGlobalContextOverride(e.target.value)} placeholder={t`z.B. Sommerfest der Firma XYZ in Wien, 2026`} className="input input-sm input-bordered w-full min-h-11" />
                         </div>
                         <div className="shrink-0 border-t lg:border-t-0 lg:border-l border-base-300 pt-2 lg:pt-0 lg:pl-4">
                             <span className="label py-0"><span className="label-text font-bold"><Trans>KI-Modus</Trans></span></span>
@@ -354,7 +354,7 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                     <button
                         onClick={handleGenerateAll}
                         disabled={!isAvailable || isGeneratingAll}
-                        className="btn btn-primary btn-sm"
+                        className="btn btn-primary btn-sm min-h-11"
                     >
                         {isGeneratingAll ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--auto-fix"></span>}
                         <Trans>Alle generieren (leere)</Trans>
@@ -362,7 +362,7 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                     <button
                         onClick={handleSaveAll}
                         disabled={!isBatchDirty || isSavingAll || isGeneratingAll}
-                        className="btn btn-outline btn-sm"
+                        className="btn btn-outline btn-sm min-h-11"
                     >
                         {isSavingAll ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--content-save"></span>}
                         <Trans>Alle speichern</Trans>
@@ -381,23 +381,23 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                                 <img src={p?.thumb_url} className="w-full h-auto object-cover rounded shadow-sm aspect-video" alt={t`Thumb`} />
                             </div>
                             <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-2">
-                                <input type="text" value={row.specificContext} aria-label={t`Spezifischer Bild-Kontext für ${fileLabel}`} onChange={e => updateRowField(idx, 'specificContext', e.target.value)} placeholder={t`Spezifischer Bild-Kontext`} className="input input-sm input-bordered md:col-span-4" />
+                                <input type="text" value={row.specificContext} aria-label={t`Spezifischer Bild-Kontext für ${fileLabel}`} onChange={e => updateRowField(idx, 'specificContext', e.target.value)} placeholder={t`Spezifischer Bild-Kontext`} className="input input-sm input-bordered md:col-span-4 min-h-11" />
                                 <div className="relative md:col-span-2">
-                                    <input type="text" value={row.title} aria-label={t`Titel für ${fileLabel}`} onChange={e => updateRowField(idx, 'title', e.target.value)} placeholder={t`Titel`} className={`input input-sm input-bordered w-full pr-14 ${isTitleTooLong ? 'input-error text-error' : ''}`} />
+                                    <input type="text" value={row.title} aria-label={t`Titel für ${fileLabel}`} onChange={e => updateRowField(idx, 'title', e.target.value)} placeholder={t`Titel`} className={`input input-sm input-bordered w-full min-h-11 pr-14 ${isTitleTooLong ? 'input-error text-error' : ''}`} />
                                     <span className={`absolute right-2 top-1.5 text-xs ${isTitleTooLong ? 'text-error font-bold' : 'opacity-50'}`}>${row.title.length}/120</span>
                                 </div>
-                                <input type="text" value={row.keywords} aria-label={t`Keywords für ${fileLabel}`} onChange={e => updateRowField(idx, 'keywords', e.target.value)} placeholder={t`Keywords`} className="input input-sm input-bordered md:col-span-2" />
+                                <input type="text" value={row.keywords} aria-label={t`Keywords für ${fileLabel}`} onChange={e => updateRowField(idx, 'keywords', e.target.value)} placeholder={t`Keywords`} className="input input-sm input-bordered md:col-span-2 min-h-11" />
                                 <textarea value={row.description} aria-label={t`Beschreibung für ${fileLabel}`} onChange={e => updateRowField(idx, 'description', e.target.value)} placeholder={t`Beschreibung`} className="textarea textarea-bordered textarea-sm md:col-span-4 h-16 leading-tight"></textarea>
                                 <div className="grid grid-cols-2 gap-2 md:col-span-2">
-                                    <input type="text" value={row.location} aria-label={t`Ort/Gebäude für ${fileLabel}`} onChange={e => updateRowField(idx, 'location', e.target.value)} placeholder={t`Ort/Gebäude`} className="input input-sm input-bordered" />
-                                    <input type="text" value={row.city} aria-label={t`Stadt für ${fileLabel}`} onChange={e => updateRowField(idx, 'city', e.target.value)} placeholder={t`Stadt`} className="input input-sm input-bordered" />
+                                    <input type="text" value={row.location} aria-label={t`Ort/Gebäude für ${fileLabel}`} onChange={e => updateRowField(idx, 'location', e.target.value)} placeholder={t`Ort/Gebäude`} className="input input-sm input-bordered min-h-11" />
+                                    <input type="text" value={row.city} aria-label={t`Stadt für ${fileLabel}`} onChange={e => updateRowField(idx, 'city', e.target.value)} placeholder={t`Stadt`} className="input input-sm input-bordered min-h-11" />
                                 </div>
                             </div>
                             <div className="flex flex-col gap-2 w-full md:w-32 shrink-0 justify-end">
-                                <button onClick={() => handleGenerate(idx)} disabled={!isAvailable || row.isGenerating || isGeneratingAll} className="btn btn-sm btn-primary w-full">
+                                <button onClick={() => handleGenerate(idx)} disabled={!isAvailable || row.isGenerating || isGeneratingAll} className="btn btn-sm btn-primary w-full min-h-11">
                                     {row.isGenerating ? <span className="loading loading-spinner loading-xs"></span> : <Trans>KI Generieren</Trans>}
                                 </button>
-                                <button onClick={() => handleSave(idx)} disabled={row.isSaving || isTitleTooLong} className="btn btn-sm btn-outline w-full">
+                                <button onClick={() => handleSave(idx)} disabled={row.isSaving || isTitleTooLong} className="btn btn-sm btn-outline w-full min-h-11">
                                     {row.isSaving ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Speichern</Trans>}
                                 </button>
                                 {/* #224: a disabled save button needs its reason

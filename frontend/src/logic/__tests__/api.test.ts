@@ -4,6 +4,7 @@ import {
     apiMutate,
     apiUpload,
     fetcher,
+    uploadCustomerIdentityDocument,
     type AuthMeUser,
     refreshAuthSession,
     setGlobalErrorCallback,
@@ -498,5 +499,29 @@ describe('AbortError preservation', () => {
 
         await expect(apiMutate('/api/orders/checkout', 'POST')).rejects.toBe(abortError);
         expect(callback).not.toHaveBeenCalled();
+    });
+});
+
+// KV-09: the customer identity-document upload wiring (FormData field name
+// `document` and the encoded URL) was only ever proven by mocks of
+// `uploadCustomerIdentityDocument` itself; pin the real request here.
+describe('uploadCustomerIdentityDocument wiring', () => {
+    it('posts the file as the `document` field to the encoded customer URL', async () => {
+        const customer = { id: 'a/b c', name: 'Anna', has_identity_document: true };
+        const fetchMock = vi.fn().mockResolvedValue(new Response(
+            JSON.stringify({ success: true, customer }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const file = new File(['png'], 'ausweis.png', { type: 'image/png' });
+        await expect(uploadCustomerIdentityDocument('a/b c', file)).resolves.toEqual(customer);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('/api/management/customers/a%2Fb%20c/identity-document');
+        expect(init.method).toBe('POST');
+        expect(init.body).toBeInstanceOf(FormData);
+        expect((init.body as FormData).get('document')).toBe(file);
     });
 });

@@ -26,6 +26,9 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
     const { showToast, confirm } = useUI();
     const galleryRef = useRef<HTMLDivElement>(null);
     const [finishing, setFinishing] = useState(false);
+    // KK-12: after a successful finish the action stays visibly done instead
+    // of silently re-enabling for another send.
+    const [finished, setFinished] = useState(false);
 
     const [ratingFilter, setRatingFilter] = useState<string>('all');
     const filteredPhotos = photos.filter((p: Photo) => {
@@ -39,6 +42,13 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
         if (ratingFilter === '5') return Number(p.rating) === 5;
         return true;
     });
+
+    // KK-12: visible progress ("3 von 12 bewertet") instead of only the
+    // generic subtitle.
+    const ratedCount = photos.filter((p: Photo) => Number(p.rating) > 0).length;
+    // Lingui extracts `${variable}`; a member expression in <Trans> is rejected
+    // by the no-expression-in-message rule.
+    const photoCount = photos.length;
 
     const latestDataRef = useRef({ photos: filteredPhotos, ratePhoto });
     useEffect(() => {
@@ -127,6 +137,7 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
         try {
             await apiMutate('/api/galleries/' + gallery.id + '/finish-rating', 'POST');
             showToast('success', t`Der Fotograf wurde erfolgreich benachrichtigt!`);
+            setFinished(true);
         } catch {
             showToast('error', t`Fehler beim Senden der Benachrichtigung.`);
         }
@@ -148,9 +159,9 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
                             <NotificationsOptIn checked={galleryData.wantsNotifications} onChange={(checked) => galleryData.toggleOptIn(gallery.id, checked)} />
                         )}
                         {user && (
-                            <button onClick={handleFinishRating} disabled={finishing} className="btn btn-success text-white">
+                            <button onClick={handleFinishRating} disabled={finishing || finished} className="btn btn-success text-white">
                                 {finishing ? <span className="loading loading-spinner"></span> : <span className="iconify mdi--check-all mr-1"></span>}
-                                <Trans>Auswahl abschließen</Trans>
+                                {finished ? <Trans>Auswahl wurde übermittelt</Trans> : <Trans>Auswahl abschließen</Trans>}
                             </button>
                         )}
                     </div>
@@ -158,6 +169,23 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
 
                 {user && photos.length > 0 && (
                     <SelectionFilterBar ratingFilter={ratingFilter} setRatingFilter={setRatingFilter} />
+                )}
+
+                {user && photos.length > 0 && (
+                    <p role="status" data-testid="selection-progress" className="text-sm opacity-70 mb-4">
+                        <Trans>{ratedCount} von {photoCount} bewertet</Trans>
+                    </p>
+                )}
+
+                {/* KK-12: an empty filter result is a state, not a blank page. */}
+                {!isLoading && photos.length > 0 && filteredPhotos.length === 0 && (
+                    <div className="alert bg-base-100 border border-base-300 shadow-sm mb-8 flex flex-col sm:flex-row items-center gap-4">
+                        <span className="iconify mdi--filter-remove-outline text-2xl"></span>
+                        <span><Trans>Keine Bilder für diesen Filter.</Trans></span>
+                        <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => setRatingFilter('all')}>
+                            <Trans>Alle anzeigen</Trans>
+                        </button>
+                    </div>
                 )}
 
                 {!isLoading && photos.length === 0 && (

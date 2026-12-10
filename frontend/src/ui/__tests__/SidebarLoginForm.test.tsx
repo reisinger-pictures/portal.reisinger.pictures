@@ -43,7 +43,7 @@ describe('SidebarLoginForm', () => {
         expect(password).toHaveAttribute('placeholder', 'Passwort');
         expect(email).toHaveAttribute('id', 'sidebar-login-email');
         expect(password).toHaveAttribute('id', 'sidebar-login-password');
-        expect(screen.getByRole('button', { name: 'Login' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Anmelden' })).toBeInTheDocument();
     });
 
     it('marks email and password as required', () => {
@@ -56,7 +56,7 @@ describe('SidebarLoginForm', () => {
         const user = userEvent.setup();
         renderForm();
 
-        await user.click(screen.getByRole('button', { name: 'Login' }));
+        await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
         await waitFor(() => {
             expect(screen.getByText('Ungültige E-Mail-Adresse')).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe('SidebarLoginForm', () => {
         renderForm();
 
         await user.type(screen.getByPlaceholderText('E-Mail Adresse'), 'test@example.com');
-        await user.click(screen.getByRole('button', { name: 'Login' }));
+        await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
         await waitFor(() => {
             expect(screen.getByPlaceholderText('Passwort')).toHaveClass('input-error');
@@ -96,7 +96,7 @@ describe('SidebarLoginForm', () => {
 
         await user.type(screen.getByPlaceholderText('E-Mail Adresse'), 'test@example.com');
         await user.type(screen.getByPlaceholderText('Passwort'), 'secret123');
-        await user.click(screen.getByRole('button', { name: 'Login' }));
+        await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
         await waitFor(() => {
             expect(mockLogin).toHaveBeenCalledWith('test@example.com', 'secret123');
@@ -110,7 +110,7 @@ describe('SidebarLoginForm', () => {
 
         await user.type(screen.getByPlaceholderText('E-Mail Adresse'), 'test@example.com');
         await user.type(screen.getByPlaceholderText('Passwort'), 'secret123');
-        const submitButton = screen.getByRole('button', { name: 'Login' });
+        const submitButton = screen.getByRole('button', { name: 'Anmelden' });
         await user.click(submitButton);
 
         await waitFor(() => {
@@ -125,7 +125,7 @@ describe('SidebarLoginForm', () => {
 
         await user.type(screen.getByPlaceholderText('E-Mail Adresse'), 'test@example.com');
         await user.type(screen.getByPlaceholderText('Passwort'), 'secret123');
-        await user.click(screen.getByRole('button', { name: 'Login' }));
+        await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
         await waitFor(() => {
             expect(screen.getByText('Ungültige Zugangsdaten.')).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe('SidebarLoginForm', () => {
 
         await user.type(screen.getByPlaceholderText('E-Mail Adresse'), 'test@example.com');
         await user.type(screen.getByPlaceholderText('Passwort'), 'secret123');
-        await user.click(screen.getByRole('button', { name: 'Login' }));
+        await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
         await waitFor(() => {
             expect(screen.getByRole('alert')).toHaveTextContent('Dieser Account ist für ein anderes Portal registriert.');
@@ -172,7 +172,7 @@ describe('SidebarLoginForm', () => {
 
         await user.type(screen.getByPlaceholderText('E-Mail Adresse'), 'test@example.com');
         await user.type(screen.getByPlaceholderText('Passwort'), 'secret123');
-        await user.click(screen.getByRole('button', { name: 'Login' }));
+        await user.click(screen.getByRole('button', { name: 'Anmelden' }));
 
         await waitFor(() => {
             expect(screen.getByRole('alert')).toHaveTextContent('Zu viele fehlgeschlagene Anmeldeversuche. Bitte in 12 Minuten erneut versuchen.');

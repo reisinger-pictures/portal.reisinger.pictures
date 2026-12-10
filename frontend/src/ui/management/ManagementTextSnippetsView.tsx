@@ -60,25 +60,29 @@ export default function ManagementTextSnippetsView() {
                     <h1 className="text-4xl font-bold mb-2"><Trans>Textbausteine</Trans></h1>
                     <p className="opacity-70"><Trans>Verwalte Vorlagen für Verträge und Sonderkonditionen.</Trans></p>
                 </div>
-                <button className="btn btn-primary" onClick={() => { setEditingSnippet(null); setIsModalOpen(true); }}>+ <Trans>Neuer Baustein</Trans></button>
+                <button className="btn btn-primary min-h-11" onClick={() => { setEditingSnippet(null); setIsModalOpen(true); }}>+ <Trans>Neuer Baustein</Trans></button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {snippets?.map(s => (
+                {snippets?.map(s => {
+                    // Lingui requires a variable inside t`…`.
+                    const title = s.title;
+                    return (
                     <div key={s.id} className="card bg-base-100 border border-base-300 shadow-sm">
                         <div className="card-body p-5">
                             <div className="flex justify-between items-start">
                                 <h2 className="card-title text-primary">{s.title}</h2>
                                 <div className="flex gap-1">
-                                    <button className="btn btn-ghost btn-xs btn-square" title={t`Bearbeiten`} onClick={() => openEdit(s)}><span className="iconify mdi--pencil text-base"></span></button>
-                                    <button className="btn btn-ghost btn-xs btn-square text-error" onClick={() => handleDelete(s.id)} title={t`Löschen`}><span className="iconify mdi--trash-can text-base"></span></button>
+                                    <button className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11" aria-label={t`Bearbeiten: ${title}`} title={t`Bearbeiten`} onClick={() => openEdit(s)}><span className="iconify mdi--pencil text-base"></span></button>
+                                    <button className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 text-error" aria-label={t`Löschen: ${title}`} onClick={() => handleDelete(s.id)} title={t`Löschen`}><span className="iconify mdi--trash-can text-base"></span></button>
                                 </div>
                             </div>
                             {s.shortcut && <code className="text-sm bg-base-200 p-1 rounded w-fit mt-1">/{s.shortcut}</code>}
                             <div className="mt-4 p-3 bg-base-200/50 rounded-box border border-base-300 opacity-80 text-sm line-clamp-3 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeHtml(s.content_html) }}></div>
                         </div>
                     </div>
-                ))}
+                    );
+                })}
                 {snippets?.length === 0 && (
                     <EmptyState title={t`Keine Textbausteine vorhanden.`} className="col-span-full py-12 border-dashed" />
                 )}

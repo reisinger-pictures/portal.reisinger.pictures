@@ -78,7 +78,7 @@ export class AuthHelper {
             const loginPromise = this.network.waitForLogin();
             const mePromise = this.network.waitForMe();
 
-            await sidebar.getByRole('button', { name: 'Login', exact: true }).first().scrollIntoViewIfNeeded();
+            await sidebar.getByRole('button', { name: 'Anmelden', exact: true }).first().scrollIntoViewIfNeeded();
             await this.page.keyboard.press('Enter');
             await loginPromise;
             await mePromise;

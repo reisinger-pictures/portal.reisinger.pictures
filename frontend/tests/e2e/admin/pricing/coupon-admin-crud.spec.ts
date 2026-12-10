@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
@@ -8,6 +8,17 @@ import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
 
 const sampleImagePath = path.resolve(process.cwd(), '../backend/tests/Fixtures/sample.jpg');
 const sampleImage = readFileSync(sampleImagePath);
+
+/**
+ * PR-07 renders each coupon twice: as a table row from md up and as a card
+ * below md. Every assertion here runs in both Playwright projects, so the
+ * entry is whichever of the two is visible.
+ */
+function couponEntry(page: Page, code: string) {
+    return page.getByRole('main')
+        .locator('tr:visible, [data-testid="coupon-cards"] > div:visible')
+        .filter({ hasText: code });
+}
 
 test.describe('Coupon Admin CRUD', () => {
     let helper: E2ESessionHelper;
@@ -39,30 +50,55 @@ test.describe('Coupon Admin CRUD', () => {
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Gutscheincode');
-        await expect(page.locator('h1')).toContainText('Gutscheincode', { timeout: 15000 });
+        await expect(page.getByRole('main').getByRole('heading', { name: 'Gutscheincode' })).toBeVisible({ timeout: 15000 });
 
-        await expect(page.locator('table')).toContainText(couponCode, { timeout: 10000 });
+        await expect(page.getByRole('main')).toContainText(couponCode, { timeout: 10000 });
     });
 
+    // PR-12 regression: this test was titled "organisation-scoped" but created
+    // a `global` coupon, so a broken organisation scope stayed green. It now
+    // creates a real org, stores the coupon against its UUID and asserts the
+    // stored scope plus the rendered scope label.
     test('Admin can create organisation-scoped coupon', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
         await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
         const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
 
-        const couponOrgCode = `ORG-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
-        const orgRes = await request.post('/api/management/coupons', {
-            data: { code: couponOrgCode, type: 'fixed', value: 1000, scope_type: 'global', active: true },
+
+        const orgName = `Coupon Scope Org ${Math.random().toString(36).substring(2, 8)}`;
+        const orgRes = await request.post('/api/management/orgs', {
+            data: { name: orgName, invoice_frequency: 'immediate' },
             headers: couHeaders,
         });
-        const orgResJson = await orgRes.json();
-        if (orgResJson?.coupon?.id) helper.trackCoupon(orgResJson.coupon.id);
+        const orgBody = await orgRes.text();
+        expect(orgRes.ok(), orgBody).toBeTruthy();
+        const orgId = (JSON.parse(orgBody) as { org?: { id?: string } }).org?.id;
+        if (!orgId) throw new Error('Scope test org was created without an id');
+        helper.trackOrg(orgId);
+
+        const couponOrgCode = `ORG-${Math.random().toString(36).substring(2, 8)}`;
+        const scopeRes = await request.post('/api/management/coupons', {
+            data: { code: couponOrgCode, type: 'fixed', value: 1000, scope_type: 'organisation', scope_id: orgId, active: true },
+            headers: couHeaders,
+        });
+        const scopeBody = await scopeRes.text();
+        expect(scopeRes.ok(), scopeBody).toBeTruthy();
+        const created = JSON.parse(scopeBody) as { coupon?: { id?: string; scope_type?: string; scope_id?: string } };
+        if (created.coupon?.id) helper.trackCoupon(String(created.coupon.id));
+
+        // The stored scope is the organisation, not `global`.
+        expect(created.coupon?.scope_type).toBe('organisation');
+        expect(created.coupon?.scope_id).toBe(orgId);
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Gutscheincode');
-        await expect(page.locator('h1')).toContainText('Gutscheincode', { timeout: 15000 });
+        await expect(page.getByRole('main').getByRole('heading', { name: 'Gutscheincode' })).toBeVisible({ timeout: 15000 });
 
-        await expect(page.locator('table')).toContainText(couponOrgCode, { timeout: 10000 });
+        const row = couponEntry(page, couponOrgCode);
+        await expect(row).toBeVisible({ timeout: 10000 });
+        await expect(row).toContainText('Organisation');
+        await expect(row).not.toContainText('Global');
     });
 
     test('Admin can delete a used coupon', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
@@ -181,7 +217,7 @@ test.describe('Coupon Admin CRUD', () => {
         expect((JSON.parse(swrListBody) as { data?: Array<{ code?: string }> }).data?.some(coupon => coupon.code === couponCode)).toBe(true);
         await expect(page.getByRole('main').getByRole('heading', { name: 'Gutscheincode' })).toBeVisible({ timeout: 15000 });
 
-        const row = page.getByRole('main').locator('tr').filter({ hasText: couponCode });
+        const row = couponEntry(page, couponCode);
         await expect(row).toBeVisible({ timeout: 10000 });
 
         const deleteBtn = row.locator('button[title="Löschen"]');
@@ -205,6 +241,51 @@ test.describe('Coupon Admin CRUD', () => {
         await expect(row).toBeHidden({ timeout: 10000 });
     });
 
+    // PR-07/PR-08: on a phone viewport the 8-column table becomes cards, so
+    // the row actions are reachable without horizontal scrolling and are at
+    // least 44px touch targets.
+    test('Coupon list uses cards with reachable 44px actions on a phone', { tag: ['@feature:admin:coupon', '@mobile'] }, async ({ page, request }) => {
+        test.skip(
+            test.info().project.name !== 'Mobile Chrome',
+            'Viewport is pinned to 390×844; the desktop run has the table instead.',
+        );
+
+        const auth = new AuthHelper(page);
+        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        const mobileCode = `MOBILE-${Math.random().toString(36).substring(2, 8)}`;
+        const mobileRes = await request.post('/api/management/coupons', {
+            data: { code: mobileCode, type: 'fixed', value: 1000, scope_type: 'global', active: true },
+            headers: { 'Accept': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' },
+        });
+        const mobileBody = await mobileRes.text();
+        expect(mobileRes.ok(), mobileBody).toBeTruthy();
+        const mobileId = (JSON.parse(mobileBody) as { coupon?: { id?: string | number } }).coupon?.id;
+        if (mobileId !== undefined) helper.trackCoupon(String(mobileId));
+
+        await new SidebarHelper(page).navigateTo('Gutscheincode');
+        const main = page.getByRole('main');
+        await expect(main.getByTestId('coupon-cards')).toBeVisible({ timeout: 15000 });
+        await expect(main.getByTestId('coupon-table')).toBeHidden();
+
+        const card = main.getByTestId('coupon-cards').locator('> div').filter({ hasText: mobileCode });
+        await expect(card).toBeVisible({ timeout: 10000 });
+        // Type/value are shown in the card as label/value pairs.
+        await expect(card).toContainText('10,00');
+
+        for (const name of [`Bearbeiten: ${mobileCode}`, `Deaktivieren: ${mobileCode}`, `Löschen: ${mobileCode}`]) {
+            const button = card.getByRole('button', { name });
+            await expect(button).toBeVisible();
+            const box = await button.boundingBox();
+            expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+            expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+        }
+
+        // The page does not overflow horizontally on the card layout.
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
+    });
+
     test('Admin can toggle coupon active/inactive', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
         await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
@@ -222,7 +303,7 @@ test.describe('Coupon Admin CRUD', () => {
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Gutscheincode');
 
-        const row = page.locator('tr').filter({ hasText: toggleCouponCode });
+        const row = couponEntry(page, toggleCouponCode);
         await expect(row).toBeVisible({ timeout: 15000 });
         await expect(row.locator('span.badge-success')).toContainText('Aktiv', { timeout: 10000 });
 
@@ -254,7 +335,7 @@ test.describe('Coupon Admin CRUD', () => {
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Gutscheincode');
-        const row = page.getByRole('main').locator('tr').filter({ hasText: expiryCouponCode });
+        const row = couponEntry(page, expiryCouponCode);
         await expect(row).toBeVisible({ timeout: 15000 });
         await row.locator('button[title="Bearbeiten"]').click();
 

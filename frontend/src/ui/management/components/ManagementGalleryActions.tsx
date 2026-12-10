@@ -29,24 +29,24 @@ export default function ManagementGalleryActions({ gallery, canSendMail, downloa
                    the buttons live one level deeper. */
                 <div className="flex flex-wrap gap-2">
                     {gallery.type === 'selection' && (
-                        <button onClick={onOpenRatings} className="btn btn-outline btn-primary btn-sm">
+                        <button onClick={onOpenRatings} className="btn btn-outline btn-primary btn-sm min-h-11">
                             <span className="iconify mdi--star-outline"></span> <Trans>Bewertungen...</Trans>
                         </button>
                     )}
                     {gallery.type === 'delivery' && (
-                        <button onClick={onOpenMetadata} className="btn btn-outline btn-primary btn-sm">
+                        <button onClick={onOpenMetadata} className="btn btn-outline btn-primary btn-sm min-h-11">
                             <span className="iconify mdi--tag-multiple"></span> <Trans>Vorgaben...</Trans>
                         </button>
                     )}
-                    {onOpenAccess && <button onClick={onOpenAccess} className="btn btn-outline btn-sm"><span className="iconify mdi--account-key"></span> <Trans>Zugriff...</Trans></button>}
-                    {gallery.type === 'delivery' && onOpenAIBatchEdit && <button onClick={onOpenAIBatchEdit} className="btn btn-outline btn-sm"><span className="iconify mdi--robot-outline"></span> <Trans>KI Beschriftung</Trans></button>}
-                    {onOpenPhotographerTeam && <button onClick={onOpenPhotographerTeam} className="btn btn-outline btn-sm"><span className="iconify mdi--camera-account"></span> <Trans>Fotografen...</Trans></button>}
-                    <button onClick={onOpenInvite} className="btn btn-outline btn-sm">
+                    {onOpenAccess && <button onClick={onOpenAccess} className="btn btn-outline btn-sm min-h-11"><span className="iconify mdi--account-key"></span> <Trans>Zugriff...</Trans></button>}
+                    {gallery.type === 'delivery' && onOpenAIBatchEdit && <button onClick={onOpenAIBatchEdit} className="btn btn-outline btn-sm min-h-11"><span className="iconify mdi--robot-outline"></span> <Trans>KI Beschriftung</Trans></button>}
+                    {onOpenPhotographerTeam && <button onClick={onOpenPhotographerTeam} className="btn btn-outline btn-sm min-h-11"><span className="iconify mdi--camera-account"></span> <Trans>Fotografen...</Trans></button>}
+                    <button onClick={onOpenInvite} className="btn btn-outline btn-sm min-h-11">
                         <span className="iconify mdi--link"></span> <Trans>Einladungslink...</Trans>
                     </button>
                     <button
                         onClick={onOpenMail}
-                        className="btn btn-primary btn-sm"
+                        className="btn btn-primary btn-sm min-h-11"
                         disabled={!canSendMail}
                         title={!canSendMail ? t`Keine Empfänger mit Opt-In vorhanden` : ""}
                     >

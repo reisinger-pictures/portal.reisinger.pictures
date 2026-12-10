@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Link, Navigate, useParams } from 'react-router-dom';
@@ -13,6 +14,7 @@ import {
 } from '../../logic/useActionDrafts';
 import { useActionDraftDetail } from '../../logic/useActionDraftDetail';
 import { usePermissions } from '../../logic/usePermissions';
+import ModalShell from '../components/ModalShell';
 import PageLayout from '../components/PageLayout';
 import { useUI } from '../components/UIContext';
 
@@ -38,12 +40,16 @@ export default function ManagementActionDraftDetailView() {
     const { id } = useParams<{ id: string }>();
     const draftId = id ?? '';
     const isManagement = hasManagementAccess(usePermissions());
-    const { showToast, confirm } = useUI();
+    const { showToast } = useUI();
+    const [pendingAction, setPendingAction] = useState<'complete' | 'cancel' | null>(null);
     const {
         draft,
         preview,
         confirmationUrl,
-        error,
+        detailError,
+        previewError,
+        reloadDetail,
+        reloadPreview,
         isLoading,
         complete,
         cancel,
@@ -76,9 +82,12 @@ export default function ManagementActionDraftDetailView() {
                 </header>
 
                 {isLoading && <p role="status"><Trans>Aktions-Entwurf wird geladen …</Trans></p>}
-                {(error || (!isLoading && draft === null)) && (
+                {(detailError || (!isLoading && draft === null)) && (
                     <p role="alert" className="alert alert-error" data-testid="action-draft-unknown">
-                        <Trans>Aktions-Entwurf nicht gefunden oder bereits ausgeführt.</Trans>
+                        <span><Trans>Aktions-Entwurf konnte nicht geladen werden.</Trans></span>
+                        <button type="button" className="btn btn-outline min-h-11" onClick={() => void reloadDetail()}>
+                            <Trans>Erneut versuchen</Trans>
+                        </button>
                     </p>
                 )}
 
@@ -99,11 +108,20 @@ export default function ManagementActionDraftDetailView() {
                             </dl>
 
                             <h2 className="card-title mt-4"><Trans>Vorschau der Angaben</Trans></h2>
-                            <div
-                                className="prose max-w-none rounded-box border border-base-300 p-4"
-                                data-testid="action-draft-detail-preview"
-                                dangerouslySetInnerHTML={{ __html: previewHtml }}
-                            />
+                            {previewError ? (
+                                <div role="alert" className="alert alert-error">
+                                    <span><Trans>Die Vorschau der Angaben konnte nicht geladen werden.</Trans></span>
+                                    <button type="button" className="btn btn-outline min-h-11" onClick={() => void reloadPreview()}>
+                                        <Trans>Erneut versuchen</Trans>
+                                    </button>
+                                </div>
+                            ) : (
+                                <div
+                                    className="prose max-w-none rounded-box border border-base-300 p-4"
+                                    data-testid="action-draft-detail-preview"
+                                    dangerouslySetInnerHTML={{ __html: previewHtml }}
+                                />
+                            )}
 
                             {executed && (
                                 <p role="status" className="alert alert-success mt-4" data-testid="action-draft-executed">
@@ -154,15 +172,7 @@ export default function ManagementActionDraftDetailView() {
                                     className="btn btn-success"
                                     disabled={isMutating}
                                     data-testid="action-draft-complete"
-                                    onClick={async () => {
-                                        if (!(await confirm({
-                                            title: t`Als ausgeführt markieren?`,
-                                            message: t`Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet.`,
-                                        }))) return;
-                                        if (await complete()) {
-                                            showToast('success', t`Entwurf als ausgeführt markiert`);
-                                        }
-                                    }}
+                                    onClick={() => setPendingAction('complete')}
                                 >
                                     <Trans>Als ausgeführt markieren</Trans>
                                 </button>
@@ -171,22 +181,49 @@ export default function ManagementActionDraftDetailView() {
                                     className="btn btn-ghost"
                                     disabled={isMutating}
                                     data-testid="action-draft-cancel"
-                                    onClick={async () => {
-                                        if (!(await confirm({
-                                            title: t`Entwurf verwerfen?`,
-                                            message: t`Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet.`,
-                                            confirmColor: 'error',
-                                        }))) return;
-                                        if (await cancel()) {
-                                            showToast('success', t`Entwurf verworfen`);
-                                        }
-                                    }}
+                                    onClick={() => setPendingAction('cancel')}
                                 >
                                     <Trans>Entwurf verwerfen</Trans>
                                 </button>
                             </div>
                         </div>
                     </section>
+                )}
+
+                {pendingAction !== null && (
+                    <ModalShell
+                        title={pendingAction === 'complete' ? <Trans>Als ausgeführt markieren?</Trans> : <Trans>Entwurf verwerfen?</Trans>}
+                        onClose={() => setPendingAction(null)}
+                        testId="action-draft-confirm-dialog"
+                        footer={
+                            <div className="form-actions col-span-full mt-6">
+                                <button type="button" className="btn btn-ghost" onClick={() => setPendingAction(null)}>
+                                    <Trans>Abbrechen</Trans>
+                                </button>
+                                <button
+                                    type="button"
+                                    className={pendingAction === 'cancel' ? 'btn btn-error' : 'btn btn-success'}
+                                    disabled={isMutating}
+                                    onClick={async () => {
+                                        const action = pendingAction;
+                                        setPendingAction(null);
+                                        const succeeded = action === 'complete' ? await complete() : await cancel();
+                                        if (succeeded) {
+                                            showToast('success', action === 'complete' ? t`Entwurf als ausgeführt markiert` : t`Entwurf verworfen`);
+                                        }
+                                    }}
+                                >
+                                    {pendingAction === 'complete' ? <Trans>Als ausgeführt markieren</Trans> : <Trans>Entwurf verwerfen</Trans>}
+                                </button>
+                            </div>
+                        }
+                    >
+                        {pendingAction === 'complete' ? (
+                            <p><Trans>Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Das Portal protokolliert nur die Bestätigung und versendet nichts.</Trans></p>
+                        ) : (
+                            <p><Trans>Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet. Dieser Schritt kann nicht rückgängig gemacht werden.</Trans></p>
+                        )}
+                    </ModalShell>
                 )}
             </div>
         </PageLayout>

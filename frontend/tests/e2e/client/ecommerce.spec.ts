@@ -194,6 +194,30 @@ test.describe('E-Commerce & Checkout Workflow', () => {
         }).toPass({ timeout: 15000 });
 
         await expect(page.locator('h1:has-text("' + galleryName + '")')).toBeVisible({ timeout: 10000 });
+
+        // KK-17: actually exercise the custom-quote UI (the previous version
+        // ended at the gallery heading and stayed green with a dead quote
+        // UI). The photographer can buy on his own delivery gallery, so the
+        // „Sonderanfrage (Angebot)" block is reachable on the photo detail.
+        await new UploadHelper(page).uploadSampleImage();
+
+        const main = page.getByRole('main');
+        await main.getByRole('button', { name: /Details & Metadaten/ }).first().click();
+        await expect(page).toHaveURL(/\/photos\//, { timeout: 15000 });
+
+        const quoteNote = `Exklusivrecht E2E ${Math.random().toString(36).substring(2, 8)}`;
+        const noteField = page.getByRole('main').getByPlaceholder(/Exklusivrecht erforderlich/);
+        await expect(noteField).toBeVisible({ timeout: 15000 });
+        await noteField.fill(quoteNote);
+        await page.getByRole('main').getByRole('button', { name: 'Als Angebot anfragen' }).click();
+
+        await expect(page.locator('.toast').filter({ hasText: 'Angebot zum Warenkorb hinzugefügt' })).toBeVisible({ timeout: 15000 });
+
+        // The quote item (with its note) is in the cart as an unbinding request.
+        await page.goto('/cart');
+        const cartMain = page.getByRole('main');
+        await expect(cartMain.getByText(quoteNote)).toBeVisible({ timeout: 15000 });
+        await expect(cartMain.getByText(/Unverbindliche Angebotsanfrage|Unverbindlich anfragen/)).toBeVisible();
     });
 
 });

@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import AutocompleteInput from '../../components/AutocompleteInput';
@@ -17,18 +16,13 @@ export interface RecipientFormUpdates {
 }
 
 export default function RecipientFormSection({ formData, onUpdate, onMultiUpdate }: Props) {
-    // RE-12: Label↔Feld-Assoziation wie im Dokumentkopf.
-    const uid = useId();
-    const companyId = `${uid}-customer-company`;
-    const emailId = `${uid}-customer-email`;
-    const uidId = `${uid}-customer-uid`;
-    const streetId = `${uid}-customer-street`;
     return (
         <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
             <h2 className="font-bold text-xl border-b border-base-300 pb-2 mb-4"><Trans>Rechnungsempfänger</Trans></h2>
             <p className="text-sm opacity-60 mb-4"><Trans>Suche nach Kunden (CRM) oder gib die Daten manuell ein.</Trans></p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <AutocompleteInput<Customer>
+                    id="recipient-name"
                     label={t`Name / Ansprechpartner`}
                     value={formData.customer_name}
                     onChange={(val) => onUpdate('customer_name', val)}
@@ -48,26 +42,27 @@ export default function RecipientFormSection({ formData, onUpdate, onMultiUpdate
                     }}
                 />
                 <div className="form-control">
-                    <label className="label" htmlFor={companyId}><span className="label-text font-bold"><Trans>Firma</Trans></span></label>
-                    <input id={companyId} type="text" value={formData.customer_company} onChange={e => onUpdate('customer_company', e.target.value)} className="input input-bordered" />
+                    <label className="label" htmlFor="recipient-company"><span className="label-text font-bold"><Trans>Firma</Trans></span></label>
+                    <input id="recipient-company" type="text" value={formData.customer_company} onChange={e => onUpdate('customer_company', e.target.value)} className="input input-bordered" />
                 </div>
                 <div className="form-control">
-                    <label className="label" htmlFor={emailId}><span className="label-text font-bold"><Trans>E-Mail (wird angedruckt)</Trans></span></label>
-                    <input id={emailId} type="email" value={formData.customer_email} onChange={e => onUpdate('customer_email', e.target.value)} className="input input-bordered" />
+                    <label className="label" htmlFor="recipient-email"><span className="label-text font-bold"><Trans>E-Mail (wird angedruckt)</Trans></span></label>
+                    <input id="recipient-email" type="email" value={formData.customer_email} onChange={e => onUpdate('customer_email', e.target.value)} className="input input-bordered" />
                 </div>
                 <div className="form-control">
-                    <label className="label" htmlFor={uidId}><span className="label-text font-bold"><Trans>U-ID (Umsatzsteuer-ID)</Trans></span></label>
-                    <input id={uidId} type="text" value={formData.customer_uid} onChange={e => onUpdate('customer_uid', e.target.value)} className="input input-bordered" />
+                    <label className="label" htmlFor="recipient-uid"><span className="label-text font-bold"><Trans>U-ID (Umsatzsteuer-ID)</Trans></span></label>
+                    <input id="recipient-uid" type="text" value={formData.customer_uid} onChange={e => onUpdate('customer_uid', e.target.value)} className="input input-bordered" />
                 </div>
                 <div className="form-control md:col-span-2">
-                    <label className="label" htmlFor={streetId}><span className="label-text font-bold"><Trans>Straße & Hausnummer</Trans></span></label>
-                    <input id={streetId} type="text" value={formData.customer_street} onChange={e => onUpdate('customer_street', e.target.value)} className="input input-bordered" />
+                    <label className="label" htmlFor="recipient-street"><span className="label-text font-bold"><Trans>Straße & Hausnummer</Trans></span></label>
+                    <input id="recipient-street" type="text" value={formData.customer_street} onChange={e => onUpdate('customer_street', e.target.value)} className="input input-bordered" />
                 </div>
-                <div className="form-control md:col-span-2">
-                    <label className="label"><span className="label-text font-bold"><Trans>PLZ & Stadt</Trans></span></label>
+                <div className="form-control md:col-span-2" role="group" aria-labelledby="recipient-plzstadt-label">
+                    <span id="recipient-plzstadt-label" className="label"><span className="label-text font-bold"><Trans>PLZ & Stadt</Trans></span></span>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div className="sm:col-span-1">
                             <AutocompleteInput<LocationResult>
+                                id="recipient-zip"
                                 ariaLabel={t`Postleitzahl`}
                                 value={formData.customer_zip}
                                 onChange={val => onUpdate('customer_zip', val)}
@@ -85,6 +80,7 @@ export default function RecipientFormSection({ formData, onUpdate, onMultiUpdate
                         </div>
                         <div className="sm:col-span-2">
                             <AutocompleteInput<LocationResult>
+                                id="recipient-city"
                                 ariaLabel={t`Stadt`}
                                 value={formData.customer_city}
                                 onChange={val => onUpdate('customer_city', val)}
@@ -104,6 +100,7 @@ export default function RecipientFormSection({ formData, onUpdate, onMultiUpdate
                 </div>
                 <div className="form-control md:col-span-2">
                     <AutocompleteInput<LocationResult>
+                        id="recipient-country"
                         label={t`Land`}
                         value={formData.customer_country}
                         onChange={(val) => onUpdate('customer_country', val)}

@@ -17,6 +17,12 @@ import GalleryModals from '../components/GalleryModals';
 import GalleryGroupCouponsTab from './components/GalleryGroupCouponsTab';
 import EmptyState from '../components/EmptyState';
 
+// See ManagementGalleryView: the interpolated value must be a variable.
+function photoDetailsLabel(photo: {title?: string | null; filename?: string; id: string}): string {
+    const name = photo.title || photo.filename || photo.id;
+    return t`Details & Metadaten: ${name}`;
+}
+
 export default function ManagementMetaGalleryView() {
     const {id} = useParams<{ id: string }>();
     const navigate = useNavigate();
@@ -83,7 +89,8 @@ export default function ManagementMetaGalleryView() {
                             <Trans>Meta-Galerie:</Trans> {group.name}
                             {isAdmin && (
                                 <button onClick={() => setGroupEditModalOpen(true)}
-                                        className="btn btn-ghost btn-sm btn-circle tooltip tooltip-bottom"
+                                        aria-label={t`Meta-Galerie bearbeiten`}
+                                        className="btn btn-ghost btn-sm btn-circle tooltip tooltip-bottom min-h-11 min-w-11"
                                         data-tip="Meta-Galerie bearbeiten">
                                     <span className="iconify mdi--pencil text-xl"></span>
                                 </button>
@@ -153,28 +160,36 @@ export default function ManagementMetaGalleryView() {
                 )}
 
                 {isVolumeLicensing && (
-                    <div role="tablist" className="tabs tabs-boxed w-full md:w-auto bg-base-200 border border-base-300 p-1 flex-wrap shadow-sm mb-6">
-                        <a
+                    <div role="tablist" aria-label={t`Galerie-Ansicht`} className="tabs tabs-boxed w-full md:w-auto bg-base-200 border border-base-300 p-1 flex-wrap shadow-sm mb-6">
+                        <button
+                            type="button"
+                            id="meta-gallery-tab-bilder"
                             role="tab"
+                            aria-selected={activeTab === 'bilder'}
+                            aria-controls="meta-gallery-panel-bilder"
                             className={`tab ${activeTab === 'bilder' ? 'tab-active font-bold' : ''}`}
                             onClick={() => setActiveTab('bilder')}
                         >
                             <span className="iconify mdi--image-multiple-outline mr-1"></span>
                             <Trans>Bilder</Trans>
-                        </a>
-                        <a
+                        </button>
+                        <button
+                            type="button"
+                            id="meta-gallery-tab-coupons"
                             role="tab"
+                            aria-selected={activeTab === 'coupons'}
+                            aria-controls="meta-gallery-panel-coupons"
                             className={`tab ${activeTab === 'coupons' ? 'tab-active font-bold' : ''}`}
                             onClick={() => setActiveTab('coupons')}
                         >
                             <span className="iconify mdi--ticket-percent-outline mr-1"></span>
                             <Trans>Coupons</Trans>
-                        </a>
+                        </button>
                     </div>
                 )}
 
                 {activeTab === 'bilder' && (
-                    <>
+                    <div role="tabpanel" id="meta-gallery-panel-bilder" aria-labelledby="meta-gallery-tab-bilder" className="contents">
                         {!isLoading && photos.length === 0 && (
                             <EmptyState icon="mdi--image-off-outline" title={t`Noch keine Bilder vorhanden`} message="Es befinden sich noch keine Bilder in den untergeordneten Galerien." />
                         )}
@@ -196,7 +211,7 @@ export default function ManagementMetaGalleryView() {
                                             e.preventDefault();
                                             e.stopPropagation();
                                             navigate('/photos/' + photo.id);
-                                        }} className="btn btn-circle btn-sm btn-neutral shadow-lg" title={t`Details & Metadaten`}>
+                                        }} aria-label={photoDetailsLabel(photo)} className="btn btn-circle btn-sm btn-neutral shadow-lg min-h-11 min-w-11" title={t`Details & Metadaten`}>
                                             <span className="iconify mdi--open-in-new text-lg"></span>
                                         </button>
                                     </div>
@@ -213,11 +228,13 @@ export default function ManagementMetaGalleryView() {
                                 <button className="btn btn-outline" onClick={() => setSize(size + 1)}><Trans>Mehr laden</Trans></button>
                             </div>
                         )}
-                    </>
+                    </div>
                 )}
 
                 {activeTab === 'coupons' && isVolumeLicensing && (
-                    <GalleryGroupCouponsTab groupId={group.id} />
+                    <div role="tabpanel" id="meta-gallery-panel-coupons" aria-labelledby="meta-gallery-tab-coupons">
+                        <GalleryGroupCouponsTab groupId={group.id} />
+                    </div>
                 )}
 
                 <GalleryModals

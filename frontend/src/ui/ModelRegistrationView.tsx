@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Controller, useFieldArray, useForm, useWatch, type Control, type FieldErrors, type FieldPath, type FieldValues, type UseFormGetValues, type UseFormRegister, type UseFormSetValue } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -87,6 +87,13 @@ function errorMessage(error: unknown, fallback: string): string {
     return error instanceof Error && error.message ? error.message : fallback;
 }
 
+/** MD-08: German expiry label for the guest token header. */
+function formatExpiry(value: string | null | undefined): string | null {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 function fieldError(errors: FieldErrors<RegistrationFormValues>, path: string): string | undefined {
     const parts = path.split('.');
     let current: unknown = errors;
@@ -141,6 +148,9 @@ export function QuestionField<TFieldValues extends FieldValues>({
     onAnswerChange,
 }: QuestionFieldProps<TFieldValues>) {
     const id = `${idPrefix}-${question.key}`;
+    // MD-05: field errors are programmatically linked to their control.
+    const errorId = `${id}-error`;
+    const errorLinkProps = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
     const inputClass = `input input-bordered w-full ${error ? 'input-error' : ''}`;
 
     // Scale questions (willingness / experience) render as sliders, not selects.
@@ -171,11 +181,14 @@ export function QuestionField<TFieldValues extends FieldValues>({
                                 </div>
                                 <input
                                     type="range"
+                                    id={id}
                                     min={0}
                                     max={options.length - 1}
                                     step={1}
                                     value={index}
                                     aria-label={question.label}
+                                    aria-valuetext={stepLabel}
+                                    {...errorLinkProps}
                                     className={`range w-full mt-1 ${isWillingness ? willingnessRangeClass(value) : 'text-base-content'}`}
                                     onChange={event => field.onChange(options[Number(event.target.value)] ?? firstOption)}
                                     onBlur={field.onBlur}
@@ -188,7 +201,7 @@ export function QuestionField<TFieldValues extends FieldValues>({
                     }}
                 />
                 {question.description && <span className="label-text-alt opacity-70 mt-1">{question.description}</span>}
-                {error && <span className="text-error text-xs mt-1">{error}</span>}
+                {error && <span id={errorId} className="text-error text-xs mt-1">{error}</span>}
             </div>
         );
     }
@@ -199,12 +212,13 @@ export function QuestionField<TFieldValues extends FieldValues>({
         const text = question.description ?? question.label;
         return (
             <div className="form-control">
-                <label className="label cursor-pointer justify-start gap-3 rounded-box p-3 hover:bg-base-300/50" htmlFor={id}>
+                <label className="label cursor-pointer justify-start gap-3 min-h-11 rounded-box p-3 hover:bg-base-300/50" htmlFor={id}>
                     <input
                         id={id}
                         type="checkbox"
                         required={question.required}
                         className="checkbox checkbox-primary shrink-0"
+                        {...errorLinkProps}
                         {...register(name)}
                     />
                     <span className="label-text min-w-0">
@@ -219,7 +233,7 @@ export function QuestionField<TFieldValues extends FieldValues>({
                         )}
                     </span>
                 </label>
-                {error && <span className="text-error text-xs mt-1">{error}</span>}
+                {error && <span id={errorId} className="text-error text-xs mt-1">{error}</span>}
             </div>
         );
     }
@@ -233,16 +247,16 @@ export function QuestionField<TFieldValues extends FieldValues>({
         return (
             <div className="form-control">
                 <span className="label-text font-bold mb-1">{question.label}</span>
-                <div role="group" aria-label={question.label} className="flex flex-wrap gap-3">
+                <div role="group" aria-label={question.label} aria-describedby={error ? errorId : undefined} className="flex flex-wrap gap-3">
                     {options.map(option => (
-                        <label key={option} className="label cursor-pointer justify-start gap-2 rounded-box border border-base-300 px-3 py-2">
-                            <input type="checkbox" value={option} className="checkbox checkbox-primary checkbox-sm" {...register(name)} />
+                        <label key={option} className="label cursor-pointer justify-start gap-2 min-h-11 rounded-box border border-base-300 px-3 py-2">
+                            <input type="checkbox" value={option} className="checkbox checkbox-primary" {...register(name)} />
                             <span className="label-text">{option}</span>
                         </label>
                     ))}
                 </div>
                 {question.description && <span className="label-text-alt opacity-70 mt-1">{question.description}</span>}
-                {error && <span className="text-error text-xs mt-1">{error}</span>}
+                {error && <span id={errorId} className="text-error text-xs mt-1">{error}</span>}
             </div>
         );
     }
@@ -255,10 +269,10 @@ export function QuestionField<TFieldValues extends FieldValues>({
 
     let fieldControl: React.ReactNode;
     if (question.type === 'textarea') {
-        fieldControl = <textarea id={id} rows={4} required={question.required} className={`textarea textarea-bordered w-full ${error ? 'textarea-error' : ''}`} {...register(name)} />;
+        fieldControl = <textarea id={id} rows={4} required={question.required} className={`textarea textarea-bordered w-full ${error ? 'textarea-error' : ''}`} {...errorLinkProps} {...register(name)} />;
     } else if (question.type === 'select') {
         fieldControl = (
-            <select id={id} required={question.required} className={`select select-bordered w-full ${error ? 'select-error' : ''}`} {...register(name)}>
+            <select id={id} required={question.required} className={`select select-bordered w-full ${error ? 'select-error' : ''}`} {...errorLinkProps} {...register(name)}>
                 <option value="">{t`Bitte wählen`}</option>
                 {(question.options ?? []).map(option => (
                     <option key={option} value={option}>{questionOptionLabel(question, option)}</option>
@@ -276,6 +290,7 @@ export function QuestionField<TFieldValues extends FieldValues>({
                     type={question.type}
                     required={question.required}
                     className={inputClass}
+                    {...errorLinkProps}
                     {...register(name, onChange ? { onChange } : undefined)}
                 />
                 {question.key === 'birthdate' && ageHint && (
@@ -290,7 +305,7 @@ export function QuestionField<TFieldValues extends FieldValues>({
             {label}
             {fieldControl}
             {question.description && <span className="label-text-alt opacity-70 mt-1">{question.description}</span>}
-            {error && <span className="text-error text-xs mt-1">{error}</span>}
+            {error && <span id={errorId} className="text-error text-xs mt-1">{error}</span>}
         </div>
     );
 }
@@ -413,7 +428,7 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
                 onChange={handleFiles}
             />
             <span className="label-text-alt opacity-70 mt-1 block">
-                <Trans>Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen.</Trans>
+                <Trans>Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig sind Fotos intern und nur im Studio sichtbar; nur öffentliche Fotos dürfen vom Studio veröffentlicht und als Hauptbild verwendet werden.</Trans>
             </span>
             {rejections.length > 0 && (
                 <div className="text-error text-xs mt-1" role="alert" data-testid="model-photos-rejected">
@@ -444,7 +459,9 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
                 className="mt-2"
             />
             <div className="flex flex-col gap-2 mt-2">
-                {photos.map((photo, index) => (
+                {photos.map((photo, index) => {
+                    const photoNumber = index + 1;
+                    return (
                     <div
                         key={photo.id}
                         draggable
@@ -467,39 +484,41 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
                             <span className="text-sm truncate min-w-0">{photo.file.name}</span>
                         </div>
                         <div className="flex items-center gap-1">
-                            <button type="button" className="btn btn-ghost btn-xs" aria-label={t`Nach oben`} disabled={index === 0} onClick={() => movePhoto(index, index - 1)}>
+                            <button type="button" className="btn btn-ghost min-h-11 min-w-11" aria-label={t`Foto ${photoNumber} nach oben`} disabled={index === 0} onClick={() => movePhoto(index, index - 1)}>
                                 <span className="iconify mdi--arrow-up"></span>
                             </button>
-                            <button type="button" className="btn btn-ghost btn-xs" aria-label={t`Nach unten`} disabled={index === photos.length - 1} onClick={() => movePhoto(index, index + 1)}>
+                            <button type="button" className="btn btn-ghost min-h-11 min-w-11" aria-label={t`Foto ${photoNumber} nach unten`} disabled={index === photos.length - 1} onClick={() => movePhoto(index, index + 1)}>
                                 <span className="iconify mdi--arrow-down"></span>
                             </button>
                         </div>
-                        <label className="label cursor-pointer gap-2">
+                        <label className="label cursor-pointer gap-2 min-h-11 items-center">
                             <input
                                 type="radio"
                                 name={`primary-photo-${inputId}`}
-                                className="radio radio-primary radio-sm"
+                                className="radio radio-primary"
                                 checked={photo.is_primary}
                                 disabled={photo.visibility !== 'public'}
+                                aria-label={t`Foto ${photoNumber} als Hauptbild`}
                                 onChange={() => setPrimary(index)}
                             />
                             <span className={`label-text text-xs ${photo.visibility !== 'public' ? 'opacity-40' : ''}`}><Trans>Hauptbild</Trans></span>
                         </label>
                         <select
-                            className="select select-bordered select-sm"
-                            aria-label={t`Sichtbarkeit`}
+                            className="select select-bordered min-h-11"
+                            aria-label={t`Sichtbarkeit für Foto ${photoNumber}`}
                             value={photo.visibility}
                             onChange={event => setVisibility(index, event.target.value as PhotoVisibility)}
                         >
                             <option value="internal">{t`Intern`}</option>
                             <option value="public">{t`Öffentlich`}</option>
                         </select>
-                        <button type="button" className="btn btn-ghost btn-xs text-error" onClick={() => removePhoto(index)}>
+                        <button type="button" className="btn btn-ghost min-h-11 text-error" aria-label={t`Foto ${photoNumber} entfernen`} onClick={() => removePhoto(index)}>
                             <span className="iconify mdi--trash-can"></span>
                             <Trans>Entfernen</Trans>
                         </button>
                     </div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );
@@ -611,13 +630,13 @@ function PersonBlock({
                     </h3>
                     <div className="flex items-center gap-3">
                         {personCount > 1 && (
-                            <label className="label cursor-pointer justify-start gap-2" htmlFor={managerId}>
-                                <input id={managerId} type="radio" value={index} className="radio radio-primary radio-sm" {...register('manager_index', { valueAsNumber: true })} />
+                            <label className="label cursor-pointer justify-start gap-2 min-h-11 items-center" htmlFor={managerId}>
+                                <input id={managerId} type="radio" value={index} className="radio radio-primary" {...register('manager_index', { valueAsNumber: true })} />
                                 <span className="label-text"><Trans>Managerperson</Trans></span>
                             </label>
                         )}
                         {canRemove && (
-                            <button type="button" className="btn btn-ghost btn-sm text-error" onClick={onRemove}>
+                            <button type="button" className="btn btn-ghost min-h-11 text-error" onClick={onRemove}>
                                 <span className="iconify mdi--trash-can"></span>
                                 <Trans>Entfernen</Trans>
                             </button>
@@ -654,10 +673,15 @@ function PersonBlock({
                         </div>
                     );
 
-                    // "Aussehen & Maße" is collapsed by default (§2.5).
+                    // "Aussehen & Maße" is collapsed by default (§2.5). MD-05:
+                    // a validation error inside the collapsed section opens it,
+                    // so the field stays reachable instead of failing invisibly.
                     if (section.key === 'aussehen') {
+                        const sectionHasError = visibleQuestions.some(question =>
+                            fieldError(errors, `persons.${index}.answers.${question.key}`) !== undefined,
+                        );
                         return (
-                            <details key={section.key} className="border-t border-base-300 pt-4">
+                            <details key={section.key} open={sectionHasError || undefined} className="border-t border-base-300 pt-4">
                                 <summary className="text-sm font-bold uppercase tracking-wide opacity-60 px-1 cursor-pointer">
                                     {section.label}
                                 </summary>
@@ -752,10 +776,13 @@ function PersonBlock({
                 />
 
                 <div className="border-t border-base-300 pt-4">
-                    <label className="label cursor-pointer justify-start gap-3 rounded-box p-3 hover:bg-base-300/50" htmlFor={`${idPrefix}-create-account`}>
+                    <label className="label cursor-pointer justify-start gap-3 min-h-11 rounded-box p-3 hover:bg-base-300/50" htmlFor={`${idPrefix}-create-account`}>
                         <input id={`${idPrefix}-create-account`} type="checkbox" className="checkbox checkbox-primary shrink-0" {...register(`persons.${index}.create_account`)} />
                         <span className="label-text"><Trans>Portal-Konto für diese Person anlegen</Trans></span>
                     </label>
+                    <p className="text-xs opacity-60 mt-1">
+                        <Trans>Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen.</Trans>
+                    </p>
                 </div>
             </div>
         </div>
@@ -769,15 +796,49 @@ interface RegistrationFormProps {
     onFatalError: (message: string) => void;
 }
 
+/** MD-04: first leaf error path in RHF's nested error object (for setFocus). */
+function firstErrorPath(value: unknown, path = ''): string | null {
+    if (!value || typeof value !== 'object') return null;
+    const record = value as Record<string, unknown>;
+    if (typeof record.message === 'string') return path === '' ? null : path;
+    for (const [key, child] of Object.entries(record)) {
+        const found = firstErrorPath(child, path === '' ? key : `${path}.${key}`);
+        if (found) return found;
+    }
+    return null;
+}
+
 export function RegistrationForm({ catalog, submit, onSubmitted, onFatalError }: RegistrationFormProps) {
     const schema = createRegistrationSchema(catalog);
-    const { control, register, handleSubmit, setError, setValue, getValues, formState: { errors, isSubmitting } } = useForm<RegistrationFormValues>({
+    const { control, register, handleSubmit, setError, setValue, getValues, setFocus, formState: { errors, isSubmitting, isDirty } } = useForm<RegistrationFormValues>({
         resolver: zodResolver(schema),
         defaultValues: makeRegistrationValues(catalog),
         mode: 'onSubmit',
     });
     const { fields, append, remove } = useFieldArray({ control, name: 'persons' });
     const [submitError, setSubmitError] = useState('');
+    const submitErrorRef = useRef<HTMLDivElement | null>(null);
+
+    // MD-04: a failed submit must be visible on a phone — move focus (and the
+    // viewport) to the general error at the form start instead of silently
+    // stopping the spinner at the bottom of a long form.
+    useEffect(() => {
+        if (!submitError) return;
+        submitErrorRef.current?.focus();
+        submitErrorRef.current?.scrollIntoView?.({ block: 'start' });
+    }, [submitError]);
+
+    // MD-04: warn before losing typed entries/photos on a reload/back nav
+    // while the form is dirty (same pattern as the guarded dialogs).
+    useEffect(() => {
+        if (!isDirty) return;
+        const handler = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handler);
+        return () => window.removeEventListener('beforeunload', handler);
+    }, [isDirty]);
     const watchedPersons = useWatch({ control, name: 'persons' });
     const managerIndex = useWatch({ control, name: 'manager_index' });
 
@@ -866,10 +927,16 @@ export function RegistrationForm({ catalog, submit, onSubmitted, onFatalError }:
         }
     };
 
+    // MD-04: focus the first invalid field so the error is reachable on mobile.
+    const handleInvalid = (invalidErrors: FieldErrors<RegistrationFormValues>) => {
+        const path = firstErrorPath(invalidErrors);
+        if (path) setFocus(path as FieldPath<RegistrationFormValues>);
+    };
+
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4" noValidate>
+        <form onSubmit={handleSubmit(onSubmit, handleInvalid)} className="grid grid-cols-1 gap-4" noValidate>
             {submitError && (
-                <div data-testid="model-registration-general-error">
+                <div ref={submitErrorRef} tabIndex={-1} data-testid="model-registration-general-error">
                     <ErrorMessage message={submitError} />
                 </div>
             )}
@@ -882,17 +949,17 @@ export function RegistrationForm({ catalog, submit, onSubmitted, onFatalError }:
                     </h2>
                     <p className="text-sm opacity-70"><Trans>Gehört zu diesem Act eine Person oder mehrere?</Trans></p>
                     <div role="radiogroup" aria-label={t`Act-Umfang`} className="flex flex-col sm:flex-row gap-3">
-                        <label className={`label cursor-pointer justify-start gap-3 rounded-box border p-3 flex-1 ${!isMultiple ? 'border-primary bg-primary/10' : 'border-base-300'}`}>
-                            <input type="radio" name="act-size" className="radio radio-primary radio-sm" checked={!isMultiple} onChange={selectSinglePerson} />
+                        <label className={`label cursor-pointer justify-start gap-3 min-h-11 rounded-box border p-3 flex-1 ${!isMultiple ? 'border-primary bg-primary/10' : 'border-base-300'}`}>
+                            <input type="radio" name="act-size" className="radio radio-primary" checked={!isMultiple} onChange={selectSinglePerson} />
                             <span className="label-text font-bold"><Trans>Eine Person</Trans></span>
                         </label>
-                        <label className={`label cursor-pointer justify-start gap-3 rounded-box border p-3 flex-1 ${isMultiple ? 'border-primary bg-primary/10' : 'border-base-300'}`}>
-                            <input type="radio" name="act-size" className="radio radio-primary radio-sm" checked={isMultiple} onChange={selectMultiplePersons} />
+                        <label className={`label cursor-pointer justify-start gap-3 min-h-11 rounded-box border p-3 flex-1 ${isMultiple ? 'border-primary bg-primary/10' : 'border-base-300'}`}>
+                            <input type="radio" name="act-size" className="radio radio-primary" checked={isMultiple} onChange={selectMultiplePersons} />
                             <span className="label-text font-bold"><Trans>Mehrere Personen</Trans></span>
                         </label>
                     </div>
                     <div>
-                        <button type="button" className="btn btn-outline btn-sm" data-testid="add-person" onClick={addPerson} disabled={!canAddPerson} aria-disabled={!canAddPerson}>
+                        <button type="button" className="btn btn-outline min-h-11" data-testid="add-person" onClick={addPerson} disabled={!canAddPerson} aria-disabled={!canAddPerson}>
                             <span className="iconify mdi--account-plus"></span>
                             <Trans>Weitere Person hinzufügen</Trans>
                         </button>
@@ -951,7 +1018,7 @@ export function RegistrationForm({ catalog, submit, onSubmitted, onFatalError }:
                 </fieldset>
             )}
 
-            <div className="flex flex-col items-center gap-3">
+            <div className="flex flex-col items-center gap-3 sticky bottom-0 bg-base-100/95 py-3 rounded-box z-10">
                 <button type="submit" className="btn btn-primary btn-lg w-full" disabled={isSubmitting}>
                     {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Registrierung absenden</Trans>}
                 </button>
@@ -986,7 +1053,12 @@ export default function ModelRegistrationView() {
 
                 {showErrorPage && (
                     <div className="flex h-64 items-center justify-center p-4" data-testid="model-registration-error">
-                        <ErrorMessage message={errorPageMessage} className="max-w-md shadow-lg mx-auto" />
+                        <div className="w-full max-w-md">
+                            <ErrorMessage message={errorPageMessage} className="shadow-lg mx-auto" />
+                            <p className="text-sm opacity-70 mt-4 text-center" role="status">
+                                <Trans>Bitte fordere einen neuen Link bei der Person an, die dich eingeladen hat. Deine Eingaben in diesem Formular wurden nicht übermittelt.</Trans>
+                            </p>
+                        </div>
                     </div>
                 )}
 
@@ -998,6 +1070,9 @@ export default function ModelRegistrationView() {
                                 <h2 className="card-title text-2xl"><Trans>Registrierung erfolgreich</Trans></h2>
                                 <p className="opacity-70">
                                     <Trans>Registrierung abgeschlossen. Dein Einladungslink ist damit verbraucht.</Trans>
+                                </p>
+                                <p className="opacity-70 text-sm">
+                                    <Trans>Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen.</Trans>
                                 </p>
                                 <p className="font-bold">
                                     {result.person_count} <Trans>Person(en) erfasst</Trans>
@@ -1014,6 +1089,24 @@ export default function ModelRegistrationView() {
                             <p className="opacity-70 mt-2">
                                 <Trans>Willkommen! Bitte erfasse alle Personen des Acts.</Trans>
                             </p>
+                        </div>
+                        {/* MD-07/MD-08: why the documents are needed, where they
+                            go, and until when this personal link is valid —
+                            shown before the first field, not after submit. */}
+                        <div className="card bg-base-100 border border-base-300 shadow-sm" data-testid="model-registration-intro">
+                            <div className="card-body gap-2 text-sm">
+                                <p>
+                                    <Trans>Der Altersnachweis wird benötigt, um dein Alter zu prüfen, bevor das Studio mit dir arbeitet. Deine Fotos werden für dein Model-Profil verwendet. Alle Dokumente werden verschlüsselt auf einem privaten Speicher abgelegt und sind nicht öffentlich abrufbar.</Trans>
+                                </p>
+                                {formatExpiry(registration.expires_at) && (
+                                    <p className="font-bold" role="status" data-testid="model-registration-expiry">
+                                        <Trans>Dieser Link ist gültig bis</Trans> {formatExpiry(registration.expires_at)}.
+                                    </p>
+                                )}
+                                <p className="opacity-70">
+                                    <Trans>Nach dem Absenden prüft das Studio deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto anlegen lässt, kommen die Zugangsdaten per E-Mail.</Trans>
+                                </p>
+                            </div>
                         </div>
                         <RegistrationForm
                             catalog={registration}

@@ -99,7 +99,7 @@ export default function McpIpAllowlistEditor({
                                 <code className="font-mono">{range}</code>
                                 <button
                                     type="button"
-                                    className="btn btn-ghost btn-xs btn-square"
+                                    className="btn btn-ghost min-h-11 min-w-11 btn-square"
                                     aria-label={t`${removeLabel} entfernen`}
                                     onClick={() => onChange(ranges.filter(candidate => candidate !== range))}
                                 >

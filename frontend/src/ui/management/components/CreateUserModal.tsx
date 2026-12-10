@@ -75,14 +75,14 @@ export default function CreateUserModal({ isOpen, onClose, onCreate }: Props) {
                 <p className="text-sm opacity-70 mb-4"><Trans>Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen.</Trans></p>
                 <div className="grid grid-cols-1 gap-4">
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>Name</Trans></span></label>
-                        <input type="text" required {...register('name')} className={`input input-bordered ${errors.name ? 'input-error' : ''}`} />
-                        {errors.name && <span className="text-error text-sm mt-1">{errors.name.message}</span>}
+                        <label className="label" htmlFor="create-user-name"><span className="label-text font-bold"><Trans>Name</Trans></span></label>
+                        <input id="create-user-name" type="text" required autoComplete="name" aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? 'create-user-name-error' : undefined} {...register('name')} className={`input input-bordered ${errors.name ? 'input-error' : ''}`} />
+                        {errors.name && <span id="create-user-name-error" role="alert" className="text-error text-sm mt-1">{errors.name.message}</span>}
                     </div>
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>E-Mail Adresse</Trans></span></label>
-                        <input type="email" required {...register('email')} className={`input input-bordered ${errors.email ? 'input-error' : ''}`} />
-                        {errors.email && <span className="text-error text-sm mt-1">{errors.email.message}</span>}
+                        <label className="label" htmlFor="create-user-email"><span className="label-text font-bold"><Trans>E-Mail Adresse</Trans></span></label>
+                        <input id="create-user-email" type="email" required autoComplete="email" aria-invalid={errors.email ? true : undefined} aria-describedby={errors.email ? 'create-user-email-error' : undefined} {...register('email')} className={`input input-bordered ${errors.email ? 'input-error' : ''}`} />
+                        {errors.email && <span id="create-user-email-error" role="alert" className="text-error text-sm mt-1">{errors.email.message}</span>}
                     </div>
                 </div>
         </ModalDialogShell>

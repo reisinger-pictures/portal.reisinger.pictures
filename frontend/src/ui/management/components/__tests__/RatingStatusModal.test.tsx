@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../test-setup';
 import RatingStatusModal from '../RatingStatusModal';
 import { fetcher } from '../../../../api';
@@ -57,6 +58,60 @@ describe('RatingStatusModal', () => {
         expect(await screen.findByText('Alex Example')).toBeInTheDocument();
         expect(screen.getByText('portrait.jpg')).toBeInTheDocument();
         expect(fetch).not.toHaveBeenCalled();
+
+        // FS-20(c): progress count, progress bar and the numeric average are
+        // asserted — a status column that stopped counting, or an average
+        // rendered only as an emoji chain, must fail here.
+        expect(screen.getByText('1 von 1 Bildern bewertet')).toBeInTheDocument();
+        const progress = document.querySelector('progress');
+        expect(progress).not.toBeNull();
+        expect(progress).toHaveAttribute('value', '1');
+        expect(progress).toHaveAttribute('max', '1');
+        expect(screen.getByText(/4 von 5/)).toBeInTheDocument();
+    });
+
+    it('shows a fractional average as a German decimal, not full stars (FS-10)', async () => {
+        vi.mocked(fetcher)
+            .mockResolvedValueOnce([{ ...exportRatings[0], avg_rating: 4.6 }])
+            .mockResolvedValueOnce(ratingStatus);
+
+        renderWithProviders(
+            <RatingStatusModal galleryId="gallery-1" isOpen={true} onClose={vi.fn()} />,
+        );
+
+        expect(await screen.findByText(/4,6 von 5/)).toBeInTheDocument();
+        expect(screen.queryByText('⭐⭐⭐⭐⭐')).not.toBeInTheDocument();
+    });
+
+    it('names both empty states when nobody is assigned and nothing is rated', async () => {
+        vi.mocked(fetcher)
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce({ users: [], total_photos: 0 });
+
+        renderWithProviders(
+            <RatingStatusModal galleryId="gallery-1" isOpen={true} onClose={vi.fn()} />,
+        );
+
+        expect(await screen.findByText(/keine Personen für diese Galerie freigeschaltet/)).toBeInTheDocument();
+        expect(screen.getByText('Noch keine Bewertungen vorhanden.')).toBeInTheDocument();
+    });
+
+    // FS-09: the error state retries the load instead of dead-ending.
+    it('retries loading after a failed request', async () => {
+        const user = userEvent.setup();
+        vi.mocked(fetcher)
+            .mockRejectedValueOnce(new Error('request failed'))
+            .mockRejectedValueOnce(new Error('request failed'))
+            .mockResolvedValueOnce(exportRatings)
+            .mockResolvedValueOnce(ratingStatus);
+
+        renderWithProviders(
+            <RatingStatusModal galleryId="gallery-1" isOpen={true} onClose={vi.fn()} />,
+        );
+
+        const retry = await screen.findByRole('button', { name: 'Erneut versuchen' });
+        await user.click(retry);
+        expect(await screen.findByText('Alex Example')).toBeInTheDocument();
     });
 
     it('shows the error state when a shared request fails', async () => {

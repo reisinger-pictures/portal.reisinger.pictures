@@ -165,7 +165,10 @@ export default function LicenseSelectorCard({photo}: LicenseSelectorCardProps) {
                             if (!canBuy && !isModCovered) return null;
 
                             const isChecked = selectedModifiers.includes(mod.id);
-                            const currentSurcharge = basePrice * (Number(mod.percent_surcharge) / 100);
+                            // KK-06: one rounding rule for display and sum — the
+                            // total above sums Math.round(...) per modifier, so
+                            // the shown surcharge must round the same way.
+                            const currentSurcharge = Math.round(basePrice * (Number(mod.percent_surcharge) / 100));
 
                             return (
                                 <label key={mod.id}

@@ -37,7 +37,7 @@ export default function ManagementTrashView() {
     const isManagement = hasManagementAccess(usePermissions());
     const { showToast } = useUI();
     const [domain, setDomain] = useState<TrashDomain>('workflow_project');
-    const { items, error, isLoading, restoreItem } = useTrash(domain, isManagement);
+    const { items, error, isLoading, reload, restoreItem } = useTrash(domain, isManagement);
     const [pendingRestore, setPendingRestore] = useState<TrashItem | null>(null);
     const [restoredIds, setRestoredIds] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
@@ -64,7 +64,6 @@ export default function ManagementTrashView() {
             const message = errorMessage(cause, t`Eintrag konnte nicht wiederhergestellt werden.`);
             setActionError(message);
             showToast('error', message);
-            setPendingRestore(null);
         } finally {
             setBusy(false);
         }
@@ -82,14 +81,20 @@ export default function ManagementTrashView() {
                                 Ein Eintrag wird erst nach deiner ausdrücklichen Bestätigung wiederhergestellt.
                             </Trans>
                         </p>
+                        <p className="alert alert-info mt-3">
+                            <Trans>Einträge werden 30 Tage nach dem Löschen automatisch endgültig entfernt. Bis dahin kannst du sie wiederherstellen.</Trans>
+                        </p>
                     </div>
                 </header>
 
-                {actionError && <p role="alert" className="alert alert-error">{actionError}</p>}
+                {actionError && !pendingRestore && <p role="alert" className="alert alert-error">{actionError}</p>}
                 {error && (
-                    <p role="alert" className="alert alert-error">
+                    <div role="alert" className="alert alert-error flex flex-wrap items-center justify-between gap-3">
                         <Trans>Einträge konnten nicht geladen werden.</Trans>
-                    </p>
+                        <button type="button" className="btn btn-outline min-h-11" onClick={() => void reload()}>
+                            <Trans>Erneut versuchen</Trans>
+                        </button>
+                    </div>
                 )}
 
                 <div className="form-control max-w-xs">
@@ -116,10 +121,37 @@ export default function ManagementTrashView() {
                     <EmptyState
                         icon="mdi--trash-can-outline"
                         title={t`Für diesen Bereich gibt es keine gelöschten Einträge.`}
+                        message={t`In diesem Bereich gibt es aktuell keine wiederherstellbaren Einträge.`}
                     />
                 )}
                 {!isLoading && !error && visibleItems.length > 0 && (
-                    <div className="overflow-x-auto">
+                    <>
+                    <div className="md:hidden space-y-3">
+                        {visibleItems.map(item => (
+                            <article key={`${item.domain}:${item.id}`} className="card bg-base-100 border border-base-300" data-testid="trash-card">
+                                <div className="card-body gap-3">
+                                    <h2 className="font-bold break-words">{item.label}</h2>
+                                    <dl className="grid grid-cols-2 gap-2 text-sm">
+                                        <dt className="font-semibold"><Trans>Bereich</Trans></dt>
+                                        <dd>{domainLabel(item.domain)}</dd>
+                                        <dt className="font-semibold"><Trans>Gelöscht</Trans></dt>
+                                        <dd>{formatTrashDate(item.deleted_at)}</dd>
+                                        <dt className="font-semibold"><Trans>Gelöscht von</Trans></dt>
+                                        <dd className="break-all">{item.deleted_by_label || '—'}</dd>
+                                    </dl>
+                                    <button
+                                        type="button"
+                                        className="btn btn-primary min-h-11"
+                                        aria-label={t`Eintrag ${item.label} wiederherstellen`}
+                                        onClick={() => { setActionError(null); setPendingRestore(item); }}
+                                    >
+                                        <Trans>Wiederherstellen</Trans>
+                                    </button>
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="table table-zebra table-sm">
                             <thead>
                                 <tr>
@@ -143,7 +175,7 @@ export default function ManagementTrashView() {
                                             <td>
                                                 <button
                                                     type="button"
-                                                    className="btn btn-sm btn-primary"
+                                                    className="btn btn-sm btn-primary min-h-11"
                                                     aria-label={t`Eintrag ${label} wiederherstellen`}
                                                     onClick={() => { setActionError(null); setPendingRestore(item); }}
                                                 >
@@ -156,16 +188,17 @@ export default function ManagementTrashView() {
                             </tbody>
                         </table>
                     </div>
+                    </>
                 )}
 
                 {pendingRestore && (
                     <ModalShell
                         title={<Trans>Eintrag wiederherstellen</Trans>}
-                        onClose={() => setPendingRestore(null)}
+                        onClose={() => { setPendingRestore(null); setActionError(null); }}
                         testId="trash-restore-dialog"
                         footer={
                             <div className="form-actions col-span-full mt-6">
-                                <button type="button" className="btn btn-ghost" onClick={() => setPendingRestore(null)}>
+                                <button type="button" className="btn btn-ghost" onClick={() => { setPendingRestore(null); setActionError(null); }}>
                                     <Trans>Abbrechen</Trans>
                                 </button>
                                 <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void onRestore()}>
@@ -174,6 +207,7 @@ export default function ManagementTrashView() {
                             </div>
                         }
                     >
+                        {actionError && <p role="alert" className="alert alert-error mb-4">{actionError}</p>}
                         <p><Trans>Soll „{pendingLabel}“ wirklich wiederhergestellt werden?</Trans></p>
                     </ModalShell>
                 )}

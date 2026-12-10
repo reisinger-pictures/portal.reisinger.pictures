@@ -20,6 +20,20 @@ interface PaginatedCoupons {
     total: number;
 }
 
+/** PR-09: the row action is named after its coupon, not by a shared "Bearbeiten". */
+const couponActionLabel = (action: 'edit' | 'activate' | 'deactivate' | 'delete', code: string): string => {
+    switch (action) {
+        case 'edit':
+            return t`Bearbeiten: ${code}`;
+        case 'activate':
+            return t`Aktivieren: ${code}`;
+        case 'deactivate':
+            return t`Deaktivieren: ${code}`;
+        case 'delete':
+            return t`Löschen: ${code}`;
+    }
+};
+
 const couponTypeLabel = (type: Coupon['type']): string => {
     switch (type) {
         case 'fixed':
@@ -203,6 +217,44 @@ export default function ManagementCouponsView() {
     const total = data?.total ?? 0;
     const totalPlural = total === 1 ? '' : 's';
 
+    // PR-08/PR-09: the row actions are named by their context (code), not by
+    // a hover title alone, and are 44px touch targets in both layouts.
+    const renderActions = (coupon: Coupon) => (
+        <div className="flex justify-end gap-1">
+            <button
+                className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11"
+                aria-label={couponActionLabel('edit', coupon.code)}
+                title={t`Bearbeiten`}
+                onClick={() => openEdit(coupon)}
+            >
+                <span className="iconify mdi--pencil text-base"></span>
+            </button>
+            <button
+                className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11"
+                aria-label={couponActionLabel(coupon.active ? 'deactivate' : 'activate', coupon.code)}
+                title={coupon.active ? t`Deaktivieren` : t`Aktivieren`}
+                onClick={() => void handleToggle(coupon)}
+            >
+                <span
+                    className={`iconify text-base ${coupon.active ? 'mdi--toggle-switch text-success' : 'mdi--toggle-switch-off text-base-content/50'}`}
+                ></span>
+            </button>
+            <button
+                className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 text-error"
+                aria-label={couponActionLabel('delete', coupon.code)}
+                title={
+                    !user?.is_admin && !user?.is_super_admin && coupon.used_count > 0
+                        ? t`Löschen nicht möglich (bereits verwendet)`
+                        : t`Löschen`
+                }
+                disabled={!user?.is_admin && !user?.is_super_admin && coupon.used_count > 0}
+                onClick={() => void handleDelete(coupon)}
+            >
+                <span className="iconify mdi--trash-can text-base"></span>
+            </button>
+        </div>
+    );
+
     return (
         <div className="p-6 md:p-10 max-w-7xl mx-auto w-full">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
@@ -215,7 +267,7 @@ export default function ManagementCouponsView() {
                         <Trans>Verwalte Rabattcodes für den SRP-Shop (B2C).</Trans>
                     </p>
                 </div>
-                <button className="btn btn-primary" onClick={openCreate}>
+                <button className="btn btn-primary min-h-11" onClick={openCreate}>
                     <span className="iconify mdi--plus"></span>
                     <Trans>Neuen Gutscheincode anlegen</Trans>
                 </button>
@@ -230,7 +282,10 @@ export default function ManagementCouponsView() {
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                {/* PR-07: below md the 8-column table becomes cards (same
+                    pattern as ProductBatchTable) — actions stay reachable
+                    without sideways scrolling. */}
+                <div className="hidden md:block overflow-x-auto" data-testid="coupon-table">
                     <table className="table table-zebra w-full">
                         <thead>
                             <tr>
@@ -265,36 +320,7 @@ export default function ManagementCouponsView() {
                                         )}
                                     </td>
                                     <td className="text-right">
-                                        <div className="flex justify-end gap-1">
-                                            <button
-                                                className="btn btn-ghost btn-xs btn-square"
-                                                title={t`Bearbeiten`}
-                                                onClick={() => openEdit(coupon)}
-                                            >
-                                                <span className="iconify mdi--pencil text-base"></span>
-                                            </button>
-                                            <button
-                                                className="btn btn-ghost btn-xs btn-square"
-                                                title={coupon.active ? t`Deaktivieren` : t`Aktivieren`}
-                                                onClick={() => void handleToggle(coupon)}
-                                            >
-                                                <span
-                                                    className={`iconify text-base ${coupon.active ? 'mdi--toggle-switch text-success' : 'mdi--toggle-switch-off text-base-content/50'}`}
-                                                ></span>
-                                            </button>
-                                            <button
-                                                className="btn btn-ghost btn-xs btn-square text-error"
-                                                title={
-                                                    !user?.is_admin && !user?.is_super_admin && coupon.used_count > 0
-                                                        ? t`Löschen nicht möglich (bereits verwendet)`
-                                                        : t`Löschen`
-                                                }
-                                                disabled={!user?.is_admin && !user?.is_super_admin && coupon.used_count > 0}
-                                                onClick={() => void handleDelete(coupon)}
-                                            >
-                                                <span className="iconify mdi--trash-can text-base"></span>
-                                            </button>
-                                        </div>
+                                        {renderActions(coupon)}
                                     </td>
                                 </tr>
                             ))}
@@ -307,6 +333,52 @@ export default function ManagementCouponsView() {
                             )}
                         </tbody>
                     </table>
+                </div>
+
+                {/* Mobile cards (PR-07) */}
+                <div className="md:hidden flex flex-col gap-4" data-testid="coupon-cards">
+                    {coupons.map(coupon => (
+                        <div key={coupon.id} className="bg-base-200/50 border border-base-300 rounded-box p-4 shadow-sm">
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                                <div className="font-mono font-bold">{coupon.code}</div>
+                                {coupon.active ? (
+                                    <span className="badge badge-success font-bold"><Trans>Aktiv</Trans></span>
+                                ) : (
+                                    <span className="badge badge-ghost font-bold"><Trans>Inaktiv</Trans></span>
+                                )}
+                            </div>
+                            <dl className="text-sm space-y-1">
+                                <div className="flex justify-between gap-4">
+                                    <dt className="opacity-70"><Trans>Typ</Trans></dt>
+                                    <dd><span className="badge badge-outline whitespace-nowrap">{couponTypeLabel(coupon.type)}</span></dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="opacity-70"><Trans>Wert</Trans></dt>
+                                    <dd className="font-mono">{formatValue(coupon)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="opacity-70"><Trans>Scope</Trans></dt>
+                                    <dd>{scopeLabels[coupon.scope_type]}</dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="opacity-70"><Trans>Verwendung</Trans></dt>
+                                    <dd className="font-mono">{formatUsage(coupon)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="opacity-70"><Trans>Läuft ab</Trans></dt>
+                                    <dd>{formatExpiry(coupon.expires_at)}</dd>
+                                </div>
+                            </dl>
+                            <div className="mt-3">
+                                {renderActions(coupon)}
+                            </div>
+                        </div>
+                    ))}
+                    {coupons.length === 0 && (
+                        <p className="text-center py-10 opacity-50">
+                            <Trans>Keine Gutscheincodes gefunden. Lege den ersten Gutscheincode an.</Trans>
+                        </p>
+                    )}
                 </div>
 
                 <Pagination page={page} lastPage={lastPage} onPageChange={goToPage} className="mt-6" />

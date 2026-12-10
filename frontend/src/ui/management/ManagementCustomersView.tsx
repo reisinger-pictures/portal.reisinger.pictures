@@ -69,10 +69,11 @@ export default function ManagementCustomersView() {
             </div>
 
             <div className="bg-base-100 border border-base-300 rounded-box p-6 shadow-sm">
-                <input 
-                    type="text" 
-                    placeholder={t`Kunden suchen...`} 
-                    className="input input-bordered w-full md:w-1/2 mb-6" 
+                <input
+                    type="text"
+                    aria-label={t`Kunden suchen`}
+                    placeholder={t`Kunden suchen...`}
+                    className="input input-bordered w-full md:w-1/2 mb-6"
                     value={searchTerm}
                     onChange={e => setSearchTerm(e.target.value)}
                 />
@@ -84,11 +85,13 @@ export default function ManagementCustomersView() {
                                 <th><Trans>Name / Firma</Trans></th>
                                 <th><Trans>E-Mail</Trans></th>
                                 <th><Trans>Ort</Trans></th>
-                                <th className="text-right"><Trans>Aktionen</Trans></th>
+                                <th className="text-right sticky right-0 bg-base-100"><Trans>Aktionen</Trans></th>
                             </tr>
                         </thead>
                         <tbody>
-                            {filtered?.map(c => (
+                            {filtered?.map(c => {
+                                const customerLabel = c.company || c.name;
+                                return (
                                 <tr key={c.id}>
                                     <td>
                                         <div className="font-bold">{c.company || '-'}</div>
@@ -96,20 +99,24 @@ export default function ManagementCustomersView() {
                                     </td>
                                     <td>{c.email || <span className="opacity-30 italic"><Trans>Keine E-Mail</Trans></span>}</td>
                                     <td>{c.zip} {c.city}</td>
-                                    <td className="text-right">
+                                    {/* KV-04: actions stay pinned on small viewports
+                                        instead of scrolling off behind the table. */}
+                                    <td className="text-right sticky right-0 [background:inherit]">
                                         <div className="flex justify-end gap-2">
-                                            <button className="btn btn-ghost btn-xs btn-square" title={t`Bearbeiten`} onClick={() => openEdit(c)}><span className="iconify mdi--pencil text-base"></span></button>
-                                            <button className="btn btn-ghost btn-xs btn-square text-error" onClick={() => handleDelete(c.id)} title={t`Löschen`}><span className="iconify mdi--trash-can text-base"></span></button>
+                                            <button className="btn btn-ghost min-h-11 min-w-11 btn-square" title={t`Bearbeiten`} aria-label={t`Kunde ${customerLabel} bearbeiten`} onClick={() => openEdit(c)}><span className="iconify mdi--pencil text-base"></span></button>
+                                            <button className="btn btn-ghost min-h-11 min-w-11 btn-square text-error" onClick={() => handleDelete(c.id)} title={t`Löschen`} aria-label={t`Kunde ${customerLabel} löschen`}><span className="iconify mdi--trash-can text-base"></span></button>
                                         </div>
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                             {filtered?.length === 0 && (
                                 <tr><td colSpan={4} className="text-center py-10 opacity-50"><Trans>Keine Kunden gefunden.</Trans></td></tr>
                             )}
                         </tbody>
                     </table>
                 </div>
+                <p className="md:hidden text-xs opacity-60 mt-1"><Trans>Seitlich wischen für weitere Spalten.</Trans></p>
             </div>
             <CustomerModal
                 key={editingCustomer?.id ?? 'new'}

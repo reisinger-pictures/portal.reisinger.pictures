@@ -18,12 +18,21 @@ interface RatingStatusResponse {
 
 
 
+// FS-10: the announced average is the real average, formatted de-DE with one
+// decimal. The value becomes a variable so the Lingui rule accepts it.
+const averageLabel = (raw: number | string | null | undefined): string => {
+    const formatted = new Intl.NumberFormat('de-DE', {maximumFractionDigits: 1}).format(Number(raw));
+    return t`Durchschnitt ${formatted} von 5 Sternen`;
+};
+
 export default function RatingStatusModal({ galleryId, isOpen, onClose }: Props) {
     const [ratingsData, setRatingsData] = useState<Array<RatingData>>([]);
     const [ratingStatusData, setRatingStatusData] = useState<Array<RatingData>>([]);
     const [totalGalleryPhotos, setTotalGalleryPhotos] = useState(0);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(false);
+    // FS-09: a failed load offers a retry instead of a dead-end message.
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -56,7 +65,7 @@ export default function RatingStatusModal({ galleryId, isOpen, onClose }: Props)
         fetchRatings();
 
         return () => { isMounted = false; };
-    }, [isOpen, galleryId]);
+    }, [isOpen, galleryId, attempt]);
 
     if (!isOpen) return null;
 
@@ -82,9 +91,12 @@ export default function RatingStatusModal({ galleryId, isOpen, onClose }: Props)
                     // `flex-1` resolves to nothing and the spinner would jump to
                     // the top of the dialog. Filling the region instead keeps it
                     // centred in exactly the space it was centred in before.
-                    <div className="h-full flex items-center justify-center p-10"><span className="loading loading-spinner loading-lg text-primary"></span></div>
+                    <div role="status" className="h-full flex flex-col items-center justify-center gap-3 p-10"><span className="loading loading-spinner loading-lg text-primary"></span><span><Trans>Wird geladen …</Trans></span></div>
                 ) : error ? (
-                    <ErrorMessage message={t`Fehler beim Laden der Bewertungen.`} />
+                    <div>
+                        <ErrorMessage message={t`Fehler beim Laden der Bewertungen.`} />
+                        <button type="button" className="btn btn-primary min-h-11 mt-4" onClick={() => setAttempt(value => value + 1)}><Trans>Erneut versuchen</Trans></button>
+                    </div>
                 ) : (
                     <>
                         <div>
@@ -110,7 +122,7 @@ export default function RatingStatusModal({ galleryId, isOpen, onClose }: Props)
                                                     {u.email && !u.email.includes('@invite.local') && <span className="block text-sm opacity-70 font-normal">{u.email}</span>}
                                                     {u.email && u.email.includes('@invite.local') && <span className="block text-sm opacity-50 font-normal"><Trans>Via Magic Link</Trans></span>}
                                                 </td>
-                                                <td className="whitespace-nowrap"><Trans>{ratedCount} von {totalGalleryPhotos} Bildern</Trans></td>
+                                                <td className="whitespace-nowrap"><Trans>{ratedCount} von {totalGalleryPhotos} Bildern bewertet</Trans></td>
                                                 <td className="w-1/3 min-w-24">
                                                     <progress className="progress progress-primary w-full" value={u.rated_count} max={totalGalleryPhotos || 1}></progress>
                                                 </td>
@@ -144,7 +156,11 @@ export default function RatingStatusModal({ galleryId, isOpen, onClose }: Props)
                                             <tr key={r.lr_uuid}>
                                                 <td><img src={r.thumb_url} className="w-12 h-12 object-cover rounded shadow-sm" alt={r.filename}/></td>
                                                 <td className="font-mono text-sm">{r.filename}</td>
-                                                <td className="whitespace-nowrap">{r.avg_rating && r.avg_rating > 0 ? '⭐'.repeat(r.avg_rating) : <span className="opacity-50">-</span>}</td>
+                                                <td className="whitespace-nowrap">{r.avg_rating && r.avg_rating > 0 ? (
+                                                    <span aria-label={averageLabel(r.avg_rating)}>
+                                                        <span aria-hidden="true">⭐</span> {new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(Number(r.avg_rating))} <Trans>von 5</Trans>
+                                                    </span>
+                                                ) : <span className="opacity-50">-</span>}</td>
                                                 <td className="whitespace-pre-wrap text-sm">{r.all_comments || <span className="opacity-50">-</span>}</td>
                                             </tr>
                                         ))}

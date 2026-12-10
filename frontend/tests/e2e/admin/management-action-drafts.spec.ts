@@ -8,8 +8,7 @@ import { SidebarHelper } from '../helpers/SidebarHelper';
  * Fixtures are created through the API with the logged-in admin session before
  * the view mounts: SWR revalidates on mount, not on focus change.
  *
- * All locators are scoped to <main>, except the global confirmation dialog
- * rendered by UIProvider outside the route landmark (existing E2E convention).
+ * All controls and dialogs are scoped to the route's <main> landmark.
  * Deliberately no query-parameter redirect test: the owner wants the
  * confirmation link to open the pre-filled domain page, which is a follow-up
  * change. This suite is too memory-heavy for the development host; CI is its gate.
@@ -93,9 +92,9 @@ test.describe('MCP · Aktions-Entwürfe', () => {
             await expect(detail.getByTestId('action-draft-complete')).toBeVisible();
             await detail.getByTestId('action-draft-complete').click();
 
-            const confirm = page.getByRole('dialog', { name: 'Als ausgeführt markieren?' });
+            const confirm = main.getByRole('dialog', { name: 'Als ausgeführt markieren?' });
             await expect(confirm).toBeVisible();
-            await confirm.getByRole('button', { name: 'Bestätigen' }).click();
+            await confirm.getByRole('button', { name: 'Als ausgeführt markieren' }).click();
             await expect(confirm).toHaveCount(0);
 
             await expect(page.getByText('Entwurf als ausgeführt markiert')).toBeVisible();

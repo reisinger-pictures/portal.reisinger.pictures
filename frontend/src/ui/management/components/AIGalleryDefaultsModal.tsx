@@ -66,7 +66,10 @@ export default function AIGalleryDefaultsModal({ isOpen, onClose, onApply }: Pro
                     <Trans>Beschreibe die Galerie — die KI generiert Vorschläge für Titel, Beschreibung und Keywords (nur Text, keine Bildanalyse).</Trans>
                 </p>
 
+                <label htmlFor="ai-gallery-description" className="sr-only"><Trans>Galerie beschreiben</Trans></label>
                 <textarea
+                    id="ai-gallery-description"
+                    aria-label={t`Galerie beschreiben`}
                     value={galleryDescription}
                     onChange={e => setGalleryDescription(e.target.value)}
                     placeholder={t`z.B. Hochzeitsreportage im Wiener Burggarten, Mai 2026, Paar vor historischer Kulisse...`}

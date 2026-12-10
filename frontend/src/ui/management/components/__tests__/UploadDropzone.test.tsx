@@ -129,11 +129,64 @@ describe('UploadDropzone', () => {
         await waitFor(() => expect(uploadedNames).toEqual(['eins.jpg', 'zwei.jpg', 'drei.jpg', 'eins.jpg']));
     });
 
+    // GA-04: the picker is a real labelled button (the only entry on touch
+    // devices); the drag hint is secondary text next to it.
+    it('bietet den Upload über einen beschrifteten Button an', async () => {
+        const user = userEvent.setup();
+        const onUploadComplete = vi.fn();
+        renderWithProviders(
+            <UploadDropzone galleryId="gallery-1" onUploadComplete={onUploadComplete} />,
+        );
+
+        const picker = screen.getByLabelText('Dateien auswählen');
+        expect(picker).toHaveAttribute('type', 'file');
+        expect(screen.getByText('Dateien auswählen')).toBeVisible();
+        expect(screen.getByText('Bilder hochladen')).toBeVisible();
+
+        await user.upload(picker as HTMLInputElement, new File(['image'], 'per-button.jpg', {type: 'image/jpeg'}));
+        await waitFor(() => expect(apiUploadMock).toHaveBeenCalledTimes(1));
+    });
+
+    // GA-09: the replace checkbox reaches the request as replace=1.
+    it('sendet replace=1, wenn Überschreiben aktiviert ist', async () => {
+        const user = userEvent.setup();
+        const {container} = renderWithProviders(
+            <UploadDropzone galleryId="gallery-1" onUploadComplete={vi.fn()} />,
+        );
+
+        await user.click(screen.getByRole('checkbox', {name: /Dateinamen überschreiben/}));
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+        await user.upload(input, new File(['image'], 'photo.jpg', {type: 'image/jpeg'}));
+
+        await waitFor(() => expect(apiUploadMock).toHaveBeenCalledTimes(1));
+        expect(apiUploadMock.mock.calls[0][1].get('replace')).toBe('1');
+    });
+
+    // GA-09: a dropped non-JPEG is rejected locally (no request) and reported
+    // per file in the result list instead of vanishing.
+    it('lehnt eine gedroppte PNG lokal ab und listet sie als Fehler', async () => {
+        const onUploadComplete = vi.fn();
+        renderWithProviders(
+            <UploadDropzone galleryId="gallery-1" onUploadComplete={onUploadComplete} />,
+        );
+        const dropArea = screen.getByText(/oder Bilder hierher ziehen/).closest('div');
+
+        fireEvent.drop(dropArea as HTMLElement, {
+            dataTransfer: {files: [new File(['png'], 'drop.png', {type: 'image/png'})]},
+        });
+
+        await waitFor(() => expect(screen.getByTestId('gallery-upload-result-0')).toBeVisible());
+        expect(screen.getByTestId('gallery-upload-result-0')).toHaveTextContent('drop.png');
+        expect(screen.getByTestId('gallery-upload-result-0')).toHaveTextContent('Bitte laden Sie eine gültige Datei hoch.');
+        expect(apiUploadMock).not.toHaveBeenCalled();
+        expect(onUploadComplete).not.toHaveBeenCalled();
+    });
+
     it('zeigt auch für einen Drop je Datei ein Ergebnis', async () => {
         const {container} = renderWithProviders(
             <UploadDropzone galleryId="gallery-1" onUploadComplete={vi.fn()} />,
         );
-        const dropArea = screen.getByText('Bilder hierher ziehen').closest('div');
+        const dropArea = screen.getByText(/oder Bilder hierher ziehen/).closest('div');
 
         fireEvent.drop(dropArea as HTMLElement, {
             dataTransfer: {files: [

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import {useNavigate} from 'react-router-dom';
+import {Link} from 'react-router-dom';
 import {useAuth} from '../../logic/useAuth';
 import {useSearch} from '../../logic/useSearch';
 import {Gallery} from '../../logic/useGalleries';
@@ -11,7 +11,6 @@ import { Trans } from "@lingui/react/macro";
 
 export default function ClientDashboard() {
     const {user} = useAuth();
-    const navigate = useNavigate();
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [isSearchFocused, setIsSearchFocused] = useState(false);
     const {results: discoveryFeed} = useSearch(''); // Öffentliche Galerien laden
@@ -49,16 +48,18 @@ export default function ClientDashboard() {
                     {(user.my_galleries?.length ?? 0) > 0 ? (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                             {user.my_galleries?.map((g: Gallery) => (
-                                <div key={g.id}
-                                     className="card bg-base-100 shadow-xl cursor-pointer hover:shadow-2xl transition-shadow border border-base-300"
-                                     onClick={() => navigate('/' + g.full_path)}>
+                                // KK-07: the whole card is the link (stretched-link
+                                // pattern) — keyboard/screen-reader reachable, no
+                                // nested interactive element.
+                                <Link key={g.id} to={'/' + g.full_path}
+                                      className="card bg-base-100 shadow-xl hover:shadow-2xl transition-shadow border border-base-300 group">
                                     <div className="card-body">
                                         <h2 className="card-title text-primary">{g.name}</h2>
                                         <div className="card-actions justify-end mt-4">
-                                            <button className="btn btn-primary btn-sm min-h-11"><Trans>Öffnen</Trans></button>
+                                            <span className="btn btn-primary btn-sm min-h-11 pointer-events-none"><Trans>Öffnen</Trans></span>
                                         </div>
                                     </div>
-                                </div>
+                                </Link>
                             ))}
                         </div>
                     ) : (
@@ -75,14 +76,14 @@ export default function ClientDashboard() {
                             </h2>
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 {discoveryFeed.galleries.map(g => (
-                                    <div key={g.id} className="card bg-base-100 shadow-xl cursor-pointer hover:shadow-2xl transition-shadow border border-base-300" onClick={() => navigate('/' + g.full_path)}>
+                                    <Link key={g.id} to={'/' + g.full_path} className="card bg-base-100 shadow-xl hover:shadow-2xl transition-shadow border border-base-300">
                                         <div className="card-body">
                                             <h2 className="card-title text-primary">{g.name}</h2>
                                             <div className="card-actions justify-end mt-4">
-                                                <button className="btn btn-outline btn-sm min-h-11"><Trans>Ansehen</Trans></button>
+                                                <span className="btn btn-outline btn-sm min-h-11 pointer-events-none"><Trans>Ansehen</Trans></span>
                                             </div>
                                         </div>
-                                    </div>
+                                    </Link>
                                 ))}
                             </div>
                         </div>

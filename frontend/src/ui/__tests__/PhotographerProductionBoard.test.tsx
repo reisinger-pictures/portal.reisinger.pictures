@@ -19,14 +19,16 @@ vi.mock('../components/UIContext', () => ({
 }));
 
 vi.mock('../components/KanbanBoard', () => ({
-    default: ({ title, columns, items, renderCard }: {
+    default: ({ title, columns, items, renderCard, beforeColumns }: {
         title: string;
         columns: Array<{ status: string; label: string }>;
         items: Array<{ id: string; status: string }>;
         renderCard: (item: { id: string; status: string }) => React.ReactNode;
+        beforeColumns?: React.ReactNode;
     }) => (
         <div>
             <h1>{title}</h1>
+            {beforeColumns}
             {columns.map(c => <div key={c.status}>{c.label}</div>)}
             {items.map(item => <div key={item.id} data-testid="job-card">{renderCard(item)}</div>)}
         </div>
@@ -217,6 +219,60 @@ describe('PhotographerProductionBoard', () => {
 
         const badgeContent = screen.getByText('2026-08');
         expect(badgeContent.closest('.badge')).not.toBeNull();
+    });
+
+    // PJ-09: the destructive card action carries a name that includes the job.
+    it('names the delete action after the job and removes it after confirmation', async () => {
+        const user = userEvent.setup();
+        const remove = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(useProductionBoard).mockReturnValue({
+            photoJobs: [job],
+            isLoading: false,
+            error: undefined,
+            create: vi.fn(),
+            update: vi.fn(),
+            move: vi.fn(),
+            remove,
+            handoffToProject: vi.fn(),
+        } as never);
+
+        renderWithProviders(<PhotographerProductionBoard />);
+        const deleteButton = screen.getByRole('button', {name: 'Auftrag Hochzeit Sommer löschen'});
+        // PJ-07: the icon-only action is a 44px touch target.
+        expect(deleteButton).toHaveClass('min-h-11', 'min-w-11');
+        await user.click(deleteButton);
+        expect(remove).toHaveBeenCalledWith('j1');
+    });
+
+    // PJ-08: on a phone the six columns stack, so the jump bar names each
+    // column with its count and scrolls to it.
+    it('renders a column jump bar with counts that scrolls to the column', async () => {
+        const user = userEvent.setup();
+        const target = document.createElement('div');
+        target.id = 'kanban-column-exportiert';
+        const scrollIntoView = vi.fn();
+        target.scrollIntoView = scrollIntoView;
+        document.body.appendChild(target);
+
+        renderWithProviders(<PhotographerProductionBoard />);
+
+        const bar = screen.getByRole('group', {name: 'Zu Spalte springen'});
+        expect(bar).toBeInTheDocument();
+        const chip = screen.getByRole('button', {name: /Exportiert/});
+        expect(chip).toHaveClass('min-h-11');
+
+        await user.click(chip);
+        expect(scrollIntoView).toHaveBeenCalledWith({behavior: 'smooth', block: 'start'});
+
+        target.remove();
+    });
+
+    it('counts the jobs per column in the jump bar', () => {
+        renderWithProviders(<PhotographerProductionBoard />);
+        const importiertChip = screen.getByRole('button', {name: /^Importiert/});
+        expect(importiertChip).toHaveTextContent('1');
+        const abgebrochenChip = screen.getByRole('button', {name: /^Abgebrochen/});
+        expect(abgebrochenChip).toHaveTextContent('0');
     });
 
     it('renders a status select on each job card and moves the job to the selected column', async () => {

@@ -280,8 +280,11 @@
 @utility join-badge {
     @apply join-item bg-primary/15 border border-primary/30 px-2 text-sm flex items-center text-primary font-semibold;
 }
+/* PJ-08: `300px` plus the board's 48px page padding overflowed a 320px
+   viewport. `min(300px, 100%)` keeps the 300px column from a comfortable
+   width up and lets the column shrink to the viewport on a phone. */
 @utility kanban-grid {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 }
 /* Body text in a semantic colour. `text-warning` / `text-success` /
    `text-error` stay reserved for filled surfaces (badge/alert/button), because

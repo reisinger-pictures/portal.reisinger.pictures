@@ -71,6 +71,9 @@ describe('MyModelsView', () => {
         expect(screen.getByText('Inaktiv')).toBeInTheDocument();
         expect(screen.getAllByText(/01\.12\.2026/)).toHaveLength(2);
         expect(screen.getByText(/kann auf den aktuellen Katalog aktualisiert werden/)).toBeInTheDocument();
+        // MD-09: the cards carry no link (the payload has none) — the view
+        // must explain where the personal profile link comes from.
+        expect(screen.getByText(/persönlichen Profil-Link erhältst du vom Studio/)).toBeInTheDocument();
     });
 
     it('shows the empty state when no profile is linked', () => {
@@ -80,6 +83,8 @@ describe('MyModelsView', () => {
 
         expect(screen.queryByTestId('my-model-card')).not.toBeInTheDocument();
         expect(screen.getByText('Noch keine Profile verknüpft.')).toBeInTheDocument();
+        // MD-09: the empty state names the next step instead of a bare title.
+        expect(screen.getByText(/wende dich an das Studio, wenn du ein Profil erwartest/)).toBeInTheDocument();
     });
 
     it('shows the loading spinner while the first load is pending', () => {

@@ -99,17 +99,32 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
                 {label}
                 <span className="badge badge-ghost badge-sm">{items.filter(i => i.status === status).length}</span>
             </div>
-            <button type="button" className="btn btn-primary btn-sm btn-circle border-0" title={t`Neuer Auftrag`} onClick={() => openNew(status)}>
+            <button
+                type="button"
+                className="btn btn-primary btn-sm btn-circle border-0 min-h-11 min-w-11"
+                title={t`Neuer Auftrag`}
+                aria-label={t`Neuer Auftrag in ${label}`}
+                onClick={() => openNew(status)}
+            >
                 <span className="iconify mdi--plus"></span>
             </button>
         </div>
     );
 
-    const renderCard = (item: PhotoJob) => (
+    const renderCard = (item: PhotoJob) => {
+        // Lingui requires a variable inside t`…`.
+        const jobName = item.name ?? '';
+        return (
         <div className={`card card-body p-3 bg-base-100 shadow-sm border border-base-300 rounded-lg hover:border-primary ${item.status === 'abgebrochen' ? 'opacity-70' : ''}`}>
             <div className="flex items-start justify-between gap-2">
                 <div className="font-semibold leading-tight">{item.name}</div>
-                <button type="button" className="btn btn-circle btn-xs btn-ghost" onClick={() => handleDelete(item)}>
+                <button
+                    type="button"
+                    className="btn btn-circle btn-sm btn-ghost min-h-11 min-w-11"
+                    aria-label={t`Auftrag ${jobName} löschen`}
+                    title={t`Auftrag löschen`}
+                    onClick={() => handleDelete(item)}
+                >
                     <span className="iconify mdi--trash-can-outline text-error"></span>
                 </button>
             </div>
@@ -136,7 +151,7 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
                 </span>
             </div>
             <select
-                className="select select-xs select-bordered mt-2 w-full"
+                className="select select-sm select-bordered mt-2 w-full min-h-11"
                 aria-label={t`Status ändern`}
                 value={item.status}
                 onChange={(e) => {
@@ -152,15 +167,38 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
                 ))}
             </select>
             <div className="flex flex-wrap items-center gap-2 mt-2">
-                <button type="button" onClick={() => openEdit(item)} className="btn btn-xs btn-outline"><Trans>Details</Trans></button>
+                <button type="button" onClick={() => openEdit(item)} className="btn btn-sm btn-outline min-h-11"><Trans>Details</Trans></button>
                 {isSuperAdmin && (item.other_track_status !== null
                     ? <span className="badge badge-success"><Trans>Übernommen</Trans></span>
                     : (
-                        <button type="button" onClick={() => handleHandoffToProject(item)} className="btn btn-xs btn-outline btn-success">
+                        <button type="button" onClick={() => handleHandoffToProject(item)} className="btn btn-sm btn-outline btn-success min-h-11">
                             <Trans>In Projekt übernehmen</Trans>
                         </button>
                     ))}
             </div>
+        </div>
+        );
+    };
+
+    // PJ-08: on a phone the six columns stack, so the target column is far
+    // below the fold. The chips name every column with its count and scroll to
+    // it; the same information already sits in each column header.
+    const columnJumpBar = (
+        <div className="lg:hidden flex flex-wrap gap-2" role="group" aria-label={t`Zu Spalte springen`}>
+            {columns.map(col => (
+                <button
+                    key={col.status}
+                    type="button"
+                    className="btn btn-sm min-h-11"
+                    onClick={() => {
+                        const target = document.getElementById(`kanban-column-${col.status}`);
+                        target?.scrollIntoView?.({behavior: 'smooth', block: 'start'});
+                    }}
+                >
+                    {col.label}
+                    <span className="badge badge-ghost badge-sm">{items.filter(i => i.status === col.status).length}</span>
+                </button>
+            ))}
         </div>
     );
 
@@ -180,6 +218,7 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
                 renderCard={renderCard}
                 disallowDrag={disallowDrag}
                 embedded={embedded}
+                beforeColumns={columnJumpBar}
             />
             <PhotoJobModal
                 isOpen={modalOpen}

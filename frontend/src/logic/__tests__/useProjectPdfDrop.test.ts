@@ -122,7 +122,7 @@ describe('useProjectPdfDrop', () => {
             items: [{ type: 'item', description: 'Foto', notes: '', qty: 1, price: 50 }],
             discounts: [{ type: 'discount', description: 'Rabatt', notes: '', price: -10 }],
         }));
-        expect(showToastMock).toHaveBeenCalledWith('success', 'Angebot erkannt – Felder vorbefüllt');
+        expect(showToastMock).toHaveBeenCalledWith('success', 'Angebot erkannt – Kundenname und E-Mail vorbefüllt (neues Projekt in „Angebot“ prüfen)');
     });
 
     it('runs the picker path (handleFileUpload) through the same extraction', async () => {

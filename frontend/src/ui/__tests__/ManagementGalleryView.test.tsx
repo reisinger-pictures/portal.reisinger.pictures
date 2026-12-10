@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { renderWithProviders } from '../../test-setup';
 import { MemoryRouter } from 'react-router-dom';
 import ManagementGalleryView from '../management/ManagementGalleryView';
@@ -70,16 +71,22 @@ vi.mock('../components/UIContext', () => ({
 }));
 
 vi.mock('../management/components/EmailComposerModal', () => ({
-    default: ({ isOpen, initialSubject, initialBody, onSent, onClose }: {
+    default: function MockEmailComposerModal({ isOpen, initialSubject, initialBody, onSent, onClose }: {
         isOpen: boolean; initialSubject?: string; initialBody?: string; onSent?: () => void; onClose: () => void;
-    }) => isOpen ? (
-        <div data-testid="email-composer-modal">
-            <span data-testid="mail-subject">{initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}'}</span>
-            <span data-testid="mail-body">{initialBody ?? '<p>Hallo {user_name},</p>'}</span>
-            <button type="button" onClick={onSent}>Senden</button>
-            <button type="button" onClick={onClose}>Schließen</button>
-        </div>
-    ) : null,
+    }) {
+        const [subject, setSubject] = useState(initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}');
+        const [body] = useState(initialBody ?? '<p>Hallo {user_name},</p>');
+        if (!isOpen) return null;
+        return (
+            <div data-testid="email-composer-modal">
+                <input aria-label="Betreff" value={subject} onChange={event => setSubject(event.target.value)} />
+                <span data-testid="mail-subject">{subject}</span>
+                <span data-testid="mail-body">{body}</span>
+                <button type="button" onClick={onSent}>Senden</button>
+                <button type="button" onClick={onClose}>Schließen</button>
+            </div>
+        );
+    },
 }));
 
 vi.mock('../management/components/InviteModal', () => ({
@@ -427,5 +434,16 @@ describe('ManagementGalleryView', () => {
         expect(showToastMock).toHaveBeenCalledWith('info', 'Der Entwurf wurde nicht ausgeführt.');
         expect(prefill.mail.clearParam).toHaveBeenCalledOnce();
         expect(prefill.mail.completeDraft).not.toHaveBeenCalled();
+    });
+
+    it('starts a new manual composer from defaults after closing a previous one', () => {
+        renderView();
+        fireEvent.click(screen.getByRole('button', { name: 'Mail öffnen' }));
+        fireEvent.change(screen.getByLabelText('Betreff'), { target: { value: 'Alter Galerie-Betreff' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+        expect(screen.queryByTestId('email-composer-modal')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Mail öffnen' }));
+        expect(screen.getByLabelText('Betreff')).toHaveValue('Neuigkeiten in deiner Galerie: {gallery_name}');
     });
 });

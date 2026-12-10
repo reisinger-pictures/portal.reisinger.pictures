@@ -55,14 +55,23 @@ export default function ClientOrdersView() {
 {isPendingQuote ? <span className="badge badge-warning font-bold p-3"><Trans>Angebot ausständig</Trans></span> : 
 isBlocked ? <span className="badge badge-error font-bold p-3"><Trans>Zugriff gesperrt ({orderStatus})</Trans></span> :
                                             <>
-                                                {!isPendingPayment && (
-                                                    <button className="btn btn-primary btn-sm min-h-11 min-w-11 shrink-0" onClick={() => window.open('/api/orders/' + order.id + '/download-zip', '_blank', 'noopener,noreferrer')} title={t`Lizenzierte Bilder als ZIP herunterladen`}>
-                                                        <span className="iconify mdi--zip-box"></span> <Trans>Bilder ZIP</Trans>
-                                                    </button>
+                                                {/* KK-10: real links (download attribute) instead of
+                                                    window.open buttons — copyable, middle-clickable,
+                                                    popup-blocker proof. Availability is stated, not
+                                                    implied by a missing button. */}
+                                                {orderStatus === 'paid' && (
+                                                    <span className="badge badge-success font-bold p-3"><Trans>Bezahlt</Trans></span>
                                                 )}
-                                                <button className="btn btn-outline btn-sm min-h-11 min-w-11 shrink-0" onClick={() => window.open('/api/orders/' + order.id + '/invoice', '_blank', 'noopener,noreferrer')} title={t`Rechnung als PDF herunterladen`}>
+                                                {!isPendingPayment ? (
+                                                    <a href={'/api/orders/' + order.id + '/download-zip'} download target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm min-h-11 min-w-11 shrink-0" title={t`Lizenzierte Bilder als ZIP herunterladen`}>
+                                                        <span className="iconify mdi--zip-box"></span> <Trans>Bilder ZIP</Trans>
+                                                    </a>
+                                                ) : (
+                                                    <span className="text-xs opacity-70 max-w-40"><Trans>Download nach Zahlungseingang verfügbar</Trans></span>
+                                                )}
+                                                <a href={'/api/orders/' + order.id + '/invoice'} download target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm min-h-11 min-w-11 shrink-0" title={t`Rechnung als PDF herunterladen`}>
                                                     <span className="iconify mdi--file-pdf-box text-error"></span> <Trans>Beleg</Trans>
-                                                </button>
+                                                </a>
                                             </>}
                                         </div>
                                     </div>

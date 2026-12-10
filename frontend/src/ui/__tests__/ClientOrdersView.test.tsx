@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import { MemoryRouter } from 'react-router-dom';
 import ClientOrdersView from '../client/ClientOrdersView';
@@ -85,13 +85,19 @@ describe('ClientOrdersView', () => {
         expect(pendingCard).not.toBeNull();
         expect(paidCard).not.toBeNull();
 
-        expect(within(pendingCard as HTMLElement).queryByRole('button', { name: 'Bilder ZIP' })).not.toBeInTheDocument();
-        expect(within(pendingCard as HTMLElement).getByRole('button', { name: 'Beleg' })).toBeInTheDocument();
-        expect(within(paidCard as HTMLElement).getByRole('button', { name: 'Bilder ZIP' })).toBeInTheDocument();
+        // KK-10: ZIP/Beleg are real links now; a pending payment states why
+        // the ZIP is missing instead of silently dropping the button, and a
+        // paid order carries its „Bezahlt" badge.
+        expect(within(pendingCard as HTMLElement).queryByRole('link', { name: 'Bilder ZIP' })).not.toBeInTheDocument();
+        expect(within(pendingCard as HTMLElement).getByText('Download nach Zahlungseingang verfügbar')).toBeInTheDocument();
+        expect(within(pendingCard as HTMLElement).getByRole('link', { name: 'Beleg' })).toBeInTheDocument();
+        expect(within(paidCard as HTMLElement).getByRole('link', { name: 'Bilder ZIP' })).toBeInTheDocument();
+        expect(within(paidCard as HTMLElement).getByText('Bezahlt')).toBeInTheDocument();
+        expect(within(pendingCard as HTMLElement).queryByText('Bezahlt')).not.toBeInTheDocument();
 
         // KK-03: ZIP/Beleg are primary mobile actions — 44px minimum height.
-        expect(within(paidCard as HTMLElement).getByRole('button', { name: 'Bilder ZIP' })).toHaveClass('min-h-11');
-        expect(within(pendingCard as HTMLElement).getByRole('button', { name: 'Beleg' })).toHaveClass('min-h-11');
+        expect(within(paidCard as HTMLElement).getByRole('link', { name: 'Bilder ZIP' })).toHaveClass('min-h-11');
+        expect(within(pendingCard as HTMLElement).getByRole('link', { name: 'Beleg' })).toHaveClass('min-h-11');
     });
 
     // #428: eine Angebotsanfrage hat keine Summe — „--- €" wäre eine falsche
@@ -120,10 +126,37 @@ describe('ClientOrdersView', () => {
         const paidCard = screen.getByText(/INV-PAID/).closest('.card');
         expect(paidCard).not.toBeNull();
         expect(within(paidCard as HTMLElement).queryByText('Unverbindliche Angebotsanfrage')).not.toBeInTheDocument();
-        expect(within(paidCard as HTMLElement).getAllByText(/15,00\s*€/).length).toBeGreaterThan(0);
+        // KK-16: fixture total_gross/item price are 1500 CENTS — the header
+        // total and the item row must both read 15,00 € (twice), never
+        // 1.500,00 € from a cents/euro mix-up.
+        expect(within(paidCard as HTMLElement).getAllByText(/15,00\s*€/)).toHaveLength(2);
+        expect(within(paidCard as HTMLElement).queryByText(/1\.500,00\s*€/)).not.toBeInTheDocument();
     });
 
-    it('opens order documents without exposing the opener', () => {
+    it('shows the empty, loading and error states', () => {
+        // Empty (beforeEach default: data []) — the no-orders hint is content.
+        const {unmount} = renderView();
+        expect(screen.getByText('Du hast bisher keine kostenpflichtigen Lizenzen erworben.')).toBeInTheDocument();
+        unmount();
+
+        vi.mocked(useSWR).mockReturnValue({
+            data: undefined, error: undefined, isLoading: true,
+        } as never);
+        const loading = renderView();
+        expect(document.querySelector('.loading.loading-spinner')).toBeInTheDocument();
+        loading.unmount();
+
+        vi.mocked(useSWR).mockReturnValue({
+            data: undefined, error: new Error('boom'), isLoading: false,
+        } as never);
+        renderView();
+        expect(screen.getByText('Fehler beim Laden der Einkäufe.')).toBeInTheDocument();
+    });
+
+    // KK-10: documents are real download links — same endpoints as the old
+    // window.open buttons, but copyable/middle-clickable and immune to
+    // popup blockers; nothing calls window.open any more.
+    it('offers order documents as download links with the same endpoints', () => {
         vi.mocked(useSWR).mockReturnValue({
             data: [makeOrder('paid', 'paid')],
             error: undefined,
@@ -135,11 +168,18 @@ describe('ClientOrdersView', () => {
 
         const orderCard = screen.getByText(/INV-PAID/).closest('.card');
         expect(orderCard).not.toBeNull();
-        fireEvent.click(within(orderCard as HTMLElement).getByRole('button', {name: 'Bilder ZIP'}));
-        fireEvent.click(within(orderCard as HTMLElement).getByRole('button', {name: 'Beleg'}));
 
-        expect(openSpy).toHaveBeenNthCalledWith(1, '/api/orders/paid/download-zip', '_blank', 'noopener,noreferrer');
-        expect(openSpy).toHaveBeenNthCalledWith(2, '/api/orders/paid/invoice', '_blank', 'noopener,noreferrer');
+        const zip = within(orderCard as HTMLElement).getByRole('link', {name: 'Bilder ZIP'});
+        expect(zip).toHaveAttribute('href', '/api/orders/paid/download-zip');
+        expect(zip).toHaveAttribute('download');
+        expect(zip).toHaveAttribute('target', '_blank');
+        expect(zip).toHaveAttribute('rel', 'noopener noreferrer');
+
+        const invoice = within(orderCard as HTMLElement).getByRole('link', {name: 'Beleg'});
+        expect(invoice).toHaveAttribute('href', '/api/orders/paid/invoice');
+        expect(invoice).toHaveAttribute('download');
+
+        expect(openSpy).not.toHaveBeenCalled();
         openSpy.mockRestore();
     });
 });

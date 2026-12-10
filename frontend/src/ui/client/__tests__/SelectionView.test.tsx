@@ -1,4 +1,4 @@
-import {act, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ReactNode} from 'react';
 import type {AuthMeUser} from '../../../api';
@@ -6,6 +6,7 @@ import type {useGallery} from '../../../logic/useGallery';
 import {useAuth} from '../../../logic/useAuth';
 import {useUI} from '../../components/UIContext';
 import {renderWithProviders} from '../../../test-setup';
+import {apiMutate} from '../../../api';
 import SelectionView from '../SelectionView';
 
 type PhotoSwipeInit = (lightbox: unknown) => void;
@@ -56,7 +57,14 @@ vi.mock('../components/GridPhotoActions', () => ({
 }));
 
 vi.mock('../components/SelectionFilterBar', () => ({
-    default: () => <div>Rating filters</div>,
+    // Props-honoring stub (KK-12): the empty-filter state can only be reached
+    // through the real filter state transition.
+    default: ({setRatingFilter}: {setRatingFilter: (filter: string) => void}) => (
+        <div>
+            <button type="button" onClick={() => setRatingFilter('5')}>Stub-Filter 5 Sterne</button>
+            <button type="button" onClick={() => setRatingFilter('all')}>Stub-Filter alle</button>
+        </div>
+    ),
 }));
 
 vi.mock('../components/NotificationsOptIn', () => ({
@@ -252,5 +260,59 @@ describe('SelectionView rating regressions', () => {
         await waitFor(() => {
             expect(showToast).toHaveBeenCalledWith('error', 'Rating service unavailable');
         });
+    });
+
+    // KK-12: progress counter, empty-filter state with reset, and the
+    // finished state that stays disabled after a successful submit.
+    it('shows rating progress, an empty-filter reset and the finished state', async () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: authenticatedUser,
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+        confirm.mockResolvedValue(true);
+        vi.mocked(apiMutate).mockResolvedValue({} as never);
+
+        const first = renderWithProviders(<SelectionView galleryData={{
+            ...galleryData,
+            totalPhotos: 3,
+            photos: [
+                {...galleryData.photos[0], id: 'a', rating: 5},
+                {...galleryData.photos[0], id: 'b', rating: 3},
+                {...galleryData.photos[0], id: 'c', rating: 0},
+            ],
+        }}/>);
+
+        // Progress over the loaded photos (5★ and 3★ count, 0★ does not).
+        expect(screen.getByTestId('selection-progress')).toHaveTextContent('2 von 3 bewertet');
+
+        // Finish: confirm → POST → button stays done and disabled.
+        screen.getByRole('button', {name: /Auswahl abschließen/}).click();
+        await waitFor(() => {
+            expect(apiMutate).toHaveBeenCalledWith('/api/galleries/gallery-1/finish-rating', 'POST');
+        });
+        await waitFor(() => {
+            expect(screen.getByRole('button', {name: /Auswahl wurde übermittelt/})).toBeDisabled();
+        });
+        first.unmount();
+
+        // Empty filter result is a state with a way back, not a blank page:
+        // no photo carries 5 stars here, so the 5-star filter matches none.
+        renderWithProviders(<SelectionView galleryData={{
+            ...galleryData,
+            totalPhotos: 2,
+            photos: [
+                {...galleryData.photos[0], id: 'x', rating: 3},
+                {...galleryData.photos[0], id: 'y', rating: 0},
+            ],
+        }}/>);
+        fireEvent.click(screen.getByRole('button', {name: 'Stub-Filter 5 Sterne'}));
+        expect(screen.getByText('Keine Bilder für diesen Filter.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', {name: 'Alle anzeigen'}));
+        expect(screen.queryByText('Keine Bilder für diesen Filter.')).not.toBeInTheDocument();
     });
 });

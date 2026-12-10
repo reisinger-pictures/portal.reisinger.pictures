@@ -82,6 +82,12 @@ describe('McpAccessView create result', () => {
         expect(screen.getByText(/Diese URL enthält das Secret/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'URL kopieren' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Verstanden, ausblenden' })).toBeInTheDocument();
+        // KZ-10: numbered next steps say where the URL goes.
+        const steps = screen.getByTestId('mcp-create-result-next-steps');
+        expect(steps).toHaveTextContent(/URL kopieren/);
+        expect(steps).toHaveTextContent(/als MCP-Server/);
+        expect(steps).toHaveTextContent(/Verbindung testen/);
+        expect(steps.querySelectorAll('li')).toHaveLength(3);
 
         await user.click(urlInput);
         expect(urlInput).toHaveProperty('selectionStart', 0);
@@ -90,5 +96,33 @@ describe('McpAccessView create result', () => {
         await user.click(screen.getByRole('button', { name: 'URL kopieren' }));
         expect(copyTextToClipboard).toHaveBeenCalledWith(createdUrl);
         await waitFor(() => expect(screen.getByText('URL kopiert')).toBeInTheDocument());
+    });
+
+    // KZ-11/KZ-09: an expired token is badged „Abgelaufen“ and offers no
+    // reveal; a token without expiry says „Kein Ablauf“ instead of „—“.
+    it('badges expired tokens, hides their reveal and names missing expiry', () => {
+        const expired = { ...token, id: 'token-expired', name: 'Alter Zugang', expires_at: '2020-01-01T00:00:00Z' };
+        vi.mocked(useMcpAccess).mockReturnValue({
+            catalog: { permissions: [], ttl_days_max: 365 },
+            permissionGroups: [],
+            catalogError: undefined,
+            catalogLoading: false,
+            tokens: [expired, token],
+            tokensError: undefined,
+            tokensLoading: false,
+            createToken,
+            updateToken: vi.fn(),
+            revokeToken: vi.fn(),
+            revealToken: vi.fn(),
+        } as never);
+
+        renderWithProviders(<McpAccessView />);
+
+        expect(screen.getByText('Abgelaufen')).toBeInTheDocument();
+        expect(screen.getByText('Aktiv')).toBeInTheDocument();
+        expect(screen.getAllByText(/Kein Ablauf/).length).toBeGreaterThan(0);
+        expect(screen.queryByRole('button', { name: 'URL von Alter Zugang anzeigen' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'URL von Test-Zugang anzeigen' })).toHaveClass('min-h-11');
+        expect(screen.getByRole('button', { name: 'Zugang Alter Zugang widerrufen' })).toHaveClass('min-h-11');
     });
 });

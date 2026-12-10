@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeaders } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
@@ -27,6 +27,17 @@ function formatEuroCents(cents: number): string {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     }).format(cents / 100);
+}
+
+/**
+ * PJ-13 renders each statement twice: as a table row from md up and as a card
+ * below md. The suite runs in both Playwright projects, so the entry is the
+ * visible one of the two.
+ */
+function statementEntry(page: Page, sequenceNumber: string) {
+    return page.getByRole('main')
+        .locator('tr:visible, [data-testid="payout-statements-cards"] > div:visible, [data-testid="my-payouts-cards"] > div:visible')
+        .filter({ hasText: sequenceNumber });
 }
 
 function apiHeaders(cookie: string): Record<string, string> {
@@ -168,7 +179,7 @@ test.describe('Payout System UI Workflow', () => {
         const statement = await fetchPhotographerStatement(request, adminCookie);
         if (!statement) throw new Error('No statement was created for the seeded photographer download');
 
-        const row = main.locator('tr').filter({ hasText: statement.sequence_number });
+        const row = statementEntry(page, statement.sequence_number);
         await expect(row).toBeVisible();
         await expect(row).toContainText(formatEuroCents(statement.total_payable_cents));
 
@@ -197,7 +208,7 @@ test.describe('Payout System UI Workflow', () => {
         await sidebar.navigateTo('Meine Abrechnungen');
         await expect(main.getByRole('heading', { name: 'Meine Abrechnungen' })).toBeVisible();
 
-        const photographerRow = main.locator('tr').filter({ hasText: statement.sequence_number });
+        const photographerRow = statementEntry(page, statement.sequence_number);
         await expect(photographerRow).toBeVisible();
         await expect(photographerRow).toContainText('Pool:');
         await expect(photographerRow).toContainText(formatEuroCents(statement.pool_earnings_cents));
@@ -205,6 +216,71 @@ test.describe('Payout System UI Workflow', () => {
         await expect(photographerRow).toContainText(formatEuroCents(statement.delta_surcharge_earnings_cents));
         await expect(photographerRow).toContainText(formatEuroCents(statement.total_payable_cents));
         await expect(photographerRow).toContainText('Ausbezahlt');
+    });
+
+    /**
+     * PJ-13: on a phone the five-column statement tables become cards, so the
+     * total and the status are readable without horizontal scrolling. The
+     * viewport comes from `test.use()`; the desktop project skips this spec
+     * because the same widths would be measured twice.
+     */
+    test.describe('Mobile payout cards', () => {
+        test.use({viewport: {width: 390, height: 844}});
+
+        test('shows statements as cards and keeps the columns on desktop', { tag: ['@feature:admin:payouts', '@mobile'] }, async ({ page, request }) => {
+            test.skip(
+                test.info().project.name !== 'Mobile Chrome',
+                'Viewport is pinned to 390×844; the desktop run has the table instead.',
+            );
+
+            const auth = new AuthHelper(page);
+            const sidebar = new SidebarHelper(page);
+            const main = page.getByRole('main');
+
+            await seedPhotographerDownload(request);
+            await auth.login(superAdmin.email, superAdmin.password);
+            await sidebar.navigateTo('Payouts & Abrechnung');
+            await expect(main.getByRole('heading', { name: 'Abrechnungen (Payouts)' })).toBeVisible();
+
+            await main.getByPlaceholder('z.B. 2.500,00').fill('1.000,00');
+            await main.getByRole('button', { name: 'Berechnen' }).click();
+            await page.getByRole('dialog', { name: 'Abrechnungslauf starten?' })
+                .getByRole('button', { name: 'Berechnen' }).click();
+            await expect(page.locator('[aria-live="polite"]').getByText('Abrechnung erfolgreich durchgeführt!')).toBeVisible();
+
+            const adminCookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+            const statement = await fetchPhotographerStatement(request, adminCookie);
+            if (!statement) throw new Error('No statement was created for the seeded photographer download');
+
+            await expect(main.getByTestId('payout-statements-cards')).toBeVisible();
+            await expect(main.getByTestId('payout-statements-table')).toBeHidden();
+
+            const card = main.getByTestId('payout-statements-cards').locator('> div')
+                .filter({ hasText: statement.sequence_number });
+            await expect(card).toBeVisible();
+            await expect(card).toContainText(formatEuroCents(statement.total_payable_cents));
+            await expect(card).toContainText('Wartet auf Freigabe');
+            // The money action is a full tap target, not a 24px `btn-xs`.
+            const approve = card.getByRole('button', { name: 'Freigeben' });
+            const approveBox = await approve.boundingBox();
+            expect(approveBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+            // No horizontal overflow from the board/table layouts.
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+            expect(overflow).toBeLessThanOrEqual(1);
+
+            await auth.logout();
+            await auth.login(photogUser.email, photogUser.password);
+            await sidebar.navigateTo('Meine Abrechnungen');
+            await expect(main.getByRole('heading', { name: 'Meine Abrechnungen' })).toBeVisible();
+
+            await expect(main.getByTestId('my-payouts-cards')).toBeVisible();
+            await expect(main.getByTestId('my-payouts-table')).toBeHidden();
+            const photographerCard = main.getByTestId('my-payouts-cards').locator('> div')
+                .filter({ hasText: statement.sequence_number });
+            await expect(photographerCard).toContainText(formatEuroCents(statement.total_payable_cents));
+            await expect(photographerCard).toContainText('Pool:');
+        });
     });
 
     test('Payout calculation with an invalid amount is rejected', { tag: ['@feature:admin:payouts'] }, async ({ page }) => {

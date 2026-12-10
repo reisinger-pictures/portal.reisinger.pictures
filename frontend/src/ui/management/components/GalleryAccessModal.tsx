@@ -107,6 +107,7 @@ export default function GalleryAccessModal({galleryId, galleryName, galleryType,
 
                     <input
                         type="text"
+                        aria-label={t`Nutzer suchen`}
                         placeholder={t`Nutzer suchen...`}
                         className="input input-bordered w-full mb-2"
                         value={search}

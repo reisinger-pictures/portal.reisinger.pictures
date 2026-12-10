@@ -93,6 +93,36 @@ class SearchPhotoContextVisibilityTest extends TestCase
         $this->contextAs($superAdmin, $photo)->assertNotFound()->assertJsonMissingPath('photo');
     }
 
+    // FS-03: the detail view steps through the gallery in listing order
+    // (id desc). Previous is the next higher visible id, next the next lower
+    // one; hidden photos are skipped on both sides so the navigation never
+    // points at a record the listing hides.
+    public function test_photo_context_names_visible_neighbours_in_gallery_order(): void
+    {
+        [$gallery, $first] = $this->photoInGallery(['is_public' => true]);
+        $second = Photo::factory()->create(['gallery_id' => $gallery->id]);
+        $hidden = Photo::factory()->create(['gallery_id' => $gallery->id, 'is_hidden' => true]);
+        $third = Photo::factory()->create(['gallery_id' => $gallery->id]);
+
+        // Listing order is id desc: third, (hidden), second, first.
+        $this->getJson($this->contextUrl($second))
+            ->assertOk()
+            ->assertJsonPath('previous_photo_id', $third->id)
+            ->assertJsonPath('next_photo_id', $first->id);
+
+        $this->getJson($this->contextUrl($third))
+            ->assertOk()
+            ->assertJsonPath('previous_photo_id', null)
+            ->assertJsonPath('next_photo_id', $second->id);
+
+        $this->getJson($this->contextUrl($first))
+            ->assertOk()
+            ->assertJsonPath('previous_photo_id', $second->id)
+            ->assertJsonPath('next_photo_id', null);
+
+        $this->assertNotSame($hidden->id, $second->id);
+    }
+
     /**
      * @return array{0: Gallery, 1: Photo}
      */

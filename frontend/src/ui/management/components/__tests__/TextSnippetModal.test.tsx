@@ -2,7 +2,18 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import TextSnippetModal from '../TextSnippetModal';
+
+const confirmMock = vi.fn().mockResolvedValue(false);
+
+function renderSnippet(onClose: () => void, confirm: typeof confirmMock = confirmMock) {
+    return renderWithProviders(
+        <ModalConfirmContext.Provider value={{ confirm }}>
+            <TextSnippetModal isOpen onClose={onClose} onSave={vi.fn()} />
+        </ModalConfirmContext.Provider>,
+    );
+}
 
 vi.mock('../../../components/WysiwygEditor', () => ({
     default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
@@ -62,5 +73,43 @@ describe('TextSnippetModal', () => {
         // The editor is still mounted with its own bounded height; only the
         // dialog width and the two short inputs changed.
         expect(screen.getByLabelText('Inhalt (HTML)')).toBeInTheDocument();
+    });
+
+    // PR-09: labels are associated (htmlFor/id), so AT and clicking find them.
+    it('finds title and shortcut by their labels', () => {
+        renderSnippet(vi.fn());
+        expect(screen.getByLabelText('Titel (Intern)')).toBeInTheDocument();
+        expect(screen.getByLabelText('Kürzel (Shortcut)')).toBeInTheDocument();
+    });
+
+    // PR-10 regression: a dirty snippet modal asks before discarding via the
+    // backdrop/Escape path (the shell's guarded close), like ProductModal.
+    it('asks before discarding a changed snippet when the backdrop is clicked', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderSnippet(onClose, confirm);
+
+        await user.type(screen.getByLabelText('Titel (Intern)'), 'Langweiliger Text');
+        const backdrop = document.querySelector('.modal-backdrop') as HTMLElement;
+        expect(backdrop).not.toBeNull();
+        await user.click(backdrop);
+
+        await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: 'Verwerfen' }));
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes an unchanged snippet modal on backdrop click without asking', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderSnippet(onClose, confirm);
+
+        const backdrop = document.querySelector('.modal-backdrop') as HTMLElement;
+        await user.click(backdrop);
+
+        expect(confirm).not.toHaveBeenCalled();
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });

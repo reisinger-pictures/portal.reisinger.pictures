@@ -103,7 +103,7 @@ function createHarness(options: { loginFormVisible: boolean; menuTriggerVisible:
         name: 'sidebar',
         getByRole: vi.fn((role: string, options?: { name?: string; exact?: boolean }) => {
             if (role === 'textbox' && options?.name === 'E-Mail Adresse') return emailInput;
-            if (role === 'button' && options?.name === 'Login' && options.exact === true) return loginButton;
+            if (role === 'button' && options?.name === 'Anmelden' && options.exact === true) return loginButton;
             if (role === 'button' && options?.name === 'Abmelden') return logoutButton;
             throw new Error(`Unexpected sidebar role in AuthHelper: ${role} ${options?.name ?? ''}`);
         }),

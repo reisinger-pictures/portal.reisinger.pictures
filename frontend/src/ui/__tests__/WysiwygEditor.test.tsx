@@ -138,8 +138,19 @@ describe('WysiwygEditor', () => {
 
     it('renders formatting toolbar buttons', () => {
         renderWithProviders(<WysiwygEditor value="" onChange={vi.fn()} />);
-        const boldButton = document.querySelector('[class*="btn"][class*="btn-sm"]');
-        expect(boldButton).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Fett' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Kursiv' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Unterstrichen' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Aufzählung' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Nummerierte Liste' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Tabelle einfügen' })).toBeInTheDocument();
+    });
+
+    it('passes the supplied accessible name to the contenteditable editor', () => {
+        renderWithProviders(<WysiwygEditor value="" onChange={vi.fn()} ariaLabel="Nachricht" />);
+
+        const editorOptions = vi.mocked(useEditor).mock.calls.at(-1)?.[0];
+        expect(editorOptions?.editorProps?.attributes).toMatchObject({ 'aria-label': 'Nachricht' });
     });
 
     it('calls onChange when editor content changes', () => {

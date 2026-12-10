@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
@@ -19,6 +19,13 @@ import { ToastHelper } from '../../helpers/ToastHelper';
 // level in the backend feature test, where the wire value can be asserted
 // directly; typing 4000 here would only move the mistake to the UI.
 const PHOTO_PACKAGE_DISPLAY = /10 Fotos \/ 40,00\s*€/;
+
+/** PR-07: the coupon list is a table from md up and cards below md. */
+function couponEntry(page: Page, code: string) {
+    return page.getByRole('main')
+        .locator('tr:visible, [data-testid="coupon-cards"] > div:visible')
+        .filter({ hasText: code });
+}
 
 test.describe('Coupon photo_package (Foto-Paket)', () => {
     let helper: E2ESessionHelper;
@@ -43,11 +50,11 @@ test.describe('Coupon photo_package (Foto-Paket)', () => {
         // Navigate via Sidebar (no page.goto for SPA nav)
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Gutscheincode');
-        await expect(page.locator('h1')).toContainText('Gutscheincode', { timeout: 15000 });
+        await expect(page.getByRole('main').getByRole('heading', { name: 'Gutscheincode' })).toBeVisible({ timeout: 15000 });
 
-        // Open the creation drawer
-        await page.getByRole('button', { name: 'Neuen Gutscheincode anlegen' }).click();
-        const drawer = page.locator('.modal-open');
+        // Open the creation drawer (D-10: the dialog is addressed by role inside main)
+        await page.getByRole('main').getByRole('button', { name: 'Neuen Gutscheincode anlegen' }).click();
+        const drawer = page.getByRole('main').getByRole('dialog');
         await expect(drawer).toBeVisible({ timeout: 5000 });
 
         // Fill the form
@@ -55,7 +62,8 @@ test.describe('Coupon photo_package (Foto-Paket)', () => {
         // First <select> is the "Typ" field
         await drawer.locator('select').first().selectOption('photo_package');
         await drawer.getByPlaceholder('z.B. 10').fill('10'); // Anzahl Fotos (N)
-        await drawer.getByPlaceholder('z.B. 40').fill('40.00'); // Festpreis in € (Y)
+        // PR-04: the price is German euro text (comma decimal).
+        await drawer.getByLabel('Festpreis in € (Y)').fill('40,00');
 
         // Submit and expect success toast
         const toast = new ToastHelper(page);
@@ -85,7 +93,7 @@ test.describe('Coupon photo_package (Foto-Paket)', () => {
         helper.trackCoupon(String(createdId));
 
         // Verify the coupon appears in the list with the correct photo_package display
-        const row = page.locator('main tr').filter({ hasText: couponCode }).first();
+        const row = couponEntry(page, couponCode).first();
         await expect(row).toBeVisible({ timeout: 10000 });
         await expect(row).toContainText(PHOTO_PACKAGE_DISPLAY);
     });
@@ -120,17 +128,17 @@ test.describe('Coupon photo_package (Foto-Paket)', () => {
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Gutscheincode');
-        await expect(page.locator('h1')).toContainText('Gutscheincode', { timeout: 15000 });
+        await expect(page.getByRole('main').getByRole('heading', { name: 'Gutscheincode' })).toBeVisible({ timeout: 15000 });
 
-        const row = page.locator('main tr').filter({ hasText: couponCode }).first();
+        const row = couponEntry(page, couponCode).first();
         await expect(row).toBeVisible({ timeout: 10000 });
         await expect(row).toContainText(PHOTO_PACKAGE_DISPLAY);
 
         await row.locator('button[title="Bearbeiten"]').click();
-        const drawer = page.locator('.modal-open');
+        const drawer = page.getByRole('main').getByRole('dialog');
         await expect(drawer).toBeVisible({ timeout: 5000 });
-        // 4000 cents must read back as "40" in a euro field — not 4000, and
-        // not 0.40.
-        await expect(drawer.getByPlaceholder('z.B. 40')).toHaveValue('40');
+        // 4000 cents must read back as "40,00" in the German euro field — not
+        // 4000, and not 0,40.
+        await expect(drawer.getByLabel('Festpreis in € (Y)')).toHaveValue('40,00');
     });
 });

@@ -98,10 +98,10 @@ function ModelCard({ model, matchedCategories, pinnedCategories, onOpen, selecte
         // a prefix selector (`[data-testid^="model-card-"]`) must match the
         // card button only, otherwise it hits two elements per model.
         <div className="relative" data-testid={`model-frame-${model.id}`}>
-            <label className="absolute top-2 left-2 z-10 flex items-center rounded-box bg-base-100/90 px-2 py-1 shadow-sm">
+            <label className="absolute top-2 left-2 z-10 flex items-center justify-center min-h-11 min-w-11 rounded-box bg-base-100/90 px-2 py-1 shadow-sm">
                 <input
                     type="checkbox"
-                    className="checkbox checkbox-sm"
+                    className="checkbox"
                     checked={selected}
                     onChange={onToggleSelect}
                     onClick={event => event.stopPropagation()}
@@ -594,7 +594,14 @@ export default function ManagementModelsView() {
                         <Trans>Auswahl aufheben</Trans>
                     </button>
                     {isAdmin && (
-                        <div className="ml-auto flex flex-wrap gap-2">
+                        <div className="flex flex-col gap-2 w-full">
+                            {/* MD-07: the secret/one-link nature of the extern
+                                link is stated before the user creates it, not
+                                only in the result. */}
+                            <p className="text-sm text-warning" role="status" data-testid="model-bulk-share-warning">
+                                <Trans>Wer diesen Link hat, kann das Contact Sheet ohne Login herunterladen. Bitte nur an vertraute Personen weitergeben und den Link geheim halten.</Trans>
+                            </p>
+                            <div className="ml-auto flex flex-wrap gap-2">
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm"
@@ -631,6 +638,7 @@ export default function ManagementModelsView() {
                                     : <span className="iconify mdi--link-variant"></span>}
                                 <Trans>Extern-Link erstellen</Trans>
                             </button>
+                        </div>
                         </div>
                     )}
                     {shareLink && (

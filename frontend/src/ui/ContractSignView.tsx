@@ -33,6 +33,20 @@ function resolveContractTotal(contract: SignContractResponse['contract']): numbe
     return calculateContractTotal(snapshot);
 }
 
+/** VT-07: classify a dead personal token instead of a bare backend text. */
+function tokenLoadHint(status: number | null): string {
+    if (status === 410) return t`Dieser Link ist abgelaufen. Bitte fordere beim Anbieter, der dir diesen Link geschickt hat, einen neuen Link an.`;
+    if (status === 404) return t`Dieser Link ist ungültig. Bitte prüfe den Link oder fordere beim Anbieter, der ihn geschickt hat, einen neuen Link an.`;
+    return t`Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat.`;
+}
+
+function errorStatus(err: unknown): number | null {
+    if (err instanceof Error && typeof (err as unknown as { status?: unknown }).status === 'number') {
+        return (err as unknown as { status: number }).status;
+    }
+    return null;
+}
+
 function ContractLoadingView() {
     return <PublicPageLayout>
         <div className="flex h-full items-center justify-center" role="status">
@@ -57,6 +71,7 @@ function ContractSignTokenView({ token }: { token: string }) {
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [errorCode, setErrorCode] = useState<number | null>(null);
     const [data, setData] = useState<SignContractResponse | null>(null);
     const [acceptContract, setAcceptContract] = useState(false);
     const [isSigning, setIsSigning] = useState(false);
@@ -78,6 +93,7 @@ function ContractSignTokenView({ token }: { token: string }) {
             .catch((err: unknown) => {
                 if (!active) return;
                 setError(err instanceof Error ? err.message : String(err));
+                setErrorCode(errorStatus(err));
                 setLoading(false);
             });
         return () => { active = false; };
@@ -121,7 +137,11 @@ function ContractSignTokenView({ token }: { token: string }) {
         <PublicPageLayout>
             <div className="flex h-full items-center justify-center p-4 flex-col">
                 <ErrorMessage message={error} className="max-w-md shadow-lg mx-auto" />
-                <button onClick={() => navigate('/')} className="btn btn-ghost mt-4 min-h-11"><Trans>Zurück zur Startseite</Trans></button>
+                <p className="text-sm text-base-content/70 mt-4 max-w-md text-center" role="status" data-testid="contract-token-load-hint">{tokenLoadHint(errorCode)}</p>
+                <div className="flex flex-wrap gap-2 mt-4 justify-center">
+                    <button type="button" onClick={() => window.location.reload()} className="btn btn-outline min-h-11"><Trans>Erneut versuchen</Trans></button>
+                    <button onClick={() => navigate('/')} className="btn btn-ghost min-h-11"><Trans>Zurück zur Startseite</Trans></button>
+                </div>
             </div>
         </PublicPageLayout>
     );

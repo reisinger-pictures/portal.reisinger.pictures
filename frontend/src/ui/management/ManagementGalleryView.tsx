@@ -40,6 +40,13 @@ function inviteTargetsGallery(payload: Record<string, unknown>, slug: string, ga
     return type === '' || type === 'gallery' ? targetsGallery(payload, slug, galleryId) : false;
 }
 
+// The accessible name of the "open details" action. A helper keeps the
+// interpolation a plain variable, which is what the Lingui lint rule requires.
+function photoDetailsLabel(photo: {title?: string | null; filename?: string; id: string}): string {
+    const name = photo.title || photo.filename || photo.id;
+    return t`Details & Metadaten: ${name}`;
+}
+
 export default function ManagementGalleryView() {
     const params = useParams();
     const splat = params['*'];
@@ -145,7 +152,7 @@ export default function ManagementGalleryView() {
                     <h1 className="text-3xl font-bold flex items-center gap-2">
                         {gallery.name}
                         {isPhotographer && (
-                            <button onClick={() => setGalleryEditModalOpen(true)} className="btn btn-ghost btn-sm btn-circle tooltip tooltip-bottom" data-tip="Galerie bearbeiten">
+                            <button onClick={() => setGalleryEditModalOpen(true)} aria-label={t`Galerie bearbeiten`} className="btn btn-ghost btn-sm btn-circle tooltip tooltip-bottom min-h-11 min-w-11" data-tip="Galerie bearbeiten">
                                 <span className="iconify mdi--pencil text-xl"></span>
                             </button>
                         )}
@@ -167,28 +174,36 @@ export default function ManagementGalleryView() {
                 </div>
 
                 {isVolumeLicensing && (
-                    <div role="tablist" className="tabs tabs-boxed w-full md:w-auto bg-base-200 border border-base-300 p-1 flex-wrap shadow-sm mb-6">
-                        <a
+                    <div role="tablist" aria-label={t`Galerie-Ansicht`} className="tabs tabs-boxed w-full md:w-auto bg-base-200 border border-base-300 p-1 flex-wrap shadow-sm mb-6">
+                        <button
+                            type="button"
+                            id="gallery-tab-bilder"
                             role="tab"
+                            aria-selected={activeTab === 'bilder'}
+                            aria-controls="gallery-panel-bilder"
                             className={`tab ${activeTab === 'bilder' ? 'tab-active font-bold' : ''}`}
                             onClick={() => setActiveTab('bilder')}
                         >
                             <span className="iconify mdi--image-multiple-outline mr-1"></span>
                             <Trans>Bilder</Trans>
-                        </a>
-                        <a
+                        </button>
+                        <button
+                            type="button"
+                            id="gallery-tab-coupons"
                             role="tab"
+                            aria-selected={activeTab === 'coupons'}
+                            aria-controls="gallery-panel-coupons"
                             className={`tab ${activeTab === 'coupons' ? 'tab-active font-bold' : ''}`}
                             onClick={() => setActiveTab('coupons')}
                         >
                             <span className="iconify mdi--ticket-percent-outline mr-1"></span>
                             <Trans>Coupons</Trans>
-                        </a>
+                        </button>
                     </div>
                 )}
 
                 {activeTab === 'bilder' && (
-                    <>
+                    <div role="tabpanel" id="gallery-panel-bilder" aria-labelledby="gallery-tab-bilder" className="contents">
                         {isPhotographer && (
                             <UploadDropzone galleryId={gallery.id} onUploadComplete={() => mutate()} />
                         )}
@@ -201,7 +216,7 @@ export default function ManagementGalleryView() {
                                         <Trans>Dies ist eine LIVE Galerie. Diese Ansicht aktualisiert sich automatisch alle 10 Sekunden.</Trans>
                                     </p>
                                 ) : (
-                                    <p className="mt-2"><Trans>Lade Bilder per Drag & Drop hoch oder importiere sie über die FTP-Inbox.</Trans></p>
+                                    <p className="mt-2"><Trans>Bilder auswählen oder über die FTP-Inbox importieren.</Trans></p>
                                 )}
                             </EmptyState>
                         )}
@@ -214,7 +229,7 @@ export default function ManagementGalleryView() {
                                     </a>
                                     {gallery.type === 'delivery' && (
                                         <div className="absolute top-2 right-2 opacity-100 z-10">
-                                            <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate('/photos/' + photo.id); }} className="btn btn-circle btn-sm btn-neutral shadow-lg" title={t`Details & Metadaten`}>
+                                            <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate('/photos/' + photo.id); }} aria-label={photoDetailsLabel(photo)} className="btn btn-circle btn-sm btn-neutral shadow-lg min-h-11 min-w-11" title={t`Details & Metadaten`}>
                                                 <span className="iconify mdi--open-in-new text-lg"></span>
                                             </button>
                                         </div>
@@ -228,14 +243,16 @@ export default function ManagementGalleryView() {
                                 <button className="btn btn-outline" onClick={() => setSize(size + 1)}><Trans>Mehr laden</Trans></button>
                             </div>
                         )}
-                    </>
+                    </div>
                 )}
 
                 {activeTab === 'coupons' && isVolumeLicensing && (
-                    <GalleryCouponsTab galleryId={gallery.id} />
+                    <div role="tabpanel" id="gallery-panel-coupons" aria-labelledby="gallery-tab-coupons">
+                        <GalleryCouponsTab galleryId={gallery.id} />
+                    </div>
                 )}
 
-                <EmailComposerModal
+                {(isMailModalOpen || mailPrefillActive) && <EmailComposerModal
                     key={mailPrefillActive ? mailPrefill.draft?.id : 'manual'}
                     isOpen={isMailModalOpen || mailPrefillActive}
                     onClose={closeMailModal}
@@ -248,7 +265,7 @@ export default function ManagementGalleryView() {
                         completedMailDraftIdRef.current = mailPrefill.draft?.id ?? '';
                         void mailPrefill.completeDraft();
                     } : undefined}
-                />
+                />}
                 {(isInviteModalOpen || invitePrefillActive) && (
                     <InviteModal
                         key={invitePrefillActive ? invitePrefill.draft?.id : 'manual'}

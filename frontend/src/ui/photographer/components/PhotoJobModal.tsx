@@ -23,6 +23,7 @@ function collectGalleries(groups: { galleries?: Gallery[]; children?: GalleryGro
 }
 
 type AssigneeOption = Pick<BoardUser, 'id' | 'name'>;
+interface NamedOption {id: string; name: string}
 
 function mergeAssigneeOptions(
     users: readonly AssigneeOption[] | undefined,
@@ -37,6 +38,24 @@ function mergeAssigneeOptions(
     // authorized board assignee visible so editing and explicitly clearing it
     // remain possible without widening that endpoint's permissions.
     return [...availableUsers, currentAssignee];
+}
+
+/**
+ * PJ-03: the same "keep the stored value selectable" rule for the catalog and
+ * target-gallery lists. Without it, a failed or slow list left the select
+ * without an `<option>` for the value the job already stores: the dialog
+ * showed an empty choice and the first save wrote that emptiness back.
+ */
+function mergeNamedOptions(
+    options: readonly NamedOption[] | undefined,
+    current: NamedOption | null,
+    matches: (option: NamedOption, current: NamedOption) => boolean = (option, value) => option.id === value.id,
+): NamedOption[] {
+    const available = options ?? [];
+    if (!current || current.name === '' || available.some(option => matches(option, current))) {
+        return [...available];
+    }
+    return [...available, current];
 }
 
 export interface BoardStatusOption { value: string; label: string; }
@@ -96,10 +115,24 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
     const { users } = useUsers();
     const currentAssignee = photoJob?.assignee ?? null;
     const assigneeOptions = mergeAssigneeOptions(users, currentAssignee);
-    const { tree } = useProtectedGalleries();
+    const { tree, isError: galleriesError } = useProtectedGalleries();
     const { lightroomCatalogs, error: catalogsError } = useLightroomCatalogs();
     const galleries = tree ? [...(tree.root_galleries ?? []), ...collectGalleries(tree.groups ?? [], [])] : undefined;
-    const catalogOptions = catalogsError ? [] : (lightroomCatalogs ?? []);
+    // PJ-03: the stored catalog is a name, the protected galleries are ids, so
+    // each list merges with its own comparison. A gallery that is not in the
+    // tree (list failed, or the job points at a gallery the viewer may not
+    // read) still stays selectable and is labelled by its id.
+    const currentCatalog = photoJob?.lightroom_catalog ? {id: photoJob.lightroom_catalog, name: photoJob.lightroom_catalog} : null;
+    const storedGalleryId = photoJob?.target_gallery_id ?? '';
+    const currentGallery = storedGalleryId !== ''
+        ? {id: storedGalleryId, name: `Galerie ${storedGalleryId}`}
+        : null;
+    const catalogOptions = mergeNamedOptions(
+        catalogsError ? [] : lightroomCatalogs,
+        currentCatalog,
+        (option, value) => option.name === value.name,
+    );
+    const galleryOptions = mergeNamedOptions(galleries, currentGallery);
 
     useEffect(() => {
         if (isOpen) {
@@ -155,50 +188,73 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
         >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="form-control md:col-span-2">
-                    <label className="label"><span className="label-text font-bold"><Trans>Titel</Trans></span></label>
-                    <input required type="text" {...register('name')} className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`} />
-                    {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
+                    <label htmlFor="photo-job-name" className="label"><span className="label-text font-bold"><Trans>Titel</Trans></span></label>
+                    <input id="photo-job-name" required type="text" {...register('name')}
+                           aria-invalid={errors.name ? true : undefined}
+                           aria-describedby={errors.name ? 'photo-job-name-error' : undefined}
+                           className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`} />
+                    {errors.name && <span id="photo-job-name-error" role="alert" className="text-error text-xs mt-1">{errors.name.message}</span>}
                 </div>
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Lightroom-Katalog</Trans></span></label>
-                    <select {...register('lightroom_catalog')} className="select select-bordered w-full">
+                    <label htmlFor="photo-job-catalog" className="label"><span className="label-text font-bold"><Trans>Lightroom-Katalog</Trans></span></label>
+                    <select id="photo-job-catalog" {...register('lightroom_catalog')}
+                            aria-describedby={catalogsError ? 'photo-job-catalog-error' : undefined}
+                            className="select select-bordered w-full">
                         <option value=""><Trans>Kein Katalog</Trans></option>
                         {catalogOptions.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                     </select>
+                    {catalogsError && (
+                        <span id="photo-job-catalog-error" role="alert" className="text-warning-strong text-xs mt-1">
+                            <Trans>Kataloge konnten nicht geladen werden. Der gespeicherte Katalog bleibt erhalten.</Trans>
+                        </span>
+                    )}
                 </div>
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Ziel-Galerie</Trans></span></label>
-                    <select {...register('target_gallery_id')} className="select select-bordered w-full">
+                    <label htmlFor="photo-job-gallery" className="label"><span className="label-text font-bold"><Trans>Ziel-Galerie</Trans></span></label>
+                    <select id="photo-job-gallery" {...register('target_gallery_id')}
+                            aria-describedby={galleriesError ? 'photo-job-gallery-error' : undefined}
+                            className="select select-bordered w-full">
                         <option value=""><Trans>Keine</Trans></option>
-                        {galleries?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        {galleryOptions.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </select>
+                    {galleriesError && (
+                        <span id="photo-job-gallery-error" role="alert" className="text-warning-strong text-xs mt-1">
+                            <Trans>Galerien konnten nicht geladen werden. Die gespeicherte Ziel-Galerie bleibt erhalten.</Trans>
+                        </span>
+                    )}
                 </div>
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Bilder gesamt</Trans></span></label>
-                    <input type="number" min="0" step="1" {...register('total_count')} className={`input input-bordered w-full ${errors.total_count ? 'input-error' : ''}`} />
-                    {errors.total_count && <span className="text-error text-xs mt-1">{errors.total_count.message}</span>}
+                    <label htmlFor="photo-job-total" className="label"><span className="label-text font-bold"><Trans>Bilder gesamt</Trans></span></label>
+                    <input id="photo-job-total" type="number" min="0" step="1" {...register('total_count')}
+                           aria-invalid={errors.total_count ? true : undefined}
+                           aria-describedby={errors.total_count ? 'photo-job-total-error' : undefined}
+                           className={`input input-bordered w-full ${errors.total_count ? 'input-error' : ''}`} />
+                    {errors.total_count && <span id="photo-job-total-error" role="alert" className="text-error text-xs mt-1">{errors.total_count.message}</span>}
                 </div>
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Bilder selektiert</Trans></span></label>
-                    <input type="number" min="0" step="1" {...register('selected_count')} className={`input input-bordered w-full ${errors.selected_count ? 'input-error' : ''}`} />
-                    {errors.selected_count && <span className="text-error text-xs mt-1">{errors.selected_count.message}</span>}
+                    <label htmlFor="photo-job-selected" className="label"><span className="label-text font-bold"><Trans>Bilder selektiert</Trans></span></label>
+                    <input id="photo-job-selected" type="number" min="0" step="1" {...register('selected_count')}
+                           aria-invalid={errors.selected_count ? true : undefined}
+                           aria-describedby={errors.selected_count ? 'photo-job-selected-error' : undefined}
+                           className={`input input-bordered w-full ${errors.selected_count ? 'input-error' : ''}`} />
+                    {errors.selected_count && <span id="photo-job-selected-error" role="alert" className="text-error text-xs mt-1">{errors.selected_count.message}</span>}
                 </div>
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Zuständig</Trans></span></label>
-                    <select {...register('assignee_id')} className="select select-bordered w-full">
+                    <label htmlFor="photo-job-assignee" className="label"><span className="label-text font-bold"><Trans>Zuständig</Trans></span></label>
+                    <select id="photo-job-assignee" {...register('assignee_id')} className="select select-bordered w-full">
                         <option value=""><Trans>Keine Zuweisung</Trans></option>
                         {assigneeOptions.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                     </select>
                 </div>
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Status</Trans></span></label>
-                    <select {...register('status')} className="select select-bordered w-full">
+                    <label htmlFor="photo-job-status" className="label"><span className="label-text font-bold"><Trans>Status</Trans></span></label>
+                    <select id="photo-job-status" {...register('status')} className="select select-bordered w-full">
                         {statusOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                     </select>
                 </div>
                 <div className="form-control md:col-span-2">
-                    <label className="label"><span className="label-text font-bold"><Trans>Notiz</Trans></span></label>
-                    <textarea {...register('notes')} rows={3} className="textarea textarea-bordered w-full" />
+                    <label htmlFor="photo-job-notes" className="label"><span className="label-text font-bold"><Trans>Notiz</Trans></span></label>
+                    <textarea id="photo-job-notes" {...register('notes')} rows={3} className="textarea textarea-bordered w-full" />
                 </div>
             </div>
             {photoJob?.events && photoJob.events.length > 0 && <WorkflowEventHistory events={photoJob.events} />}

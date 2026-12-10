@@ -279,9 +279,25 @@ class SearchController extends Controller
         }
         $breadcrumbs[] = ['name' => $photo->gallery->name, 'full_path' => $photo->gallery->full_path, 'type' => 'gallery'];
 
+        // FS-03: the detail view navigates within the gallery in listing
+        // order (`Gallery::photos()` is `id desc`), so "previous" is the
+        // next higher id. Hidden photos are skipped: they are not part of
+        // the visible listing either, and leaking their ids here would
+        // disclose records the context endpoint itself refuses to serve.
+        $siblingQuery = Photo::where('gallery_id', $photo->gallery_id)
+            ->where('is_hidden', false);
+
         return response()->json([
             'photo' => new PhotoResource($photo),
             'breadcrumbs' => $breadcrumbs,
+            'previous_photo_id' => (clone $siblingQuery)
+                ->where('id', '>', $photo->id)
+                ->orderBy('id')
+                ->value('id'),
+            'next_photo_id' => (clone $siblingQuery)
+                ->where('id', '<', $photo->id)
+                ->orderByDesc('id')
+                ->value('id'),
         ]);
     }
 }

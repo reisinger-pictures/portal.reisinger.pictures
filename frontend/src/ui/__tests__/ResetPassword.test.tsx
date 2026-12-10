@@ -7,13 +7,16 @@ import ResetPassword from '../ResetPassword';
 import { apiMutate } from '../../api';
 
 const mockSetSearchParams = vi.fn();
+// KZ-13a: one stable navigate reference — returning a fresh vi.fn() per call
+// made the "navigates on success" title unprovable.
+const mockNavigate = vi.fn();
 let mockSearchParams = new URLSearchParams('token=abc123&email=user@example.com');
 
 vi.mock('react-router-dom', async () => {
     const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
     return {
         ...actual,
-        useNavigate: () => vi.fn(),
+        useNavigate: () => mockNavigate,
         useSearchParams: () => [mockSearchParams, mockSetSearchParams],
     };
 });
@@ -135,6 +138,61 @@ describe('ResetPassword', () => {
                 password: 'newpassword123',
             });
         });
+        // KZ-13a: the navigation itself, not only the API call.
+        await waitFor(() => {
+            expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true });
+        });
+    });
+
+    // KZ-08/KZ-04: labels are programmatically linked, password managers get
+    // new-password autocomplete, errors are wired to their field, and the
+    // form branch lives in a <main> landmark.
+    it('links labels, autocomplete and errors and renders inside main', async () => {
+        const user = userEvent.setup();
+        renderResetPassword();
+
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        const password = screen.getByLabelText('Neues Passwort');
+        const confirmation = screen.getByLabelText('Passwort bestätigen');
+        expect(password).toHaveAttribute('autoComplete', 'new-password');
+        expect(confirmation).toHaveAttribute('autoComplete', 'new-password');
+        expect(password).toHaveAttribute('id', 'reset-password');
+        expect(confirmation).toHaveAttribute('id', 'reset-password-confirm');
+
+        await user.type(password, 'short');
+        await user.click(screen.getByRole('button', { name: 'Passwort speichern & Anmelden' }));
+
+        await waitFor(() => {
+            expect(password).toHaveAttribute('aria-invalid', 'true');
+            expect(password).toHaveAttribute('aria-describedby', 'reset-password-error');
+        });
+        expect(document.getElementById('reset-password-error')).toHaveTextContent(/mindestens 8 Zeichen/);
+    });
+
+    // KZ-04: an expired/invalid link (400) replaces the dead form with an
+    // actionable card — new link request and back to login.
+    it('shows the expired-link card with both CTAs instead of the form', async () => {
+        const expired = Object.assign(new Error('Der Setup-Link ist ungültig oder abgelaufen.'), { status: 400 });
+        vi.mocked(apiMutate).mockRejectedValue(expired);
+        const user = userEvent.setup();
+        renderResetPassword();
+
+        await user.type(screen.getByLabelText('Neues Passwort'), 'newpassword123');
+        await user.type(screen.getByLabelText('Passwort bestätigen'), 'newpassword123');
+        await user.click(screen.getByRole('button', { name: 'Passwort speichern & Anmelden' }));
+
+        await waitFor(() => {
+            expect(screen.getByText('Der Setup-Link ist ungültig oder abgelaufen.')).toBeInTheDocument();
+        });
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        const forgot = screen.getByRole('link', { name: 'Neuen Link anfordern' });
+        expect(forgot).toHaveAttribute('href', '/passwort-vergessen');
+        expect(forgot).toHaveClass('min-h-11');
+        const login = screen.getByRole('link', { name: 'Zum Login' });
+        expect(login).toHaveAttribute('href', '/');
+        expect(login).toHaveClass('min-h-11');
+        expect(screen.queryByLabelText('Neues Passwort')).not.toBeInTheDocument();
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('surfaces a non-OK best-effort logout without blocking the reset form', async () => {

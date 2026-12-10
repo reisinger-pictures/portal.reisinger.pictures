@@ -129,6 +129,10 @@ export default function ClientCartView() {
     // the whole order into a quote request — no payment is taken for any
     // item in the cart. The cart UI mirrors this exactly (KK-04).
     const hasQuotes = items.some(i => i.isQuote);
+    // KK-06: scope-licence items (useCaseId) carry client-computed preview
+    // prices; the charge is built server-side from the catalog, so the cart
+    // must not present their sum as final.
+    const scopeItemCount = items.filter(i => i.useCaseId && !i.isQuote).length;
     const hasVolumePricing = volumeLicensing?.isVolumePricing ?? true;
     const volumeSubtotalCents = volumeLicensing?.volumeSubtotalCents;
     const volumeItemPrices = Object.values(volumeLicensing?.volumeItemPrices ?? {});
@@ -464,6 +468,14 @@ export default function ClientCartView() {
                                  className="lg:col-span-5 alert alert-warning">
                                 <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
                                 <Trans>Für {unresolvedItemCount} Artikel ist der Preis noch nicht verfügbar. Die Summe wird beim Bezahlen verbindlich berechnet.</Trans>
+                            </div>
+                        )}
+
+                        {unresolvedItemCount === 0 && scopeItemCount > 0 && (
+                            <div role="status" data-testid="cart-price-preliminary"
+                                 className="lg:col-span-5 alert alert-info">
+                                <span className="iconify mdi--information-outline text-xl" aria-hidden="true"></span>
+                                <Trans>Die Lizenzpreise sind vorläufig. Die Summe wird beim Bezahlen verbindlich berechnet.</Trans>
                             </div>
                         )}
 

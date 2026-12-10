@@ -90,16 +90,18 @@ test.describe('Client Selection Workflow', () => {
         await expect(image).toHaveAttribute('draggable', 'false');
 
         // --- PHASE 3: GAST FILTERT UND NUTZT PHOTOSWIPE ---
+        // KK-08: stars are addressed by their accessible name inside <main>,
+        // not by position (nth(4) silently meant "5 Sterne" only by luck).
         const ratePromise = network.waitForRating();
-        await page.locator('main input[type="radio"]').nth(4).click();
+        await page.getByRole('main').getByRole('radio', { name: '5 Sterne' }).click();
         await ratePromise;
 
-        // Filter: "Neu (Unbewertet)"
-        await page.getByRole('button', { name: 'Neu', exact: true }).click();
+        // Filter: "Unbewertet" (KK-08: renamed from „Neu", which meant unrated)
+        await page.getByRole('main').getByRole('button', { name: 'Unbewertet', exact: true }).click();
         await expect(page.locator('a.pswp-item')).toHaveCount(0);
 
         // Filter: "Meine Favoriten"
-        await page.getByRole('button', { name: 'Favoriten', exact: true }).click();
+        await page.getByRole('main').getByRole('button', { name: 'Favoriten', exact: true }).click();
         await expect(page.locator('a.pswp-item')).toHaveCount(1);
 
         // PhotoSwipe aufrufen

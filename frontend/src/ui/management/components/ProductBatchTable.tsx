@@ -1,8 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {useState} from 'react';
+import {useId, useState} from 'react';
 import {Product} from '../../../api';
 import {formatEuro, formatPercent} from '../../../logic/formatCurrency';
+import {formatGermanEuroInput, parseGermanEuroCents} from '../../../logic/eaPaymentBalancesApi';
 import {useUI} from '../../components/UIContext';
 
 export interface BatchUpdate {
@@ -35,6 +36,29 @@ export interface BatchSaveOutcome {
  * a percentage discount is not. `formatPercent` reads the stored hundredths
  * itself; `formatEuro` works in euros and therefore gets the explicit division.
  */
+// PR-09: per-row accessible names. Each helper turns the row value into a
+// plain variable, which is what the Lingui no-expression-in-message rule
+// requires; a module-scope *function* is safe because `t` runs when called.
+const descriptionLabel = (product: Product): string => {
+    const name = product.name;
+    return t`Beschreibung für ${name}`;
+};
+
+const priceLabel = (product: Product): string => {
+    const name = product.name;
+    return t`Wert für ${name}`;
+};
+
+const editLabel = (product: Product): string => {
+    const name = product.name;
+    return t`Bearbeiten: ${name}`;
+};
+
+const deleteLabel = (product: Product): string => {
+    const name = product.name;
+    return t`Löschen: ${name}`;
+};
+
 function formatProductValue(price: number, type: Product['type']): string {
     return type === 'discount_percent'
         ? formatPercent(price)
@@ -58,11 +82,14 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
     const [batchError, setBatchError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const searchInputId = `batch-search-${useId().replaceAll(':', '')}`;
 
     const handleStartBatchMode = () => {
         const initial: Record<string, BatchData> = {};
         products.forEach(p => {
-            initial[p.id] = {description: p.description || '', price: String(p.price / 100)};
+            // PR-04: German text prefill (formatGermanEuroInput over the stored
+            // hundredths) instead of a float division fed into a number input.
+            initial[p.id] = {description: p.description || '', price: formatGermanEuroInput(p.price)};
         });
         setBatchData(initial);
         setBatchInitial(initial);
@@ -89,13 +116,12 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
         });
     };
 
-    // PR-03: an emptied/invalid/negative price is a visible per-row error,
-    // never a silent 0. A comma decimal separator is accepted.
+    // PR-03/PR-04: an emptied/invalid/negative price is a visible per-row
+    // error, never a silent 0. The German text parses digit-wise into whole
+    // hundredths (cents or percent-hundredths) — no float `* 100`.
     const parseBatchPrice = (raw: string): number | null => {
-        const trimmed = raw.trim();
-        if (trimmed === '') return null;
-        const value = Number(trimmed.replace(',', '.'));
-        return Number.isFinite(value) && value >= 0 ? value : null;
+        const parsed = parseGermanEuroCents(raw);
+        return parsed !== null && parsed >= 0 ? parsed : null;
     };
 
     const handleSave = async () => {
@@ -103,10 +129,13 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
         const updates: BatchUpdate[] = [];
         for (const [id, data] of Object.entries(batchData)) {
             const price = parseBatchPrice(data.price);
+            const product = products.find(p => p.id === id);
             if (price === null) {
                 invalid[id] = t`Bitte geben Sie einen gültigen Wert ein (mindestens 0).`;
+            } else if (product?.type === 'discount_percent' && price > 10000) {
+                invalid[id] = t`Prozent darf maximal 100 sein.`;
             } else {
-                updates.push({id, description: data.description, price: Math.round(price * 100)});
+                updates.push({id, description: data.description, price});
             }
         }
         if (Object.keys(invalid).length > 0) {
@@ -169,10 +198,12 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                 <div className="relative flex-1 w-full">
                     <span
                         className="iconify mdi--magnify absolute left-3 top-1/2 -translate-y-1/2 text-base-content/50"></span>
+                    <label htmlFor={searchInputId} className="sr-only"><Trans>In {title} suchen</Trans></label>
                     <input
+                        id={searchInputId}
                         type="text"
                         placeholder={`In ${title} suchen...`}
-                        className="input input-sm input-bordered w-full pl-9"
+                        className="input input-sm input-bordered w-full pl-9 min-h-11"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />
@@ -181,16 +212,16 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                     <div className="shrink-0 w-full sm:w-auto">
                         {isBatchMode ? (
                             <div className="flex gap-2 w-full">
-                                <button className="btn btn-sm btn-ghost flex-1 sm:flex-none"
+                                <button className="btn btn-sm btn-ghost flex-1 sm:flex-none min-h-11"
                                         onClick={() => void handleCancelBatch()} disabled={isSaving}><Trans>Abbrechen</Trans>
                                 </button>
-                                <button className="btn btn-sm btn-primary flex-1 sm:flex-none" onClick={handleSave}
+                                <button className="btn btn-sm btn-primary flex-1 sm:flex-none min-h-11" onClick={handleSave}
                                         disabled={isSaving}>
                                     {isSaving ? <span className="loading loading-spinner"></span> : <Trans>Speichern</Trans>}
                                 </button>
                             </div>
                         ) : (
-                            <button className="btn btn-sm btn-outline btn-primary w-full"
+                            <button className="btn btn-sm btn-outline btn-primary w-full min-h-11"
                                     onClick={handleStartBatchMode}>
                                 <span className="iconify mdi--table-edit mr-1 text-lg"></span> <Trans>Batch Edit</Trans>
                             </button>
@@ -231,7 +262,8 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                                 {isBatchMode ? (
                                     <input
                                         type="text"
-                                        className="input input-sm input-bordered w-full"
+                                        aria-label={descriptionLabel(p)}
+                                        className="input input-sm input-bordered w-full min-h-11"
                                         value={batchData[p.id]?.description ?? ''}
                                         onChange={e => updateField(p.id, 'description', e.target.value)}
                                         placeholder={t`Optional`}
@@ -244,11 +276,12 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                                 {isBatchMode ? (
                                     <>
                                         <label
-                                            className="input input-sm input-bordered flex items-center gap-2 w-28 ml-auto">
+                                            className="input input-sm input-bordered flex items-center gap-2 w-28 ml-auto min-h-11">
                                             <input
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
+                                                type="text"
+                                                inputMode="decimal"
+                                                aria-label={priceLabel(p)}
+                                                aria-describedby={rowErrors[p.id] !== undefined ? `batch-price-error-desktop-${p.id}` : undefined}
                                                 className="grow text-right font-mono min-w-0"
                                                 value={batchData[p.id]?.price ?? ''}
                                                 aria-invalid={rowErrors[p.id] !== undefined}
@@ -258,7 +291,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                                                 className="opacity-60 font-bold shrink-0">{p.type === 'discount_percent' ? '%' : '€'}</span>
                                         </label>
                                         {rowErrors[p.id] && (
-                                            <span className="text-error text-xs block mt-1 text-left" role="alert">{rowErrors[p.id]}</span>
+                                            <span id={`batch-price-error-desktop-${p.id}`} className="text-error text-xs block mt-1 text-left" role="alert">{rowErrors[p.id]}</span>
                                         )}
                                     </>
                                 ) : (
@@ -270,11 +303,12 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                             {!isBatchMode && (
                                 <td className="text-right align-middle">
                                     <div className="flex justify-end gap-1">
-                                        <button className="btn btn-ghost btn-xs btn-square" title={t`Bearbeiten`}
+                                        <button className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11" aria-label={editLabel(p)} title={t`Bearbeiten`}
                                                 onClick={() => onEdit(p)}>
                                             <span className="iconify mdi--pencil text-base"></span>
                                         </button>
-                                        <button className="btn btn-ghost btn-xs btn-square text-error"
+                                        <button className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 text-error"
+                                                aria-label={deleteLabel(p)}
                                                 onClick={() => onDelete(p.id)} title={t`Löschen`}>
                                             <span className="iconify mdi--trash-can text-base"></span>
                                         </button>
@@ -301,11 +335,13 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                          className="bg-base-200/50 border border-base-300 rounded-box p-4 relative flex flex-col gap-4 shadow-sm">
                         {!isBatchMode && (
                             <div className="absolute top-3 right-3 flex gap-1">
-                                <button className="btn btn-ghost btn-sm btn-square h-8 w-8 min-h-0"
+                                <button className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11"
+                                        aria-label={editLabel(p)}
                                         onClick={() => onEdit(p)}>
                                     <span className="iconify mdi--pencil text-lg"></span>
                                 </button>
-                                <button className="btn btn-ghost btn-sm btn-square h-8 w-8 min-h-0 text-error"
+                                <button className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 text-error"
+                                        aria-label={deleteLabel(p)}
                                         onClick={() => onDelete(p.id)}>
                                     <span className="iconify mdi--trash-can text-lg"></span>
                                 </button>
@@ -327,7 +363,8 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                             {isBatchMode ? (
                                 <input
                                     type="text"
-                                    className="input input-sm input-bordered w-full"
+                                    aria-label={descriptionLabel(p)}
+                                    className="input input-sm input-bordered w-full min-h-11"
                                     value={batchData[p.id]?.description ?? ''}
                                     onChange={e => updateField(p.id, 'description', e.target.value)}
                                     placeholder={t`Optional`}
@@ -342,11 +379,12 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                             <span className="text-sm font-bold opacity-70"><Trans>Wert</Trans></span>
                             {isBatchMode ? (
                                 <>
-                                    <label className="input input-sm input-bordered flex items-center gap-2 w-full">
+                                    <label className="input input-sm input-bordered flex items-center gap-2 w-full min-h-11">
                                         <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
+                                            type="text"
+                                            inputMode="decimal"
+                                            aria-label={priceLabel(p)}
+                                            aria-describedby={rowErrors[p.id] !== undefined ? `batch-price-error-mobile-${p.id}` : undefined}
                                             className="grow text-right font-mono min-w-0"
                                             value={batchData[p.id]?.price ?? ''}
                                             aria-invalid={rowErrors[p.id] !== undefined}
@@ -356,7 +394,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                                             className="opacity-60 font-bold shrink-0">{p.type === 'discount_percent' ? '%' : '€'}</span>
                                     </label>
                                     {rowErrors[p.id] && (
-                                        <span className="text-error text-xs block mt-1" role="alert">{rowErrors[p.id]}</span>
+                                        <span id={`batch-price-error-mobile-${p.id}`} className="text-error text-xs block mt-1" role="alert">{rowErrors[p.id]}</span>
                                     )}
                                 </>
                             ) : (
@@ -377,10 +415,10 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
             {/* Speichern/Abbrechen am Listen-Ende (Nur im Batch Modus) */}
             {isBatchMode && products.length > 0 && (
                 <div className="form-actions mt-4 pt-4 border-t border-base-300">
-                    <button className="btn btn-sm btn-ghost" onClick={() => void handleCancelBatch()}
+                    <button className="btn btn-sm btn-ghost min-h-11" onClick={() => void handleCancelBatch()}
                             disabled={isSaving}><Trans>Abbrechen</Trans>
                     </button>
-                    <button className="btn btn-sm btn-primary" onClick={handleSave} disabled={isSaving}>
+                    <button className="btn btn-sm btn-primary min-h-11" onClick={handleSave} disabled={isSaving}>
                         {isSaving ? <span className="loading loading-spinner"></span> : <Trans>Speichern</Trans>}
                     </button>
                 </div>

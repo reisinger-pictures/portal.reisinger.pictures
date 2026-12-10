@@ -65,9 +65,9 @@ test.describe('Route Guards & IDOR Boundaries', () => {
             await page.context().clearCookies();
             await page.goto('/');
 
-            const loginButton = page.getByRole('button', {name: 'Login'}).first();
+            const loginButton = page.getByRole('button', {name: 'Anmelden'}).first();
             await expect(loginButton).toBeVisible({timeout: 10000});
-            await expect(loginButton).toHaveAccessibleName('Login');
+            await expect(loginButton).toHaveAccessibleName('Anmelden');
         });
     });
 

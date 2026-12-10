@@ -114,6 +114,16 @@ describe('AIBatchEditModal', () => {
         await vi.waitFor(() => {
             expect(mockGenerateMetadata).toHaveBeenCalledWith('p1', '', '', expect.any(AbortSignal), undefined);
         });
+
+        // FS-20(a): the generated values actually land in the row's fields —
+        // a generate that called the API but dropped the result must fail.
+        await vi.waitFor(() => {
+            expect(screen.getByLabelText('Titel für p1.jpg')).toHaveValue('AI Title');
+        });
+        expect(screen.getByLabelText('Beschreibung für p1.jpg')).toHaveValue('AI Description');
+        expect(screen.getByLabelText('Keywords für p1.jpg')).toHaveValue('kw1, kw2');
+        expect(screen.getByLabelText('Ort/Gebäude für p1.jpg')).toHaveValue('Vienna');
+        expect(screen.getByLabelText('Stadt für p1.jpg')).toHaveValue('Vienna');
     });
 
     it('click KI Generieren with global+specific context passes correct parameters', async () => {
@@ -198,10 +208,19 @@ describe('AIBatchEditModal', () => {
         await vi.waitFor(() => {
             expect(mockUpdateMetadata).toHaveBeenCalledTimes(1);
         });
-        expect(mockUpdateMetadata).toHaveBeenCalledWith('p1', expect.objectContaining({
+        // FS-20(b): the full row payload — dropping keywords/location/city/
+        // state/country/iso_country from the save must fail, not pass on a
+        // title/description subset.
+        expect(mockUpdateMetadata).toHaveBeenCalledWith('p1', {
             title: '',
             description: '',
-        }));
+            keywords: '',
+            location: '',
+            city: '',
+            state: '',
+            country: '',
+            iso_country: '',
+        });
 
         expect(showToast).toHaveBeenCalledWith('success', 'Gespeichert!');
     });

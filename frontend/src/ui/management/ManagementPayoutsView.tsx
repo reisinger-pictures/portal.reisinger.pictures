@@ -76,6 +76,38 @@ export default function ManagementPayoutsView() {
         }
     };
 
+    // PJ-13: the table and its mobile card render the same actions and the
+    // same correction lines, so both live in one place.
+    const renderActions = (stmt: {id: string; status: string; sequence_number: string; total_payable_cents: number; user?: {name?: string; email?: string}}) => (
+        <div className="flex flex-col gap-1 items-start">
+            {statusBadge(stmt.status)}
+            {stmt.status === 'pending' && (
+                <button disabled={pendingStatusId === stmt.id} onClick={() => void handleApprove(stmt.id)}
+                        className="btn btn-sm btn-outline mt-1 min-h-11">{pendingStatusId === stmt.id ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Freigeben</Trans>}</button>
+            )}
+            {stmt.status === 'approved' && (
+                <button disabled={pendingStatusId === stmt.id} onClick={() => void handlePay(stmt)}
+                        className="btn btn-sm btn-success text-white mt-1 min-h-11">{pendingStatusId === stmt.id ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Als Bezahlt markieren</Trans>}</button>
+            )}
+        </div>
+    );
+
+    const renderCorrections = (stmt: {corrections: {id: string; order_reference: string; closed_month: number; closed_year: number; amount_cents: number}[]}) => (
+        stmt.corrections.length > 0 && (
+            <ul className="list mt-1 text-xs">
+                {stmt.corrections.map(correction => (
+                    <li className="list-row gap-2 px-0 py-1" key={correction.id}>
+                        <span>
+                            <Trans>Korrektur Bestellung</Trans> {correction.order_reference}<br/>
+                            <span className="opacity-70"><Trans>Geschlossener Monat:</Trans> {correction.closed_month} / {correction.closed_year}</span>
+                        </span>
+                        <span>{formatMoney(correction.amount_cents)}</span>
+                    </li>
+                ))}
+            </ul>
+        )
+    );
+
     const statusBadge = (status: string) => {
         switch (status) {
             case 'pending':
@@ -100,8 +132,8 @@ export default function ManagementPayoutsView() {
                 <h2 className="font-bold text-xl mb-4"><Trans>Neuen Abrechnungslauf starten</Trans></h2>
                 <form onSubmit={handleCalculate} className="flex flex-col md:flex-row items-end gap-4">
                     <div className="form-control w-full md:w-32">
-                        <label className="label"><span className="label-text font-bold"><Trans>Monat</Trans></span></label>
-                        <input type="number" min="1" max="12" value={month}
+                        <label htmlFor="payout-month" className="label"><span className="label-text font-bold"><Trans>Monat</Trans></span></label>
+                        <input id="payout-month" type="number" min="1" max="12" value={month}
                                onChange={e => {
                                    const parsed = parseInt(e.target.value, 10);
                                    setMonth(Number.isNaN(parsed) ? 1 : parsed);
@@ -109,18 +141,18 @@ export default function ManagementPayoutsView() {
                                className="input input-bordered" required/>
                     </div>
                     <div className="form-control w-full md:w-32">
-                        <label className="label"><span className="label-text font-bold"><Trans>Jahr</Trans></span></label>
-                        <input type="number" min="2024" value={year} onChange={e => {
+                        <label htmlFor="payout-year" className="label"><span className="label-text font-bold"><Trans>Jahr</Trans></span></label>
+                        <input id="payout-year" type="number" min="2024" value={year} onChange={e => {
                             const parsed = parseInt(e.target.value, 10);
                             setYear(Number.isNaN(parsed) ? new Date().getFullYear() : parsed);
                         }} className="input input-bordered" required/>
                     </div>
                     <div className="form-control w-full md:w-48">
-                        <label className="label">
+                        <label htmlFor="payout-net-pool" className="label">
                             <span className="label-text font-bold"><Trans>Flatrate</Trans></span>
                         </label>
                         <div className="join w-full">
-                            <input type="text" inputMode="decimal" value={netPool} onChange={e => setNetPool(e.target.value)}
+                            <input id="payout-net-pool" type="text" inputMode="decimal" value={netPool} onChange={e => setNetPool(e.target.value)}
                                     placeholder={t`z.B. 2.500,00`} className="input input-bordered join-item w-full font-mono" required/>
                             <span className="btn btn-disabled join-item px-3 text-sm no-animation">€</span>
                         </div>
@@ -161,7 +193,7 @@ export default function ManagementPayoutsView() {
 
                 <div className="xl:col-span-2">
                     <h2 className="font-bold text-xl mb-4"><Trans>Fotografen Statements</Trans></h2>
-                    <div className="overflow-x-auto bg-base-100 rounded-box border border-base-300 shadow-sm">
+                    <div className="hidden md:block overflow-x-auto bg-base-100 rounded-box border border-base-300 shadow-sm" data-testid="payout-statements-table">
                         <table className="table table-zebra w-full table-sm">
                             <thead>
                             <tr>
@@ -187,36 +219,13 @@ export default function ManagementPayoutsView() {
                                         <Trans>{sharesEarned} Shares</Trans><br/>
                                         <span
                                             className="opacity-50"><Trans>Rollover: {rolledOverAmount}</Trans></span>
-                                        {stmt.corrections.length > 0 && (
-                                            <ul className="list mt-1 text-xs">
-                                                {stmt.corrections.map(correction => (
-                                                    <li className="list-row gap-2 px-0 py-1" key={correction.id}>
-                                                        <span>
-                                                            <Trans>Korrektur Bestellung</Trans> {correction.order_reference}<br/>
-                                                            <span className="opacity-70"><Trans>Geschlossener Monat:</Trans> {correction.closed_month} / {correction.closed_year}</span>
-                                                        </span>
-                                                        <span>{formatMoney(correction.amount_cents)}</span>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        )}
+                                        {renderCorrections(stmt)}
                                     </td>
                                     <td className="text-right font-mono font-bold text-base text-primary">
                                         {formatMoney(stmt.total_payable_cents)}
                                     </td>
                                     <td>
-                                        <div className="flex flex-col gap-1 items-start">
-                                            {statusBadge(stmt.status)}
-                                            {stmt.status === 'pending' && (
-                                                <button disabled={pendingStatusId === stmt.id} onClick={() => void handleApprove(stmt.id)}
-                                                        className="btn btn-xs btn-outline mt-1">{pendingStatusId === stmt.id ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Freigeben</Trans>}</button>
-                                            )}
-                                            {stmt.status === 'approved' && (
-                                                <button disabled={pendingStatusId === stmt.id} onClick={() => void handlePay(stmt)}
-                                                        className="btn btn-xs btn-success text-white mt-1">{pendingStatusId === stmt.id ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Als Bezahlt
-                                                    markieren</Trans>}</button>
-                                            )}
-                                        </div>
+                                        {renderActions(stmt)}
                                     </td>
                                 </tr>
                                 );
@@ -226,6 +235,41 @@ export default function ManagementPayoutsView() {
                             </tr>}
                             </tbody>
                         </table>
+                    </div>
+
+                    {/* PJ-13: below md the five columns become cards — period,
+                        total and status first, the composition and the actions
+                        below. */}
+                    <div className="md:hidden flex flex-col gap-4" data-testid="payout-statements-cards">
+                        {data.statements.map(stmt => (
+                            <div key={stmt.id} className="bg-base-100 p-4 rounded-box border border-base-300 shadow-sm">
+                                <div className="flex items-start justify-between gap-2">
+                                    <div>
+                                        <div className="font-mono font-bold">{stmt.month} / {stmt.year}</div>
+                                        <div className="text-sm">{stmt.user?.name || t`Unbekannt`}</div>
+                                        <div className="text-xs opacity-70 font-mono">{stmt.sequence_number}</div>
+                                    </div>
+                                    <div className="text-right font-mono font-bold text-lg text-primary">
+                                        {formatMoney(stmt.total_payable_cents)}
+                                    </div>
+                                </div>
+                                <dl className="text-sm mt-3 space-y-1">
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="opacity-70"><Trans>Shares</Trans></dt>
+                                        <dd className="font-mono">{stmt.total_shares_earned}</dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="opacity-70"><Trans>Rollover</Trans></dt>
+                                        <dd className="font-mono">{formatMoney(stmt.rolled_over_amount_cents)}</dd>
+                                    </div>
+                                </dl>
+                                {renderCorrections(stmt)}
+                                <div className="mt-3">{renderActions(stmt)}</div>
+                            </div>
+                        ))}
+                        {data.statements.length === 0 && (
+                            <div className="text-center py-6 opacity-50"><Trans>Keine Statements vorhanden.</Trans></div>
+                        )}
                     </div>
                 </div>
             </div>

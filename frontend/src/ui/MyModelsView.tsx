@@ -31,8 +31,19 @@ export default function MyModelsView() {
                     <p className="opacity-70"><Trans>Übersicht deiner mit diesem Konto verknüpften Model-Profile.</Trans></p>
                 </div>
 
+                {/* MD-09: explain where the personal profile link comes from —
+                    the payload carries no link, so this page cannot open it. */}
+                <p className="opacity-70 mb-6" role="status">
+                    <Trans>Deinen persönlichen Profil-Link erhältst du vom Studio beziehungsweise von der einladenden Person. Über diesen Link kannst du dein Profil pflegen; hier siehst du nur die mit deinem Konto verknüpften Profile in der Übersicht.</Trans>
+                </p>
+
                 {models && models.length === 0 && (
-                    <EmptyState icon="mdi--account-outline" title={t`Noch keine Profile verknüpft.`} className="py-16" />
+                    <EmptyState
+                        icon="mdi--account-outline"
+                        title={t`Noch keine Profile verknüpft.`}
+                        message={t`Sobald das Studio ein Model-Profil mit deinem Konto verknüpft, erscheint es hier. Bitte wende dich an das Studio, wenn du ein Profil erwartest.`}
+                        className="py-16"
+                    />
                 )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

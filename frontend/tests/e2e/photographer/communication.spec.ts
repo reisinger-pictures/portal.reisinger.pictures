@@ -33,7 +33,8 @@ test.describe('Communication Workflow (Flows E, F)', () => {
         const galleryId = await galleryHelper.createAndOpenDeliveryGallery(galleryName);
         if (!galleryId) throw new Error('Gallery ID not available');
         
-        const emailBtn = page.getByRole('button', { name: 'E-Mail senden...' });
+        const main = page.getByRole('main');
+        const emailBtn = main.getByRole('button', { name: 'E-Mail senden...' });
         await expect(emailBtn).toBeDisabled();
         await expect(emailBtn).toHaveAttribute('title', /Keine Empfänger/);
 
@@ -76,23 +77,20 @@ test.describe('Communication Workflow (Flows E, F)', () => {
 
         // Open email modal
         await emailBtn.click();
-        const emailModal = page.locator('.modal-open').last();
+        const emailModal = main.getByRole('dialog', { name: 'Nachricht an Kunden senden' });
         await expect(emailModal).toBeVisible();
-        await expect(emailModal.locator('h3')).toContainText('Nachricht an Kunden senden');
 
         // Fill email form
-        await emailModal.locator('input[type="text"]').first().fill('Test Subject');
-        const editor = emailModal.locator('.ProseMirror').first();
-        await editor.click();
+        await emailModal.getByLabel('Betreff').fill('Test Subject');
+        const editor = emailModal.getByRole('textbox', { name: 'Nachricht' });
         await editor.fill('Test body content');
 
-        // Send and assert success. Der Versand fragt im globalen
-        // Bestätigungsdialog endgültig nach — erst die Bestätigung sendet.
+        // Confirm in the route-scoped dialog before the irreversible send.
         await emailModal.getByRole('button', { name: 'Nachricht Senden' }).click();
-        const sendConfirm = page.locator('.modal-global');
+        const sendConfirm = main.getByRole('dialog', { name: 'Nachricht endgültig senden?' });
         await expect(sendConfirm.getByRole('heading', { name: 'Nachricht endgültig senden?' })).toBeVisible();
         await sendConfirm.getByRole('button', { name: 'Endgültig senden' }).click();
-        await expect(page.locator('.toast')).toContainText('E-Mails versendet');
+        await expect(page.getByRole('alert').filter({ hasText: 'E-Mails versendet' })).toBeVisible();
     });
 
     test('Flow E: Photographer can generate and revoke an invite link', { tag: ['@feature:photographer:communication'] }, async ({ page }) => {

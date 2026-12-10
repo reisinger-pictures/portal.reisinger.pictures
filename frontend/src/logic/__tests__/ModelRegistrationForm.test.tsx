@@ -82,10 +82,62 @@ describe('RegistrationForm person state', () => {
         expect(screen.queryByTestId('model-person-1')).not.toBeInTheDocument();
     });
 
-    it('adds and removes person blocks', async () => {
+    // MD-05: the readiness slider announces its German step label, and field
+    // errors are linked to their control. MD-04: a failed submit focuses the
+    // first invalid field and a dirty form is protected on unload.
+    it('announces slider steps, links errors, focuses the first invalid field and guards unload (MD-04/MD-05)', async () => {
         const user = userEvent.setup();
         renderForm({ submit });
 
+        const slider = screen.getByLabelText('Erfahrung: Bikini');
+        const badge = screen.getByTestId('scale-value-experience_bikini');
+        expect(badge.textContent?.trim()).not.toBe('');
+        expect(slider).toHaveAttribute('aria-valuetext', badge.textContent?.trim());
+
+        await user.click(screen.getByRole('button', { name: /Registrierung absenden/ }));
+
+        const firstName = await screen.findByLabelText('Vorname');
+        await vi.waitFor(() => {
+            expect(firstName).toHaveAttribute('aria-invalid', 'true');
+        });
+        const describedBy = firstName.getAttribute('aria-describedby');
+        expect(describedBy).toBeTruthy();
+        expect(document.getElementById(describedBy as string)?.textContent?.trim()).not.toBe('');
+        expect(document.activeElement).toBe(firstName);
+
+        await user.type(firstName, 'Anna');
+        const unload = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(unload);
+        expect(unload.defaultPrevented).toBe(true);
+    });
+
+    // MD-03: the primary mobile controls of the act entry (act size, add
+    // person, photo row's per-photo actions) are 44px touch targets.
+    it('exposes act-size and photo controls as 44px touch targets (MD-03)', () => {
+        renderForm({ submit });
+
+        const single = screen.getByRole('radio', { name: 'Eine Person' });
+        const multiple = screen.getByRole('radio', { name: 'Mehrere Personen' });
+        for (const control of [single, multiple]) {
+            expect(control.closest('label')).toHaveClass('min-h-11');
+        }
+        expect(screen.getByTestId('add-person')).toHaveClass('min-h-11');
+
+        const input = screen.getByTestId('model-photos').querySelector('input[type="file"]') as HTMLInputElement;
+        fireEvent.change(input, {
+            target: { files: [new File(['x'], 'foto.jpg', { type: 'image/jpeg' })] },
+        });
+
+        const field = (label: string) => screen.getByLabelText(label);
+        for (const label of ['Foto 1 nach oben', 'Foto 1 nach unten', 'Sichtbarkeit für Foto 1', 'Foto 1 entfernen']) {
+            expect(field(label)).toHaveClass('min-h-11');
+        }
+        expect(screen.getByRole('radio', { name: 'Foto 1 als Hauptbild' }).closest('label')).toHaveClass('min-h-11');
+    });
+
+    it('adds and removes person blocks', async () => {
+        const user = userEvent.setup();
+        renderForm({ submit });
         await user.click(screen.getByTestId('add-person'));
         expect(screen.getByTestId('model-person-1')).toBeInTheDocument();
 
@@ -168,7 +220,8 @@ describe('RegistrationForm person state', () => {
         const files = Array.from({ length: 5 }, (_, i) => new File(['x'], `foto-${i}.jpg`, { type: 'image/jpeg' }));
         fireEvent.change(input, { target: { files } });
 
-        expect(screen.getAllByLabelText('Sichtbarkeit')).toHaveLength(5);
+        // MD-10: each row's visibility select is distinguishable by photo.
+        expect(screen.getAllByLabelText(/Sichtbarkeit für Foto/)).toHaveLength(5);
         expect(input).toBeDisabled();
     });
 
@@ -178,7 +231,7 @@ describe('RegistrationForm person state', () => {
         const files = Array.from({ length: 7 }, (_, i) => new File(['x'], `foto-${i}.jpg`, { type: 'image/jpeg' }));
         fireEvent.change(input, { target: { files } });
 
-        expect(screen.getAllByLabelText('Sichtbarkeit')).toHaveLength(5);
+        expect(screen.getAllByLabelText(/Sichtbarkeit für Foto/)).toHaveLength(5);
         const notice = screen.getByTestId('model-photos-skipped');
         expect(notice).toHaveTextContent('Nur 5 weitere Fotos übernommen — maximal 5 pro Person.');
         expect(notice).toHaveTextContent('Nicht übernommen:');
@@ -200,7 +253,7 @@ describe('RegistrationForm person state', () => {
         ];
         fireEvent.change(input, { target: { files } });
 
-        expect(screen.getAllByLabelText('Sichtbarkeit')).toHaveLength(1);
+        expect(screen.getAllByLabelText(/Sichtbarkeit für Foto/)).toHaveLength(1);
         const notice = screen.getByTestId('model-photos-rejected');
         expect(notice).toHaveTextContent('IMG_0001.heic');
         expect(notice).toHaveTextContent('HEIC');

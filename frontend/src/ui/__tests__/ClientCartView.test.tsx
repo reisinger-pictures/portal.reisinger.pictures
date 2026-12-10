@@ -862,6 +862,28 @@ describe('ClientCartView', () => {
         expect(screen.getByLabelText('Rabattcode')).toHaveValue('');
     });
 
+    // KK-06: scope-licence items (useCaseId) carry client-preview prices —
+    // the cart must label their sum preliminary instead of presenting it as
+    // the final total; plain tier items keep the unadorned total.
+    it('labels scope licence prices as preliminary, plain items do not', () => {
+        const cart = setCartWithItems();
+        vi.mocked(useCart).mockReturnValue({
+            ...cart,
+            items: [{...mockCartItems[0], useCaseId: 'uc-1', useCaseName: 'Web-Nutzung'}],
+            itemCount: 1,
+            totalAmount: 1500,
+        });
+
+        const view = renderCartView();
+        expect(screen.getByTestId('cart-price-preliminary')).toHaveTextContent('vorläufig');
+        expect(screen.getByTestId('cart-price-preliminary')).toHaveTextContent('verbindlich berechnet');
+        view.unmount();
+
+        vi.mocked(useCart).mockReturnValue({...cart, unresolvedItemCount: 0});
+        renderCartView();
+        expect(screen.queryByTestId('cart-price-preliminary')).not.toBeInTheDocument();
+    });
+
     it('removes a displayed coupon and omits it from checkout after eligibility changes', async () => {
         const user = userEvent.setup();
         const cart = setMixedScopeCart();

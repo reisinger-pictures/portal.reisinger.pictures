@@ -7,8 +7,9 @@ import { ACTION_DRAFTS_KEY } from '../useActionDrafts';
 const mocks = vi.hoisted(() => ({
     fetchActionDraft: vi.fn(),
     previewActionDraft: vi.fn(),
-    sendActionDraft: vi.fn(),
     useSWR: vi.fn(),
+    detailMutate: vi.fn(),
+    previewMutate: vi.fn(),
 }));
 
 vi.mock('swr', () => ({ default: (...args: unknown[]) => mocks.useSWR(...args) }));
@@ -42,10 +43,11 @@ describe('useActionDraftDetail', () => {
                 : { draft: detail, confirmation_url: '/aktionen/draft-1' },
             error: undefined,
             isLoading: false,
+            mutate: key === `${ACTION_DRAFTS_KEY}/draft-1/preview` ? mocks.previewMutate : mocks.detailMutate,
         }));
     });
 
-    it('reads the detail and preview keys and exposes no send action', () => {
+    it('reads the detail and preview keys with separate reload actions', () => {
         const { result } = renderHook(() => useActionDraftDetail('draft-1', true));
         expect(mocks.useSWR).toHaveBeenCalledWith(
             actionDraftDetailKey('draft-1'),
@@ -62,13 +64,15 @@ describe('useActionDraftDetail', () => {
         expect(result.current.confirmationUrl).toBe('/admin-invoices?draft=draft-1');
         expect(result.current.preview?.payload_preview).toBe('<p>Betrag 100 €</p>');
         expect(result.current).not.toHaveProperty('sendDraft');
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+        result.current.reloadDetail();
+        result.current.reloadPreview();
+        expect(mocks.detailMutate).toHaveBeenCalledOnce();
+        expect(mocks.previewMutate).toHaveBeenCalledOnce();
     });
 
     it('reads no keys when disabled or without an id', () => {
         renderHook(() => useActionDraftDetail('', true));
         renderHook(() => useActionDraftDetail('draft-1', false));
         expect(mocks.useSWR).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Object));
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 });

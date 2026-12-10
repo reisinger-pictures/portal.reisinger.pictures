@@ -31,14 +31,29 @@ class ProductController extends Controller
         return response()->json($products->map(fn ($p) => new ProductResource($p))->values());
     }
 
-    public function store(Request $request)
+    /**
+     * `price` is whole cents for `item`/`discount_fixed` and percent-
+     * hundredths for `discount_percent` — so the percent branch is capped at
+     * 10000 (= 100,00 %) here, mirroring the form's own bound (PR-05).
+     */
+    private function productRules(Request $request): array
     {
-        $validated = $request->validate([
+        $priceRules = ['required', 'integer', 'min:0'];
+        if ($request->input('type') === 'discount_percent') {
+            $priceRules[] = 'max:10000';
+        }
+
+        return [
             'type' => 'required|string|in:item,discount_fixed,discount_percent',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:1000',
-            'price' => 'required|integer|min:0',
-        ]);
+            'price' => $priceRules,
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate($this->productRules($request));
 
         $validated['brand'] = BrandRegistry::currentOrDefault()->value;
         $product = Product::create($validated);
@@ -50,12 +65,7 @@ class ProductController extends Controller
     {
         $product = Product::forCurrentBrand()->findOrFail($id);
 
-        $validated = $request->validate([
-            'type' => 'required|string|in:item,discount_fixed,discount_percent',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-            'price' => 'required|integer|min:0',
-        ]);
+        $validated = $request->validate($this->productRules($request));
 
         $product->update($validated);
 

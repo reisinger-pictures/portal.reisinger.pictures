@@ -193,8 +193,10 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                 if (questions.length === 0) return null;
                 const grid = <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">{questions.map(field)}</div>;
                 if (section.key === 'aussehen') {
+                    // MD-05: open the collapsed section when it carries an error.
+                    const sectionHasError = questions.some(question => errorFor(question.key) !== undefined);
                     return (
-                        <details key={section.key} className="border-t border-base-300 pt-4">
+                        <details key={section.key} open={sectionHasError || undefined} className="border-t border-base-300 pt-4">
                             <summary className="text-sm font-bold uppercase tracking-wide opacity-60 px-1 cursor-pointer">{section.label}</summary>
                             {grid}
                         </details>
@@ -267,13 +269,14 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                                 <span className="flex-1 text-sm truncate min-w-0">
                                     {t`Foto ${slot}`}{photo.original_name ? `: ${photo.original_name}` : (photo.mime_type ? ` (${photo.mime_type})` : '')}
                                 </span>
-                                <label className="label cursor-pointer gap-2">
+                                <label className="label cursor-pointer gap-2 min-h-11 items-center">
                                     <input
                                         type="radio"
                                         name="profile-primary-photo"
-                                        className="radio radio-primary radio-sm"
+                                        className="radio radio-primary"
                                         checked={photo.is_primary}
                                         disabled={photo.visibility !== 'public'}
+                                        aria-label={t`Foto ${slot} als Hauptbild`}
                                         onChange={() => setPhotoPrimary(photo.id)}
                                     />
                                     <span className={`label-text text-xs ${photo.visibility !== 'public' ? 'opacity-40' : ''}`}>
@@ -281,8 +284,8 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                                     </span>
                                 </label>
                                 <select
-                                    className="select select-bordered select-sm"
-                                    aria-label={t`Sichtbarkeit`}
+                                    className="select select-bordered min-h-11"
+                                    aria-label={t`Sichtbarkeit für Foto ${slot}`}
                                     value={photo.visibility}
                                     onChange={event => setPhotoVisibility(photo.id, event.target.value as PhotoVisibility)}
                                 >
@@ -347,7 +350,7 @@ function ManagerSection({ acts, onTransfer }: {
                                     <label className="form-control flex-1">
                                         <span className="label-text text-xs"><Trans>Verwaltung abgeben an</Trans></span>
                                         <select
-                                            className="select select-bordered select-sm"
+                                            className="select select-bordered min-h-11"
                                             aria-label={t`Verwaltung abgeben an`}
                                             value={selected}
                                             onChange={event => setSelection(previous => ({ ...previous, [act.id]: event.target.value }))}
@@ -362,7 +365,7 @@ function ManagerSection({ acts, onTransfer }: {
                                     </label>
                                     <button
                                         type="button"
-                                        className="btn btn-outline btn-sm"
+                                        className="btn btn-outline min-h-11"
                                         disabled={selected === ''}
                                         onClick={() => onTransfer(act.id, selected)}
                                         data-testid={`model-profile-transfer-${act.id}`}
@@ -482,7 +485,12 @@ export default function ModelProfileAccessView() {
 
                 {!isLoading && errorMessage && (
                     <div className="flex h-64 items-center justify-center p-4" data-testid="model-profile-error">
-                        <ErrorMessage message={errorMessage} className="max-w-md shadow-lg mx-auto" />
+                        <div className="w-full max-w-md">
+                            <ErrorMessage message={errorMessage} className="shadow-lg mx-auto" />
+                            <p className="text-sm opacity-70 mt-4 text-center" role="status">
+                                <Trans>Bitte fordere einen neuen Profil-Link bei der Person an, die dich eingeladen hat.</Trans>
+                            </p>
+                        </div>
                     </div>
                 )}
 
@@ -508,6 +516,15 @@ export default function ModelProfileAccessView() {
                                         <div className="font-bold">{profile.photos.length}</div>
                                     </div>
                                 </div>
+                                {/* MD-07/MD-08: purpose + link validity up front. */}
+                                <p className="text-sm opacity-70">
+                                    <Trans>Über diesen Link kannst du deine Angaben und die Sichtbarkeit deiner Fotos pflegen. Neue Fotos lassen sich hier nicht hochladen.</Trans>
+                                </p>
+                                {profile.expires_at && (
+                                    <p className="text-sm font-bold" role="status" data-testid="model-profile-expiry">
+                                        <Trans>Dieser Profil-Link ist gültig bis</Trans> {formatDateTime(profile.expires_at)}.
+                                    </p>
+                                )}
                                 {profile.is_catalog_outdated && (
                                     <div className="alert alert-info" role="status">
                                         <span className="iconify mdi--information-outline text-xl"></span>

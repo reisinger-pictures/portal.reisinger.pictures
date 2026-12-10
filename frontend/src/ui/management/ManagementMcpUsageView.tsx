@@ -106,7 +106,7 @@ export default function ManagementMcpUsageView() {
                 )}
                 {!isLoading && !error && rows.length > 0 && (
                     <>
-                        <button type="button" className="btn btn-sm mb-3" onClick={() => downloadCsv(rows, days)}>
+                        <button type="button" className="btn min-h-11 mb-3" onClick={() => downloadCsv(rows, days)}>
                             <Trans>CSV exportieren</Trans>
                         </button>
                         <div className="overflow-x-auto">
@@ -126,7 +126,7 @@ export default function ManagementMcpUsageView() {
                                             <td>
                                                 <button
                                                     type="button"
-                                                    className="text-left"
+                                                    className="text-left min-h-11 px-2"
                                                     onClick={() => setSelectedUserId(row.user_id)}
                                                 >
                                                     <span className="font-bold">{row.user_name}</span>
@@ -151,7 +151,7 @@ export default function ManagementMcpUsageView() {
                             <h2 className="text-xl font-bold">
                                 {selectedUser ? userLabel(selectedUser) : selectedUserId}
                             </h2>
-                            <button type="button" className="btn btn-sm" onClick={() => setSelectedUserId('')}>
+                            <button type="button" className="btn min-h-11" onClick={() => setSelectedUserId('')}>
                                 <Trans>Filter zurücksetzen</Trans>
                             </button>
                         </div>

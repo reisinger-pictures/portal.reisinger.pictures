@@ -25,13 +25,16 @@ test.describe('Empty Cart — UI & Accessibility', () => {
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Warenkorb');
         await expect(page).toHaveURL(/.*\/cart/);
-        await expect(page.getByRole('heading', {name: 'Dein Warenkorb'})).toBeVisible();
+
+        // KK-17/D-10: assertions are scoped to the <main> landmark.
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', {name: 'Dein Warenkorb'})).toBeVisible();
 
         // Empty-State: keine Items → Hinweis statt Checkout-Formular.
-        await expect(page.getByText('Dein Warenkorb ist leer.')).toBeVisible();
+        await expect(main.getByText('Dein Warenkorb ist leer.')).toBeVisible();
 
         // Accessibility-Stichprobe (§5): primärer CTA des Empty-States hat einen zugänglichen Namen.
-        const homeLink = page.getByRole('link', {name: 'Zurück zur Startseite'});
+        const homeLink = main.getByRole('link', {name: 'Zurück zur Startseite'});
         await expect(homeLink).toBeVisible();
         await expect(homeLink).toHaveAccessibleName('Zurück zur Startseite');
 

@@ -468,14 +468,14 @@ export default function ManagementFtpInbox() {
                         type="button"
                         onClick={() => setShowConnection(true)}
                         data-testid="ftp-connection-button"
-                        className="btn btn-sm btn-outline"
+                        className="btn btn-sm btn-outline min-h-11"
                     >
                         <span className="iconify mdi--information-outline text-lg"></span> <Trans>Verbindungsinformationen anzeigen</Trans>
                     </button>
                     <button
                         type="button"
                         onClick={() => setShowGuide(true)}
-                        className="btn btn-sm btn-outline"
+                        className="btn btn-sm btn-outline min-h-11"
                     >
                         <span className="iconify mdi--book-open-variant text-lg"></span> <Trans>Anleitung öffnen</Trans>
                     </button>
@@ -664,20 +664,21 @@ export default function ManagementFtpInbox() {
 
                 <div className="flex flex-col md:flex-row gap-4 items-end">
                     <div className="flex-1 w-full">
-                        <label className="label"><span className="label-text"><Trans>Aktuelle Ziel-Galerie</Trans></span></label>
+                        <label htmlFor="ftp-target-gallery" className="label"><span className="label-text"><Trans>Aktuelle Ziel-Galerie</Trans></span></label>
                         {status.current_target_gallery ? (
                             <div
                                 className="flex items-center bg-base-100 border border-base-300 rounded-box p-3 shadow-sm">
                                 <span>{status.current_target_gallery.name}</span>
                                 <BrandBadge brand={status.current_target_gallery.brand} />
                                 <button
-                                    className="btn btn-xs btn-circle btn-ghost ml-auto text-base-content/70 hover:text-error"
+                                    aria-label={t`Zuordnung aufheben`}
+                                    className="btn btn-sm btn-circle btn-ghost ml-auto min-h-11 min-w-11 text-base-content/70 hover:text-error"
                                     title={t`Zuordnung aufheben`} onClick={() => setTargetGallery(null)}><span
                                     className="iconify mdi--close text-lg"></span></button>
                             </div>
                         ) : (
                             <div className="flex gap-2">
-                                <select value={selectedId}
+                                <select id="ftp-target-gallery" aria-label={t`Ziel-Galerie auswählen`} value={selectedId}
                                         onChange={e => setSelectedId(e.target.value)}
                                         className="select select-bordered flex-1">
                                     <option value="">-- <Trans>Ziel-Galerie auswählen</Trans> --</option>

@@ -118,7 +118,7 @@ describe('PhotoJobModal', () => {
         expect(within(select).getByRole('option', { name: '2026-07' })).toBeInTheDocument();
     });
 
-    it('renders only the empty option when the catalogs request errors', () => {
+    it('renders only the empty option and a visible error when the catalogs request errors', () => {
         setupMocks({ error: new Error('Kaputt'), lightroomCatalogs: undefined });
 
         renderWithProviders(
@@ -134,6 +134,91 @@ describe('PhotoJobModal', () => {
         const select = getCatalogSelect();
         expect(within(select).getAllByRole('option')).toHaveLength(1);
         expect(within(select).getByRole('option', { name: 'Kein Katalog' })).toBeInTheDocument();
+        // PJ-03: the failure is no longer silent.
+        expect(screen.getByText(/Kataloge konnten nicht geladen werden/)).toBeInTheDocument();
+    });
+
+    // PJ-03 regression: with a failed catalog list the stored catalog had no
+    // `<option>`, the select fell back to "Kein Katalog" and the next save
+    // wrote that emptiness back. The stored value now stays selectable.
+    it('keeps the stored catalog selectable when the list fails', () => {
+        setupMocks({ error: new Error('Kaputt'), lightroomCatalogs: undefined });
+
+        renderWithProviders(
+            <PhotoJobModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="importiert"
+                statusOptions={statusOptions}
+                editing={{ ...editingPhotoJob, lightroom_catalog: '2026-08' }}
+                onSave={vi.fn()}
+            />,
+        );
+
+        const select = getCatalogSelect() as HTMLSelectElement;
+        expect(select.value).toBe('2026-08');
+        expect(within(select).getByRole('option', { name: '2026-08' })).toBeInTheDocument();
+    });
+
+    it('keeps a stored catalog selectable that is absent from a loaded list', () => {
+        setupMocks();
+
+        renderWithProviders(
+            <PhotoJobModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="importiert"
+                statusOptions={statusOptions}
+                editing={{ ...editingPhotoJob, lightroom_catalog: 'Gelöschter Katalog' }}
+                onSave={vi.fn()}
+            />,
+        );
+
+        const select = getCatalogSelect() as HTMLSelectElement;
+        expect(select.value).toBe('Gelöschter Katalog');
+    });
+
+    // PJ-03 for the target gallery: a job whose gallery is not in the tree
+    // (unreadable or failed list) keeps that id selectable.
+    it('keeps a stored target gallery selectable and shows the gallery load error', () => {
+        vi.mocked(useProtectedGalleries).mockReturnValue({
+            tree: undefined,
+            isLoading: false,
+            isError: new Error('Kaputt'),
+            mutate: vi.fn(),
+        } as never);
+
+        renderWithProviders(
+            <PhotoJobModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="importiert"
+                statusOptions={statusOptions}
+                editing={{ ...editingPhotoJob, target_gallery_id: 'g-123' }}
+                onSave={vi.fn()}
+            />,
+        );
+
+        const select = screen.getByLabelText('Ziel-Galerie') as HTMLSelectElement;
+        expect(select.value).toBe('g-123');
+        expect(screen.getByText(/Galerien konnten nicht geladen werden/)).toBeInTheDocument();
+    });
+
+    // PJ-06: every field is associated with its label.
+    it('associates all fields with their labels', () => {
+        renderWithProviders(
+            <PhotoJobModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="importiert"
+                statusOptions={statusOptions}
+                onSave={vi.fn()}
+            />,
+        );
+
+        for (const label of ['Titel', 'Lightroom-Katalog', 'Ziel-Galerie', 'Bilder gesamt', 'Bilder selektiert', 'Zuständig', 'Status', 'Notiz']) {
+            expect(screen.getByLabelText(label)).toBeInTheDocument();
+        }
     });
 
     it('submits the selected catalog name as lightroom_catalog', async () => {

@@ -10,6 +10,11 @@ vi.mock('../../api', () => ({
     fetcher: vi.fn(),
 }));
 
+// KK-11: the ambiguous state links to the brand support address.
+vi.mock('../../logic/useBrand', () => ({
+    useBrand: () => ({config: {from_address: 'support@example.com'}}),
+}));
+
 // The real layout renders the authenticated dashboard shell (sidebar, cart
 // badge); this suite only asserts the return-view states.
 vi.mock('../components/PageLayout', () => ({
@@ -52,6 +57,12 @@ describe('CheckoutReturnView', () => {
             '/api/orders/ord_1/payment-status',
             expect.objectContaining({signal: expect.anything()}),
         );
+
+        // KK-11: the just-paid order's ZIP is the primary CTA; /orders stays.
+        const zip = screen.getByRole('link', {name: 'Bilder herunterladen'});
+        expect(zip).toHaveAttribute('href', '/api/orders/ord_1/download-zip');
+        expect(zip).toHaveAttribute('download');
+        expect(screen.getByRole('link', {name: 'Zu meinen Einkäufen'})).toHaveAttribute('href', '/orders');
     });
 
     it('polls until the provider has confirmed the payment', async () => {
@@ -102,6 +113,12 @@ describe('CheckoutReturnView', () => {
         renderReturnView();
 
         expect(await screen.findByTestId('payment-return-ambiguous')).toHaveTextContent('Zahlung wird manuell geprüft');
+
+        // KK-11: "contact support" names the reachable address plus the
+        // order reference instead of dead-ending.
+        const mailto = screen.getByRole('link', {name: 'support@example.com'});
+        expect(mailto).toHaveAttribute('href', 'mailto:support@example.com');
+        expect(screen.getByTestId('payment-return-ambiguous')).toHaveTextContent('ord_1');
     });
 
     it('lets the customer retry after a lookup error', async () => {

@@ -214,6 +214,53 @@ describe('DeliveryView', () => {
         expect(screen.getByText('Alle herunterladen (.zip)')).toBeInTheDocument();
     });
 
+    // KK-09: with several covered tiers the trigger is a real menu button and
+    // the menu names the readable quality labels with the matching ?tier=
+    // parameter — a wrong tier parameter or a raw code must fail here.
+    it('offers the tier menu as a button with readable labels and tier hrefs', () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: mockUser,
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+        vi.mocked(usePermissions).mockReturnValue({
+            isStaff: true,
+            isAdmin: false,
+            isSuperAdmin: false,
+            isPhotographer: true,
+            isOrgAdmin: false,
+            showOrgsSection: false,
+            canEditMetadata: false,
+            isPowerUser: false,
+            canAccessB2BFeatures: false,
+            canAccessProjectsBoard: false,
+            canAccessProductionBoard: false,
+            showCRM: false,
+            showInvoicing: false,
+            showPayouts: false,
+        });
+
+        renderDeliveryView();
+
+        const trigger = screen.getByRole('button', { name: /Alle herunterladen/ });
+        expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+        expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+        const menu = screen.getByRole('menu', { name: 'Qualität wählen' });
+        const items = screen.getAllByRole('menuitem');
+        expect(items.map(i => i.textContent?.trim())).toEqual(['Web & Social', 'Print (A4)', 'Original']);
+        expect(items.map(i => i.getAttribute('href'))).toEqual([
+            '/api/galleries/g1/download-zip?tier=web',
+            '/api/galleries/g1/download-zip?tier=print',
+            '/api/galleries/g1/download-zip?tier=original',
+        ]);
+        expect(menu).toBeInTheDocument();
+    });
+
     it('hides download button for unauthorized user', () => {
         renderDeliveryView();
         expect(screen.queryByText('Alle herunterladen (.zip)')).not.toBeInTheDocument();

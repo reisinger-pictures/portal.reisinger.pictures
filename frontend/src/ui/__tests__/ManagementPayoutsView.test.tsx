@@ -68,6 +68,14 @@ describe('ManagementPayoutsView', () => {
         } as never);
     });
 
+    // PJ-06: the three pool fields are associated with their labels.
+    it('associates the pool form fields with their labels', () => {
+        renderView();
+        expect(screen.getByLabelText('Monat')).toBeInTheDocument();
+        expect(screen.getByLabelText('Jahr')).toBeInTheDocument();
+        expect(screen.getByLabelText('Flatrate')).toBeInTheDocument();
+    });
+
     it('falls back to a valid month when the month input is cleared', () => {
         renderView();
         const monthInput = screen.getByDisplayValue(String(new Date().getMonth() + 1));
@@ -136,7 +144,8 @@ describe('ManagementPayoutsView', () => {
         mockAdmin([statementFixture()]);
         renderView();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Freigeben'}));
+        // PJ-13 renders the actions once per layout (table + mobile card).
+        fireEvent.click(screen.getAllByRole('button', {name: 'Freigeben'})[0]);
 
         await waitFor(() => expect(mocks.updateStatus).toHaveBeenCalledWith('stmt-1', 'approve'));
         expect(mocks.showToast).not.toHaveBeenCalledWith('error', expect.anything());
@@ -147,7 +156,7 @@ describe('ManagementPayoutsView', () => {
         mockAdmin([statementFixture()]);
         renderView();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Freigeben'}));
+        fireEvent.click(screen.getAllByRole('button', {name: 'Freigeben'})[0]);
 
         await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('error', 'Freigabe fehlgeschlagen'));
     });
@@ -157,7 +166,7 @@ describe('ManagementPayoutsView', () => {
         mockAdmin([statementFixture({id: 'stmt-2', sequence_number: 'ST-2026-07-XYZ789', status: 'approved'})]);
         renderView();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Als Bezahlt markieren'}));
+        fireEvent.click(screen.getAllByRole('button', {name: 'Als Bezahlt markieren'})[0]);
 
         await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
         const confirmOptions = mocks.confirm.mock.calls[0]?.[0] as {message: string};
@@ -171,7 +180,7 @@ describe('ManagementPayoutsView', () => {
         mockAdmin([statementFixture({id: 'stmt-2', status: 'approved'})]);
         renderView();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Als Bezahlt markieren'}));
+        fireEvent.click(screen.getAllByRole('button', {name: 'Als Bezahlt markieren'})[0]);
 
         await waitFor(() => expect(mocks.updateStatus).toHaveBeenCalledWith('stmt-2', 'pay'));
     });
@@ -181,7 +190,7 @@ describe('ManagementPayoutsView', () => {
         mockAdmin([statementFixture({id: 'stmt-2', status: 'approved'})]);
         renderView();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Als Bezahlt markieren'}));
+        fireEvent.click(screen.getAllByRole('button', {name: 'Als Bezahlt markieren'})[0]);
 
         await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('error', 'Bezahlung fehlgeschlagen'));
     });
@@ -222,8 +231,39 @@ describe('ManagementPayoutsView', () => {
 
         renderView();
 
-        const correctionLine = screen.getByText('Korrektur Bestellung INV-2026-001').closest('li');
-        expect(correctionLine).toHaveTextContent(/-7,50/);
-        expect(correctionLine).toHaveTextContent('Geschlossener Monat: 6 / 2026');
+        // One correction line in the table, one in the mobile card (PJ-13).
+        const correctionLines = screen.getAllByText('Korrektur Bestellung INV-2026-001')
+            .map(node => node.closest('li'));
+        expect(correctionLines.length).toBeGreaterThanOrEqual(1);
+        for (const line of correctionLines) {
+            expect(line).toHaveTextContent(/-7,50/);
+            expect(line).toHaveTextContent('Geschlossener Monat: 6 / 2026');
+        }
+    });
+
+    // PJ-13: the statement table becomes cards below md — period, payee,
+    // total and status first, independently of the table markup.
+    it('renders a mobile statement card with period, total and status', () => {
+        mockAdmin([statementFixture()]);
+        renderView();
+
+        const cards = screen.getByTestId('payout-statements-cards');
+        expect(cards).toHaveTextContent('7 / 2026');
+        expect(cards).toHaveTextContent('Ada Fotografin');
+        expect(cards).toHaveTextContent('ST-2026-07-ABC123');
+        expect(cards).toHaveTextContent('250,00');
+        expect(cards).toHaveTextContent('Wartet auf Freigabe');
+        // The desktop table stays the second representation.
+        expect(screen.getByTestId('payout-statements-table')).toHaveTextContent('250,00');
+    });
+
+    // PJ-07: the two money actions are full tap targets.
+    it('renders the status actions as 44px touch targets', () => {
+        mockAdmin([statementFixture(), statementFixture({id: 'stmt-3', status: 'approved'})]);
+        renderView();
+
+        for (const button of screen.getAllByRole('button', {name: /Freigeben|Als Bezahlt markieren/})) {
+            expect(button).toHaveClass('min-h-11');
+        }
     });
 });

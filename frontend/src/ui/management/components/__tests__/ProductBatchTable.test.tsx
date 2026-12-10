@@ -107,11 +107,12 @@ describe('ProductBatchTable batch editing (PR-03)', () => {
 
     it('rejects an emptied or negative price with a per-row error instead of saving 0', async () => {
         const onBatchSave = vi.fn(async (_updates: BatchUpdate[]) => ({failures: [] as BatchSaveOutcome['failures']}));
-        const {container} = renderTable(onBatchSave);
+        renderTable(onBatchSave);
         await startBatchMode();
 
-        // Desktop copy of the first row's price field comes first in the DOM.
-        const priceInput = container.querySelectorAll('input[type="number"]')[0];
+        // PR-04/PR-09: the price field is a labelled German text input now
+        // (desktop copy first in the DOM).
+        const priceInput = screen.getAllByLabelText('Wert für Teilstunde')[0];
         fireEvent.change(priceInput, {target: {value: ''}});
         await userEvent.click(screen.getAllByRole('button', {name: 'Speichern'})[0]);
 

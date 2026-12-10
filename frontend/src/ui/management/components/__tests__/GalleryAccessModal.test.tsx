@@ -1,16 +1,27 @@
 import {describe, it, expect, vi, beforeEach} from 'vitest';
-import {screen} from '@testing-library/react';
+import {screen, waitFor} from '@testing-library/react';
 import {renderWithProviders} from '../../../../test-setup';
 import userEvent from '@testing-library/user-event';
 import GalleryAccessModal from '../GalleryAccessModal';
 import useSWR from 'swr';
 
+const { apiMutateMock, showToastMock, mutateMock } = vi.hoisted(() => ({
+    apiMutateMock: vi.fn(),
+    showToastMock: vi.fn(),
+    mutateMock: vi.fn(),
+}));
+
 vi.mock('swr', () => ({
     default: vi.fn(),
 }));
 
+vi.mock('../../../../api', () => ({
+    apiMutate: apiMutateMock,
+    fetcher: vi.fn(),
+}));
+
 vi.mock('../../../components/UIContext', () => ({
-    useUI: () => ({ showToast: vi.fn() }),
+    useUI: () => ({ showToast: showToastMock }),
 }));
 
 const USERS = [
@@ -21,10 +32,11 @@ const USERS = [
 ];
 
 function setup() {
+    apiMutateMock.mockResolvedValue({});
     vi.mocked(useSWR).mockImplementation((() => ({
         data: USERS,
         isLoading: false,
-        mutate: vi.fn(),
+        mutate: mutateMock,
     })) as never);
 }
 
@@ -131,6 +143,40 @@ describe('GalleryAccessModal user list affordances', () => {
     // API refuses — the admin would otherwise only learn the rule from a 403
     // toast after the click. A row that already holds a legacy grant keeps
     // its removal, because the API never blocks a removal.
+    // GA-08: the dialog's core action — attach/detach via sync-access with a
+    // success toast and a revalidation — is pinned, not only the list render.
+    it('teilt einen Nutzer zu (attach) und meldet den Erfolg', async () => {
+        const user = userEvent.setup();
+        renderModal();
+
+        // u2 (no grant yet) is the second listed row's action.
+        const addButtons = screen.getAllByRole('button', { name: 'Hinzufügen' });
+        await user.click(addButtons[0]);
+
+        await waitFor(() => expect(apiMutateMock).toHaveBeenCalledWith(
+            '/api/management/galleries/g1/sync-access',
+            'POST',
+            { user_id: 'u2', action: 'attach' },
+        ));
+        await waitFor(() => expect(showToastMock).toHaveBeenCalledWith('success', 'Zugriff erteilt'));
+        expect(mutateMock).toHaveBeenCalled();
+    });
+
+    it('entzieht einen bestehenden Zugriff (detach)', async () => {
+        const user = userEvent.setup();
+        renderModal();
+
+        await user.click(screen.getByRole('button', { name: 'Entfernen' }));
+
+        await waitFor(() => expect(apiMutateMock).toHaveBeenCalledWith(
+            '/api/management/galleries/g1/sync-access',
+            'POST',
+            { user_id: 'u1', action: 'detach' },
+        ));
+        await waitFor(() => expect(showToastMock).toHaveBeenCalledWith('success', 'Zugriff entzogen'));
+        expect(mutateMock).toHaveBeenCalled();
+    });
+
     it('offers the client assignment for a delivery gallery only', () => {
         const delivery = renderModal('delivery');
         expect(screen.getAllByRole('button', { name: 'Hinzufügen' }).length).toBeGreaterThan(0);

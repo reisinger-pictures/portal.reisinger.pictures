@@ -41,4 +41,39 @@ test.describe('Gallery access modal', () => {
         // ...and offers the user search field that scopes the list.
         await expect(dialog.getByRole('textbox')).toBeVisible();
     });
+
+    // GA-08: the dialog's core action is now exercised end to end — assign a
+    // client, close, reopen and prove the grant persisted ("Entfernen"
+    // instead of "Hinzufügen"), then remove it again and prove that too.
+    test('assigns a client and the grant survives a reopen', { tag: ['@feature:admin:galleries'] }, async ({ page }) => {
+        const client = await helper.createIsolatedUser('client');
+
+        const auth = new AuthHelper(page);
+        await auth.login(testUser.email, testUser.password);
+
+        const galleryHelper = new GalleryHelper(page, helper);
+        const galleryName = `Access Flow ${Math.random().toString(36).substring(2, 8)}`;
+        await galleryHelper.createAndOpenDeliveryGallery(galleryName);
+
+        const main = page.getByRole('main');
+        const openDialog = async () => {
+            await main.getByRole('button', { name: 'Zugriff...' }).click();
+            const dialog = page.getByRole('dialog', { name: 'Nutzer-Zugriff verwalten' });
+            await expect(dialog).toBeVisible({ timeout: 15000 });
+            return dialog;
+        };
+
+        let dialog = await openDialog();
+        await dialog.getByRole('textbox').fill(client.email);
+        await dialog.getByRole('button', { name: 'Hinzufügen' }).click();
+        await expect(dialog.getByRole('button', { name: 'Entfernen' })).toBeVisible({ timeout: 15000 });
+        await page.keyboard.press('Escape');
+
+        // Reopen after a full close: persistence, not just local state.
+        dialog = await openDialog();
+        await dialog.getByRole('textbox').fill(client.email);
+        await expect(dialog.getByRole('button', { name: 'Entfernen' })).toBeVisible({ timeout: 15000 });
+        await dialog.getByRole('button', { name: 'Entfernen' }).click();
+        await expect(dialog.getByRole('button', { name: 'Hinzufügen' })).toBeVisible({ timeout: 15000 });
+    });
 });

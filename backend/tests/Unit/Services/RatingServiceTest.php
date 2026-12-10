@@ -292,6 +292,24 @@ class RatingServiceTest extends TestCase
         $this->assertEquals(4, $result[0]['avg_rating']);
     }
 
+    public function test_export_ratings_keeps_one_decimal_instead_of_rounding_up_to_a_full_star(): void
+    {
+        $gallery = Gallery::factory()->create();
+        $photo = Photo::factory()->create(['gallery_id' => $gallery->id, 'title' => 'Fractional Average']);
+
+        foreach ([3, 5, 5, 5, 5] as $rating) {
+            Rating::create([
+                'photo_id' => $photo->id,
+                'guest_id' => Str::uuid()->toString(),
+                'rating' => $rating,
+            ]);
+        }
+
+        $result = $this->service->exportRatings($gallery);
+
+        $this->assertSame(4.6, $result[0]['avg_rating']);
+    }
+
     public function test_export_ratings_avg_rating_ignores_zero_ratings(): void
     {
         $gallery = Gallery::factory()->create();

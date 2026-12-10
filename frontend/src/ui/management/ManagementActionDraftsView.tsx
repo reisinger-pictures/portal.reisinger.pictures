@@ -18,7 +18,9 @@ import {
     isExecutedActionDraft,
     useActionDrafts,
 } from '../../logic/useActionDrafts';
+import EmptyState from '../components/EmptyState';
 import ModalShell from '../components/ModalShell';
+import { useGuardedClose } from '../components/ModalConfirmContext';
 import PageLayout from '../components/PageLayout';
 import { useUI } from '../components/UIContext';
 
@@ -55,7 +57,7 @@ export default function ManagementActionDraftsView() {
     "use no memo";
     const isManagement = hasManagementAccess(usePermissions());
     const { showToast } = useUI();
-    const { drafts, error, isLoading, loadDraft, createDraft, updateDraft, deleteDraft } = useActionDrafts(isManagement);
+    const { drafts, error, isLoading, reload, loadDraft, createDraft, updateDraft, deleteDraft } = useActionDrafts(isManagement);
 
     const formId = useId();
     const [isCreateOpen, setCreateOpen] = useState(false);
@@ -69,8 +71,6 @@ export default function ManagementActionDraftsView() {
         defaultValues: { action: 'quote', summary: '', payload: '{}' },
     });
     const errors = form.formState.errors;
-
-    if (!isManagement) return <Navigate to="/" replace/>;
 
     const closeDialog = () => {
         setCreateOpen(false);
@@ -130,10 +130,10 @@ export default function ManagementActionDraftsView() {
         setActionError(null);
         try {
             await deleteDraft(pendingDelete.id);
-            showToast('success', t`Aktions-Entwurf gelöscht`);
+            showToast('success', t`Aktions-Entwurf in den Papierkorb verschoben`);
             setPendingDelete(null);
         } catch (cause) {
-            const message = errorMessage(cause, t`Aktions-Entwurf konnte nicht gelöscht werden.`);
+            const message = errorMessage(cause, t`Aktions-Entwurf konnte nicht in den Papierkorb verschoben werden.`);
             setActionError(message);
             showToast('error', message);
         } finally {
@@ -142,6 +142,8 @@ export default function ManagementActionDraftsView() {
     };
 
     const dialogOpen = isCreateOpen || editing !== null;
+    const requestClose = useGuardedClose(closeDialog, form.formState.isDirty);
+    if (!isManagement) return <Navigate to="/" replace/>;
     const pendingDeleteSummary = pendingDelete?.summary ?? '';
     const dialogTitle = editing !== null
         ? <Trans>Aktions-Entwurf bearbeiten</Trans>
@@ -165,20 +167,73 @@ export default function ManagementActionDraftsView() {
                     </button>
                 </header>
 
-                {actionError && <p role="alert" className="alert alert-error">{actionError}</p>}
+                {actionError && !dialogOpen && !pendingDelete && <p role="alert" className="alert alert-error">{actionError}</p>}
                 {error && (
-                    <p role="alert" className="alert alert-error">
+                    <div role="alert" className="alert alert-error flex flex-wrap items-center justify-between gap-3">
                         <Trans>Aktions-Entwürfe konnten nicht geladen werden.</Trans>
-                    </p>
+                        <button type="button" className="btn btn-outline min-h-11" onClick={() => void reload()}>
+                            <Trans>Erneut versuchen</Trans>
+                        </button>
+                    </div>
                 )}
 
                 {isLoading && <p role="status"><Trans>Aktions-Entwürfe werden geladen …</Trans></p>}
                 {!isLoading && !error && drafts.length === 0 && (
-                    <p className="opacity-70"><Trans>Noch keine Aktions-Entwürfe vorhanden.</Trans></p>
+                    <EmptyState
+                        icon="mdi--file-document-edit-outline"
+                        title={t`Noch keine Aktions-Entwürfe vorhanden.`}
+                        message={t`Bereite eine fachliche Aktion vor, ohne sie bereits auszuführen.`}
+                    >
+                        <button type="button" className="btn btn-primary mt-4 min-h-11" onClick={openCreate}>
+                            <Trans>Entwurf erstellen</Trans>
+                        </button>
+                    </EmptyState>
                 )}
 
                 {!isLoading && !error && drafts.length > 0 && (
-                    <div className="overflow-x-auto">
+                    <>
+                    <div className="md:hidden space-y-3">
+                        {drafts.map(draft => {
+                            const summary = draft.summary;
+                            const executed = isExecutedActionDraft(draft);
+                            const cancelled = actionDraftDisplayStatus(draft) === 'cancelled';
+                            const readOnly = executed || cancelled;
+                            const excerpt = actionDraftExcerpt(draft.payload_excerpt ?? summary) || '—';
+                            return (
+                                <article key={draft.id} className="card bg-base-100 border border-base-300" data-testid="action-draft-card">
+                                    <div className="card-body gap-3">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div>
+                                                <h2 className="font-bold">{summary}</h2>
+                                                <p className="text-sm opacity-70">{actionDraftActionLabel(draft.action)} · {formatActionDraftDate(draft.created_at)}</p>
+                                            </div>
+                                            <span className={`badge ${executed ? 'badge-success' : cancelled ? 'badge-ghost' : 'badge-warning'}`}>
+                                                {actionDraftStatusLabel(actionDraftDisplayStatus(draft))}
+                                            </span>
+                                        </div>
+                                        <p className="text-sm break-words">{excerpt}</p>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Link to={`/aktionen/${draft.id}`} className="btn btn-sm btn-outline min-h-11" aria-label={t`Aktions-Entwurf ${summary} öffnen`}>
+                                                <Trans>Öffnen</Trans>
+                                            </Link>
+                                            {!readOnly && (
+                                                <>
+                                                    <button type="button" className="btn btn-sm btn-outline min-h-11" aria-label={t`Aktions-Entwurf ${summary} bearbeiten`} onClick={() => void openEdit(draft)}>
+                                                        <Trans>Bearbeiten</Trans>
+                                                    </button>
+                                                    <button type="button" className="btn btn-sm btn-error min-h-11" aria-label={t`Aktions-Entwurf ${summary} in den Papierkorb verschieben`} onClick={() => { setActionError(null); setPendingDelete(draft); }}>
+                                                        <Trans>In Papierkorb verschieben</Trans>
+                                                    </button>
+                                                </>
+                                            )}
+                                            {cancelled && <span className="text-sm opacity-70"><Trans>Abgebrochen</Trans></span>}
+                                        </div>
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="table table-zebra table-sm">
                             <thead>
                                 <tr>
@@ -224,7 +279,7 @@ export default function ManagementActionDraftsView() {
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <Link
                                                         to={`/aktionen/${draft.id}`}
-                                                        className="btn btn-sm btn-outline"
+                                                    className="btn btn-sm btn-outline min-h-11"
                                                         data-testid="action-draft-open-link"
                                                         aria-label={t`Aktions-Entwurf ${summary} öffnen`}
                                                     >
@@ -239,7 +294,7 @@ export default function ManagementActionDraftsView() {
                                                         <>
                                                             <button
                                                                 type="button"
-                                                                className="btn btn-sm btn-outline"
+                                                                className="btn btn-sm btn-outline min-h-11"
                                                                 aria-label={t`Aktions-Entwurf ${summary} bearbeiten`}
                                                                 onClick={() => void openEdit(draft)}
                                                             >
@@ -247,11 +302,11 @@ export default function ManagementActionDraftsView() {
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                className="btn btn-sm btn-error"
-                                                                aria-label={t`Aktions-Entwurf ${summary} löschen`}
-                                                                onClick={() => setPendingDelete(draft)}
+                                                                className="btn btn-sm btn-error min-h-11"
+                                                                aria-label={t`Aktions-Entwurf ${summary} in den Papierkorb verschieben`}
+                                                                onClick={() => { setActionError(null); setPendingDelete(draft); }}
                                                             >
-                                                                <Trans>Löschen</Trans>
+                                                                <Trans>In Papierkorb verschieben</Trans>
                                                             </button>
                                                         </>
                                                     )}
@@ -263,6 +318,7 @@ export default function ManagementActionDraftsView() {
                             </tbody>
                         </table>
                     </div>
+                    </>
                 )}
 
                 {dialogOpen && (
@@ -277,7 +333,7 @@ export default function ManagementActionDraftsView() {
                         onFormSubmit={form.handleSubmit(onSubmit)}
                         footer={
                             <div className="form-actions col-span-full mt-6">
-                                <button type="button" className="btn btn-ghost" onClick={closeDialog}>
+                                <button type="button" className="btn btn-ghost" onClick={requestClose}>
                                     <Trans>Abbrechen</Trans>
                                 </button>
                                 <button type="submit" className="btn btn-primary" disabled={busy}>
@@ -286,13 +342,18 @@ export default function ManagementActionDraftsView() {
                             </div>
                         }
                     >
+                        {actionError && <p role="alert" className="alert alert-error mb-4">{actionError}</p>}
                         <div className="grid grid-cols-1 gap-4">
                             <div className="form-control max-w-xs">
-                                <label className="label" htmlFor={`${formId}-action`}>
-                                    <span className="label-text font-bold"><Trans>Aktion</Trans></span>
-                                </label>
                                 {editing !== null ? (
-                                    <p id={`${formId}-action`} className="font-bold">
+                                    <span className="label"><span className="label-text font-bold"><Trans>Aktion</Trans></span></span>
+                                ) : (
+                                    <label className="label" htmlFor={`${formId}-action`}>
+                                        <span className="label-text font-bold"><Trans>Aktion</Trans></span>
+                                    </label>
+                                )}
+                                {editing !== null ? (
+                                    <p className="font-bold">
                                         {actionDraftActionLabel(editing.action)}
                                     </p>
                                 ) : (
@@ -317,9 +378,11 @@ export default function ManagementActionDraftsView() {
                                     type="text"
                                     required
                                     className={`input input-bordered w-full ${errors.summary ? 'input-error' : ''}`}
+                                    aria-invalid={Boolean(errors.summary)}
+                                    aria-describedby={errors.summary ? `${formId}-summary-error` : undefined}
                                     {...form.register('summary')}
                                 />
-                                {errors.summary && <span className="text-error text-sm mt-1">{errors.summary.message}</span>}
+                                {errors.summary && <span id={`${formId}-summary-error`} role="alert" className="text-error text-sm mt-1">{errors.summary.message}</span>}
                             </div>
                             <div className="form-control">
                                 <label className="label" htmlFor={`${formId}-payload`}>
@@ -329,10 +392,13 @@ export default function ManagementActionDraftsView() {
                                     id={`${formId}-payload`}
                                     rows={10}
                                     required
-                                    className={`textarea textarea-bordered w-full ${errors.payload ? 'input-error' : ''}`}
+                                    className={`textarea textarea-bordered w-full font-mono ${errors.payload ? 'input-error' : ''}`}
+                                    placeholder={JSON.stringify({ order_id: 123 })}
+                                    aria-invalid={Boolean(errors.payload)}
+                                    aria-describedby={errors.payload ? `${formId}-payload-error` : undefined}
                                     {...form.register('payload')}
                                 />
-                                {errors.payload && <span className="text-error text-sm mt-1">{errors.payload.message}</span>}
+                                {errors.payload && <span id={`${formId}-payload-error`} role="alert" className="text-error text-sm mt-1">{errors.payload.message}</span>}
                                 <p className="text-sm opacity-70">
                                     <Trans>
                                         Angaben der fachlichen Aktion als JSON-Objekt. Es wird nur der Entwurf gespeichert.
@@ -345,21 +411,22 @@ export default function ManagementActionDraftsView() {
 
                 {pendingDelete && (
                     <ModalShell
-                        title={<Trans>Aktions-Entwurf löschen</Trans>}
-                        onClose={() => setPendingDelete(null)}
+                        title={<Trans>Aktions-Entwurf in den Papierkorb verschieben</Trans>}
+                        onClose={() => { setPendingDelete(null); setActionError(null); }}
                         testId="action-draft-delete-dialog"
                         footer={
                             <div className="form-actions col-span-full mt-6">
-                                <button type="button" className="btn btn-ghost" onClick={() => setPendingDelete(null)}>
+                                <button type="button" className="btn btn-ghost" onClick={() => { setPendingDelete(null); setActionError(null); }}>
                                     <Trans>Abbrechen</Trans>
                                 </button>
                                 <button type="button" className="btn btn-error" disabled={busy} onClick={() => void onDelete()}>
-                                    <Trans>Löschen</Trans>
+                                    <Trans>In Papierkorb verschieben</Trans>
                                 </button>
                             </div>
                         }
                     >
-                        <p><Trans>Soll der Entwurf „{pendingDeleteSummary}“ wirklich gelöscht werden?</Trans></p>
+                        {actionError && <p role="alert" className="alert alert-error mb-4">{actionError}</p>}
+                        <p><Trans>Der Entwurf „{pendingDeleteSummary}“ wird in den Papierkorb verschoben und kann dort wiederhergestellt werden.</Trans></p>
                     </ModalShell>
                 )}
             </div>

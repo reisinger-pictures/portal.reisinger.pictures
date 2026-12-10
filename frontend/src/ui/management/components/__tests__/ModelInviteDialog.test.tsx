@@ -170,4 +170,24 @@ describe('ModelInviteDialog draft prefill', () => {
         expect(createInvite).toHaveBeenCalledWith({ email: 'anna@example.de', label: 'Draft Anna' });
         expect(screen.getByTestId('model-invite-link')).toHaveValue('https://portal.example/i/anna');
     });
+
+    // MD-12: revoking an open invite was unclicked on every level.
+    it('revokes an open invite after confirmation (MD-12)', async () => {
+        const revokeInvite = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(useModelInvites).mockReturnValue({
+            invites,
+            error: null,
+            isLoading: false,
+            mutate: vi.fn(),
+            createInvite: vi.fn(),
+            revokeInvite,
+        });
+
+        renderDialog();
+
+        fireEvent.click(screen.getByRole('button', { name: /Widerrufen/ }));
+
+        await waitFor(() => expect(revokeInvite).toHaveBeenCalledWith('inv-11'));
+        expect(uiContext.showToast).toHaveBeenCalledWith('success', expect.stringContaining('widerrufen'));
+    });
 });

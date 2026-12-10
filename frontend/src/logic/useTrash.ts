@@ -64,6 +64,7 @@ export function useTrash(domain: TrashDomain, enabled = true) {
         items: list.data?.items ?? [],
         error: list.error,
         isLoading: list.isLoading,
+        reload: () => list.mutate(),
         restoreItem,
     };
 }

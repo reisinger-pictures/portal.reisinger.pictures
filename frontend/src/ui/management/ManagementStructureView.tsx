@@ -35,6 +35,7 @@ const TreeNode = ({
     onOpenGalleryModal: (id: string) => void,
     expandSignal: number
 }) => {
+    const nodeName = node.name;
     const [isOpen, setIsOpen] = useState(false);
     const [localSignal, setLocalSignal] = useState(0);
     const effectiveSignal = expandSignal + localSignal;
@@ -55,7 +56,7 @@ const TreeNode = ({
                     <span className="font-medium">{node.name}</span>
                     <span className="badge badge-sm badge-ghost">{node.type === 'selection' ? <Trans>Auswahl</Trans> : <Trans>Delivery</Trans>}</span>
                 </Link>
-                <button onClick={() => onEditGallery(node)} className="btn btn-ghost btn-sm btn-circle tooltip" data-tip={t`Bearbeiten`}>
+                <button onClick={() => onEditGallery(node)} className="btn btn-ghost min-h-11 min-w-11 btn-circle tooltip" data-tip={t`Bearbeiten`} aria-label={t`Galerie ${nodeName} bearbeiten`}>
                     <span className="iconify mdi--pencil text-lg"></span>
                 </button>
             </div>
@@ -73,31 +74,33 @@ const TreeNode = ({
                     <span className="font-bold text-lg">{node.name}</span>
                 </div>
                 <div className="flex items-center gap-1">
-                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenGalleryModal(node.id); }} className="btn btn-ghost btn-xs tooltip" data-tip={t`Galerie hier erstellen`}>
+                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenGalleryModal(node.id); }} className="btn btn-ghost min-h-11 min-w-11 tooltip" data-tip={t`Galerie hier erstellen`} aria-label={t`Galerie in ${nodeName} erstellen`}>
                         <span className="iconify mdi--image-plus text-base text-primary"></span>
                     </button>
-                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenGroupModal(node.id); }} className="btn btn-ghost btn-xs tooltip" data-tip={t`Unterordner hier erstellen`}>
+                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenGroupModal(node.id); }} className="btn btn-ghost min-h-11 min-w-11 tooltip" data-tip={t`Unterordner hier erstellen`} aria-label={t`Unterordner in ${nodeName} erstellen`}>
                         <span className="iconify mdi--folder-plus text-base text-primary"></span>
                     </button>
                     {hasInhalt && (
                         <div className="join mr-4">
                             <button
                                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLocalSignal(s => s > 0 ? s + 1 : 1); }}
-                                className="btn btn-ghost btn-xs join-item tooltip"
+                                className="btn btn-ghost min-h-11 min-w-11 join-item tooltip"
                                 data-tip={t`Unterordner ausklappen`}
+                                aria-label={t`Unterordner von ${nodeName} ausklappen`}
                             >
                                 <span className="iconify mdi--expand-all text-base opacity-70"></span>
                             </button>
                             <button
                                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLocalSignal(s => s < 0 ? s - 1 : -1); }}
-                                className="btn btn-ghost btn-xs join-item tooltip"
+                                className="btn btn-ghost min-h-11 min-w-11 join-item tooltip"
                                 data-tip={t`Unterordner einklappen`}
+                                aria-label={t`Unterordner von ${nodeName} einklappen`}
                             >
                                 <span className="iconify mdi--collapse-all text-base opacity-70"></span>
                             </button>
                         </div>
                     )}
-                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEditGroup(node); }} className="btn btn-ghost btn-sm btn-circle tooltip" data-tip={t`Ordner bearbeiten`}>
+                    <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEditGroup(node); }} className="btn btn-ghost min-h-11 min-w-11 btn-circle tooltip" data-tip={t`Ordner bearbeiten`} aria-label={t`Ordner ${nodeName} bearbeiten`}>
                         <span className="iconify mdi--pencil text-lg"></span>
                     </button>
                 </div>
@@ -145,9 +148,10 @@ export default function ManagementStructureView({ tree, onOpenGroupModal, onOpen
                 </div>
                 
                 <div className="form-control w-full md:w-72">
-                    <label className="label py-1"><span className="label-text font-bold opacity-70"><Trans>Organisations-Filter</Trans></span></label>
-                    <select 
-                        className="select select-bordered select-sm w-full" 
+                    <label className="label py-1" htmlFor="structure-org-filter"><span className="label-text font-bold opacity-70"><Trans>Organisations-Filter</Trans></span></label>
+                    <select
+                        id="structure-org-filter"
+                        className="select select-bordered min-h-11 w-full"
                         value={currentOrgFilter} 
                         onChange={e => {
                             setSearchParams(prev => {
@@ -169,8 +173,8 @@ export default function ManagementStructureView({ tree, onOpenGroupModal, onOpen
             </div>
 
             <div className="form-actions mb-4">
-                <button onClick={() => setExpandSignal(s => s > 0 ? s + 1 : 1)} className="btn btn-sm btn-ghost"><span className="iconify mdi--expand-all"></span> <Trans>Alle ausklappen</Trans></button>
-                <button onClick={() => setExpandSignal(s => s < 0 ? s - 1 : -1)} className="btn btn-sm btn-ghost"><span className="iconify mdi--collapse-all"></span> <Trans>Alle einklappen</Trans></button>
+                <button onClick={() => setExpandSignal(s => s > 0 ? s + 1 : 1)} className="btn min-h-11 btn-ghost"><span className="iconify mdi--expand-all"></span> <Trans>Alle ausklappen</Trans></button>
+                <button onClick={() => setExpandSignal(s => s < 0 ? s - 1 : -1)} className="btn min-h-11 btn-ghost"><span className="iconify mdi--collapse-all"></span> <Trans>Alle einklappen</Trans></button>
             </div>
 
             <div className="space-y-2">

@@ -1,5 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpUsageResponse, McpUsageRow } from '../../api';
 import { usePermissions } from '../../logic/usePermissions';
@@ -89,6 +89,26 @@ describe('ManagementMcpUsageView (issue #328)', () => {
         });
     });
 
+    // KZ-13c: the view-level super-admin gate — a non-super user is redirected
+    // to / and the usage query stays disabled.
+    it('redirects non-super admins to / without enabling the usage query', () => {
+        vi.mocked(usePermissions).mockReturnValue({ isSuperAdmin: false } as ReturnType<typeof usePermissions>);
+        function LocationProbe() {
+            const location = useLocation();
+            return <div data-testid="location-pathname">{location.pathname}</div>;
+        }
+        renderWithProviders(
+            <MemoryRouter initialEntries={['/mcp-nutzung']}>
+                <LocationProbe />
+                <ManagementMcpUsageView />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByTestId('location-pathname')).toHaveTextContent('/');
+        expect(screen.queryByText('MCP-Nutzung')).not.toBeInTheDocument();
+        expect(useMcpUsage).toHaveBeenCalledWith(30, null, false);
+    });
+
     it('offers every user from per_user and refetches with the chosen filter', () => {
         renderView();
 
@@ -164,6 +184,8 @@ describe('ManagementMcpUsageView (issue #328)', () => {
 
         try {
             renderView();
+            // KZ-09: the export action is a 44px touch target.
+            expect(screen.getByRole('button', { name: 'CSV exportieren' })).toHaveClass('min-h-11');
             fireEvent.click(screen.getByRole('button', { name: 'CSV exportieren' }));
 
             expect(createObjectURLMock).toHaveBeenCalledTimes(1);

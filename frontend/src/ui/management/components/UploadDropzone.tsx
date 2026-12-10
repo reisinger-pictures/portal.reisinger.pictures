@@ -136,11 +136,17 @@ export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
                 className={`p-6 md:p-10 border-2 border-dashed rounded-box flex flex-col items-center justify-center text-center transition-colors ${isDragging ? 'border-primary bg-primary/10' : 'border-base-content/30 bg-base-200'}`}
             >
                 <span className="iconify mdi--cloud-upload text-5xl mb-3 text-primary"></span>
-                <h3 className="font-bold text-xl mb-1"><Trans>Bilder hierher ziehen</Trans></h3>
-                <p className="text-sm opacity-70 mb-3"><Trans>oder auf den Button klicken, um Dateien auszuwählen</Trans></p>
-                
+                {/* GA-04/#400: der Picker-Button ist der primäre Einstieg (auf
+                    Touch-Geräten der einzige); Ziehen ist der sekundäre Hinweis,
+                    auf kleinen Bildschirmen ohne Ziehbarkeit ausgeblendet. */}
+                <h3 className="font-bold text-xl mb-1"><Trans>Bilder hochladen</Trans></h3>
+                <p className="text-sm opacity-70 mb-6 hidden md:block"><Trans>oder Bilder hierher ziehen</Trans></p>
+
                 <input
                     ref={fileInputRef}
+                    id="gallery-photo-upload"
+                    aria-label={t`Dateien auswählen`}
+                    tabIndex={-1}
                     type="file"
                     multiple
                     accept={GALLERY_IMAGE_ACCEPT.join(',')}
@@ -152,8 +158,7 @@ export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
                     }}
                     disabled={uploading}
                     className="sr-only"
-                    tabIndex={-1}
-                    aria-label={t`Dateien auswählen`}
+
                 />
                 <button
                     type="button"

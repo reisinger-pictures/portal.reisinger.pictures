@@ -1,5 +1,5 @@
 import ResponsiveImage from '../components/ResponsiveImage';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { usePhotoSwipe } from '../../logic/usePhotoSwipe';
@@ -28,6 +28,9 @@ export default function DeliveryView({ galleryData }: DeliveryViewProps) {
 
     /* moved early return */
     const galleryRef = useRef<HTMLDivElement>(null);
+    // KK-09: the tier dropdown trigger is a real button whose expanded state
+    // assistive tech can read (the DaisyUI focus-within reveal stays).
+    const [tierMenuOpen, setTierMenuOpen] = useState(false);
 
     usePhotoSwipe({ galleryRef, trigger: photos.length });
 
@@ -67,17 +70,19 @@ export default function DeliveryView({ galleryData }: DeliveryViewProps) {
                             }
 
                             return (
-                                <div className="dropdown dropdown-end">
-                                    <div tabIndex={0} role="button" className="btn btn-primary">
+                                <div className="dropdown dropdown-end"
+                                     onFocus={() => setTierMenuOpen(true)}
+                                     onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setTierMenuOpen(false); }}>
+                                    <button type="button" aria-haspopup="menu" aria-expanded={tierMenuOpen} className="btn btn-primary min-h-11">
                                         <span className="iconify mdi--zip-box text-xl hidden sm:inline-block mr-1"></span> <Trans>Alle herunterladen (.zip)</Trans> <span className="iconify mdi--chevron-down"></span>
-                                    </div>
-                                    <ul tabIndex={0} className="dropdown-content z-10 menu p-2 shadow-xl bg-base-100 border border-base-300 rounded-box w-52">
-                                        <li className="menu-title px-4 py-2 text-sm opacity-70 uppercase tracking-wider"><Trans>Qualität wählen</Trans></li>
+                                    </button>
+                                    <ul role="menu" aria-label={t`Qualität wählen`} tabIndex={0} className="dropdown-content z-10 menu p-2 shadow-xl bg-base-100 border border-base-300 rounded-box w-52">
+                                        <li role="presentation" className="menu-title px-4 py-2 text-sm opacity-70 uppercase tracking-wider"><Trans>Qualität wählen</Trans></li>
                                         {allowedTiers.map(t => (
-                                            <li key={t.id}>
-                                                <a href={'/api/galleries/' + gallery.id + '/download-zip?tier=' + t.id} target="_blank" rel="noopener noreferrer"
+                                            <li key={t.id} role="none">
+                                                <a role="menuitem" href={'/api/galleries/' + gallery.id + '/download-zip?tier=' + t.id} target="_blank" rel="noopener noreferrer"
                                                    className="font-bold">
-                                                    <span className="uppercase">{t.id}</span> <Trans>Format</Trans>
+                                                    <span>{t.label}</span>
                                                 </a>
                                             </li>
                                         ))}

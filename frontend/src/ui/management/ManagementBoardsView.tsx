@@ -38,23 +38,27 @@ export default function ManagementBoardsView() {
                         <span className="iconify mdi--view-column text-2xl text-primary"></span>
                         <h1 className="text-2xl font-bold"><Trans>Workflow</Trans></h1>
                     </div>
+                    {/* PB-06: real buttons — an <a> without href is not
+                        keyboard-focusable, so the switch was mouse-only. */}
                     <div className="grid grid-cols-2 gap-1 p-1 bg-base-200 border border-base-300 rounded-box shadow-sm">
-                        <a
-                            className={`btn justify-center gap-2 border-0 ${isProjects ? "btn-primary" : "btn-ghost"}`}
+                        <button
+                            type="button"
+                            className={`btn min-h-11 justify-center gap-2 border-0 ${isProjects ? "btn-primary" : "btn-ghost"}`}
                             aria-pressed={isProjects}
                             onClick={() => selectTab("projects")}
                         >
                             <span className="iconify mdi--briefcase-outline text-lg"></span>
                             <Trans>Projekte</Trans>
-                        </a>
-                        <a
-                            className={`btn justify-center gap-2 border-0 ${!isProjects ? "btn-primary" : "btn-ghost"}`}
+                        </button>
+                        <button
+                            type="button"
+                            className={`btn min-h-11 justify-center gap-2 border-0 ${!isProjects ? "btn-primary" : "btn-ghost"}`}
                             aria-pressed={!isProjects}
                             onClick={() => selectTab("production")}
                         >
                             <span className="iconify mdi--image-edit text-lg"></span>
                             <Trans>Bildbearbeitung</Trans>
-                        </a>
+                        </button>
                     </div>
                 </div>
             )}

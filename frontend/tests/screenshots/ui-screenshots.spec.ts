@@ -153,7 +153,7 @@ async function loginViaUi(page: Page, email: string, password: string): Promise<
     if (await emailInput.isVisible()) {
         await emailInput.fill(email);
         await page.fill('input[placeholder="Passwort"]', password);
-        await page.getByRole('button', { name: 'Login' }).first().scrollIntoViewIfNeeded();
+        await page.getByRole('button', { name: 'Anmelden' }).first().scrollIntoViewIfNeeded();
         await page.keyboard.press('Enter');
         await expect(emailInput).toBeHidden({ timeout: 15000 });
     }

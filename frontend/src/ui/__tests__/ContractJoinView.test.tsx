@@ -156,6 +156,22 @@ describe('ContractJoinView token state', () => {
         expect(screen.queryByText(/Vertraulich/)).not.toBeInTheDocument();
     });
 
+    // VT-07: an expired/unknown token must explain the next step and offer
+    // retry + home instead of a bare backend error line.
+    it('classifies an expired token and offers retry and home (VT-07)', async () => {
+        const expired = Object.assign(new Error('Link abgelaufen'), { status: 410 });
+        vi.mocked(fetchJoinContract).mockRejectedValue(expired);
+
+        renderWithProviders(<ContractJoinView />);
+
+        const hint = await screen.findByTestId('contract-token-load-hint');
+        expect(hint).toHaveTextContent(/abgelaufen.*neuen Link anfordern|abgelaufen.*neuen Link/i);
+        expect(screen.getByText('Link abgelaufen')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Zur Startseite' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).not.toBeInTheDocument();
+    });
+
     // VT-01: the backend requires a non-empty role selection from
     // `available_roles`, so a contract without roles can never be joined.
     // The public flow must explain that instead of a dead submit button.

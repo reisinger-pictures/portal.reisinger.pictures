@@ -29,6 +29,7 @@ export default function ResetPassword() {
     const { mutate } = useSWRConfig();
 
     const [globalError, setGlobalError] = useState('');
+    const [expiredLink, setExpiredLink] = useState(false);
     const resetSchema = createResetSchema();
 
     const {
@@ -101,22 +102,46 @@ export default function ResetPassword() {
             // Redirect ins Dashboard
             navigate('/', { replace: true });
         } catch (err: unknown) {
-            setGlobalError(err instanceof Error ? err.message : t`Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen.`);
+            const status = typeof err === 'object' && err !== null && 'status' in err
+                ? err.status
+                : undefined;
+            const message = err instanceof Error
+                ? err.message
+                : t`Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen.`;
+            if (status === 400) {
+                setExpiredLink(true);
+                setGlobalError(message);
+                return;
+            }
+            setGlobalError(message);
         }
     };
 
-    if (!token || !email) {
+    if (!token || !email || expiredLink) {
         // Without the mailed token this entry point cannot start a reset on
         // its own — it explains that and offers both the way back to the
         // login and the forgot-password page, which mails a new link.
         return (
             <main className="flex min-h-dvh items-center justify-center bg-base-200 p-4">
                 <div className="card w-full max-w-sm bg-base-100 shadow-2xl">
-                    <div className="card-body items-center text-center">
-                        <p role="alert" className="font-semibold text-error"><Trans>Ungültiger Link. Token oder E-Mail fehlen.</Trans></p>
-                        <p className="text-sm opacity-70"><Trans>Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben.</Trans></p>
-                        <Link to="/passwort-vergessen" className="link link-primary inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold"><Trans>Passwort vergessen? Neuen Link anfordern</Trans></Link>
-                        <Link to="/" className="btn btn-primary mt-2 min-h-11 w-full"><Trans>Zum Login</Trans></Link>
+                    <div className="card-body">
+                        {expiredLink ? (
+                            <>
+                                <h1 className="card-title text-2xl font-bold mb-2 text-primary"><Trans>Passwort zurücksetzen</Trans></h1>
+                                {globalError && <ErrorMessage message={globalError} className="mb-2" />}
+                                <p className="text-sm opacity-70"><Trans>Fordere einen neuen persönlichen Link an oder kehre zum Login zurück.</Trans></p>
+                            </>
+                        ) : (
+                            <div className="flex flex-col items-center text-center gap-3">
+                                <h1 className="card-title text-2xl font-bold text-primary"><Trans>Passwort zurücksetzen</Trans></h1>
+                                <p role="alert" className="font-semibold text-error"><Trans>Ungültiger Link. Token oder E-Mail fehlen.</Trans></p>
+                                <p className="text-sm opacity-70"><Trans>Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben.</Trans></p>
+                            </div>
+                        )}
+                        <div className="mt-4 flex flex-col gap-2">
+                            <Link to="/passwort-vergessen" className="btn btn-outline min-h-11 w-full"><Trans>Neuen Link anfordern</Trans></Link>
+                            <Link to="/" className="btn btn-primary min-h-11 w-full"><Trans>Zum Login</Trans></Link>
+                        </div>
                     </div>
                 </div>
             </main>
@@ -139,6 +164,7 @@ export default function ResetPassword() {
                                 id="reset-password"
                                 resetKey={submitCount}
                                 {...register('password')}
+                                autoComplete="new-password"
                                 aria-invalid={errors.password ? true : undefined}
                                 aria-describedby={errors.password ? 'reset-password-error' : undefined}
                                 className={errors.password ? 'input-error' : ''}
@@ -152,6 +178,7 @@ export default function ResetPassword() {
                                 id="reset-password-confirm"
                                 resetKey={submitCount}
                                 {...register('passwordConfirm')}
+                                autoComplete="new-password"
                                 aria-invalid={errors.passwordConfirm ? true : undefined}
                                 aria-describedby={errors.passwordConfirm ? 'reset-password-confirm-error' : undefined}
                                 className={errors.passwordConfirm ? 'input-error' : ''}

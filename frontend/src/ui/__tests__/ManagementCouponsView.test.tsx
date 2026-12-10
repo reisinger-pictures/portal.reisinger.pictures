@@ -118,6 +118,8 @@ describe('ManagementCouponsView', () => {
         await userEvent.click(screen.getByRole('button', { name: /Neuen Gutscheincode anlegen/ }));
         const codeInput = screen.getByPlaceholderText('z.B. SOMMER2026');
         await userEvent.type(codeInput, 'DUPLICATE');
+        // PR-05: the value is required, so the save only reaches the API with it.
+        await userEvent.type(screen.getByLabelText('Betrag in €'), '10');
 
         await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 

@@ -36,3 +36,12 @@ export function useMediaQuery(query: string): boolean {
 export function useIsDesktop(): boolean {
     return useMediaQuery('(min-width: 768px)');
 }
+
+/**
+ * PB-02: true only for a fine pointer (mouse/trackpad). Tablets ≥768px report
+ * a coarse pointer — enabling drag there sets `touch-none` on whole cards and
+ * blocks swipe-scrolling the column.
+ */
+export function useIsPointerFine(): boolean {
+    return useMediaQuery('(pointer: fine)');
+}

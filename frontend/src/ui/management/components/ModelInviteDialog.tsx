@@ -286,7 +286,7 @@ export default function ModelInviteDialog({ onClose, initialEmail, initialLabel,
                                             <td className="text-right whitespace-nowrap">
                                                 <button
                                                     type="button"
-                                                    className="btn btn-ghost btn-xs text-info"
+                                                    className="btn btn-ghost min-h-11 min-w-11 text-info"
                                                     title={t`Link kopieren`}
                                                     aria-label={t`Link kopieren`}
                                                     disabled={invite.status !== 'open' || !invite.link}
@@ -297,7 +297,7 @@ export default function ModelInviteDialog({ onClose, initialEmail, initialLabel,
                                                 {invite.status === 'open' && isAdmin && (
                                                     <button
                                                         type="button"
-                                                        className="btn btn-ghost btn-xs text-error"
+                                                        className="btn btn-ghost min-h-11 text-error"
                                                         onClick={() => handleRevoke(invite)}
                                                     >
                                                         <span className="iconify mdi--cancel"></span>

@@ -9,19 +9,14 @@ import { useActionDraftDetail } from '../useActionDraftDetail';
 import { usePermissions } from '../usePermissions';
 
 const mocks = vi.hoisted(() => ({
-    sendActionDraft: vi.fn(),
     completeActionDraft: vi.fn(),
     cancelActionDraft: vi.fn(),
-    confirm: vi.fn(async () => true),
     showToast: vi.fn(),
 }));
-vi.mock('../../api', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../api')>();
-    return { ...actual, ...mocks };
-});
+const reloads = vi.hoisted(() => ({ detail: vi.fn(), preview: vi.fn() }));
 vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
 vi.mock('../../ui/components/UIContext', () => ({
-    useUI: () => ({ confirm: mocks.confirm, showToast: mocks.showToast }),
+    useUI: () => ({ showToast: mocks.showToast }),
 }));
 vi.mock('../useActionDraftDetail', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../useActionDraftDetail')>();
@@ -49,12 +44,20 @@ const preview: ActionDraftPreview = {
     confirmation_url: '/galleries/g-1?mail=1',
 };
 
-function mockDetail(value: ActionDraftDetail | null, previewValue: ActionDraftPreview | null = preview, error: unknown = undefined) {
+function mockDetail(
+    value: ActionDraftDetail | null,
+    previewValue: ActionDraftPreview | null = preview,
+    error: unknown = undefined,
+    previewError: unknown = undefined,
+) {
     vi.mocked(useActionDraftDetail).mockReturnValue({
         draft: value,
         preview: previewValue,
         confirmationUrl: previewValue?.confirmation_url ?? '',
-        error,
+        detailError: error,
+        previewError,
+        reloadDetail: reloads.detail,
+        reloadPreview: reloads.preview,
         isLoading: false,
         complete: mocks.completeActionDraft,
         cancel: mocks.cancelActionDraft,
@@ -76,7 +79,6 @@ function renderDetail(id = 'draft-1') {
 describe('ManagementActionDraftDetailView', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.confirm.mockResolvedValue(true);
         mocks.completeActionDraft.mockResolvedValue(true);
         mocks.cancelActionDraft.mockResolvedValue(true);
         vi.mocked(usePermissions).mockReturnValue({ isAdmin: true } as never);
@@ -90,7 +92,7 @@ describe('ManagementActionDraftDetailView', () => {
         expect(summary).toHaveTextContent('Galerie-Mail');
         expect(summary).toHaveTextContent(detail.summary);
         expect(summary).toHaveTextContent('Ada Admin');
-        expect(summary).toHaveTextContent('Freigabe ausstehend');
+        expect(summary).toHaveTextContent('Noch nicht ausgeführt');
         const renderedPreview = main.getByTestId('action-draft-detail-preview');
         expect(renderedPreview).toHaveTextContent('Hallo Kunde');
         expect(renderedPreview.querySelector('script')).toBeNull();
@@ -99,7 +101,6 @@ describe('ManagementActionDraftDetailView', () => {
         expect(cta).toHaveTextContent('Zur fachlichen Aktion');
         expect(cta).toHaveAttribute('href', '/galleries/g-1?mail=1');
         expect(screen.queryByRole('button', { name: /senden/i })).not.toBeInTheDocument();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('keeps the draft id on the CTA so the domain UI can prefill the action', () => {
@@ -118,6 +119,8 @@ describe('ManagementActionDraftDetailView', () => {
         const user = userEvent.setup();
         renderDetail();
         await user.click(screen.getByTestId('action-draft-complete'));
+        const dialog = within(screen.getByTestId('action-draft-confirm-dialog'));
+        await user.click(dialog.getByRole('button', { name: 'Als ausgeführt markieren' }));
 
         expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1);
         expect(mocks.showToast).not.toHaveBeenCalledWith('success', expect.anything());
@@ -128,31 +131,34 @@ describe('ManagementActionDraftDetailView', () => {
         renderDetail();
         await user.click(screen.getByTestId('action-draft-complete'));
 
-        expect(mocks.confirm).toHaveBeenCalledTimes(1);
+        const dialog = within(screen.getByTestId('action-draft-confirm-dialog'));
+        expect(dialog.getByText(/Bestätige erst/)).toBeInTheDocument();
+        expect(screen.getByRole('main')).toContainElement(screen.getByTestId('action-draft-confirm-dialog'));
+        await user.click(dialog.getByRole('button', { name: 'Als ausgeführt markieren' }));
         expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1);
         expect(mocks.cancelActionDraft).not.toHaveBeenCalled();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('does nothing when the confirmation is dismissed', async () => {
-        mocks.confirm.mockResolvedValueOnce(false);
         const user = userEvent.setup();
         renderDetail();
         await user.click(screen.getByTestId('action-draft-complete'));
+        const dialog = within(screen.getByTestId('action-draft-confirm-dialog'));
+        await user.click(dialog.getByRole('button', { name: 'Abbrechen' }));
 
         expect(mocks.completeActionDraft).not.toHaveBeenCalled();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('cancels a draft only after the confirmation dialog', async () => {
         const user = userEvent.setup();
         renderDetail();
         await user.click(screen.getByTestId('action-draft-cancel'));
+        const dialog = within(screen.getByTestId('action-draft-confirm-dialog'));
+        expect(dialog.getByText(/Dieser Schritt kann nicht rückgängig gemacht werden/)).toBeInTheDocument();
+        await user.click(dialog.getByRole('button', { name: 'Entwurf verwerfen' }));
 
-        expect(mocks.confirm).toHaveBeenCalledTimes(1);
         expect(mocks.cancelActionDraft).toHaveBeenCalledTimes(1);
         expect(mocks.completeActionDraft).not.toHaveBeenCalled();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('shows a failed status transition without pretending it succeeded', () => {
@@ -160,7 +166,10 @@ describe('ManagementActionDraftDetailView', () => {
             draft: detail,
             preview,
             confirmationUrl: preview.confirmation_url,
-            error: undefined,
+            detailError: undefined,
+            previewError: undefined,
+            reloadDetail: vi.fn(),
+            reloadPreview: vi.fn(),
             isLoading: false,
             complete: mocks.completeActionDraft,
             cancel: mocks.cancelActionDraft,
@@ -171,7 +180,6 @@ describe('ManagementActionDraftDetailView', () => {
         expect(screen.getByTestId('action-draft-mutation-error')).toHaveTextContent(
             'Nur Entwürfe können als ausgeführt markiert werden.',
         );
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('shows a hint instead of a CTA when no confirmation URL is provided', () => {
@@ -179,7 +187,6 @@ describe('ManagementActionDraftDetailView', () => {
         renderDetail();
         expect(screen.getByTestId('action-draft-no-action')).toHaveTextContent(/keine fachliche Aktion verknüpft/);
         expect(screen.queryByTestId('action-draft-confirm-link')).not.toBeInTheDocument();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('marks an executed draft without offering a CTA', () => {
@@ -187,7 +194,6 @@ describe('ManagementActionDraftDetailView', () => {
         renderDetail();
         expect(screen.getByTestId('action-draft-executed')).toHaveTextContent(/Bereits ausgeführt/);
         expect(screen.queryByTestId('action-draft-confirm-link')).not.toBeInTheDocument();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('marks a published draft as executed too', () => {
@@ -195,7 +201,6 @@ describe('ManagementActionDraftDetailView', () => {
         renderDetail();
         expect(screen.getByTestId('action-draft-executed')).toBeInTheDocument();
         expect(screen.queryByTestId('action-draft-action-slot')).not.toBeInTheDocument();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
     it('shows a cancelled draft without offering any action', () => {
@@ -204,17 +209,30 @@ describe('ManagementActionDraftDetailView', () => {
         expect(screen.getByTestId('action-draft-cancelled')).toHaveTextContent(/verworfen/);
         expect(screen.queryByTestId('action-draft-action-slot')).not.toBeInTheDocument();
         expect(screen.queryByTestId('action-draft-complete')).not.toBeInTheDocument();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
-    it('shows a German error state for an unknown id and never sends', () => {
+    it('shows a German retry state for an unknown id', async () => {
         mockDetail(null, null, new Error('404'));
+        const user = userEvent.setup();
         renderDetail('unknown-id');
         expect(screen.getByTestId('action-draft-unknown')).toHaveTextContent(
-            'Aktions-Entwurf nicht gefunden oder bereits ausgeführt.',
+            'Aktions-Entwurf konnte nicht geladen werden.',
         );
         expect(screen.queryByTestId('action-draft-detail-summary')).not.toBeInTheDocument();
         expect(screen.queryByTestId('action-draft-action-slot')).not.toBeInTheDocument();
-        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+        expect(reloads.detail).toHaveBeenCalledOnce();
+    });
+
+    it('shows a separate retryable preview error without hiding the draft', async () => {
+        mockDetail(detail, preview, undefined, new Error('preview unavailable'));
+        const user = userEvent.setup();
+        renderDetail();
+
+        expect(screen.getByTestId('action-draft-detail-summary')).toBeInTheDocument();
+        expect(screen.queryByTestId('action-draft-unknown')).not.toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Die Vorschau der Angaben konnte nicht geladen werden.');
+        await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+        expect(reloads.preview).toHaveBeenCalledOnce();
     });
 });

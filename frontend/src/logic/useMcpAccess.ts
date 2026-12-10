@@ -285,9 +285,19 @@ export function effectiveMcpScopes(maximum: readonly string[], selected: readonl
     return [...new Set(selected)].filter(id => allowed.has(id));
 }
 
-/** A reveal action exists only for a live token with a verified stored copy. */
-export function canRevealMcpToken(token: Pick<McpToken, 'revoked_at' | 'secret_available'>): boolean {
-    return token.revoked_at === null && token.secret_available === true;
+/**
+ * KZ-11: an expired token is dead even though it was never revoked — the
+ * list must say so instead of showing a working-looking „Aktiv" row.
+ */
+export function isMcpTokenExpired(token: Pick<McpToken, 'expires_at'>, now: Date = new Date()): boolean {
+    if (token.expires_at === null) return false;
+    const expiry = new Date(token.expires_at);
+    return !Number.isNaN(expiry.getTime()) && expiry.getTime() <= now.getTime();
+}
+
+/** A reveal action exists only for a live (not revoked, not expired) token with a verified stored copy. */
+export function canRevealMcpToken(token: Pick<McpToken, 'revoked_at' | 'secret_available' | 'expires_at'>): boolean {
+    return token.revoked_at === null && token.secret_available === true && !isMcpTokenExpired(token);
 }
 
 /**

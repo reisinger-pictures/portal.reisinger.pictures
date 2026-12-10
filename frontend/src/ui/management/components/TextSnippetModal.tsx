@@ -30,7 +30,9 @@ interface Props {
 export default function TextSnippetModal({ isOpen, onClose, editingSnippet: snippet, onSave }: Props) {
     "use no memo";
     const snippetSchema = createSnippetSchema();
-    const { register, handleSubmit, reset, setValue, control, formState: { errors, isSubmitting } } = useForm<SnippetFormValues>({
+    // PR-10: `isDirty` reaches the shell like in ProductModal/CouponFormDrawer,
+    // so Escape/backdrop ask before discarding a long HTML content.
+    const { register, handleSubmit, reset, setValue, control, formState: { errors, isSubmitting, isDirty } } = useForm<SnippetFormValues>({
         resolver: zodResolver(snippetSchema)
     });
 
@@ -63,6 +65,7 @@ export default function TextSnippetModal({ isOpen, onClose, editingSnippet: snip
             title={snippet ? <Trans>Textbaustein bearbeiten</Trans> : <Trans>Neuen Textbaustein anlegen</Trans>}
             icon="mdi--text-box-multiple"
             onClose={onClose}
+            isDirty={isDirty}
             // A text snippet has no delete action here — deleting one is a list
             // action — so this dialog passes no `onDelete` and the shell renders
             // no delete button. The edit session is `snippet`, an unrelated
@@ -87,25 +90,25 @@ export default function TextSnippetModal({ isOpen, onClose, editingSnippet: snip
         >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>Titel (Intern)</Trans></span></label>
-                        <input required type="text" {...register('title')} className={`input input-bordered ${errors.title ? 'input-error' : ''}`} />
-                        {errors.title && <span className="text-error text-xs mt-1">{errors.title.message}</span>}
+                        <label htmlFor="snippet-title" className="label"><span className="label-text font-bold"><Trans>Titel (Intern)</Trans></span></label>
+                        <input id="snippet-title" required type="text" {...register('title')} aria-invalid={errors.title ? true : undefined} aria-describedby={errors.title ? 'snippet-title-error' : undefined} className={`input input-bordered ${errors.title ? 'input-error' : ''}`} />
+                        {errors.title && <span id="snippet-title-error" role="alert" className="text-error text-xs mt-1">{errors.title.message}</span>}
                     </div>
                     <div className="form-control">
-                        <label className="label"><span className="label-text font-bold"><Trans>Kürzel (Shortcut)</Trans></span></label>
+                        <label htmlFor="snippet-shortcut" className="label"><span className="label-text font-bold"><Trans>Kürzel (Shortcut)</Trans></span></label>
                         <div className="join w-full">
                             <span className="btn no-animation join-item bg-base-300 border-base-300 font-mono opacity-70">/</span>
-                            <input type="text" required {...register('shortcut')} className={`input input-bordered join-item w-full font-mono lowercase ${errors.shortcut ? 'input-error' : ''}`} />
+                            <input id="snippet-shortcut" type="text" required {...register('shortcut')} aria-invalid={errors.shortcut ? true : undefined} aria-describedby={errors.shortcut ? 'snippet-shortcut-error' : undefined} className={`input input-bordered join-item w-full font-mono lowercase ${errors.shortcut ? 'input-error' : ''}`} />
                         </div>
-                        {errors.shortcut && <span className="text-error text-xs mt-1">{errors.shortcut.message}</span>}
+                        {errors.shortcut && <span id="snippet-shortcut-error" role="alert" className="text-error text-xs mt-1">{errors.shortcut.message}</span>}
                     </div>
                 </div>
 
                 <div className="form-control mb-4">
                     <label className="label"><span className="label-text font-bold"><Trans>Inhalt (HTML)</Trans></span></label>
                     <input type="hidden" required />
-                    <WysiwygEditor value={watchContentHtml || ''} onChange={val => setValue('content_html', val)} />
-                    {errors.content_html && <span className="text-error text-xs mt-1">{errors.content_html.message}</span>}
+                    <WysiwygEditor value={watchContentHtml || ''} onChange={val => setValue('content_html', val, { shouldDirty: true })} />
+                    {errors.content_html && <span role="alert" className="text-error text-xs mt-1">{errors.content_html.message}</span>}
                 </div>
         </ModalDialogShell>
     );

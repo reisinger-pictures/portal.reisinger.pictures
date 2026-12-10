@@ -14,40 +14,16 @@ Three coupon types, defined by the `type` column:
 
 | Type | `value` meaning | Example |
 |---|---|---|
-| `fixed` | Fixed discount, **`value` in Euro** (stored as DECIMAL, converted to cents on read) | `value=5` → −5,00 € |
+| `fixed` | Fixed discount, **`value` in integer cents** | `value=500` → −5,00 € |
 | `percentage` | Percentage discount (0–100), `value` in **percentage points**. When `max_items` is set, applies only to the X cheapest items. | `value=10` → −10 % (entire cart) or `value=50, max_items=3` → 50% off the 3 cheapest items |
 | `photo_package` | **Until N photos for a flat price Y €** (Foto-Paket / Volume-Licensing-Gutschein). N = `package_quantity`, Y = `package_price_cents` (**integer cents**). Semantics, calculation & data model: **§3a**. | `package_quantity=10`, `package_price_cents=4000` → „10 Fotos für 40 €" |
 
-> **`value` ist ein Discriminator-Feld, und das ist eine Ausnahme von der
-> Cent-Regel — die einzige im Repo.** Die Regel
-> ([`../tech/02-backend-architecture.md` § 4](../tech/02-backend-architecture.md)
-> Nummer 2) lautet: Für ein Feld, dessen Einheit von einem Geschwister-Discriminator
-> abhängt, gilt **ein** Feld, und die Einheit wird durch den `type`-Wert
-> bestimmt. Der Geldzweig (`fixed`) ist nach dieser Regel **Cent** — er ist es
-> nicht. `CouponService::applyCoupon()` rechnet bei `fixed` mit
-> `(int) round((float) $coupon->value * 100)`
-> (`backend/app/Services/CouponService.php:224`), bei `percentage` mit
-> `min(max((float) $coupon->value, 0), 100)` (`:231`) — zwei Einheiten, ein
-> Feld, entschieden durch `type`.
->
-> **Diese Ausnahme ist dokumentiert, nicht Versehen.** Sie wird hier
-> festgehalten, weil eine Spalte `DECIMAL(10,2)` named `value` ohne
-> Einheitenangabe der Grund für die Regel war: `10` bedeutet bei einem Coupon
-> 10 €, beim anderen 10 %. Die Spaltenbeschreibung in § 7 nennt die Einheit
-> deshalb ab jetzt am Feld, und der Leseweg belegt den heutigen Stand:
-> `value=5` bei `type=fixed` ergibt `discountCents = 500`
-> (`CouponService.php:224`).
->
-> **Achtung beim Lesen: dieser Abschnitt ist gemessen, nicht entschieden.** Die
-> Belege oben (`CouponService.php:224` und `:231`) beziehen sich auf `82e8d17`,
-> den letzten Commit **vor** der Umstellung; im Arbeitsverzeichnis sind sie
-> womöglich schon verschoben. Eine Umstellung des `fixed`-Zweigs auf Cent liegt
-> beim Code-Agenten in Arbeit und ist **nicht Teil der Owner-Entscheidung vom
-> 2026-09-28** (die betraf nur Geldfelder, die bereits eine Geldeinheit hatten).
-> Sobald sie landet, ist der Ausnahme-Block zu streichen und § 1 sowie die
-> Schemazeile in § 7 auf Cent umzuschreiben — `value` ist dann **keine**
-> Ausnahme mehr, sondern ein gewöhnliches Centfeld. Die Regel
-> (`../tech/02-backend-architecture.md` § 4) ändert sich dadurch nicht.
+`value` remains one discriminator-dependent field: integer cents for `fixed`,
+percentage points for `percentage`, and unused for `photo_package`. The
+`decimal(10,2)` column is retained for that single-field contract; the `fixed`
+branch stores an integer count of cents, while percentage values remain
+percentage points. V044 converts only existing `fixed` rows to cents and leaves
+the other types untouched.
 
 ### 2. Scope
 
@@ -173,15 +149,24 @@ Für `photo_package` sind `value` und `max_items` **ungenutzt** (bleiben NULL/0)
 
 **Validation (`CouponStoreRequest` / `CouponUpdateRequest`):** `type → in:fixed,percentage,photo_package`;
 bei `photo_package` (conditional via `withValidator`): `package_quantity → required|integer|min:1`,
-`package_price_cents → required|integer|min:0`. Frontend sendet den Preis zweckmäßig in **Euro**;
-`CouponAdminController::store()`/`update()` mappt `package_price` (float) → `package_price_cents` (int)
-vor `Coupon::create()`/`update()` (Cent-Konvention wie `value`→`*_cents` andernorts).
+`package_price_cents → required|integer|min:0`. The form parses the German-euro
+input to integer cents before sending; `CouponAdminController::store()` and
+`update()` persist that integer unchanged.
 
 **Frontend:**
 - **Admin-Formular** `CouponFormDrawer.tsx`: Typ-Option **„Foto-Paket"**; bei `type === 'photo_package'`
   statt `value`/`max_items` zwei Felder: *„Anzahl Fotos (N)"* (`package_quantity`) + *„Festpreis in € (Y)"* (`package_price`).
   `couponSchema` (Zod, `type: z.enum([... , 'photo_package'])`), lokales `Coupon`-Interface, `TYPE_VALUE_LABEL`,
   `toFormValues`, `onSubmit`-Payload anpassen.
+- Monetary inputs use German euro text and are parsed with the shared integer-cent
+  helpers. `fixed` and package prices cross the API boundary as whole cents;
+  percentage inputs are German percentage text, capped at 100 %, and cross as
+  percentage points (not money). Stored values are prefilled in the same units
+  the administrator reads.
+- Every visible field label is programmatically associated with its control.
+  The scoped target is labelled `Organisations-ID` for organisation coupons
+  and explains where to find that ID; gallery and gallery-group targets use
+  their respective IDs. A required scope target is validated before save.
 - **Einlösen/Anzeige**: `useCoupon.ts` (`CouponSummary.type` um `'photo_package'`), `CouponInput.tsx`,
   `ClientCartView.tsx` → Label *„10 Fotos für 40 €"* + Rabatt-Vorschau (`discount_cents` aus Backend).
 - **Listen** `GalleryCouponsTab.tsx` / `GalleryGroupCouponsTab.tsx` / `ManagementCouponsView.tsx`
@@ -268,10 +253,10 @@ Die Pricing-Strategie (`VolumeLicensingStrategy`) darf niemals lautlos auf den C
 | `brand` | string(20) NOT NULL | Brand-Isolation; aktuell wird die konfigurierte `rp`-Brand verwendet |
 | `code` | VARCHAR(50) NOT NULL | Human-readable code |
 | `type` | ENUM('fixed','percentage','photo_package') NOT NULL | Discount type (see §1 / §3a) |
-| `value` | DECIMAL(10,2) NOT NULL | **Unit depends on `type`** (§1): Euro for `fixed`, percentage points for `percentage`, unused for `photo_package`. Not cents — see the documented exception above |
+| `value` | DECIMAL(10,2) NOT NULL | **Unit depends on `type`** (§1): integer cents for `fixed`, percentage points for `percentage`, unused for `photo_package`. The existing decimal column is retained for the single discriminator-dependent field; fixed-coupon values are whole-cent integers. |
 | `max_items` | INT UNSIGNED NULL | When type=percentage: limit discount to X cheapest items (NULL = entire cart) |
 | `package_quantity` | INT UNSIGNED NULL | When type=photo_package: N (number of photos included in the bundle) |
-| `package_price_cents` | INT NULL | When type=photo_package: flat price Y € in **integer cents** (provider-conform). **Achtung, Schreibpfad:** der Admin-Write-Pfad erwartet hier tatsächlich **Euro** und multipliziert mit 100 — `CouponAdminController::normalizePackagePrice()` (`backend/app/Http/Controllers/CouponAdminController.php:105-106`) macht `(int) round((float) $validated['package_price_cents'] * 100)`. Ein Feldname, der die Einheit im Speicher nennt, und ein Schreibpfad, der eine andere erwartet |
+| `package_price_cents` | INT NULL | When type=photo_package: flat price Y € in **integer cents** (provider-conform); the API and database both use cents. |
 | `scope_type` | ENUM('global','gallery','meta_gallery','photographer','organisation') NOT NULL DEFAULT 'global' | Scope type |
 | `scope_id` | CHAR(36) NULL | Target ID (galleries / gallery_groups / tenants) |
 | `max_uses_global` | INT UNSIGNED NULL | Global usage limit (NULL = unlimited) |

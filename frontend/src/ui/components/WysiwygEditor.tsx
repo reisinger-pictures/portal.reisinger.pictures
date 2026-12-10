@@ -19,6 +19,7 @@ import { TextSnippet } from '../../api';
 interface Props {
     value: string;
     onChange: (val: string) => void;
+    ariaLabel?: string;
 }
 
 export interface SlashStateRect {
@@ -60,7 +61,7 @@ const EMPTY_TOOLBAR_UI: ToolbarUiState = {
     heading: 0,
 };
 
-export default function WysiwygEditor({ value, onChange }: Props) {
+export default function WysiwygEditor({ value, onChange, ariaLabel }: Props) {
     const {isSuperAdmin} = usePermissions();
     const { data: snippets, isLoading } = useSWR<TextSnippet[]>(isSuperAdmin ? '/api/management/text-snippets' : null, fetcher);
     const snippetsRef = useRef<TextSnippet[]>([]);
@@ -176,8 +177,11 @@ export default function WysiwygEditor({ value, onChange }: Props) {
         onSelectionUpdate: ({ editor }) => {
             updateSlashMenu(editor);
         },
-        editorProps: { 
-            attributes: { class: 'prose prose-sm max-w-none focus:outline-none p-4 text-base-content/90' },
+        editorProps: {
+            attributes: {
+                class: 'prose prose-sm max-w-none focus:outline-none p-4 text-base-content/90',
+                ...(ariaLabel ? { 'aria-label': ariaLabel } : {}),
+            },
             // 🔥 WICHTIG: Tastatur-Events HIER abfangen, bevor Tiptap sie schluckt
             handleKeyDown: (_view, event) => {
                 if (!slashStateRef.current.active) return false;
@@ -273,8 +277,8 @@ export default function WysiwygEditor({ value, onChange }: Props) {
                     <option value={3}><Trans>Überschrift 3</Trans></option>
                     <option value={4}><Trans>Überschrift 4</Trans></option>
                 </select>
-                <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={`btn btn-sm ${toolbarUi.bold ? 'btn-neutral' : 'btn-ghost'}`} title={t`Fett`}><span className="iconify mdi--format-bold text-lg"></span></button>
-                <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={`btn btn-sm ${toolbarUi.italic ? 'btn-neutral' : 'btn-ghost'}`} title={t`Kursiv`}><span className="iconify mdi--format-italic text-lg"></span></button>
+                <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={`btn btn-sm ${toolbarUi.bold ? 'btn-neutral' : 'btn-ghost'}`} title={t`Fett`} aria-label={t`Fett`}><span className="iconify mdi--format-bold text-lg"></span></button>
+                <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={`btn btn-sm ${toolbarUi.italic ? 'btn-neutral' : 'btn-ghost'}`} title={t`Kursiv`} aria-label={t`Kursiv`}><span className="iconify mdi--format-italic text-lg"></span></button>
                 <button type="button" onClick={() => editor.chain().focus().toggleUnderline().run()} className={`btn btn-sm ${toolbarUi.underline ? 'btn-neutral' : 'btn-ghost'}`} title={t`Unterstrichen`} aria-label={t`Unterstrichen`}><span className="iconify mdi--format-underline text-lg"></span></button>
                 <div className="relative">
                     <button type="button" disabled={!hasTextSelection && !toolbarUi.link} onClick={() => { setLinkHref(editor.getAttributes('link').href ?? ''); setLinkPopoverOpen(true); }} className={`btn btn-sm ${toolbarUi.link ? 'btn-neutral' : 'btn-ghost'}`} title={t`Link einfügen`} aria-label={t`Link einfügen`}><span className="iconify mdi--link-variant text-lg"></span></button>
@@ -299,26 +303,26 @@ export default function WysiwygEditor({ value, onChange }: Props) {
                     )}
                 </div>
                 <div className="divider divider-horizontal mx-0 w-1"></div>
-                <button type="button" onClick={() => editor.chain().focus().toggleBulletList().run()} className={`btn btn-sm ${toolbarUi.bulletList ? 'btn-neutral' : 'btn-ghost'}`}><span className="iconify mdi--format-list-bulleted text-lg"></span></button>
+                <button type="button" onClick={() => editor.chain().focus().toggleBulletList().run()} className={`btn btn-sm ${toolbarUi.bulletList ? 'btn-neutral' : 'btn-ghost'}`} title={t`Aufzählung`} aria-label={t`Aufzählung`}><span className="iconify mdi--format-list-bulleted text-lg"></span></button>
                 <button type="button" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={`btn btn-sm ${toolbarUi.orderedList ? 'btn-neutral' : 'btn-ghost'}`} title={t`Nummerierte Liste`} aria-label={t`Nummerierte Liste`}><span className="iconify mdi--format-list-numbered text-lg"></span></button>
                 <div className="divider divider-horizontal mx-0 w-1"></div>
                 <button type="button" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} className="btn btn-sm btn-ghost" title={t`Tabelle einfügen`} aria-label={t`Tabelle einfügen`}><span className="iconify mdi--table-plus text-lg"></span></button>
                 
                 {toolbarUi.table && (
                     <div className="join ml-1">
-                        <button type="button" onClick={() => editor.chain().focus().addColumnBefore().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Spalte davor hinzufügen`}><span className="iconify mdi--table-column-plus-before text-lg"></span></button>
-                        <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Spalte danach hinzufügen`}><span className="iconify mdi--table-column-plus-after text-lg"></span></button>
-                        <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()} className="btn btn-sm join-item btn-ghost text-error border-error/20" title={t`Spalte löschen`}><span className="iconify mdi--table-column-remove text-lg"></span></button>
-                        <button type="button" onClick={() => editor.chain().focus().addRowBefore().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Zeile davor hinzufügen`}><span className="iconify mdi--table-row-plus-before text-lg"></span></button>
-                        <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Zeile danach hinzufügen`}><span className="iconify mdi--table-row-plus-after text-lg"></span></button>
-                        <button type="button" onClick={() => editor.chain().focus().deleteRow().run()} className="btn btn-sm join-item btn-ghost text-error border-error/20" title={t`Zeile löschen`}><span className="iconify mdi--table-row-remove text-lg"></span></button>
-                        <button type="button" onClick={() => editor.chain().focus().deleteTable().run()} className="btn btn-sm join-item btn-ghost text-error border-error/20" title={t`Tabelle löschen`}><span className="iconify mdi--table-remove text-lg"></span></button>
+                        <button type="button" onClick={() => editor.chain().focus().addColumnBefore().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Spalte davor hinzufügen`} aria-label={t`Spalte davor hinzufügen`}><span className="iconify mdi--table-column-plus-before text-lg"></span></button>
+                        <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Spalte danach hinzufügen`} aria-label={t`Spalte danach hinzufügen`}><span className="iconify mdi--table-column-plus-after text-lg"></span></button>
+                        <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()} className="btn btn-sm join-item btn-ghost text-error border-error/20" title={t`Spalte löschen`} aria-label={t`Spalte löschen`}><span className="iconify mdi--table-column-remove text-lg"></span></button>
+                        <button type="button" onClick={() => editor.chain().focus().addRowBefore().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Zeile davor hinzufügen`} aria-label={t`Zeile davor hinzufügen`}><span className="iconify mdi--table-row-plus-before text-lg"></span></button>
+                        <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()} className="btn btn-sm join-item btn-ghost text-primary border-primary/20" title={t`Zeile danach hinzufügen`} aria-label={t`Zeile danach hinzufügen`}><span className="iconify mdi--table-row-plus-after text-lg"></span></button>
+                        <button type="button" onClick={() => editor.chain().focus().deleteRow().run()} className="btn btn-sm join-item btn-ghost text-error border-error/20" title={t`Zeile löschen`} aria-label={t`Zeile löschen`}><span className="iconify mdi--table-row-remove text-lg"></span></button>
+                        <button type="button" onClick={() => editor.chain().focus().deleteTable().run()} className="btn btn-sm join-item btn-ghost text-error border-error/20" title={t`Tabelle löschen`} aria-label={t`Tabelle löschen`}><span className="iconify mdi--table-remove text-lg"></span></button>
                     </div>
                 )}
 
                 <div className="flex-1"></div>
 
-                <button type="button" onClick={() => editor.chain().focus().clearNodes().unsetAllMarks().run()} className="btn btn-sm btn-ghost text-error/50 hover:text-error" title={t`Formatierung entfernen`}>
+                <button type="button" onClick={() => editor.chain().focus().clearNodes().unsetAllMarks().run()} className="btn btn-sm btn-ghost text-error/50 hover:text-error" title={t`Formatierung entfernen`} aria-label={t`Formatierung entfernen`}>
                     <span className="iconify mdi--format-clear text-lg"></span>
                 </button>
             </div>

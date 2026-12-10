@@ -61,8 +61,8 @@ export default function SidebarLoginForm() {
                     {errors.password && <p id={passwordErrorId} role="alert" className="text-sm text-error mt-1">{errors.password.message}</p>}
                 </div>
                 {authError && <p id={authErrorId} role="alert" className="text-sm text-error font-semibold leading-tight">{authError}</p>}
-                <button type="submit" className="btn btn-primary w-full mt-2" disabled={isSubmitting}>
-                    {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Login</Trans>}
+                <button type="submit" className="btn btn-primary min-h-11 w-full mt-2" disabled={isSubmitting}>
+                    {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Anmelden</Trans>}
                 </button>
             </form>
         </div>

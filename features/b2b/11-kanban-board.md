@@ -215,6 +215,28 @@ gleiche Rollen-Gates. Neu sind nur die Spalten für die neuen Statuswerte,
 das Badge für den anderen Track (`other_track_status`) und der Chronik-
 Abschnitt im Detail-Dialog.
 
+### 7.1 Eingabeart, Tastatur und Touch-Ziele
+
+- **Drag & Drop nur mit feinem Zeiger:** Das Projekte-Board aktiviert DnD
+  zusätzlich zur Breite nur bei `(pointer: fine)` (`useIsPointerFine`). Ein
+  Tablet ≥768 px mit grobem Zeiger scrollt seine Spalte per Wisch; die
+  Karte trägt dann kein `touch-none`. Der Status-Select bleibt der Fallback.
+- **Reihenfolge per Tastatur:** Der Status-Select hängt immer ans Spaltenende.
+  Deshalb trägt jede Karte je einen „nach oben/unten"-Button, die die Position
+  innerhalb der Spalte um eins verschieben (`move(id, status, position)`);
+  an den Enden sind sie deaktiviert.
+- **Touch-Ziele:** Karten- und Baum-Aktionen (Löschen, Details, Handoff,
+  Spalten-`+`, Struktur-Buttons) sind mindestens 44 px hoch (`min-h-11`), und
+  jedes Icon-only-Control trägt einen deutschen `aria-label` mit dem
+  Objektnamen; `title`/`data-tip` allein ist kein Accessible Name.
+- **Board-Tabs** sind `<button type="button" aria-pressed>` — als `<a>` ohne
+  `href` waren sie nicht fokussierbar.
+- **Angebots-Import:** Ein abgelegtes Angebots-PDF öffnet das Formular in der
+  Spalte `angebot` und befüllt Kundenname und E-Mail; das Overlay erscheint
+  nur bei einem `Files`-Drag (kein internes Karten-Drag), die Extraktion ist
+  als `role="status"`-Text angesagt. Die Geheimnis-Warnung zum Extern-Link
+  steht vor dem Erzeugen des Links.
+
 ## 8. Auto-Cleanup
 
 `app:cleanup-board-items` (täglich 06:00) löscht hart nach Grace
