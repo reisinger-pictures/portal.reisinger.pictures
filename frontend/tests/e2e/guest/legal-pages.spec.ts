@@ -140,6 +140,32 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
         await expect(page.getByRole('main').getByRole('heading', { name: 'Datenschutzerklärung' })).toBeVisible({ timeout: 10000 });
     });
 
+    test('Guest visiting the cart gets an explanation and a login form', { tag: ['@feature:legal'] }, async ({ page }) => {
+        await page.goto('/cart');
+
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', { name: 'Warenkorb' })).toBeVisible();
+        await expect(main).toContainText('Für den Zugriff auf den Warenkorb müssen Sie sich anmelden.');
+        await expect(main.getByRole('textbox', { name: 'E-Mail Adresse' })).toBeVisible();
+        await expect(main.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+    });
+
+    test('Mobile guests can see legal links and a login entry without the drawer', { tag: ['@feature:legal', '@mobile'] }, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto('/');
+
+        const main = page.getByRole('main');
+        const legalNavigation = main.getByRole('navigation', { name: 'Weitere rechtliche Informationen:' });
+        await expect(legalNavigation).toBeVisible();
+        await expect(legalNavigation.getByRole('link', { name: 'Datenschutzerklärung' })).toBeVisible();
+        await expect(legalNavigation.getByRole('link', { name: 'Impressum' })).toBeVisible();
+
+        const menuButton = page.getByRole('banner').getByRole('button', { name: 'Menü öffnen' });
+        await expect(menuButton).toContainText('Anmelden');
+        await menuButton.click();
+        await expect(page.getByRole('complementary').getByLabel('E-Mail Adresse')).toBeVisible();
+    });
+
     // RT-08: the skip link is the first focusable element and targets main.
     test('Skip link targets the main landmark', { tag: ['@feature:legal'] }, async ({ page }) => {
         await page.goto('/widerruf');

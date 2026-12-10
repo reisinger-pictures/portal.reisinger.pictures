@@ -8889,6 +8889,10 @@ msgstr "Für den Checkout-Missbrauchsschutz werden aus der IP-Adresse abgeleitet
 msgid "Für den gewählten Kontaktweg fehlt die hinterlegte Angabe."
 msgstr "Für den gewählten Kontaktweg fehlt die hinterlegte Angabe."
 
+#: src/ui/CartLoginPrompt.tsx
+msgid "Für den Zugriff auf den Warenkorb müssen Sie sich anmelden."
+msgstr "Für den Zugriff auf den Warenkorb müssen Sie sich anmelden."
+
 #: src/ui/Privacy.tsx
 msgid "Für die Wiederaufnahme eines Checkout-Vorgangs speichert Ihr Browser bis zum Ende der Sitzung eine zufällige Checkout-Kennung und eine verkürzte Warenkorb-Markierung im Sitzungsspeicher. Diese Angaben enthalten weder Kartendaten noch Zahlungsdaten des Zahlungsdienstleisters und werden nach Abschluss, Abmeldung oder Zurücksetzen des Warenkorbs gelöscht. Der Eintrag ist dem angemeldeten Portalkonto zugeordnet und wird ersetzt, sobald sich der Warenkorb ändert."
 msgstr "Für die Wiederaufnahme eines Checkout-Vorgangs speichert Ihr Browser bis zum Ende der Sitzung eine zufällige Checkout-Kennung und eine verkürzte Warenkorb-Markierung im Sitzungsspeicher. Diese Angaben enthalten weder Kartendaten noch Zahlungsdaten des Zahlungsdienstleisters und werden nach Abschluss, Abmeldung oder Zurücksetzen des Warenkorbs gelöscht. Der Eintrag ist dem angemeldeten Portalkonto zugeordnet und wird ersetzt, sobald sich der Warenkorb ändert."

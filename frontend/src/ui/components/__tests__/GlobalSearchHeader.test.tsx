@@ -12,6 +12,10 @@ vi.mock('../../../logic/useBrand', () => ({
     }),
 }));
 
+vi.mock('../../../logic/useAuth', () => ({
+    useAuth: () => ({ user: undefined }),
+}));
+
 vi.mock('../SearchBarWithSuggestions', () => ({
     default: () => <input aria-label="Suche" />,
 }));
@@ -31,6 +35,7 @@ describe('GlobalSearchHeader', () => {
         );
 
         const menuButton = screen.getByRole('button', { name: 'Menü öffnen' });
+        expect(menuButton).toHaveTextContent('Anmelden');
         expect(menuButton).toHaveAttribute('aria-expanded', 'false');
         expect(menuButton).toHaveAttribute('aria-controls', 'dashboard-sidebar');
         menuButton.focus();

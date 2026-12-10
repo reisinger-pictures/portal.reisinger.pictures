@@ -16,6 +16,7 @@ import { I18nProvider } from './logic/I18nProvider';
 const ResetPassword = lazy(() => import('./ui/ResetPassword'));
 const ForgotPassword = lazy(() => import('./ui/ForgotPassword'));
 const ProtectedDashboard = lazy(() => import('./ui/ProtectedDashboard'));
+const CartLoginPrompt = lazy(() => import('./ui/CartLoginPrompt'));
 const GalleryView = lazy(() => import('./ui/GalleryView'));
 const InviteView = lazy(() => import('./ui/InviteView'));
 const OrgInviteView = lazy(() => import('./ui/OrgInviteView'));
@@ -46,9 +47,13 @@ const ClientCartView = lazy(() => import('./ui/client/ClientCartView'));
 const CheckoutReturnView = lazy(() => import('./ui/client/CheckoutReturnView'));
 const ClientOrdersView = lazy(() => import('./ui/client/ClientOrdersView'));
 
-interface ProtectedRouteProps { children: React.ReactNode; requiredFeature?: 'b2b' | 'ea' }
+interface ProtectedRouteProps {
+    children: React.ReactNode;
+    requiredFeature?: 'b2b' | 'ea';
+    guestFallback?: React.ReactNode;
+}
 
-export function ProtectedRoute({children, requiredFeature}: ProtectedRouteProps) {
+export function ProtectedRoute({children, requiredFeature, guestFallback}: ProtectedRouteProps) {
     const location = useLocation();
     const {user, isLoading, isError} = useAuth();
     const permissions = usePermissions();
@@ -59,7 +64,7 @@ export function ProtectedRoute({children, requiredFeature}: ProtectedRouteProps)
     }
     if (isLoading) return <div className="flex h-screen items-center justify-center"><span
         data-testid="app-loader" className="loading loading-spinner loading-lg text-primary"></span></div>;
-    if (isError || !user) return <Navigate to="/" replace/>;
+    if (isError || !user) return guestFallback ?? <Navigate to="/" replace/>;
     // D-98: the accounting role reaches the EA cockpit only; every other
     // management route stays with the non-accounting staff roles.
     if (requiredFeature === 'b2b' && !hasManagementAccess(permissions)) return <Navigate to="/" replace/>;
@@ -168,7 +173,7 @@ export default function App() {
                             <Route path="/license-terms" element={<ErrorBoundary><LicenseTerms/></ErrorBoundary>}/>
                             <Route path="/widerruf" element={<ErrorBoundary><Widerrufsbelehrung/></ErrorBoundary>}/>
                             <Route path="/notifications" element={<ProtectedRoute><ErrorBoundary><ClientNotificationsView/></ErrorBoundary></ProtectedRoute>}/>
-                            <Route path="/cart" element={<ProtectedRoute><ErrorBoundary><ClientCartView/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/cart" element={<ProtectedRoute guestFallback={<CartLoginPrompt/>}><ErrorBoundary><ClientCartView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/checkout/return" element={<ProtectedRoute><ErrorBoundary><CheckoutReturnView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/orders" element={<ProtectedRoute><ErrorBoundary><ClientOrdersView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/my-models" element={<ProtectedRoute><ErrorBoundary><MyModelsView/></ErrorBoundary></ProtectedRoute>}/>

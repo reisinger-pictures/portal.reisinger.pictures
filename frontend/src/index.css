@@ -438,6 +438,25 @@
    page header are navigation chrome, so they drop out; the main landmark
    stops clipping/scrolling its overflow so the full text flows. */
 @media print {
+    html,
+    body,
+    #root,
+    .h-screen,
+    .h-screen > .flex-1 {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    .h-screen > .flex-1 {
+        flex: initial !important;
+    }
+
+    .overflow-hidden,
+    .overflow-y-auto {
+        overflow: visible !important;
+    }
+
     aside,
     header,
     nav {
@@ -445,6 +464,7 @@
     }
 
     main {
+        flex: initial !important;
         overflow: visible !important;
         height: auto !important;
     }

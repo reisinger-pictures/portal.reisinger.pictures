@@ -152,6 +152,39 @@ describe('ProtectedRoute trailing-slash normalization', () => {
         expect(screen.getByRole('status', {name: 'Aktuelle Route'})).toHaveTextContent('/');
     });
 
+    it('explains guest cart access and preserves the cart route for login', () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: undefined,
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/cart']}>
+                <Routes>
+                    <Route
+                        path="/cart"
+                        element={(
+                            <ProtectedRoute guestFallback={<main><h1>Warenkorb-Anmeldung</h1></main>}>
+                                <section><h1>Privater Warenkorb</h1></section>
+                            </ProtectedRoute>
+                        )}
+                    />
+                    <Route path="/" element={<main><h1>Portal</h1></main>}/>
+                </Routes>
+                <CurrentLocation/>
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('heading', {name: 'Warenkorb-Anmeldung'})).toBeInTheDocument();
+        expect(screen.queryByRole('heading', {name: 'Portal'})).not.toBeInTheDocument();
+        expect(screen.getByRole('status', {name: 'Aktuelle Route'})).toHaveTextContent('/cart');
+    });
+
     const accountingPermissions = (): Permissions => ({
         isStaff: true,
         isSuperAdmin: false,

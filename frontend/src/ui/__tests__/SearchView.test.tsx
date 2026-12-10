@@ -99,4 +99,15 @@ describe('SearchView gallery results (FS-01)', () => {
 
         expect(await screen.findByText('Galerie geöffnet')).toBeInTheDocument();
     });
+
+    it('shows mobile legal entry links to guests outside the sidebar drawer', () => {
+        renderSearch();
+
+        const legalNavigation = screen.getByRole('navigation', { name: 'Weitere rechtliche Informationen:' });
+        expect(legalNavigation).toBeInTheDocument();
+        expect(legalNavigation.querySelector('a[href="/privacy"]')).not.toBeNull();
+        expect(legalNavigation.querySelector('a[href="/license-terms"]')).not.toBeNull();
+        expect(legalNavigation.querySelector('a[href="/widerruf"]')).not.toBeNull();
+        expect(legalNavigation.querySelector('a[href="/impressum"]')).not.toBeNull();
+    });
 });

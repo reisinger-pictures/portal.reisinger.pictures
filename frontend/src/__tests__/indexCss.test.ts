@@ -18,13 +18,15 @@ describe('form-control select width (#314)', () => {
         expect(utilities![1]).toMatch(/:where\(\.form-control > select\.select\) \{\s*@apply w-full;\s*\}/);
     });
 
-    // RT-09: browser printing must drop the app shell (sidebar/header/nav)
-    // and un-clip the main landmark, so legal pages print as documents.
-    it('hides the app shell and un-clips main for print (RT-09)', () => {
+    // RT-09: browser printing must drop the app shell, release the viewport-
+    // sized dashboard wrappers and un-clip main so legal pages print in full.
+    it('hides the app shell and releases dashboard clipping for print (RT-09)', () => {
         const printBlock = /@media print \{([\s\S]*?)\n\}/.exec(indexCss);
         expect(printBlock, 'index.css must have a print block').not.toBeNull();
         expect(printBlock![1]).toMatch(/aside,\s*header,\s*nav\s*\{[^}]*display:\s*none/);
-        expect(printBlock![1]).toMatch(/main\s*\{[^}]*overflow:\s*visible/);
+        expect(printBlock![1]).toMatch(/html,[\s\S]*?#root,[\s\S]*?\.h-screen > \.flex-1\s*\{[^}]*height:\s*auto/);
+        expect(printBlock![1]).toMatch(/\.overflow-hidden,[\s\S]*?\.overflow-y-auto\s*\{[^}]*overflow:\s*visible/);
+        expect(printBlock![1]).toMatch(/main\s*\{[^}]*flex:\s*initial[^}]*overflow:\s*visible/);
     });
 
     it('does not make every .select full width', () => {

@@ -81,6 +81,16 @@ export default function SearchView() {
                     </div>
                 )}
             </div>
+            {!user && (
+                <nav aria-label={t`Weitere rechtliche Informationen:`} className="container mx-auto max-w-7xl p-4 md:hidden print:hidden">
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-base-300 pt-3">
+                        <li><Link to="/privacy" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Datenschutzerklärung</Trans></Link></li>
+                        <li><Link to="/license-terms" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>AGB &amp; Lizenzbedingungen</Trans></Link></li>
+                        <li><Link to="/widerruf" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Widerrufsbelehrung</Trans></Link></li>
+                        <li><Link to="/impressum" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Impressum</Trans></Link></li>
+                    </ul>
+                </nav>
+            )}
         </PageLayout>
     );
 }
