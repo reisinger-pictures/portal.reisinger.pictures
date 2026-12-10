@@ -22,12 +22,16 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
  *
  * Seit #404 scheitern Zukunftsbuchungen mit 422, ein Fiktivjahr trägt
  * deshalb nichts mehr: das buchbare Jahr 2026 mit den Monaten
- * April (Fall 1, zählt die fehlenden Belege exakt) und Juni (Fall 2) —
- * keine Quartalsmonate wegen des SV-9225-Checks. Der Brand ist geteilt und
- * die Shards laufen parallel, eine alphabetische Reihenfolge trägt deshalb
- * nicht mehr: `signMonthPdf` repariert fremde unbelegte Buchungen im
- * Zielmonat über die 422-Namen, bevor die Monats-PDF entsteht. Desktop only:
- * der Abschluss wird einmal geprüft.
+ * April (Fall 1, zählt die fehlenden Belege exakt) und Juni (Fall 2).
+ * Der Juni ist zugleich der einzige Monat mit dem SV-9225-Check (D-118,
+ * 06-api-contracts.md: nur Q2 im Monat 6): der Abschluss verlangt dort die
+ * gebuchte Quartalszahlung (38,85 €, KZ 9225) als Ausgabe. Fall 2 legt sie
+ * deshalb als vollständige Fixture an, statt den Check zu umgehen — er bleibt
+ * die geprüfte Vertragsgrenze. Der Brand ist geteilt und die Shards laufen
+ * parallel, eine alphabetische Reihenfolge trägt deshalb nicht mehr:
+ * `signMonthPdf` repariert fremde unbelegte Buchungen im Zielmonat über die
+ * 422-Namen, bevor die Monats-PDF entsteht. Desktop only: der Abschluss wird
+ * einmal geprüft.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -40,16 +44,30 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
 
     test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Monatsabschluss wird nur einmal geprüft');
 
-    // Buchbares Jahr 2026 (#404); die Monate 4 und 6 sind exklusiv oben.
+    // Buchbares Jahr 2026 (#404); Zielmonate dieses Specs sind April und Juni.
     const year = 2026;
+
+    // Die SV-Quartalszahlung aus Fall 2 ist eine Fixture, kein Zustand: die
+    // Erinnerung „SV-Buchung fehlt" ist der Ausgangszustand von
+    // `ea-sv-booking.spec.ts`, deshalb wird die Zeile nach dem Test wieder
+    // entfernt (Muster wie dort).
+    let svFixtureEntries: Array<{id: number; headers: Record<string, string>}> = [];
 
     test.beforeEach(async ({request}) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
+        svFixtureEntries = [];
     });
 
-    test.afterEach(async () => {
-        if (helper) await helper.teardown();
+    test.afterEach(async ({page}) => {
+        try {
+            for (const {id, headers} of svFixtureEntries) {
+                const removed = await page.request.delete(`/api/management/ea/entries/${id}`, {headers});
+                expect(removed.ok(), await removed.text()).toBe(true);
+            }
+        } finally {
+            if (helper) await helper.teardown();
+        }
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
@@ -95,6 +113,36 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
             },
         });
         expect([200, 201]).toContain(response.status());
+    }
+
+    /**
+     * D-118/06-api-contracts: nur der Juni trägt den SV-9225-Check; ohne die
+     * gebuchte Q2-Quartalszahlung blockiert er den Abschluss (38,85 € laut
+     * gepinntem Zahlungsplan, `EaSvBookingReminder::QUARTER_TARGET_CENTS`).
+     * Die Zahlung entsteht als belegte Ausgabe mit KZ 9225 (Art „SV-Beiträge"),
+     * also genau so, wie der Check sie verlangt — er bleibt wirksam.
+     */
+    async function bookQ2SvPayment(page: Page, headers: Record<string, string>): Promise<void> {
+        const receipt = `E2E-CLOSE-SV-${Date.now()}-${Math.random()}`;
+        const response = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year,
+                month: 6,
+                day: 4,
+                direction: 'expense',
+                kind_type: 'SV-Beiträge',
+                category: 'SV-Beiträge',
+                business_share: 100,
+                amount_cents: 3885,
+                receipt_no: receipt,
+                description: 'E2E Monatsabschluss: SV Q2',
+            },
+        });
+        expect(response.status(), await response.text()).toBe(201);
+        const entryId = (await response.json() as {entry: {id: number}}).entry.id;
+        svFixtureEntries.push({id: entryId, headers});
+        await uploadReceipt(page, headers, 6, receipt);
     }
 
     /** D-135: Berichtigungs-PDF (Monatsbericht) erzeugen, signieren, hochladen. */
@@ -266,6 +314,8 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
         {tag: ['@feature:ea-month-close']}, async ({page}) => {
             const month = 6;
             const headers = await login(page);
+            // D-118: der Juni schließt nur mit gebuchter Q2-Quartalszahlung.
+            await bookQ2SvPayment(page, headers);
             const receipt = `E2E-CLOSE-DOC-${Date.now()}`;
             await createEntry(page, headers, month, receipt);
             await uploadReceipt(page, headers, month, receipt);

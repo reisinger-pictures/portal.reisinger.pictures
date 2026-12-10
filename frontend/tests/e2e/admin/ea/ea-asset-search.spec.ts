@@ -58,8 +58,12 @@ test.describe('EAR Anlagenverzeichnis — Suche und Sortierung (AN-01)', () => {
         {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
             const headers = await login(page);
             const stamp = Date.now();
-            const zeta = `E2E-Suche-Zeta-${stamp}`;
-            const alpha = `E2E-Suche-Alpha-${stamp}`;
+            // Der Stempel steht VOR dem Namensteil, damit `E2E-Suche-<stamp>`
+            // wirklich ein gemeinsames Präfix beider Güter ist. Mit dem Stempel
+            // am Ende traf die Sammelsuche in Zeile 84 keinen Namen mehr
+            // (0 statt 2 Treffer), obwohl beide Karten gerendert waren.
+            const zeta = `E2E-Suche-${stamp}-Zeta`;
+            const alpha = `E2E-Suche-${stamp}-Alpha`;
             await createBusinessAsset(page, headers, zeta);
             await createBusinessAsset(page, headers, alpha);
 
@@ -73,7 +77,7 @@ test.describe('EAR Anlagenverzeichnis — Suche und Sortierung (AN-01)', () => {
             await expect(panel).toBeVisible();
 
             const search = panel.getByTestId('ea-asset-search');
-            await search.fill(`E2E-Suche-Alpha-${stamp}`);
+            await search.fill(alpha);
             await expect(panel.locator('article:visible').filter({hasText: alpha})).toHaveCount(1, {timeout: 15_000});
             await expect(panel.locator('article:visible').filter({hasText: zeta})).toHaveCount(0);
             expect(await panel.getByTestId('ea-asset-search-count').textContent())
