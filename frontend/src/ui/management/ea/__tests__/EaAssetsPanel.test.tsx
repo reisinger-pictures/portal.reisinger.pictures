@@ -1473,6 +1473,47 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(takeOverEaInvoice).not.toHaveBeenCalled();
     });
 
+    it('zeigt einen #403-Duplikat-Hinweis in der Karten-Rückmeldung und lädt das Gut weiter hoch', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview',
+            filename: 'beleg.pdf',
+            mime: 'application/pdf',
+            size: 8,
+            booking_source: null,
+            similar_documents: [{
+                id: 5,
+                original_name: 'bestehender-beleg.pdf',
+                year: 2026,
+                month: 4,
+                receipt_no: 'R-403-5',
+                size_bytes: 8,
+                sha256_match: true,
+                text_score: null,
+                amount_cents: 14900,
+                similarity: 'exact',
+                reasons: ['sha256'],
+                requires_choice: true,
+                month_locked: false,
+                linked_entry_ids: [],
+                linked_entries: [],
+            }],
+        });
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}, attached: true} as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        const feedback = await within(card).findByTestId('ea-asset-drop-feedback');
+        expect(feedback).toHaveTextContent('beleg.pdf wurde hochgeladen und diesem Gut zugeordnet');
+        expect(feedback).toHaveTextContent('Hinweis: Die ähnliche Datei bestehender-beleg.pdf ist bereits vorhanden.');
+        expect(classifyEaIntakeFile).toHaveBeenCalledWith(file);
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({file, asset_id: 1}));
+    });
+
     it('weist eine Vorschau mit Marker-Fehler ab und zeigt den Grund (#398)', async () => {
         setAssets(asset({id: 1, documents: []}));
         vi.mocked(classifyEaIntakeFile).mockResolvedValue({
