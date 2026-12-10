@@ -18,6 +18,7 @@ import DocumentDropZone from '../components/DocumentDropZone';
 import {selectedFileRejection, uploadFilesSequentially, useFileSelectionGuard} from '../../../logic/useDocumentDrop';
 import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES} from '../../../logic/eaUpload';
 import {
+    assignEaDocumentsToGroup,
     classifyEaIntakeFile,
     createEaCorrectionDocument,
     createEaDocumentPositions,
@@ -35,7 +36,9 @@ import {
     uploadEaDocument,
     uploadSignedEaDocument,
     useEaAssetGroups,
+    useEaAssets,
     useEaDocuments,
+    type EaAsset,
     type EaAssetGroup,
     type EaDocument,
     type EaDocumentPosition,
@@ -241,6 +244,20 @@ const allocationView = (document: EaDocument): {
     };
 };
 
+const isValidShareText = (value: string): boolean => {
+    const share = Number(value);
+    return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
+};
+
+/** #397: editable group-name suggestion from the printed receipt + period. */
+const suggestedGroupName = (doc: EaDocument): string => {
+    const base = doc.receipt_no !== null && doc.receipt_no.trim() !== ''
+        ? doc.receipt_no.trim()
+        : doc.original_name.replace(/\.[^.]+$/, '');
+    const month = doc.month === null ? 1 : doc.month;
+    return `${base} ${doc.year}-${String(month).padStart(2, '0')}`;
+};
+
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
 const createSplitSchema = (storedTotalCents: number | null) => z.object({
@@ -249,23 +266,60 @@ const createSplitSchema = (storedTotalCents: number | null) => z.object({
         const amount = parseGermanEuroCents(value);
         return amount !== null && amount >= 0;
     }, t`Belegbetrag bitte als gültigen Eurobetrag angeben`),
+    // #397: the atomic new group for all position assets (name is a suggestion).
+    createGroup: z.boolean(),
+    groupName: z.string(),
+    groupShare: z.string(),
     positions: z.array(z.object({
-        name: z.string().trim().min(1, t`Bitte einen Namen angeben`),
+        // #397: '' = create a new asset; otherwise the id of an existing asset
+        // that receives this partial amount (its cost stays unchanged).
+        assetId: z.string(),
+        name: z.string(),
         amountCents: z.string().refine((value) => {
             const amount = parseGermanEuroCents(value);
             return amount !== null && amount > 0;
         }, t`Betrag bitte als gültigen Eurobetrag angeben`),
-        businessShare: z.string().refine((value) => {
-            const share = Number(value);
-            return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
-        }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
-        usefulLifeYears: z.string().refine((value) => {
-            const years = Number(value);
-            return value.trim() !== '' && Number.isInteger(years) && years >= 1 && years <= 50;
-        }, t`Nutzungsdauer in ganzen Jahren von 1 bis 50 angeben`),
+        businessShare: z.string(),
+        usefulLifeYears: z.string(),
         label: z.string(),
     })).min(1, t`Mindestens eine Position angeben`),
 }).superRefine((values, context) => {
+    // #397: new-asset fields are only required for a new asset; an existing
+    // asset position carries just the (positive, whole-cent) partial amount.
+    const seenAssetIds = new Set<string>();
+    values.positions.forEach((position, index) => {
+        if (position.assetId.trim() === '') {
+            if (position.name.trim() === '') {
+                context.addIssue({code: z.ZodIssueCode.custom, path: ['positions', index, 'name'], message: t`Bitte einen Namen angeben`});
+            }
+            if (!isValidShareText(position.businessShare)) {
+                context.addIssue({code: z.ZodIssueCode.custom, path: ['positions', index, 'businessShare'], message: t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`});
+            }
+            const years = Number(position.usefulLifeYears);
+            if (position.usefulLifeYears.trim() === '' || !Number.isInteger(years) || years < 1 || years > 50) {
+                context.addIssue({code: z.ZodIssueCode.custom, path: ['positions', index, 'usefulLifeYears'], message: t`Nutzungsdauer in ganzen Jahren von 1 bis 50 angeben`});
+            }
+            return;
+        }
+        const assetId = Number(position.assetId);
+        if (!Number.isInteger(assetId) || assetId < 1) {
+            context.addIssue({code: z.ZodIssueCode.custom, path: ['positions', index, 'assetId'], message: t`Bitte ein bestehendes Anlagegut auswählen oder ein neues anlegen`});
+        }
+        if (seenAssetIds.has(position.assetId)) {
+            context.addIssue({code: z.ZodIssueCode.custom, path: ['positions', index, 'assetId'], message: t`Ein bestehendes Anlagegut kann je Beleg nur eine Position haben`});
+        }
+        seenAssetIds.add(position.assetId);
+    });
+
+    if (values.createGroup) {
+        if (values.groupName.trim() === '') {
+            context.addIssue({code: z.ZodIssueCode.custom, path: ['groupName'], message: t`Bitte einen Gruppennamen angeben`});
+        }
+        if (!isValidShareText(values.groupShare)) {
+            context.addIssue({code: z.ZodIssueCode.custom, path: ['groupShare'], message: t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`});
+        }
+    }
+
     // #59/D-90: the server refuses an over-allocation with 422; the form checks
     // the same boundary live so an invalid split never leaves the dialog. A
     // typed total wins, exactly like `EaDocumentPositionService::createPositions`.
@@ -303,7 +357,15 @@ interface DocumentUploadResult {
     similarName: string | null;
 }
 
-const emptySplitPosition = () => ({name: '', amountCents: '', businessShare: '100', usefulLifeYears: '', label: ''});
+const emptySplitPosition = () => ({assetId: '', name: '', amountCents: '', businessShare: '100', usefulLifeYears: '', label: ''});
+
+const emptySplitForm = (doc: EaDocument) => ({
+    totalCents: '',
+    createGroup: false,
+    groupName: suggestedGroupName(doc),
+    groupShare: '100',
+    positions: [emptySplitPosition()],
+});
 
 /**
  * #259: a receipt belongs to a group transitively through its split assets —
@@ -318,14 +380,18 @@ const groupIdForDocument = (documentId: number, groups: EaAssetGroup[]): number 
 interface DocumentPositionsProps {
     doc: EaDocument;
     groups: EaAssetGroup[];
+    /** #397: existing assets a partial amount can be booked onto. */
+    assets: EaAsset[];
 }
 
 /**
  * #59/#102: the split/merge editor. The overview only shows the compact split
  * state; the full form lives behind the row's action in its own dialog, so a
- * receipt row stays one line high.
+ * receipt row stays one line high. #397: one dialog, all positions, one save —
+ * each position creates a new asset or picks an existing one, optionally all
+ * of them as a new group (atomic server-side).
  */
-function DocumentPositions({doc, groups}: DocumentPositionsProps) {
+function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     // BV-05: removing a position is destructive for the split (the generated
@@ -353,7 +419,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
         formState: {errors, isValid, touchedFields, isSubmitted},
     } = useForm<SplitFormValues>({
         resolver: zodResolver(createSplitSchema(doc.total_cents)),
-        defaultValues: {totalCents: '', positions: [emptySplitPosition()]},
+        defaultValues: emptySplitForm(doc),
         mode: 'onTouched',
     });
     const {fields, append, remove} = useFieldArray({control, name: 'positions'});
@@ -370,9 +436,18 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
         ? typedTotal
         : doc.total_cents;
     const overAllocated = capCents !== null && positionSumCents(watchedPositions) > capCents;
+    // #397: the live remainder is shown before saving — a partial allocation
+    // (sum < total) is visible, never silently stored as if complete.
+    const liveAllocatedCents = positionSumCents(watchedPositions);
+    const liveRemainingCents = capCents !== null && !overAllocated && liveAllocatedCents > 0
+        ? capCents - liveAllocatedCents
+        : null;
+    const liveRemainingLabel = liveRemainingCents === null ? '' : cents(liveRemainingCents);
+    const watchedCreateGroup = useWatch({control, name: 'createGroup'}) ?? false;
 
     // #235: sorted render copy; the group list elsewhere keeps its API order.
     const sortedGroups = sortGerman(groups, (group) => group.name);
+    const sortedAssets = sortGerman(assets, (asset) => asset.name);
     // BV-06: the dialog offers assign/detach, so it must also show which
     // group the document currently belongs to (or that it has none).
     const currentGroup = currentGroupId === null
@@ -392,20 +467,37 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
         try {
             await createEaDocumentPositions(doc.id, {
                 total_cents: parseGermanEuroCents(values.totalCents),
-                positions: values.positions.map((position) => ({
-                    name: position.name.trim(),
+                // #397: atomic new group only when asked for — the plain split
+                // payload stays exactly as before.
+                ...(values.createGroup
+                    ? {group_name: values.groupName.trim(), group_business_share: Number(values.groupShare)}
+                    : {}),
+                positions: values.positions.map((position) => {
+                    const label = position.label.trim() === '' ? null : position.label.trim();
                     // The schema has already rejected everything but a positive
                     // whole-cent amount; the fallback only narrows `null` for TS.
-                    amount_cents: parseGermanEuroCents(position.amountCents) ?? 0,
-                    business_share: Number(position.businessShare),
-                    useful_life_years: Number(position.usefulLifeYears),
-                    label: position.label.trim() === '' ? null : position.label.trim(),
-                    method: 'linear',
-                })),
+                    const amountCents = parseGermanEuroCents(position.amountCents) ?? 0;
+                    if (position.assetId.trim() !== '') {
+                        // Existing asset: partial amount on the master (D-85);
+                        // its confirmed acquisition cost is not touched.
+                        return {asset_id: Number(position.assetId), amount_cents: amountCents, label};
+                    }
+                    return {
+                        name: position.name.trim(),
+                        amount_cents: amountCents,
+                        business_share: Number(position.businessShare),
+                        useful_life_years: Number(position.usefulLifeYears),
+                        label,
+                        method: 'linear' as const,
+                    };
+                }),
             });
-            reset({totalCents: '', positions: [emptySplitPosition()]});
+            reset(emptySplitForm(doc));
             const count = values.positions.length;
-            setMessage(t`Der Beleg wurde in ${count} Positionen aufgeteilt.`);
+            const createdGroupName = values.groupName.trim();
+            setMessage(values.createGroup
+                ? t`Der Beleg wurde in ${count} Positionen aufgeteilt und als Gruppe „${createdGroupName}“ angelegt.`
+                : t`Der Beleg wurde in ${count} Positionen aufgeteilt.`);
         } catch (cause) {
             setMessage(readServerError(
                 cause,
@@ -525,9 +617,10 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                     <Trans>Dieser Beleg ist bereits aufgeteilt. Entfernen Sie zuerst die Positionen, um ihn erneut zu splitten.</Trans>
                 </p>
             )}
-            {/* #261: die Aufteilung erzeugt Anlagegüter — keine Position ohne AfA. */}
+            {/* #261/#397: neue Positionen erzeugen Anlagegüter — keine Position ohne AfA.
+                Wer ein bestehendes Gut wählt, bucht nur einen Teilbetrag darauf. */}
             <p className="text-sm opacity-70" data-testid="ea-document-asset-split-hint">
-                <Trans>Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer.</Trans>
+                <Trans>Neue Positionen werden eigene Anlagegüter mit eigener Nutzungsdauer. Für ein bestehendes Gut wählen Sie es je Position aus — sein Anschaffungswert bleibt unverändert.</Trans>
             </p>
             {/*
              * `noValidate`: zod decides, and every rejection is rendered inline
@@ -545,43 +638,68 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                             <span className="text-error-strong text-xs mt-1">{errors.totalCents.message}</span>
                         )}
                     </label>
-                    {fields.map((field, index) => (
+                    {fields.map((field, index) => {
+                        const isExistingAsset = (watchedPositions[index]?.assetId ?? '').trim() !== '';
+                        return (
                         <div key={field.id} className="rounded-box border border-base-300 p-2 space-y-2"
                             data-testid={`ea-document-position-${index}`}>
+                            {/* #397: per position choose a new asset or an existing one. */}
                             <label className="form-control">
-                                <span className="label-text"><Trans>Name</Trans></span>
-                                <input type="text" className="input input-bordered input-sm" required
-                                    {...register(`positions.${index}.name`)}/>
-                                {errors.positions?.[index]?.name && showError(touchedFields.positions?.[index]?.name) && (
-                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.name?.message}</span>
+                                <span className="label-text"><Trans>Bestehendes Anlagegut</Trans></span>
+                                <select className="select select-bordered select-sm"
+                                    {...register(`positions.${index}.assetId`)}>
+                                    <option value=""><Trans>Neues Anlagegut anlegen</Trans></option>
+                                    {sortedAssets.map((asset) => (
+                                        <option key={asset.id} value={asset.id}>{asset.name} · {cents(asset.cost_cents)}</option>
+                                    ))}
+                                </select>
+                                {errors.positions?.[index]?.assetId && showError(touchedFields.positions?.[index]?.assetId) && (
+                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.assetId?.message}</span>
                                 )}
                             </label>
+                            {isExistingAsset && (
+                                <p className="text-xs opacity-70" data-testid={`ea-document-position-${index}-existing-hint`}>
+                                    <Trans>Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs.</Trans>
+                                </p>
+                            )}
+                            {!isExistingAsset && (
+                                <>
+                                    <label className="form-control">
+                                        <span className="label-text"><Trans>Name</Trans></span>
+                                        <input type="text" className="input input-bordered input-sm" required
+                                            {...register(`positions.${index}.name`)}/>
+                                        {errors.positions?.[index]?.name && showError(touchedFields.positions?.[index]?.name) && (
+                                            <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.name?.message}</span>
+                                        )}
+                                    </label>
+                                    <label className="form-control">
+                                        <span className="label-text"><Trans>Betriebsanteil</Trans></span>
+                                        <select className="select select-bordered select-sm" required
+                                            {...register(`positions.${index}.businessShare`)}>
+                                            {BUSINESS_SHARES.map((share) => (
+                                                <option key={share} value={share}>{share} %</option>
+                                            ))}
+                                        </select>
+                                        {errors.positions?.[index]?.businessShare && showError(touchedFields.positions?.[index]?.businessShare) && (
+                                            <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.businessShare?.message}</span>
+                                        )}
+                                    </label>
+                                    <label className="form-control">
+                                        <span className="label-text"><Trans>Nutzungsdauer in Jahren</Trans></span>
+                                        <input type="number" className="input input-bordered input-sm" required
+                                            min={1} max={50} {...register(`positions.${index}.usefulLifeYears`)}/>
+                                        {errors.positions?.[index]?.usefulLifeYears && showError(touchedFields.positions?.[index]?.usefulLifeYears) && (
+                                            <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.usefulLifeYears?.message}</span>
+                                        )}
+                                    </label>
+                                </>
+                            )}
                             <label className="form-control">
                                 <span className="label-text"><Trans>Betrag (€)</Trans></span>
                                 <input type="text" inputMode="decimal" className="input input-bordered input-sm" required
                                     {...register(`positions.${index}.amountCents`)}/>
                                 {errors.positions?.[index]?.amountCents && showError(touchedFields.positions?.[index]?.amountCents) && (
                                     <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.amountCents?.message}</span>
-                                )}
-                            </label>
-                            <label className="form-control">
-                                <span className="label-text"><Trans>Betriebsanteil</Trans></span>
-                                <select className="select select-bordered select-sm" required
-                                    {...register(`positions.${index}.businessShare`)}>
-                                    {BUSINESS_SHARES.map((share) => (
-                                        <option key={share} value={share}>{share} %</option>
-                                    ))}
-                                </select>
-                                {errors.positions?.[index]?.businessShare && showError(touchedFields.positions?.[index]?.businessShare) && (
-                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.businessShare?.message}</span>
-                                )}
-                            </label>
-                            <label className="form-control">
-                                <span className="label-text"><Trans>Nutzungsdauer in Jahren</Trans></span>
-                                <input type="number" className="input input-bordered input-sm" required
-                                    min={1} max={50} {...register(`positions.${index}.usefulLifeYears`)}/>
-                                {errors.positions?.[index]?.usefulLifeYears && showError(touchedFields.positions?.[index]?.usefulLifeYears) && (
-                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.usefulLifeYears?.message}</span>
                                 )}
                             </label>
                             <label className="form-control">
@@ -594,12 +712,50 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 <Trans>Zeile entfernen</Trans>
                             </button>
                         </div>
-                    ))}
+                        );
+                    })}
                     {overAllocated && (
                         <p className="text-error-strong text-sm" role="alert"
                            data-testid="ea-document-positions-overallocation">
                             <Trans>Die Positionen überschreiten den Belegbetrag</Trans>
                         </p>
+                    )}
+                    {/* #397: a partial allocation stays visible before saving. */}
+                    {liveRemainingCents !== null && (
+                        <p className="text-sm" role="status" data-testid="ea-document-positions-remainder">
+                            {liveRemainingCents > 0
+                                ? <Trans>Offen: {liveRemainingLabel} — Teilbetrag: Der Rest des Belegs bleibt unzugeordnet.</Trans>
+                                : <Trans>Der Belegbetrag ist vollständig aufgeteilt.</Trans>}
+                        </p>
+                    )}
+                    {/* #397: all positions as one new group, written atomically with the split. */}
+                    <label className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input type="checkbox" className="checkbox checkbox-sm" {...register('createGroup')}/>
+                        <Trans>Diese Güter als neue Gruppe zusammenfassen</Trans>
+                    </label>
+                    {watchedCreateGroup && (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Gruppenname</Trans></span>
+                                <input type="text" className="input input-bordered input-sm" required
+                                    {...register('groupName')}/>
+                                {errors.groupName && showError(touchedFields.groupName) && (
+                                    <span className="text-error-strong text-xs mt-1">{errors.groupName.message}</span>
+                                )}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Betriebsanteil der Gruppe</Trans></span>
+                                <select className="select select-bordered select-sm" required
+                                    {...register('groupShare')}>
+                                    {BUSINESS_SHARES.map((share) => (
+                                        <option key={share} value={share}>{share} %</option>
+                                    ))}
+                                </select>
+                                {errors.groupShare && showError(touchedFields.groupShare) && (
+                                    <span className="text-error-strong text-xs mt-1">{errors.groupShare.message}</span>
+                                )}
+                            </label>
+                        </div>
                     )}
                     <div className="form-actions">
                         <button type="button" className="btn btn-outline btn-sm"
@@ -669,6 +825,8 @@ interface DocumentPositionsDialogProps {
 function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialogProps) {
     const titleId = useId();
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    // #397: existing assets are only needed while this dialog is open.
+    const assetsQuery = useEaAssets();
     const name = doc.original_name;
 
     return (
@@ -682,7 +840,7 @@ function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialog
                     title={<Trans>Auf Anlagegüter aufteilen: {name}</Trans>}
                     onClose={onClose}
                 />
-                <DocumentPositions doc={doc} groups={groups}/>
+                <DocumentPositions doc={doc} groups={groups} assets={assetsQuery.data?.assets ?? []}/>
             </div>
         </div>
     );
@@ -941,6 +1099,13 @@ export default function EaDocumentsPanel({
     const [isDeleting, setIsDeleting] = useState(false);
     const [previewTargetId, setPreviewTargetId] = useState<number | null>(null);
     const [positionsTargetId, setPositionsTargetId] = useState<number | null>(null);
+    // #397 (n→n): receipts selected for one atomic group assignment.
+    const [batchDocumentIds, setBatchDocumentIds] = useState<number[]>([]);
+    const [batchGroupSelection, setBatchGroupSelection] = useState('');
+    const [batchGroupName, setBatchGroupName] = useState('');
+    const [batchGroupShare, setBatchGroupShare] = useState('100');
+    const [batchBusy, setBatchBusy] = useState(false);
+    const [batchMessage, setBatchMessage] = useState<{text: string; error: boolean} | null>(null);
     const fileInputId = useId();
     const csvInputId = useId();
     const correctionMonthReasonId = useId();
@@ -1267,6 +1432,56 @@ export default function EaDocumentsPanel({
     const ocrBusyForDialog = ocrTargetId !== null && ocrBusyId === ocrTargetId;
     const ignoredCsvNamesText = ignoredCsvNames.join(', ');
 
+    // #397 (n→n): one atomic request for all selected receipts — the server
+    // either groups every linked asset or leaves everything unchanged.
+    const toggleBatchDocument = (documentId: number, checked: boolean) => {
+        setBatchMessage(null);
+        setBatchDocumentIds((previous) => checked
+            ? [...previous, documentId]
+            : previous.filter((id) => id !== documentId));
+    };
+
+    const submitBatchGroup = async () => {
+        if (batchBusy || batchDocumentIds.length === 0 || batchGroupSelection === '') return;
+        const isNewGroup = batchGroupSelection === '__new__';
+        if (isNewGroup && batchGroupName.trim() === '') return;
+        setBatchBusy(true);
+        setBatchMessage(null);
+        try {
+            const result = await assignEaDocumentsToGroup(isNewGroup
+                ? {
+                    document_ids: batchDocumentIds,
+                    group_name: batchGroupName.trim(),
+                    group_business_share: Number(batchGroupShare),
+                }
+                : {document_ids: batchDocumentIds, group_id: Number(batchGroupSelection)});
+            const count = batchDocumentIds.length;
+            const groupName = result.group?.name ?? batchGroupName.trim();
+            setBatchDocumentIds([]);
+            setBatchGroupSelection('');
+            setBatchMessage({
+                text: isNewGroup
+                    ? t`Die Belege wurden als neue Gruppe „${groupName}“ zusammengefasst.`
+                    : t`${count} Belege wurden der Gruppe „${groupName}“ zugeordnet.`,
+                error: false,
+            });
+        } catch (cause) {
+            setBatchMessage({
+                text: readServerError(
+                    cause,
+                    t`Die Belege konnten nicht zusammengefasst werden. Prüfen Sie die Auswahl und versuchen Sie es erneut.`,
+                ),
+                error: true,
+            });
+        } finally {
+            setBatchBusy(false);
+        }
+    };
+
+    const sortedBatchGroups = sortGerman(groups.data?.groups ?? [], (group) => group.name);
+    const batchNeedsGroupName = batchGroupSelection === '__new__';
+    const batchDocumentCount = batchDocumentIds.length;
+
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
             <div className="card-body p-6">
@@ -1324,6 +1539,69 @@ export default function EaDocumentsPanel({
                             <span className="iconify mdi--chevron-right" aria-hidden="true"/>
                             <Trans>Tabelle horizontal scrollen, um alle Aktionen zu sehen.</Trans>
                         </p>
+                        {/* #397 (n→n): mehrere Belege in einem Schritt zu einer Gruppe zusammenfassen. */}
+                        <div className="mt-3 rounded-box border border-base-300 p-3 space-y-2"
+                             data-testid="ea-documents-group-batch">
+                            <p className="text-sm font-medium">
+                                <Trans>Mehrere Belege zu einer Gruppe zusammenfassen</Trans>
+                            </p>
+                            <p className="text-xs opacity-70">
+                                <Trans>Wählen Sie je Zeile die Belege aus und dann eine bestehende oder eine neue Gruppe. Alle verknüpften Güter werden in einem Schritt zugeordnet.</Trans>
+                            </p>
+                            <div className="flex flex-wrap items-end gap-2">
+                                <span className="text-sm" data-testid="ea-documents-group-batch-count">
+                                    <Trans>{batchDocumentCount} Belege ausgewählt</Trans>
+                                </span>
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Zielgruppe</Trans></span>
+                                    <select className="select select-bordered select-sm" value={batchGroupSelection}
+                                        disabled={batchBusy}
+                                        data-testid="ea-documents-group-batch-select"
+                                        onChange={(event) => setBatchGroupSelection(event.target.value)}>
+                                        <option value=""><Trans>Gruppe wählen</Trans></option>
+                                        {sortedBatchGroups.map((group) => (
+                                            <option key={group.id} value={group.id}>{group.name}</option>
+                                        ))}
+                                        <option value="__new__"><Trans>Neue Gruppe anlegen</Trans></option>
+                                    </select>
+                                </label>
+                                {batchNeedsGroupName && (
+                                    <>
+                                        <label className="form-control">
+                                            <span className="label-text"><Trans>Neuer Gruppenname</Trans></span>
+                                            <input type="text" className="input input-bordered input-sm"
+                                                value={batchGroupName}
+                                                disabled={batchBusy}
+                                                data-testid="ea-documents-group-batch-name"
+                                                onChange={(event) => setBatchGroupName(event.target.value)}/>
+                                        </label>
+                                        <label className="form-control">
+                                            <span className="label-text"><Trans>Betriebsanteil der Gruppe</Trans></span>
+                                            <select className="select select-bordered select-sm" value={batchGroupShare}
+                                                disabled={batchBusy}
+                                                data-testid="ea-documents-group-batch-share"
+                                                onChange={(event) => setBatchGroupShare(event.target.value)}>
+                                                {BUSINESS_SHARES.map((share) => (
+                                                    <option key={share} value={share}>{share} %</option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    </>
+                                )}
+                                <button type="button" className="btn btn-outline btn-sm"
+                                    disabled={batchBusy || batchDocumentIds.length === 0 || batchGroupSelection === ''
+                                        || (batchNeedsGroupName && batchGroupName.trim() === '')}
+                                    data-testid="ea-documents-group-batch-submit"
+                                    onClick={() => void submitBatchGroup()}>
+                                    <Trans>Belege zu Gruppe zusammenfassen</Trans>
+                                </button>
+                            </div>
+                            {batchMessage !== null && (
+                                <p className={batchMessage.error ? 'alert alert-error mt-2' : 'alert alert-info mt-2'}
+                                   role={batchMessage.error ? 'alert' : 'status'}
+                                   data-testid="ea-documents-group-batch-status">{batchMessage.text}</p>
+                            )}
+                        </div>
                         <div className="mt-2 overflow-x-auto" data-testid="ea-documents-table-scroll">
                             <table className="table table-sm" data-testid="ea-documents-table">
                                 <thead>
@@ -1359,6 +1637,15 @@ export default function EaDocumentsPanel({
                                         return (
                                             <tr key={document.id} data-testid={`ea-document-row-${document.id}`}>
                                                 <td>
+                                                    {/* #397 (n→n): receipt selection for the group batch above. */}
+                                                    <label className="mb-1 flex items-center gap-1 text-xs cursor-pointer">
+                                                        <input type="checkbox" className="checkbox checkbox-sm"
+                                                            checked={batchDocumentIds.includes(document.id)}
+                                                            data-testid={`ea-document-group-batch-${document.id}`}
+                                                            aria-label={t`Beleg ${name} für Gruppenzuordnung auswählen`}
+                                                            onChange={(event) => toggleBatchDocument(document.id, event.target.checked)}/>
+                                                        <Trans>Für Gruppe auswählen</Trans>
+                                                    </label>
                                                     {name}
                                                     {isImageDocument(document) && (
                                                         <img

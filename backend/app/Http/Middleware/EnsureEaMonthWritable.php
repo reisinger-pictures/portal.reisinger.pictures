@@ -221,6 +221,13 @@ final class EnsureEaMonthWritable
                 $this->addDocumentTarget($targets, $request->route()?->parameter('id'));
                 break;
 
+            case 'api.management.ea.documents.group-batch':
+                // #397 (n→n): jeder gewählte Beleg trägt seinen Monat als Ziel (D-136).
+                foreach ((array) $request->input('document_ids', []) as $documentId) {
+                    $this->addDocumentTarget($targets, $documentId);
+                }
+                break;
+
             case 'api.management.ea.documents.positions.destroy':
                 $position = $this->findForCurrentBrand(EaAssetDocument::class, $request->route()?->parameter('positionId'));
                 if ($position instanceof EaAssetDocument) {

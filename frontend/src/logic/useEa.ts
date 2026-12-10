@@ -655,6 +655,8 @@ export interface EaDocumentPosition {
     id: number;
     asset_id: number;
     asset_name: string;
+    /** #397: billing group of the asset (null = billed individually). */
+    asset_group_id?: number | null;
     label: string | null;
     amount_cents: number | null;
     ordinal: number | null;
@@ -759,15 +761,23 @@ export interface EaDocumentPositionsResponse {
         total_cents: number | null;
         allocated_cents: number;
         remaining_cents: number | null;
+        /** #397: assets this receipt is linked to (a shared receipt shows all of them, D-123). */
+        asset_ids?: number[];
+        /** #397: distinct billing groups of the linked assets. */
+        group_ids?: number[];
+        /** #397: editable group-name suggestion from the printed receipt + period. */
+        suggested_group_name?: string;
     };
     positions: EaDocumentPosition[];
 }
 
 export interface EaDocumentPositionPayload {
-    name: string;
+    /** #397: set = partial amount on an existing asset (its cost stays unchanged); unset = create a new asset. */
+    asset_id?: number | null;
+    name?: string | null;
     amount_cents: number;
-    business_share: number;
-    useful_life_years: number;
+    business_share?: number;
+    useful_life_years?: number;
     method?: 'linear' | 'degressive';
     label?: string | null;
     ordinal?: number | null;
@@ -775,7 +785,18 @@ export interface EaDocumentPositionPayload {
 
 export interface EaDocumentPositionsPayload {
     total_cents?: number | null;
+    /** #397: create a new billing group for all position assets in the same atomic step. */
+    group_name?: string | null;
+    group_business_share?: number | null;
     positions: EaDocumentPositionPayload[];
+}
+
+/** #397 (n→n): several receipts into one billing group, atomically. */
+export interface EaDocumentsGroupPayload {
+    document_ids: number[];
+    group_id?: number | null;
+    group_name?: string | null;
+    group_business_share?: number | null;
 }
 
 /** `GET/POST /ea/hours` — time is always whole minutes. */
@@ -2052,6 +2073,19 @@ export async function createEaDocumentPositions(
 export async function deleteEaDocumentPosition(positionId: number): Promise<void> {
     await apiMutate(`/api/management/ea/documents/positions/${positionId}`, 'DELETE');
     await revalidateEa();
+}
+
+/** #397 (n→n): put several receipts into one billing group in a single atomic step. */
+export async function assignEaDocumentsToGroup(
+    payload: EaDocumentsGroupPayload,
+): Promise<{group: EaAssetGroup | null}> {
+    const result = await apiMutate<{group: EaAssetGroup | null}>(
+        '/api/management/ea/documents/group',
+        'PUT',
+        payload,
+    );
+    await revalidateEa();
+    return result;
 }
 
 /** #59 MERGE: put a receipt into one existing billing group; `null` detaches it. */

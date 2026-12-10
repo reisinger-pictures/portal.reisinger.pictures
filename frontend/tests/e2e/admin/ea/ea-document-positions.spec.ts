@@ -431,4 +431,108 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
             .toHaveText('Der Beleg wurde aus der Gruppe gelöst.');
         expect(groupWrites).toEqual([groupId, null]);
     });
+
+    /** #397 (1→n + Gruppe): Split und neue Gruppe in einem Speichern; der
+     *  Gruppenname wird aus dem Beleg vorgeschlagen und bleibt editierbar. */
+    test('ein Beleg wird in zwei Positionen als neue Gruppe angelegt', {tag: ['@feature:ea-document-positions']}, async ({page}) => {
+        const headers = await login(page);
+        const suffix = Date.now();
+        const receipt = `SplitGruppe-${suffix}`;
+        const doc = await upload(page, headers, receipt, PNG_A);
+        const groupName = `E2E-Set-${suffix}`;
+
+        const main = await openBelege(page);
+        const cell = await openPositions(main, doc.id);
+        await cell.locator('input[name="totalCents"]').fill('3.000,00');
+        await fillPosition(cell, 0, {name: `Body-${suffix}`, amountEuro: '2.000,00', businessShare: '100', usefulLifeYears: '3'});
+        await cell.getByRole('button', {name: 'Position hinzufügen'}).click();
+        await fillPosition(cell, 1, {name: `Optik-${suffix}`, amountEuro: '1.000,00', businessShare: '90', usefulLifeYears: '3'});
+
+        await cell.getByRole('checkbox', {name: /Diese Güter als neue Gruppe zusammenfassen/}).check();
+        const nameInput = cell.getByRole('textbox', {name: 'Gruppenname'});
+        // Suggestion: printed receipt number + period — then edited by the user.
+        await expect(nameInput).toHaveValue(`${receipt} 2026-03`);
+        await nameInput.fill(groupName);
+        await cell.getByRole('combobox', {name: 'Betriebsanteil der Gruppe'}).selectOption('60');
+        await expect(cell.getByTestId('ea-document-positions-remainder'))
+            .toContainText('vollständig aufgeteilt');
+
+        const submitted = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && new URL(response.url()).pathname === `/api/management/ea/documents/${doc.id}/positions`, {timeout: 20_000});
+        await cell.getByRole('button', {name: 'Auf Anlagegüter aufteilen'}).click();
+        expect((await submitted).status()).toBe(201);
+        await expect(rowStatus(cell)).toContainText(`als Gruppe „${groupName}“ angelegt`);
+        await closePositions(main);
+
+        const groupsResponse = await page.request.get('/api/management/ea/asset-groups', {headers});
+        expect(groupsResponse.ok()).toBe(true);
+        const matched = (await groupsResponse.json() as {
+            groups: Array<{id: number; name: string; business_share: number; assets: Array<{name: string}>}>;
+        }).groups.find((entry) => entry.name === groupName);
+        if (!matched) throw new Error(`group ${groupName} is missing from GET /api/management/ea/asset-groups`);
+        expect(matched.business_share).toBe(60);
+        expect(matched.assets.map((asset) => asset.name).sort())
+            .toEqual([`Body-${suffix}`, `Optik-${suffix}`].sort());
+    });
+
+    /** #397 (Teilbetrag, n→1 aufs Gut): ein Beleg mit 1.200,00 € auf ein
+     *  bestehendes Gut über 5.000,00 € — Gutkosten bleiben, Rest 1.800,00 €. */
+    test('ein Teilbetrag wird auf ein bestehendes Anlagegut gebucht', {tag: ['@feature:ea-document-positions']}, async ({page}) => {
+        const headers = await login(page);
+        const suffix = Date.now();
+        const assetName = `Bestandskamera-${suffix}`;
+        const created = await page.request.post('/api/management/ea/assets', {
+            headers,
+            data: {
+                name: assetName,
+                supplier: 'Lieferant',
+                purchase_date: '2026-01-15',
+                cost_cents: 500000,
+                useful_life_years: 3,
+                business_share: 100,
+                method: 'linear',
+            },
+        });
+        expect(created.status(), await created.text()).toBe(201);
+        const assetId = (await created.json() as {asset: {id: number}}).asset.id;
+
+        const doc = await upload(page, headers, `Teilbetrag-${suffix}`, PNG_B);
+        const main = await openBelege(page);
+        const cell = await openPositions(main, doc.id);
+
+        const existing = cell.locator('select[name="positions.0.assetId"]');
+        await existing.selectOption(String(assetId));
+        await expect(cell.getByTestId('ea-document-position-0-existing-hint'))
+            .toContainText('Anschaffungswert des bestehenden Guts bleibt unverändert');
+        await expect(cell.locator('input[name="positions.0.name"]')).toHaveCount(0);
+
+        await cell.locator('input[name="totalCents"]').fill('3.000,00');
+        await cell.locator('input[name="positions.0.amountCents"]').fill('1.200,00');
+        await expect(cell.getByTestId('ea-document-positions-remainder'))
+            .toContainText('Offen: 1.800,00');
+
+        const submitted = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && new URL(response.url()).pathname === `/api/management/ea/documents/${doc.id}/positions`, {timeout: 20_000});
+        await cell.getByRole('button', {name: 'Auf Anlagegüter aufteilen'}).click();
+        expect((await submitted).status()).toBe(201);
+        await closePositions(main);
+
+        const positionsResponse = await page.request.get(`/api/management/ea/documents/${doc.id}/positions`, {headers});
+        expect(positionsResponse.ok()).toBe(true);
+        const payload = await positionsResponse.json() as PositionsResponse & {
+            document: PositionsResponse['document'] & {asset_ids: number[]};
+        };
+        expect(payload.positions).toHaveLength(1);
+        expect(payload.positions[0]).toMatchObject({asset_id: assetId, amount_cents: 120000});
+        expect(payload.document.remaining_cents).toBe(180000);
+
+        const assetsResponse = await page.request.get('/api/management/ea/assets', {headers});
+        const assets = (await assetsResponse.json() as {
+            assets: Array<{id: number; cost_cents: number}>;
+        }).assets;
+        // The confirmed acquisition cost is the manual value, not the partial amount.
+        expect(assets.find((asset) => asset.id === assetId)?.cost_cents).toBe(500000);
+    });
 });

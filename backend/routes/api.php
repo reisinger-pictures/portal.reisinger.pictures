@@ -467,6 +467,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/documents/{id}/positions', [EaDocumentPositionController::class, 'index'])->name('api.management.ea.documents.positions.index');
     Route::post('/management/ea/documents/{id}/positions', [EaDocumentPositionController::class, 'store'])->name('api.management.ea.documents.positions.store');
     Route::put('/management/ea/documents/{id}/group', [EaDocumentPositionController::class, 'assignGroup'])->name('api.management.ea.documents.group');
+    // #397 (n→n): mehrere Belege atomar einer (bestehenden oder neuen) Gruppe zuordnen.
+    Route::put('/management/ea/documents/group', [EaDocumentPositionController::class, 'assignDocumentsGroup'])->name('api.management.ea.documents.group-batch');
     // Berichtigungs-PDFs: unsigned erzeugen, extern signieren, mit Inhaltsbindung
     // wieder einliefern. Content-Identity, keine QES (kein CMS/PAdES, kein pdfsig).
     Route::post('/management/ea/documents/corrections', [EaDocumentController::class, 'createCorrection'])->name('api.management.ea.documents.corrections');

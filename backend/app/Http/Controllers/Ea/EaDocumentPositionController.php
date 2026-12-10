@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Ea;
 use App\Ea\Domain\DepreciationCalculator;
 use App\Exceptions\EaDocumentPositionException;
 use App\Http\Controllers\Controller;
+use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
@@ -16,6 +17,7 @@ use App\Support\BrandRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * EAR · Beleg-Positionen, Split und Merge (Portal #59, D-90).
@@ -41,15 +43,38 @@ class EaDocumentPositionController extends Controller
     public function store(Request $request, int $id): JsonResponse
     {
         $document = EaDocument::forCurrentBrand()->findOrFail($id);
+
+        // #397: ein fremdes bestehendes Gut ist ein 404 (wie fremde Gruppen
+        // unten); ein unbekanntes Gut fängt die brand-scoped Existenzregel.
+        $rawPositions = $request->input('positions');
+        if (is_array($rawPositions)) {
+            foreach ($rawPositions as $rawPosition) {
+                $rawAssetId = is_array($rawPosition) ? ($rawPosition['asset_id'] ?? null) : null;
+                if (is_int($rawAssetId) || (is_string($rawAssetId) && ctype_digit($rawAssetId))) {
+                    if (EaAsset::whereKey((int) $rawAssetId)->where('brand', '!=', BrandRegistry::currentId())->exists()) {
+                        abort(404);
+                    }
+                }
+            }
+        }
+
         $data = $request->validate([
             'total_cents' => 'nullable|integer|min:0',
+            // #397: die neue Gruppe entsteht atomar mit dem Split (Name+Anteil);
+            // der Dienst prüft die Vollständigkeit mit deutscher Meldung.
+            'group_name' => 'nullable|string|max:190',
+            'group_business_share' => 'nullable|integer|min:0|max:100|multiple_of:5',
             'positions' => 'required|array|min:1',
-            'positions.*.name' => 'required|string|max:190',
+            // #397: `asset_id` = Teilbetrag auf ein bestehendes Gut; dann sind
+            // Name/Anteil/Lebensdauer/Methode entbehrlich (der Dienst prüft
+            // die neue-Gut-Felder fail-closed mit deutscher Meldung).
+            'positions.*.asset_id' => ['nullable', 'integer', 'min:1', Rule::exists('ea_assets', 'id')->where('brand', BrandRegistry::currentId())],
+            'positions.*.name' => 'nullable|string|max:190',
             'positions.*.label' => 'nullable|string|max:190',
             'positions.*.amount_cents' => 'required|integer|min:1',
-            'positions.*.business_share' => 'required|integer|min:0|max:100|multiple_of:5',
-            'positions.*.useful_life_years' => 'required|integer|min:1|max:50',
-            'positions.*.method' => ['required', Rule::in([
+            'positions.*.business_share' => 'nullable|integer|min:0|max:100|multiple_of:5',
+            'positions.*.useful_life_years' => 'nullable|integer|min:1|max:50',
+            'positions.*.method' => ['nullable', Rule::in([
                 DepreciationCalculator::METHOD_LINEAR,
                 DepreciationCalculator::METHOD_DEGRESSIVE,
             ])],
@@ -66,10 +91,19 @@ class EaDocumentPositionController extends Controller
                 throw new EaDocumentPositionException(EaDocumentPositionException::LINKED_DOCUMENT_MESSAGE);
             }
 
+            $groupSpec = null;
+            if (($data['group_name'] ?? null) !== null || ($data['group_business_share'] ?? null) !== null) {
+                $groupSpec = [
+                    'name' => $data['group_name'] ?? null,
+                    'business_share' => $data['group_business_share'] ?? null,
+                ];
+            }
+
             $this->service->createPositions(
                 $document,
                 $data['positions'],
                 isset($data['total_cents']) ? (int) $data['total_cents'] : null,
+                $groupSpec,
             );
         } catch (EaDocumentPositionException $exception) {
             return response()->json(['error' => $exception->getMessage()], 422);
@@ -96,6 +130,65 @@ class EaDocumentPositionController extends Controller
         $this->service->deletePosition($positionId);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * #397 (n→n): mehrere Belege in einem Schritt einer Gruppe zuordnen —
+     * bestehend, neu angelegt oder lösen (`group_id: null`). Atomar: ein
+     * fehlerhafter Beleg lässt keinen Teilzustand zurück.
+     */
+    public function assignDocumentsGroup(Request $request): JsonResponse
+    {
+        // Fremde Gruppe → 404 vor der Validierung (wie bei assignGroup).
+        $rawGroupId = $request->input('group_id');
+        if (is_int($rawGroupId) || (is_string($rawGroupId) && ctype_digit($rawGroupId))) {
+            if (EaAssetGroup::whereKey((int) $rawGroupId)->where('brand', '!=', BrandRegistry::currentId())->exists()) {
+                abort(404);
+            }
+        }
+
+        $data = $request->validate([
+            'document_ids' => 'required|array|min:1|max:50',
+            'document_ids.*' => 'integer|distinct',
+            'group_id' => ['nullable', 'integer', Rule::exists('ea_asset_groups', 'id')->where('brand', BrandRegistry::currentId())],
+            'group_name' => 'nullable|string|max:190',
+            'group_business_share' => 'nullable|integer|min:0|max:100|multiple_of:5',
+        ]);
+
+        $hasGroupKey = array_key_exists('group_id', $request->input());
+        $hasNewGroup = ($data['group_name'] ?? null) !== null || ($data['group_business_share'] ?? null) !== null;
+        if ($hasNewGroup && $hasGroupKey && ($data['group_id'] ?? null) !== null) {
+            throw ValidationException::withMessages(['group' => 'Bitte wählen Sie entweder eine bestehende Gruppe oder eine neue Gruppe — nicht beides.']);
+        }
+        if (! $hasNewGroup && ! $hasGroupKey) {
+            throw ValidationException::withMessages(['group' => 'Bitte wählen Sie eine Gruppe oder geben Sie Name und Betriebsanteil einer neuen Gruppe an.']);
+        }
+
+        $documents = array_map(
+            static fn (mixed $documentId): EaDocument => EaDocument::forCurrentBrand()->findOrFail($documentId),
+            $data['document_ids'],
+        );
+
+        try {
+            $group = $this->service->assignDocumentsToGroup(
+                $documents,
+                $hasNewGroup ? null : (isset($data['group_id']) ? (int) $data['group_id'] : null),
+                $hasNewGroup ? [
+                    'name' => $data['group_name'] ?? null,
+                    'business_share' => $data['group_business_share'] ?? null,
+                ] : null,
+            );
+        } catch (EaDocumentPositionException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 422);
+        }
+
+        return response()->json([
+            'group' => $group === null ? null : $this->groups->serialize($group->refresh()),
+            'documents' => array_map(
+                fn (EaDocument $document): array => $this->service->serializeDocument($document->refresh()),
+                $documents,
+            ),
+        ]);
     }
 
     public function assignGroup(Request $request, int $id): JsonResponse

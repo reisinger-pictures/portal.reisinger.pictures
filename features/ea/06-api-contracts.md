@@ -1456,29 +1456,60 @@ bleiben an den einzelnen Gütern. Eine Zuordnung mit gebuchtem Jahr wird mit
 `GR-<group id>`; private Gruppen erzeugen **einen** Beleg der Nutzungseinlage je Jahr
 (`EBG-<group id>-<year>` historisch, `NE-<year>-<nnn>` für neue Zeilen). Alle Beträge sind ganze Cent.
 
-### Beleg-Positionen (Portal #59, D-90)
+### Beleg-Positionen (Portal #59/D-90, #397)
 
 `GET/POST /ea/documents/{id}/positions`,
-`DELETE /ea/documents/positions/{positionId}` und
-`PUT /ea/documents/{id}/group` (`{group_id: number|null}`) bilden die beiden
-Richtungen derselben Verknüpfung. Eine Position ist eine angereicherte Zeile
+`DELETE /ea/documents/positions/{positionId}`,
+`PUT /ea/documents/{id}/group` (`{group_id: number|null}`) und
+`PUT /ea/documents/group` (s. u.) bilden die beiden Richtungen derselben
+Verknüpfung. Eine Position ist eine angereicherte Zeile
 der bestehenden Pivot `ea_asset_documents` mit `id`, `asset_id`,
-`asset_name`, `label`, `amount_cents` und `ordinal`. Der Dokumenteintrag
-liefert zusätzlich `total_cents` (nullable), `allocated_cents` und
-`remaining_cents` (nullable). Das Splitten legt je Position ein eigenes
-Anlagegut mit eigener AfA und eigener Entnahme/Beleg der Nutzungseinlage an, solange es nicht
-gruppiert ist; ein gesetzter Belegbetrag darf nicht überschritten werden
-(sonst 422), ein Restbetrag bleibt erlaubt. Ein zweiter Split desselben Belegs
+`asset_name`, `asset_group_id`, `label`, `amount_cents` und `ordinal`. Der
+Dokumenteintrag liefert zusätzlich `total_cents` (nullable),
+`allocated_cents`, `remaining_cents` (nullable), `asset_ids` (alle
+verknüpften Güter — dieselbe Datei an mehreren Gütern bleibt sichtbar,
+D-123), `group_ids` und `suggested_group_name` (editierbarer Vorschlag aus
+gedruckter Rechnungsnummer/Dateiname plus Zeitraum). Alle Beträge sind die
+vom Beleg ausgewiesenen **Bruttobeträge** in ganzen Cent (Brutto-Grundregel
+für die gesamte Eingaben-/Ausgabenrechnung, #397); ein Netto-Splitting gibt
+es nicht.
+
+Das Splitten legt je Position ohne `asset_id` ein eigenes Anlagegut mit
+eigener AfA und eigener Entnahme/Beleg der Nutzungseinlage an, solange es nicht
+gruppiert ist. Mit `asset_id` (bestehendes Gut desselben Brands) ist die
+Position ein **Teilbetrag** auf den Stamm (D-85): Name, Anteil, Nutzungsdauer
+und Methode entfallen, der manuell bestätigte Anschaffungswert und Plan des
+Guts bleiben unverändert. Dasselbe Gut zweimal in einem Split → deutsche 422;
+ein fremdes Gut → 404, ein unbekanntes → 422. Optional erzeugen
+`group_name` + `group_business_share` (beide oder keines, sonst deutsche 422)
+im **selben Schritt und derselben Transaktion** eine neue Gruppe für alle
+Positionsgüter (atomar: schlägt die Gruppenbildung fehl — z. B. gebuchtes
+Jahr —, hinterlässt der Split weder Güter noch Gruppe noch Pivot-Zeilen);
+der Gruppenanteil gilt danach für alle Mitglieder (D-89), der Scope folgt
+der 50-%-Grenze. Ein gesetzter Belegbetrag darf nicht überschritten werden
+(sonst 422), ein Restbetrag bleibt erlaubt und wird als `remaining_cents`
+ausgeliefert. Ein zweiter Split desselben Belegs
 wird mit 422 abgewiesen. Zusätzlich verweigert `POST /ea/documents/{id}/positions`
 mit 422 und deutscher Meldung, sobald eine Buchung desselben Brands über die
 (gekürzte) Belegnummer des Belegs auf diesen verweist — dieselbe brand-scoped
 Referenz, aus der `GET /ea/documents` `linked_entry_ids` ableitet; Belege ohne
 Belegnummer bleiben teilbar ([Issue #261](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/261)).
+Eine signierte Monatsbericht-PDF (`Monatsbericht-<Jahr>-<MM>` bzw. Altname
+`Berichtigung-monthly-<Jahr>-<MM>` mit gespeicherter signierter Fassung)
+wird mit deutscher 422 abgewiesen und nie zum Anlagegut (#397/#398).
 Das Löschen einer Position entfernt nur die
 Verknüpfung, nicht das Gut und seine Buchung. Die Gruppenzuordnung fasst alle
 mit dem Beleg verknüpften Güter in einer bestehenden Gruppe zusammen (eine
 Abrechnungseinheit je D-89) und stellt beim Lösen die Einzelabrechnung wieder
-her. `GET /ea/documents` liefert dieselben Zusatzfelder je Beleg;
+her. `PUT /ea/documents/group` mit `{document_ids: int[1..50] distinct,
+group_id?: int|null}` **oder** `{group_name, group_business_share}` fasst
+alle Güter aller Belege atomar in einer bestehenden bzw. neu angelegten
+Gruppe zusammen (`group_id: null` löst); ohne verknüpftes Gut oder mit einer
+signierten Monats-PDF antwortet er mit deutscher 422 und ohne Teilzustand,
+eine fremde Beleg-/Gruppen-ID mit 404. Antwort
+`{group: <Gruppe>|null, documents: [<Positions-Sicht je Beleg>]}`; der
+Monats-Guard markiert die Monate aller gewählten Belege dirty (D-136).
+`GET /ea/documents` liefert dieselben Zusatzfelder je Beleg;
 `GET /ea/asset-groups` ergänzt `document_ids` und `documents`, abgeleitet aus
 den verknüpften Gütern. Alle Abfragen sind brand-scoped (fremder Brand → 404),
 alle Beträge ganze Cent.

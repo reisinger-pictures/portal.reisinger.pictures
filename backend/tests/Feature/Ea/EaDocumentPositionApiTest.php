@@ -10,9 +10,11 @@ use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroup;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Services\Ea\EaAssetCreationService;
 use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaEntnahmeService;
+use App\Models\EaMonthlyReport;
 use App\Support\BrandRegistry;
 use Illuminate\Testing\TestResponse;
 
@@ -359,6 +361,294 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         }
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('receipt_no', 'R-DETACH')->where('kind_type', 'Entnahme')->count());
+    }
+
+    // ——— #397: Splitting/Gruppen aus Belegen (1→n, n→1, n→n, Teilbeträge) ———
+
+    public function test_split_into_a_new_group_is_atomic_and_the_group_share_applies_to_all_members(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->document('R-397-GROUP', 300000);
+
+        $response = $this->splitWithGroup($token, $document, [
+            $this->position('Kamera', 200000, 100),
+            $this->position('Objektiv', 100000, 90),
+        ], 'Kamera-Set 2026', 60)->assertCreated()
+            ->assertJsonPath('document.allocated_cents', 300000)
+            ->assertJsonPath('document.remaining_cents', 0)
+            ->assertJsonPath('document.suggested_group_name', 'R-397-GROUP 2026-05');
+
+        $assets = EaAsset::forCurrentBrand()->orderBy('id')->get();
+        $this->assertCount(2, $assets);
+        $groupId = (int) $assets->first()->ea_asset_group_id;
+        $this->assertGreaterThan(0, $groupId);
+        $this->assertSame([$groupId], $response->json('document.group_ids'));
+        $this->assertSame('Kamera-Set 2026', EaAssetGroup::findOrFail($groupId)->name);
+        $this->assertSame(60, (int) EaAssetGroup::findOrFail($groupId)->business_share);
+
+        foreach ($assets as $asset) {
+            // D-89: der Gruppenanteil (60 %) gilt für alle Mitglieder,
+            // unabhängig vom Anteil der Einzelposition.
+            $this->assertSame($groupId, (int) $asset->fresh()->ea_asset_group_id);
+            $this->assertSame(60, $asset->fresh()->effectiveBusinessShare());
+            $this->assertSame('business', $asset->fresh()->resolvedScope());
+        }
+        $this->assertSame([200000, 100000], $assets->fresh()->pluck('cost_cents')->map(static fn (mixed $c): int => (int) $c)->all());
+
+        // Eine Abrechnungseinheit: genau eine Entnahme über die Summe.
+        $entnahmen = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->get();
+        $this->assertCount(1, $entnahmen);
+        $this->assertSame('GR-'.$groupId, $entnahmen->first()->receipt_no);
+        $this->assertSame(120000, (int) $entnahmen->first()->amount_cents);
+    }
+
+    public function test_split_group_with_a_booked_existing_asset_rolls_back_everything(): void
+    {
+        $token = $this->tokenFor();
+        $source = $this->document('R-397-SOURCE', 100000);
+        $this->split($token, $source, [$this->position('Gebucht', 100000, 100)])->assertCreated();
+        $booked = EaAsset::forCurrentBrand()->firstOrFail();
+        $booked->years()->first()->update(['status' => 'booked']);
+
+        $document = $this->document('R-397-ROLLBACK', 150000);
+        $this->splitWithGroup($token, $document, [
+            $this->existingPosition((int) $booked->id, 50000),
+            $this->position('Neu', 100000, 100),
+        ], 'Rollback-Set', 60)
+            ->assertUnprocessable()
+            ->assertJsonPath('error', EaDocumentPositionException::BOOKED_MESSAGE);
+
+        // Atomar: kein neues Gut, keine neue Gruppe, keine Pivot-Zeile.
+        $this->assertSame(1, EaAsset::forCurrentBrand()->count());
+        $this->assertSame(0, EaAssetGroup::forCurrentBrand()->where('name', 'Rollback-Set')->count());
+        $this->assertSame(0, EaAssetDocument::forCurrentBrand()->where('ea_document_id', $document->id)->count());
+        $this->assertSame(150000, (int) $document->fresh()->total_cents);
+    }
+
+    public function test_partial_amounts_on_one_existing_asset_from_two_documents_keep_its_cost(): void
+    {
+        $token = $this->tokenFor();
+        $source = $this->document('R-397-ASSET', 500000);
+        $this->split($token, $source, [$this->position('Kamera', 500000, 100)])->assertCreated();
+        $asset = EaAsset::forCurrentBrand()->firstOrFail();
+
+        // n→1 auf ein Gut: Anzahlung als Teilbetrag, Restrechnung als zweiter
+        // Beleg auf dasselbe Gut. Der Anschaffungswert bleibt manuell bestätigt.
+        $downPayment = $this->document('R-397-ANZAHLUNG', 120000);
+        $this->split($token, $downPayment, [$this->existingPosition((int) $asset->id, 120000)])
+            ->assertCreated()
+            ->assertJsonPath('document.allocated_cents', 120000)
+            ->assertJsonPath('document.remaining_cents', 0);
+
+        $finalInvoice = $this->document('R-397-REST', 300000);
+        $this->split($token, $finalInvoice, [$this->existingPosition((int) $asset->id, 180000)])
+            ->assertCreated()
+            ->assertJsonPath('document.allocated_cents', 180000)
+            ->assertJsonPath('document.remaining_cents', 120000);
+
+        $this->assertSame(1, EaAsset::forCurrentBrand()->count());
+        $this->assertSame(500000, (int) $asset->fresh()->cost_cents);
+        $this->assertSame(3, EaAssetDocument::forCurrentBrand()->where('ea_asset_id', $asset->id)->count());
+    }
+
+    public function test_existing_asset_position_over_allocation_is_refused(): void
+    {
+        $token = $this->tokenFor();
+        $source = $this->document('R-397-OVER-SRC', 500000);
+        $this->split($token, $source, [$this->position('Kamera', 500000, 100)])->assertCreated();
+        $asset = EaAsset::forCurrentBrand()->firstOrFail();
+
+        $document = $this->document('R-397-OVER', 100000);
+        $this->split($token, $document, [$this->existingPosition((int) $asset->id, 100001)])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Die Summe der Positionen darf den Belegbetrag nicht überschreiten.');
+
+        $this->assertSame(1, EaAsset::forCurrentBrand()->count());
+        $this->assertSame(0, EaAssetDocument::forCurrentBrand()->where('ea_document_id', $document->id)->count());
+    }
+
+    public function test_duplicate_existing_asset_position_is_refused(): void
+    {
+        $token = $this->tokenFor();
+        $source = $this->document('R-397-DUP-SRC', 500000);
+        $this->split($token, $source, [$this->position('Kamera', 500000, 100)])->assertCreated();
+        $asset = EaAsset::forCurrentBrand()->firstOrFail();
+
+        $document = $this->document('R-397-DUP', 100000);
+        $this->split($token, $document, [
+            $this->existingPosition((int) $asset->id, 40000),
+            $this->existingPosition((int) $asset->id, 40000),
+        ])->assertUnprocessable()
+            ->assertJsonPath('error', EaDocumentPositionException::DUPLICATE_ASSET_POSITION_MESSAGE);
+
+        $this->assertSame(1, EaAsset::forCurrentBrand()->where('name', 'Kamera')->count());
+        $this->assertSame(0, EaAssetDocument::forCurrentBrand()->where('ea_document_id', $document->id)->count());
+    }
+
+    public function test_foreign_existing_asset_is_not_found_and_unknown_is_unprocessable(): void
+    {
+        $token = $this->tokenFor();
+        $foreignAsset = app(EaAssetCreationService::class)->create([
+            'brand' => self::OTHER_BRAND,
+            'name' => 'Fremdgut',
+            'supplier_invoice_no' => null,
+            'supplier' => 'Fremd',
+            'purchase_date' => '2026-05-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+            'degressive_rate' => null,
+            'ea_asset_group_id' => null,
+        ], null);
+
+        $document = $this->document('R-397-FOREIGN-ASSET', 100000);
+        $this->split($token, $document, [$this->existingPosition((int) $foreignAsset->id, 100000)])
+            ->assertNotFound();
+        $this->split($token, $document, [$this->existingPosition(999999, 100000)])
+            ->assertUnprocessable();
+
+        $this->assertSame(0, EaAssetDocument::forCurrentBrand()->where('ea_document_id', $document->id)->count());
+        $this->assertSame(0, EaAsset::forCurrentBrand()->count());
+    }
+
+    public function test_signed_monthly_document_can_never_be_split_or_grouped(): void
+    {
+        $token = $this->tokenFor();
+        $signed = $this->signedMonthlyPdf(2026, 5);
+
+        $this->split($token, $signed, [$this->position('Kamera', 100000, 100)])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', EaDocumentPositionException::SIGNED_MONTHLY_MESSAGE);
+
+        $own = $this->document('R-397-OWN', 100000);
+        $this->split($token, $own, [$this->position('Objektiv', 100000, 100)])->assertCreated();
+        $asset = EaAsset::forCurrentBrand()->firstOrFail();
+
+        $this->batchGroup($token, [(int) $signed->id, (int) $own->id], [
+            'group_name' => 'Signed-Set', 'group_business_share' => 60,
+        ])->assertUnprocessable()
+            ->assertJsonPath('error', EaDocumentPositionException::SIGNED_MONTHLY_MESSAGE);
+
+        $this->assertSame(1, EaAsset::forCurrentBrand()->count());
+        $this->assertNull($asset->fresh()->ea_asset_group_id);
+        $this->assertSame(0, EaAssetGroup::forCurrentBrand()->where('name', 'Signed-Set')->count());
+    }
+
+    public function test_multiple_documents_form_a_new_private_group_atomically(): void
+    {
+        $token = $this->tokenFor();
+        $first = $this->document('R-397-N1', 240000);
+        $second = $this->document('R-397-N2', 60000);
+        $this->split($token, $first, [$this->position('Objektiv', 240000, 100)])->assertCreated();
+        $this->split($token, $second, [$this->position('Blende', 60000, 100)])->assertCreated();
+
+        $response = $this->batchGroup($token, [(int) $first->id, (int) $second->id], [
+            'group_name' => 'Gemeinsames Set', 'group_business_share' => 30,
+        ])->assertOk();
+
+        $groupId = (int) $response->json('group.id');
+        $this->assertSame('Gemeinsames Set', $response->json('group.name'));
+        $this->assertSame(
+            [$first->id, $second->id],
+            array_map(static fn (mixed $id): int => (int) $id, $response->json('group.document_ids')),
+        );
+        foreach (EaAsset::forCurrentBrand()->get() as $asset) {
+            // Gruppenanteil 30 % gilt für alle; scope folgt der 50-%-Grenze.
+            $this->assertSame($groupId, (int) $asset->fresh()->ea_asset_group_id);
+            $this->assertSame(30, $asset->fresh()->effectiveBusinessShare());
+            $this->assertSame('nutzungseinlage', $asset->fresh()->resolvedScope());
+        }
+        $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
+    }
+
+    public function test_batch_group_with_a_booked_asset_rolls_back_without_a_new_group(): void
+    {
+        $token = $this->tokenFor();
+        $first = $this->document('R-397-B1', 100000);
+        $second = $this->document('R-397-B2', 100000);
+        $this->split($token, $first, [$this->position('Gut A', 100000, 100)])->assertCreated();
+        $this->split($token, $second, [$this->position('Gut B', 100000, 100)])->assertCreated();
+        EaAsset::forCurrentBrand()->where('name', 'Gut B')->firstOrFail()
+            ->years()->first()->update(['status' => 'booked']);
+
+        $this->batchGroup($token, [(int) $first->id, (int) $second->id], [
+            'group_name' => 'Atomares Nein', 'group_business_share' => 60,
+        ])->assertUnprocessable()
+            ->assertJsonPath('error', EaDocumentPositionException::BOOKED_MESSAGE);
+
+        $this->assertSame(0, EaAssetGroup::forCurrentBrand()->where('name', 'Atomares Nein')->count());
+        $this->assertSame(0, EaAsset::forCurrentBrand()->whereNotNull('ea_asset_group_id')->count());
+    }
+
+    public function test_batch_group_with_a_foreign_document_is_not_found_and_creates_nothing(): void
+    {
+        $token = $this->tokenFor();
+        $own = $this->document('R-397-OWN2', 100000);
+        $foreign = $this->document('R-397-FOREIGN2', 100000, 2026, self::OTHER_BRAND);
+        $this->split($token, $own, [$this->position('Eigen', 100000, 100)])->assertCreated();
+
+        $this->batchGroup($token, [(int) $own->id, (int) $foreign->id], [
+            'group_name' => 'Fremd-Set', 'group_business_share' => 60,
+        ])->assertNotFound();
+
+        $this->assertSame(0, EaAssetGroup::forCurrentBrand()->where('name', 'Fremd-Set')->count());
+        $this->assertNull(EaAsset::forCurrentBrand()->firstOrFail()->fresh()->ea_asset_group_id);
+    }
+
+    public function test_split_in_a_closed_month_is_allowed_and_marks_the_month_dirty(): void
+    {
+        $token = $this->tokenFor();
+        $this->signedMonthlyPdf(2026, 5);
+        EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(), 'year' => 2026, 'month' => 5,
+            'status' => 'closed', 'closed_at' => now(),
+        ]);
+        $document = $this->document('R-397-DIRTY', 14901);
+
+        // Ganze Cent exakt: 149,00 € + 0,01 € = Belegbetrag, Rest 0.
+        $this->split($token, $document, [
+            $this->position('Klein A', 14900, 100),
+            $this->position('Klein B', 1, 100),
+        ])->assertCreated()
+            ->assertJsonPath('document.allocated_cents', 14901)
+            ->assertJsonPath('document.remaining_cents', 0);
+
+        // D-136: kein 422, der Monat wird stattdessen dirty markiert.
+        $this->assertSame('open', (string) EaMonthlyReport::forCurrentBrand()
+            ->where('year', 2026)->where('month', 5)->firstOrFail()->status);
+    }
+
+    /**
+     * @return array{asset_id: int, amount_cents: int, label: string}
+     */
+    private function existingPosition(int $assetId, int $cents): array
+    {
+        return ['asset_id' => $assetId, 'amount_cents' => $cents, 'label' => 'Teilbetrag'];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $positions
+     */
+    private function splitWithGroup(string $token, EaDocument $document, array $positions, string $groupName, int $groupShare): TestResponse
+    {
+        return $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/documents/'.$document->id.'/positions',
+            ['positions' => $positions, 'group_name' => $groupName, 'group_business_share' => $groupShare],
+        );
+    }
+
+    /**
+     * @param  list<int>  $documentIds
+     * @param  array<string, mixed>  $payload
+     */
+    private function batchGroup(string $token, array $documentIds, array $payload): TestResponse
+    {
+        return $this->withHeaders($this->bearer($token))->putJson(
+            '/api/management/ea/documents/group',
+            array_merge(['document_ids' => $documentIds], $payload),
+        );
     }
 
     private function document(?string $receiptNo, int $totalCents, int $year = 2026, ?string $brand = null): EaDocument

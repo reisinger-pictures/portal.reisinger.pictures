@@ -152,6 +152,11 @@ msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 #~ msgid "{0} (aktuell)"
 #~ msgstr "{0} (aktuell)"
 
+#. placeholder {0}: batchDocumentIds.length
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "{0} Belege ausgewählt"
+#~ msgstr "{0} Belege ausgewählt"
+
 #. placeholder {0}: results.filter((result) => result.ok).length
 #. placeholder {1}: results.filter((result) => !result.ok).length
 #: src/ui/management/components/UploadDropzone.tsx
@@ -206,6 +211,10 @@ msgstr "{assetName} · Stichtag und Begründung"
 msgid "{assetName} · Stichtag und Erlös"
 msgstr "{assetName} · Stichtag und Erlös"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "{batchDocumentCount} Belege ausgewählt"
+msgstr "{batchDocumentCount} Belege ausgewählt"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
 msgstr "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
@@ -213,6 +222,10 @@ msgstr "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "{changedShareCount} geändert"
 #~ msgstr "{changedShareCount} geändert"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "{count} Belege wurden der Gruppe „{groupName}“ zugeordnet."
+msgstr "{count} Belege wurden der Gruppe „{groupName}“ zugeordnet."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 msgid "{couponsLength} Coupon{couponsPlural} für diese Galerie"
@@ -2519,6 +2532,10 @@ msgstr "Beleg {documentLabel}"
 msgid "Beleg {linkedFileName} verknüpft."
 msgstr "Beleg {linkedFileName} verknüpft."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Beleg {name} für Gruppenzuordnung auswählen"
+msgstr "Beleg {name} für Gruppenzuordnung auswählen"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
 #~ msgstr "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
@@ -2718,6 +2735,10 @@ msgstr "Belege vorhanden"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belege werden geladen …"
 msgstr "Belege werden geladen …"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Belege zu Gruppe zusammenfassen"
+msgstr "Belege zu Gruppe zusammenfassen"
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
@@ -3010,6 +3031,10 @@ msgstr "Bestehende wird verwendet"
 msgid "Bestehende Zugänge"
 msgstr "Bestehende Zugänge"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Bestehendes Anlagegut"
+msgstr "Bestehendes Anlagegut"
+
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Bestellung"
 msgstr "Bestellung"
@@ -3221,6 +3246,10 @@ msgstr "Betriebsanteil ändern"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betriebsanteil Ausgabe (%)"
 msgstr "Betriebsanteil Ausgabe (%)"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Betriebsanteil der Gruppe"
+msgstr "Betriebsanteil der Gruppe"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Betriebsanteil der Gruppe ändern?"
@@ -3545,6 +3574,10 @@ msgstr "Bitte die AfA-Kategorie angeben"
 #~ msgid "Bitte die Rechnungsnummer angeben"
 #~ msgstr "Bitte die Rechnungsnummer angeben"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Bitte ein bestehendes Anlagegut auswählen oder ein neues anlegen"
+msgstr "Bitte ein bestehendes Anlagegut auswählen oder ein neues anlegen"
+
 #: src/logic/modelRegistration.ts
 msgid "Bitte ein Datum in der Vergangenheit angeben."
 msgstr "Bitte ein Datum in der Vergangenheit angeben."
@@ -3754,6 +3787,7 @@ msgid "Bitte einen Grund für die Korrektur angeben"
 msgstr "Bitte einen Grund für die Korrektur angeben"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Bitte einen Gruppennamen angeben"
 msgstr "Bitte einen Gruppennamen angeben"
 
@@ -4858,6 +4892,10 @@ msgstr "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekann
 msgid "Der angegebene Vertrag wurde nicht gefunden."
 msgstr "Der angegebene Vertrag wurde nicht gefunden."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs."
+msgstr "Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs."
+
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
@@ -4969,9 +5007,22 @@ msgstr "Der Beleg wurde der Gruppe zugeordnet."
 #~ msgid "Der Beleg wurde in {0} Positionen aufgeteilt."
 #~ msgstr "Der Beleg wurde in {0} Positionen aufgeteilt."
 
+#. placeholder {0}: values.groupName.trim()
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Der Beleg wurde in {count} Positionen aufgeteilt und als Gruppe „{0}“ angelegt."
+#~ msgstr "Der Beleg wurde in {count} Positionen aufgeteilt und als Gruppe „{0}“ angelegt."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Der Beleg wurde in {count} Positionen aufgeteilt und als Gruppe „{createdGroupName}“ angelegt."
+msgstr "Der Beleg wurde in {count} Positionen aufgeteilt und als Gruppe „{createdGroupName}“ angelegt."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Beleg wurde in {count} Positionen aufgeteilt."
 msgstr "Der Beleg wurde in {count} Positionen aufgeteilt."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Der Belegbetrag ist vollständig aufgeteilt."
+msgstr "Der Belegbetrag ist vollständig aufgeteilt."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Der Betrag gilt für Einnahme und Ausgabe."
@@ -5559,6 +5610,14 @@ msgstr "Die Begründung darf höchstens 2000 Zeichen lang sein"
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
 msgid "Die Begründung muss mindestens 10 Zeichen lang sein."
 msgstr "Die Begründung muss mindestens 10 Zeichen lang sein."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Die Belege konnten nicht zusammengefasst werden. Prüfen Sie die Auswahl und versuchen Sie es erneut."
+msgstr "Die Belege konnten nicht zusammengefasst werden. Prüfen Sie die Auswahl und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Die Belege wurden als neue Gruppe „{groupName}“ zusammengefasst."
+msgstr "Die Belege wurden als neue Gruppe „{groupName}“ zusammengefasst."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Belegliste konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
@@ -6299,6 +6358,10 @@ msgstr "Diese Einladung ist ungültig oder abgelaufen."
 msgid "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt kann nicht rückgängig gemacht werden!"
 msgstr "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt kann nicht rückgängig gemacht werden!"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Diese Güter als neue Gruppe zusammenfassen"
+msgstr "Diese Güter als neue Gruppe zusammenfassen"
+
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Diese Nummer wurde beim Generieren reserviert und ist fest."
 msgstr "Diese Nummer wurde beim Generieren reserviert und ist fest."
@@ -6777,6 +6840,10 @@ msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchu
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
 msgstr "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Ein bestehendes Anlagegut kann je Beleg nur eine Position haben"
+msgstr "Ein bestehendes Anlagegut kann je Beleg nur eine Position haben"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #~ msgid "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
@@ -8545,6 +8612,10 @@ msgstr "Für FTPS ist kein Verschlüsselungsmodus hinterlegt. Die Kamera kann FT
 msgid "Für Galerie:"
 msgstr "Für Galerie:"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Für Gruppe auswählen"
+msgstr "Für Gruppe auswählen"
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Für Hin-/Rückfahrt entfällt das Tagesgeld in jeder Zeile."
 msgstr "Für Hin-/Rückfahrt entfällt das Tagesgeld in jeder Zeile."
@@ -9066,6 +9137,10 @@ msgstr "Gruppe wählen"
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Gruppen"
 msgstr "Gruppen"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Gruppenname"
+msgstr "Gruppenname"
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -9734,8 +9809,8 @@ msgid "Jede Buchungsart hat einen eigenen Dialog. Wählen Sie zuerst, was Sie er
 msgstr "Jede Buchungsart hat einen eigenen Dialog. Wählen Sie zuerst, was Sie erfassen möchten."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer."
-msgstr "Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer."
+#~ msgid "Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer."
+#~ msgstr "Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Jede Zeile braucht eine Ausgaben-Art; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
@@ -11036,6 +11111,10 @@ msgstr "Mehr erfahren"
 msgid "Mehr laden"
 msgstr "Mehr laden"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Mehrere Belege zu einer Gruppe zusammenfassen"
+msgstr "Mehrere Belege zu einer Gruppe zusammenfassen"
+
 #: src/ui/ModelRegistrationView.tsx
 msgid "Mehrere Personen"
 msgstr "Mehrere Personen"
@@ -11814,6 +11893,10 @@ msgstr "Neue Einstellungen"
 msgid "Neue Galerie"
 msgstr "Neue Galerie"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Neue Gruppe anlegen"
+msgstr "Neue Gruppe anlegen"
+
 #: src/ui/components/GalleryGroupModal.tsx
 msgid "Neue Meta-Galerie erstellen"
 msgstr "Neue Meta-Galerie erstellen"
@@ -11829,6 +11912,10 @@ msgstr "Neue Organisation"
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Neue Organisation anlegen"
 msgstr "Neue Organisation anlegen"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Neue Positionen werden eigene Anlagegüter mit eigener Nutzungsdauer. Für ein bestehendes Gut wählen Sie es je Position aus — sein Anschaffungswert bleibt unverändert."
+msgstr "Neue Positionen werden eigene Anlagegüter mit eigener Nutzungsdauer. Für ein bestehendes Gut wählen Sie es je Position aus — sein Anschaffungswert bleibt unverändert."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Neue Rolle"
@@ -11918,6 +12005,10 @@ msgstr "Neuer Baustein"
 msgid "Neuer Eintrag"
 msgstr "Neuer Eintrag"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Neuer Gruppenname"
+msgstr "Neuer Gruppenname"
+
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 msgid "Neuer Katalog"
 msgstr "Neuer Katalog"
@@ -11953,6 +12044,10 @@ msgstr "Neuer Wareneingang"
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Neuer Zuschlag"
 msgstr "Neuer Zuschlag"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Neues Anlagegut anlegen"
+msgstr "Neues Anlagegut anlegen"
 
 #: src/ui/management/components/ShowOncePassword.tsx
 #: src/ui/management/ManagementFtpInbox.tsx
@@ -12611,6 +12706,15 @@ msgstr "Offen (Jeder Fotograf hat Zugriff)"
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Offen / Rechnung"
 msgstr "Offen / Rechnung"
+
+#. placeholder {0}: cents(liveRemainingCents)
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Offen: {0} — Teilbetrag: Der Rest des Belegs bleibt unzugeordnet."
+#~ msgstr "Offen: {0} — Teilbetrag: Der Rest des Belegs bleibt unzugeordnet."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Offen: {liveRemainingLabel} — Teilbetrag: Der Rest des Belegs bleibt unzugeordnet."
+msgstr "Offen: {liveRemainingLabel} — Teilbetrag: Der Rest des Belegs bleibt unzugeordnet."
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Offene Belege im Jahr {year}: {openDocuments}"
@@ -16261,6 +16365,10 @@ msgid "Wählen Sie einen Beleg aus oder legen Sie ihn hier ab. Die Vorschau ersc
 msgstr "Wählen Sie einen Beleg aus oder legen Sie ihn hier ab. Die Vorschau erscheint vor dem Speichern; hochgeladen wird erst mit „Buchung speichern\"."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Wählen Sie je Zeile die Belege aus und dann eine bestehende oder eine neue Gruppe. Alle verknüpften Güter werden in einem Schritt zugeordnet."
+msgstr "Wählen Sie je Zeile die Belege aus und dann eine bestehende oder eine neue Gruppe. Alle verknüpften Güter werden in einem Schritt zugeordnet."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Wählen Sie zuerst eine Datei aus. Die Belegnummer ist optional."
 #~ msgstr "Wählen Sie zuerst eine Datei aus. Die Belegnummer ist optional."
 
@@ -16866,6 +16974,10 @@ msgstr "Ziel-Galerie setzen, dann „Bilder Importieren\". Die Datei wird erst n
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Ziel-ID"
 msgstr "Ziel-ID"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Zielgruppe"
+msgstr "Zielgruppe"
 
 #: src/ui/management/FtpConnectionRows.tsx
 msgid "Zielordner"

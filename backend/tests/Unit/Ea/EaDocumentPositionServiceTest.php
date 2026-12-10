@@ -63,6 +63,24 @@ class EaDocumentPositionServiceTest extends TestCase
         ]);
     }
 
+    public function test_existing_asset_position_needs_no_new_asset_fields(): void
+    {
+        // #397: ein Teilbetrag auf ein bestehendes Gut trägt weder Name noch
+        // Anteil/Lebensdauer — nichts davon wird erfunden.
+        $validate = new ReflectionMethod(EaDocumentPositionService::class, 'validatePosition');
+        $validated = $validate->invoke($this->service(), [
+            'asset_id' => 7,
+            'amount_cents' => 120000,
+            'label' => 'Anzahlung',
+        ]);
+
+        $this->assertSame(7, $validated['asset_id']);
+        $this->assertNull($validated['name']);
+        $this->assertNull($validated['business_share']);
+        $this->assertNull($validated['useful_life_years']);
+        $this->assertSame(120000, $validated['amount_cents']);
+    }
+
     public function test_exact_allocation_leaves_no_remainder(): void
     {
         $totals = $this->service()->allocationTotals([

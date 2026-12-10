@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+    assignEaDocumentsToGroup,
     createEaDocumentPositions,
     deleteEaDocumentPosition,
     setEaDocumentGroup,
     uploadEaDocument,
     useEaAssetGroups,
+    useEaAssets,
     useEaDocuments,
+    type EaAsset,
     type EaAssetGroup,
     type EaDocument,
     type EaDocumentPosition,
@@ -21,6 +24,8 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         ...actual,
         useEaDocuments: vi.fn(),
         useEaAssetGroups: vi.fn(),
+        useEaAssets: vi.fn(),
+        assignEaDocumentsToGroup: vi.fn(),
         createEaDocumentPositions: vi.fn(),
         deleteEaDocumentPosition: vi.fn(),
         setEaDocumentGroup: vi.fn(),
@@ -76,9 +81,26 @@ const group = (overrides: Partial<EaAssetGroup> = {}): EaAssetGroup => ({
     ...overrides,
 });
 
-function setData(documents: EaDocument[], groups: EaAssetGroup[] = []) {
+const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
+    id: 7,
+    name: 'Kamera',
+    invoice_no: null,
+    supplier: 'Händler',
+    purchase_date: '2026-01-15',
+    cost_cents: 500000,
+    useful_life_years: 10,
+    business_share: 100,
+    method: 'linear',
+    degressive_rate: null,
+    status: 'active',
+    years: [],
+    ...overrides,
+});
+
+function setData(documents: EaDocument[], groups: EaAssetGroup[] = [], assets: EaAsset[] = []) {
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents}));
     vi.mocked(useEaAssetGroups).mockReturnValue(swrResult<ReturnType<typeof useEaAssetGroups>>({groups}));
+    vi.mocked(useEaAssets).mockReturnValue(swrResult<ReturnType<typeof useEaAssets>>({assets}));
 }
 
 function documentRow() {
@@ -159,7 +181,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         // #261: name and hint say that every position becomes its own asset.
         expect(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeDisabled();
         expect(within(dialog).getByTestId('ea-document-asset-split-hint'))
-            .toHaveTextContent('Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer.');
+            .toHaveTextContent('Neue Positionen werden eigene Anlagegüter mit eigener Nutzungsdauer.');
         expect(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'})).toBeRequired();
         expect(within(dialog).getByText('Noch keine Positionen erfasst.')).toBeVisible();
     });
@@ -391,6 +413,128 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         const {dialog} = await openPositions();
 
         expect(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeDisabled();
+    });
+
+    // #397: Teilbetrag auf ein bestehendes Gut — Kosten bleiben unverändert,
+    // der offene Rest des Belegs wird vor dem Speichern sichtbar gezeigt.
+    it('bucht einen Teilbetrag auf ein bestehendes Anlagegut und zeigt den Rest', async () => {
+        setData([document({positions: [], total_cents: 30000})], [], [asset()]);
+        vi.mocked(createEaDocumentPositions).mockResolvedValue({
+            document: {
+                id: 42, receipt_no: 'R-42', original_name: 'rechnung-42.pdf',
+                total_cents: 30000, allocated_cents: 12000, remaining_cents: 18000,
+            },
+        });
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        await user.selectOptions(within(dialog).getByRole('combobox', {name: 'Bestehendes Anlagegut'}), '7');
+        expect(within(dialog).getByTestId('ea-document-position-0-existing-hint'))
+            .toHaveTextContent('Anschaffungswert des bestehenden Guts bleibt unverändert');
+        // No new-asset fields are asked for an existing asset.
+        expect(within(dialog).queryByRole('textbox', {name: 'Name'})).not.toBeInTheDocument();
+        expect(within(dialog).queryByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'})).not.toBeInTheDocument();
+
+        await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '120,00');
+        expect(within(dialog).getByTestId('ea-document-positions-remainder'))
+            .toHaveTextContent('Offen: 180,00');
+        expect(within(dialog).getByTestId('ea-document-positions-remainder'))
+            .toHaveTextContent('Teilbetrag');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
+
+        expect(createEaDocumentPositions).toHaveBeenCalledWith(42, {
+            total_cents: null,
+            positions: [{asset_id: 7, amount_cents: 12000, label: null}],
+        });
+    });
+
+    // #397: a zero partial amount is never silently stored.
+    it('blockiert einen Betrag von null Euro auch auf einem bestehenden Gut', async () => {
+        setData([document({positions: [], total_cents: 30000})], [], [asset()]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        await user.selectOptions(within(dialog).getByRole('combobox', {name: 'Bestehendes Anlagegut'}), '7');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '0,00');
+
+        expect(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeDisabled();
+        expect(createEaDocumentPositions).not.toHaveBeenCalled();
+    });
+
+    // #397: split + new group in one save; the group name comes prefilled as
+    // an editable suggestion from the printed receipt and period.
+    it('legt alle Positionen als neue Gruppe mit editierbarem Namensvorschlag an', async () => {
+        setData([document({positions: [], total_cents: 30000})]);
+        vi.mocked(createEaDocumentPositions).mockResolvedValue({
+            document: {
+                id: 42, receipt_no: 'R-42', original_name: 'rechnung-42.pdf',
+                total_cents: 30000, allocated_cents: 30000, remaining_cents: 0,
+            },
+        });
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Position hinzufügen'}));
+        const names = within(dialog).getAllByRole('textbox', {name: 'Name'});
+        await user.type(names[0], 'Kamera');
+        await user.type(names[1], 'Objektiv');
+        const amounts = within(dialog).getAllByRole('textbox', {name: 'Betrag (€)'});
+        await user.type(amounts[0], '200,00');
+        await user.type(amounts[1], '100,00');
+        const years = within(dialog).getAllByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'});
+        await user.type(years[0], '3');
+        await user.type(years[1], '3');
+
+        await user.click(within(dialog).getByRole('checkbox', {name: /Diese Güter als neue Gruppe/}));
+        const groupName = within(dialog).getByRole('textbox', {name: 'Gruppenname'});
+        expect(groupName).toHaveValue('R-42 2026-01');
+        await user.clear(groupName);
+        await user.type(groupName, 'Mein Set');
+        await user.selectOptions(within(dialog).getByRole('combobox', {name: 'Betriebsanteil der Gruppe'}), '60');
+
+        expect(within(dialog).getByTestId('ea-document-positions-remainder'))
+            .toHaveTextContent('vollständig aufgeteilt');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
+
+        expect(createEaDocumentPositions).toHaveBeenCalledWith(42, expect.objectContaining({
+            group_name: 'Mein Set',
+            group_business_share: 60,
+        }));
+        expect(within(dialog).getByRole('status'))
+            .toHaveTextContent(/als Gruppe „Mein Set“ angelegt/);
+    });
+
+    // #397 (n→n): several receipts into one new group through the batch bar.
+    it('fasst mehrere Belege über die Auswahlzeile zu einer neuen Gruppe zusammen', async () => {
+        setData([
+            document({positions: []}),
+            document({id: 43, receipt_no: 'R-43', original_name: 'rechnung-43.pdf', positions: []}),
+        ]);
+        vi.mocked(assignEaDocumentsToGroup).mockResolvedValue({group: group({name: 'Neu-Set'})});
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const user = userEvent.setup();
+
+        await user.click(screen.getByTestId('ea-document-group-batch-42'));
+        await user.click(screen.getByTestId('ea-document-group-batch-43'));
+        expect(screen.getByTestId('ea-documents-group-batch-count')).toHaveTextContent('2 Belege ausgewählt');
+
+        await user.selectOptions(screen.getByTestId('ea-documents-group-batch-select'), '__new__');
+        await user.type(screen.getByTestId('ea-documents-group-batch-name'), 'Neu-Set');
+        await user.click(screen.getByTestId('ea-documents-group-batch-submit'));
+
+        expect(assignEaDocumentsToGroup).toHaveBeenCalledWith({
+            document_ids: [42, 43],
+            group_name: 'Neu-Set',
+            group_business_share: 100,
+        });
+        expect(screen.getByTestId('ea-documents-group-batch-status'))
+            .toHaveTextContent(/als neue Gruppe „Neu-Set“ zusammengefasst/);
     });
 });
 
