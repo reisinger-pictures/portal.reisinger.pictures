@@ -46,7 +46,7 @@ class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
         return $response->json('asset');
     }
 
-    public function test_creation_without_a_number_assigns_consecutive_ang_numbers(): void
+    public function test_closing_preparation_assigns_consecutive_ang_numbers_to_new_assets(): void
     {
         $token = $this->tokenFor();
 

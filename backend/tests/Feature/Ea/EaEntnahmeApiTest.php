@@ -18,7 +18,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
      * D-85/D-130: nur gemischte Betriebsgüter (55–95 %) buchen die Entnahme;
      * das private Verzeichnis (≤ 50 %) dokumentiert ausschließlich im Beleg der Nutzungseinlage.
      */
-    public function test_a_mixed_share_creates_an_income_entry_under_the_asset_receipt_no(): void
+    public function test_a_mixed_share_entnahme_stays_numberless_until_closing_preparation_assigns_the_asset_number(): void
     {
         $token = $this->tokenFor();
         $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Enums\Brand;
+use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Services\Ea\EaInvoicePreparationService;
@@ -51,6 +52,22 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         return (int) $response->json('preparation.id');
     }
 
+    private function document(string $brand, string $suffix): EaDocument
+    {
+        return EaDocument::create([
+            'brand' => $brand,
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'INVOICE-DOC-'.$suffix,
+            'original_name' => 'invoice-'.$suffix.'.pdf',
+            'storage_path' => 'ea/'.$brand.'/invoice-'.$suffix.'.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 12,
+            'sha256' => hash('sha256', $suffix),
+            'status' => 'uploaded',
+        ]);
+    }
+
     public function test_create_returns_201_and_stores_a_brand_scoped_preparation(): void
     {
         $token = $this->tokenFor();
@@ -76,6 +93,49 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         $this->assertNull(EaInvoicePreparation::forCurrentBrand()->firstOrFail()->invoice_number);
         $this->assertDatabaseMissing('ea_number_sequences', [
             'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+    }
+
+    public function test_create_persists_an_existing_document_link_without_booking(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->document(BrandRegistry::currentId(), 'OWN');
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['document_id' => $document->id]))
+            ->assertCreated()
+            ->assertJsonPath('preparation.document_id', $document->id);
+        $preparationId = (int) $response->json('preparation.id');
+
+        $this->assertDatabaseHas('ea_invoice_preparations', [
+            'id' => $preparationId,
+            'brand' => BrandRegistry::currentId(),
+            'document_id' => $document->id,
+            'paid_at' => null,
+        ]);
+        $this->assertDatabaseCount('ea_entries', 0);
+
+        $listed = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL)
+            ->assertOk()
+            ->json('preparations');
+        $this->assertSame($document->id, $listed[0]['document_id']);
+    }
+
+    public function test_create_rejects_a_foreign_brands_document_without_a_preparation(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->document(self::OTHER_BRAND, 'FOREIGN');
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['document_id' => $document->id]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('document_id');
+
+        $this->assertDatabaseCount('ea_invoice_preparations', 0);
+        $this->assertDatabaseHas('ea_documents', [
+            'id' => $document->id,
+            'brand' => self::OTHER_BRAND,
         ]);
     }
 

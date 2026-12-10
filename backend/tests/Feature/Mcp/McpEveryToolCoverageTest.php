@@ -580,6 +580,52 @@ final class McpEveryToolCoverageTest extends TestCase
         );
     }
 
+    public function test_ea_entry_mcp_write_lifecycle_persists_cents_and_soft_deletes_the_entry(): void
+    {
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, [
+            'ea.entry.create',
+            'ea.entry.update',
+            'ea.entry.delete',
+        ]);
+
+        $this->rpcTool($secret, 'ea.entry.create', $this->entryPayload())
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonMissingPath('result.isError');
+        $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'MCP-EVERY-1')->firstOrFail();
+        $this->assertDatabaseHas('ea_entries', [
+            'id' => $entry->id,
+            'brand' => 'rp',
+            'amount_cents' => 1000,
+            'business_amount_cents' => 1000,
+            'receipt_no' => 'MCP-EVERY-1',
+        ]);
+
+        $updatedPayload = $this->entryPayload();
+        $updatedPayload['amount_cents'] = 2500;
+        $updatedPayload['business_share'] = 80;
+        $updatedPayload['description'] = 'MCP Buchung geändert';
+        $this->rpcTool($secret, 'ea.entry.update', ['id' => $entry->id] + $updatedPayload)
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonMissingPath('result.isError');
+
+        $this->assertDatabaseHas('ea_entries', [
+            'id' => $entry->id,
+            'brand' => 'rp',
+            'amount_cents' => 2500,
+            'business_share' => 80,
+            'business_amount_cents' => 2000,
+            'description' => 'MCP Buchung geändert',
+        ]);
+
+        $this->rpcTool($secret, 'ea.entry.delete', ['id' => $entry->id])
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonMissingPath('result.isError');
+
+        $this->assertSoftDeleted('ea_entries', ['id' => $entry->id]);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+    }
+
     #[DataProvider('toolCases')]
     public function test_user_without_the_capability_is_denied_at_tools_call(string $tool, string $permission, string $capability): void
     {

@@ -7,6 +7,7 @@ namespace Tests\Feature\Mcp;
 use App\Enums\UserRole;
 use App\Http\Middleware\BrandContextMiddleware;
 use App\Models\Contract;
+use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Models\Gallery;
 use App\Models\McpAccessToken;
@@ -141,6 +142,67 @@ final class McpBrandWriteAndCookieTest extends TestCase
         $this->assertSame(5, $preparation->month);
         $this->assertSame(1000, $preparation->amount_cents);
         $this->assertNull($preparation->paid_at);
+    }
+
+    public function test_invoice_preparation_mark_paid_mcp_persists_one_brand_scoped_booking_on_replay(): void
+    {
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, [
+            'ea.invoice_preparation.create',
+            'ea.invoice_preparation.mark_paid',
+        ]);
+
+        $this->rpcTool($secret, 'ea.invoice_preparation.create', [
+            'year' => 2026,
+            'month' => 5,
+            'day' => 5,
+            'amount_cents' => 11900,
+        ])->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonMissingPath('result.isError');
+
+        $preparation = EaInvoicePreparation::forCurrentBrand()->firstOrFail();
+        $this->assertDatabaseHas('ea_invoice_preparations', [
+            'id' => $preparation->id,
+            'brand' => 'rp',
+            'amount_cents' => 11900,
+            'invoice_number' => null,
+            'paid_at' => null,
+        ]);
+
+        $arguments = ['id' => $preparation->id, 'paid_date' => '2026-05-05'];
+        $this->rpcTool($secret, 'ea.invoice_preparation.mark_paid', $arguments)
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonMissingPath('result.isError');
+
+        $entry = EaEntry::forCurrentBrand()
+            ->where('external_id', 'invoice-preparation:'.$preparation->id)
+            ->firstOrFail();
+        $this->assertDatabaseHas('ea_entries', [
+            'id' => $entry->id,
+            'brand' => 'rp',
+            'year' => 2026,
+            'month' => 5,
+            'day' => 5,
+            'direction' => 'income',
+            'amount_cents' => 11900,
+            'business_amount_cents' => 11900,
+            'receipt_no' => null,
+            'external_id' => 'invoice-preparation:'.$preparation->id,
+        ]);
+        $paidAt = $preparation->fresh()->paid_at?->toDateTimeString();
+        $this->assertNotNull($paidAt);
+
+        $this->rpcTool($secret, 'ea.invoice_preparation.mark_paid', [
+            'id' => $preparation->id,
+            'paid_date' => '2026-06-05',
+        ])->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonMissingPath('result.isError');
+
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame($entry->id, EaEntry::forCurrentBrand()
+            ->where('external_id', 'invoice-preparation:'.$preparation->id)
+            ->value('id'));
+        $this->assertSame($paidAt, $preparation->fresh()->paid_at?->toDateTimeString());
     }
 
     public function test_browser_cookie_works_on_self_service_routes_but_not_on_the_rpc_route(): void

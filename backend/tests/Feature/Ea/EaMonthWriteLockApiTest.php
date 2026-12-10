@@ -203,6 +203,67 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         $this->assertSame($brand, BrandRegistry::currentId());
     }
 
+    public function test_moving_an_entry_between_closed_months_dirties_both_and_persists_the_new_month(): void
+    {
+        $token = $this->tokenFor();
+
+        $mayId = (int) $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/entries', $this->entryPayload(['receipt_no' => 'MOVE-MAY']))
+            ->assertCreated()
+            ->json('entry.id');
+        $julyId = (int) $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/entries', $this->entryPayload([
+                'month' => 7,
+                'receipt_no' => 'MOVE-JULY',
+            ]))
+            ->assertCreated()
+            ->json('entry.id');
+
+        $this->uploadDocument($token, 2026, 5, 'MOVE-MAY');
+        $this->uploadDocument($token, 2026, 7, 'MOVE-JULY');
+        $this->closeMonth($token, 2026, 5);
+        $this->closeMonth($token, 2026, 7);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/entries/'.$mayId, $this->entryPayload([
+                'month' => 7,
+                'day' => 6,
+                'receipt_no' => 'MOVE-NEW',
+                'amount_cents' => 2750,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('entry.year', 2026)
+            ->assertJsonPath('entry.month', 7)
+            ->assertJsonPath('entry.amount_cents', 2750)
+            ->assertJsonPath('entry.business_amount_cents', 2750);
+
+        $mayDirty = $this->assertDirtied(2026, 5);
+        $julyDirty = $this->assertDirtied(2026, 7);
+        $this->assertContains(['year' => 2026, 'month' => 5], $mayDirty->payload['affected_months']);
+        $this->assertContains(['year' => 2026, 'month' => 7], $mayDirty->payload['affected_months']);
+        $this->assertContains(['year' => 2026, 'month' => 5], $julyDirty->payload['affected_months']);
+        $this->assertContains(['year' => 2026, 'month' => 7], $julyDirty->payload['affected_months']);
+        $this->assertDatabaseHas('ea_entries', [
+            'id' => $mayId,
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 7,
+            'day' => 6,
+            'receipt_no' => 'MOVE-NEW',
+            'amount_cents' => 2750,
+            'business_amount_cents' => 2750,
+        ]);
+        $this->assertDatabaseHas('ea_entries', [
+            'id' => $julyId,
+            'month' => 7,
+            'receipt_no' => 'MOVE-JULY',
+            'amount_cents' => 1000,
+        ]);
+        $this->assertDatabaseCount('ea_entries', 2);
+        $this->assertMonthView($token, 2026, 5, true, 'correction');
+        $this->assertMonthView($token, 2026, 7, true, 'correction');
+    }
+
     public function test_document_hours_warehouse_and_travel_writes_mark_the_month_dirty(): void
     {
         $token = $this->tokenFor();
