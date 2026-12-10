@@ -5,6 +5,7 @@ import {
     classifyEaIntakeFile,
     revalidateEa,
     takeOverEaInvoice,
+    uploadSignedMonthlyEaDocument,
     type EaDocument,
     type EaIntakeDecision,
 } from '../useEa';
@@ -18,6 +19,7 @@ vi.mock('../useEa', async (importOriginal) => {
         ...actual,
         classifyEaIntakeFile: vi.fn(),
         takeOverEaInvoice: vi.fn(),
+        uploadSignedMonthlyEaDocument: vi.fn(),
         revalidateEa: vi.fn(),
     };
 });
@@ -74,6 +76,14 @@ const signed: EaIntakeDecision = {
     },
 };
 
+const signedMonthly: EaIntakeDecision = {
+    kind: 'signed_monthly',
+    year: 2026,
+    month: 11,
+    document_name: 'Monatsbericht-2026-11.pdf',
+    similar_documents: [],
+};
+
 const document = (id: number, sha256: string): EaDocument => ({
     id,
     sha256,
@@ -84,11 +94,12 @@ const document = (id: number, sha256: string): EaDocument => ({
 function setup(documents: EaDocument[] = []) {
     const onPreview = vi.fn();
     const onBooked = vi.fn();
+    const onDocumentUploaded = vi.fn();
     const rendered = renderHook(
-        () => useEaDocumentIntake({documents, onPreview, onBooked}),
+        () => useEaDocumentIntake({documents, onPreview, onBooked, onDocumentUploaded}),
         {wrapper},
     );
-    return {...rendered, onPreview, onBooked};
+    return {...rendered, onPreview, onBooked, onDocumentUploaded};
 }
 
 beforeEach(() => {
@@ -100,6 +111,7 @@ beforeEach(() => {
         status: 'booked', entry_id: 1, document_id: 2, invoice_number: 'R-2026-301',
         amount_cents: 14900, year: 2026, month: 4, day: 14,
     });
+    vi.mocked(uploadSignedMonthlyEaDocument).mockResolvedValue({document: {id: 99}} as never);
     vi.mocked(revalidateEa).mockResolvedValue(undefined);
 });
 
@@ -146,6 +158,60 @@ describe('useEaDocumentIntake · Routing (D-132)', () => {
         await waitFor(() => expect(result.current.error).toContain('abgeschlossen'));
         expect(onPreview).not.toHaveBeenCalled();
         expect(revalidateEa).not.toHaveBeenCalled();
+    });
+
+    it('lädt eine signierte Monats-PDF ohne Marker automatisch hoch (#398)', async () => {
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue(signedMonthly);
+        const {result, onPreview, onBooked, onDocumentUploaded} = setup();
+        const file = pdf();
+
+        await result.current.start(file);
+
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledTimes(1);
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledWith({year: 2026, month: 11, file});
+        expect(onPreview).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+        expect(onBooked).not.toHaveBeenCalled();
+        expect(onDocumentUploaded).toHaveBeenCalledTimes(1);
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
+        expect(showToast).toHaveBeenCalledWith(
+            'success',
+            'Die signierte Monatsbericht-PDF Monatsbericht-2026-11.pdf für 11/2026 wurde hochgeladen.',
+        );
+    });
+
+    it('fällt bei Ablehnung des Auto-Uploads auf die Vorschau mit deutschem Grund zurück (#398)', async () => {
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue(signedMonthly);
+        const cause = Object.assign(new Error('Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.'), {
+            info: {error: 'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.'},
+            status: 409,
+        });
+        vi.mocked(uploadSignedMonthlyEaDocument).mockRejectedValue(cause);
+        const {result, onPreview, onDocumentUploaded} = setup();
+
+        await result.current.start(pdf());
+
+        expect(showToast).toHaveBeenCalledWith('error', 'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.');
+        expect(onDocumentUploaded).not.toHaveBeenCalled();
+        expect(onPreview).toHaveBeenCalledTimes(1);
+        expect(onPreview.mock.calls[0][0]).toMatchObject({
+            decision: {kind: 'signed_monthly'},
+            reason: 'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.',
+        });
+    });
+
+    it('interponiert die #403-Vorschau statt Auto-Upload, sobald ähnliche Belege gemeldet werden', async () => {
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            ...signedMonthly,
+            similar_documents: [{id: 5, original_name: 'Monatsbericht-2026-11.pdf', year: 2026, month: 11}],
+        });
+        const {result, onPreview} = setup();
+
+        await result.current.start(pdf());
+
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+        expect(onPreview).toHaveBeenCalledTimes(1);
+        expect(onPreview.mock.calls[0][0].decision).toMatchObject({kind: 'signed_monthly'});
     });
 
     it('öffnet einen unbekannten Upload nur als Vorschau ohne jeden Schreibzugriff', async () => {

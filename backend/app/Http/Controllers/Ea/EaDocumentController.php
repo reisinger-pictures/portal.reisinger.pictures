@@ -368,8 +368,9 @@ class EaDocumentController extends Controller
 
     /**
      * #398/Q9: Ablehnung für asset-gebundene Uploads, deren Einstufung eine
-     * markierte Einnahme, ein signiertes Portal-Dokument oder eine Vorschau
-     * mit Marker-Fehler ist. Die Einstufung ist nebenwirkungsfrei; eine
+     * markierte Einnahme, ein signiertes Portal-Dokument, eine signierte
+     * Monatsbericht-PDF oder eine Vorschau mit Marker-Fehler ist. Die
+     * Einstufung ist nebenwirkungsfrei; eine
      * Ablehnung entsteht, bevor Beleg, Pivot oder Datei geschrieben werden.
      */
     private function assetBoundIntakeRejection(UploadedFile $file): ?JsonResponse
@@ -382,13 +383,14 @@ class EaDocumentController extends Controller
             && $reasonCode !== null
             && in_array($reasonCode, ['marker_modified', 'marker_foreign', 'payload_invalid'], true);
 
-        if ($kind !== 'manual_invoice' && $kind !== 'signed_document' && ! $isMarkerError) {
+        if ($kind !== 'manual_invoice' && $kind !== 'signed_document' && $kind !== 'signed_monthly' && ! $isMarkerError) {
             return null;
         }
 
         $error = match (true) {
             $kind === 'manual_invoice' => 'Das ist eine markierte Einnahmen-Rechnung; bitte laden Sie sie außerhalb der Gut-Zuordnung hoch, damit sie als Einnahme gebucht wird.',
             $kind === 'signed_document' => 'Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird.',
+            $kind === 'signed_monthly' => 'Das ist eine signierte Monatsbericht-PDF; bitte laden Sie sie im Belege-Bereich hoch, damit sie dem richtigen Monat zugeordnet wird.',
             default => is_string($decision['reason'] ?? null) && $decision['reason'] !== ''
                 ? $decision['reason']
                 : 'Die Datei enthält einen ungültigen oder fremden Marker.',

@@ -56,6 +56,44 @@ class EaPdfTextServiceTest extends TestCase
         $this->assertNull($this->service->extractText("%PDF-1.4\n%%EOF"));
     }
 
+    /** #398: genau ein buchbarer Zeitraum im Monatsbericht-Text ist eindeutig. */
+    public function test_monthly_report_period_reads_the_single_bookable_period_from_the_text(): void
+    {
+        $pdf = $this->pdfWithText('Monatsbericht Zeitraum: 11/2026 Buchungen');
+
+        $this->assertSame(['year' => 2026, 'month' => 11], $this->service->monthlyReportPeriod($pdf));
+    }
+
+    /** #398: zwei verschiedene Zeiträume sind mehrdeutig — nie raten. */
+    public function test_monthly_report_period_rejects_multiple_distinct_periods(): void
+    {
+        $pdf = $this->pdfWithText('Monatsbericht Zeitraum: 11/2026 Zeitraum: 12/2026');
+
+        $this->assertNull($this->service->monthlyReportPeriod($pdf));
+    }
+
+    /** #398: Jahresbericht und ungültige Monate sind keine Monats-PDF. */
+    public function test_monthly_report_period_rejects_annual_and_invalid_periods(): void
+    {
+        $this->assertNull($this->service->monthlyReportPeriod(
+            $this->pdfWithText('Jahresbericht Jahr: 2026'),
+        ));
+        $this->assertNull($this->service->monthlyReportPeriod(
+            $this->pdfWithText('Monatsbericht Zeitraum: 13/2026'),
+        ));
+        $this->assertNull($this->service->monthlyReportPeriod(
+            $this->pdfWithText('Monatsbericht Zeitraum: 11/2025'),
+        ));
+    }
+
+    private function pdfWithText(string $text): string
+    {
+        $compressed = gzcompress('BT ('.$text.') Tj ET');
+
+        return "%PDF-1.4\n1 0 obj<</Length ".strlen($compressed).">>stream\n"
+            .$compressed."\nendstream\nendobj\n%%EOF";
+    }
+
     public function test_normalize_keeps_single_byte_euro_text_instead_of_failing_on_utf8_validation(): void
     {
         // dompdf schreibt den Euro als WinAnsi-Byte 0x80; ein `u`-Modifier

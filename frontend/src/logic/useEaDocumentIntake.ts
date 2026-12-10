@@ -7,6 +7,7 @@ import {
     classifyEaIntakeFile,
     revalidateEa,
     takeOverEaInvoice,
+    uploadSignedMonthlyEaDocument,
     type EaDocument,
     type EaIntakeDecision,
     type EaIntakeFingerprint,
@@ -112,6 +113,8 @@ export interface EaDocumentIntakeOptions {
     documents: EaDocument[];
     onPreview: (payload: EaIntakePreviewPayload) => void;
     onBooked?: (result: EaIntakeTakeoverResult) => void;
+    /** #398: a signed monthly PDF was auto-uploaded as a document (no booking). */
+    onDocumentUploaded?: () => void;
 }
 
 type ShowToast = (type: 'success' | 'error' | 'info', text: string) => void;
@@ -127,6 +130,7 @@ async function routeEaIntakeFile(
     showToast: ShowToast,
     onPreview: EaDocumentIntakeOptions['onPreview'],
     onBooked: EaDocumentIntakeOptions['onBooked'],
+    onDocumentUploaded: EaDocumentIntakeOptions['onDocumentUploaded'],
 ): Promise<string | null> {
     try {
         const decision = await classifyEaIntakeFile(file);
@@ -147,8 +151,38 @@ async function routeEaIntakeFile(
             return null;
         }
 
+        // #398: a signed standard monthly PDF without a marker is uploaded
+        // automatically into its detected month — a document only, never a
+        // booking. The monthly-signed endpoint re-checks signature, text
+        // binding, month state and brand server-side before it writes.
+        //
+        // #403 hook — the exact interposition point: when the server fills
+        // `similar_documents`, #403 shows its side-by-side duplicate
+        // preview here instead of the auto-upload below. Until #403
+        // lands the list is always empty; a duplicate is then only
+        // rejected by the endpoint (already_signed) and handled by the
+        // preview fallback, never silently merged.
+        let monthlyFallbackReason: string | null = null;
+        if (decision.kind === 'signed_monthly' && decision.similar_documents.length === 0) {
+            try {
+                await uploadSignedMonthlyEaDocument({year: decision.year, month: decision.month, file});
+                const documentName = decision.document_name;
+                const monthLabel = `${String(decision.month).padStart(2, '0')}/${decision.year}`;
+                showToast('success', t`Die signierte Monatsbericht-PDF ${documentName} für ${monthLabel} wurde hochgeladen.`);
+                onDocumentUploaded?.();
+                await revalidateEa().catch(() => undefined);
+                return null;
+            } catch (cause) {
+                const message = readIntakeError(cause, t`Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden.`);
+                showToast('error', message);
+                monthlyFallbackReason = message;
+                // Owner #398: a rejected auto-upload leaves nothing behind;
+                // the file continues through the normal preview flow.
+            }
+        }
+
         const suggestions = decision.kind === 'preview' ? (decision.suggestions ?? null) : null;
-        const reason = 'reason' in decision ? (decision.reason ?? null) : null;
+        const reason = monthlyFallbackReason ?? ('reason' in decision ? (decision.reason ?? null) : null);
         const reasonCode = decision.kind === 'preview' ? (decision.reason_code ?? null) : null;
         const similarDocuments = decision.kind === 'preview' ? (decision.similar_documents ?? []) : [];
         const fingerprint = decision.kind === 'signed_document' ? decision.fingerprint : null;
@@ -173,11 +207,13 @@ async function routeEaIntakeFile(
 }
 
 /**
- * #290/#296: one file in, one decision. A marked manual invoice is taken over
- * by the server (and only then revalidated); every other file opens the preview
- * dialog without a single write. `cancel` only clears local state.
+ * #290/#296/#398: one file in, one decision. A marked manual invoice is taken
+ * over by the server (and only then revalidated); a signed standard monthly
+ * PDF without a marker is auto-uploaded as a document into its detected
+ * month; every other file opens the preview dialog without a single write.
+ * `cancel` only clears local state.
  */
-export function useEaDocumentIntake({documents, onPreview, onBooked}: EaDocumentIntakeOptions) {
+export function useEaDocumentIntake({documents, onPreview, onBooked, onDocumentUploaded}: EaDocumentIntakeOptions) {
     const {showToast} = useUI();
     const [isClassifying, setIsClassifying] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -199,7 +235,7 @@ export function useEaDocumentIntake({documents, onPreview, onBooked}: EaDocument
 
         setIsClassifying(true);
         setError(null);
-        const message = await routeEaIntakeFile(file, documents, showToast, onPreview, onBooked);
+        const message = await routeEaIntakeFile(file, documents, showToast, onPreview, onBooked, onDocumentUploaded);
         setError(message);
         setIsClassifying(false);
     };

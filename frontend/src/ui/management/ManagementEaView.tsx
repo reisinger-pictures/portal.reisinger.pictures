@@ -798,6 +798,9 @@ export default function ManagementEaView() {
         documents: documents.data?.documents ?? [],
         onPreview: setIntakePreview,
         onBooked: reloadAll,
+        // #398: the auto-uploaded signed monthly PDF is a new document in
+        // its month — the lists must reload exactly like after a booking.
+        onDocumentUploaded: reloadAll,
     });
 
     /** #308: every tab accepts the same picker path; a drop needs no extra click. */

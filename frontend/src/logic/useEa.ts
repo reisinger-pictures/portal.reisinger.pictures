@@ -1878,6 +1878,18 @@ export interface EaIntakeSuggestions {
     external_receipt_no: string | null;
 }
 
+/**
+ * #403 hook: a similar existing document the duplicate preview will show
+ * side by side. #398 only ever receives the empty list (no auto-merge, no
+ * silent discard); #403 fills it brand-scoped from `classify`.
+ */
+export interface EaIntakeSimilarDocument {
+    id: number;
+    original_name: string;
+    year: number;
+    month: number | null;
+}
+
 export type EaIntakeDecision =
     | {
         kind: 'manual_invoice';
@@ -1890,6 +1902,15 @@ export type EaIntakeDecision =
         kind: 'signed_document';
         reason: string;
         fingerprint: EaIntakeFingerprint;
+    }
+    | {
+        /** #398: signed standard monthly PDF without a marker; period is unambiguous. */
+        kind: 'signed_monthly';
+        year: number;
+        month: number;
+        document_name: string;
+        /** #403 hook — non-empty means: show the duplicate preview, never auto-upload. */
+        similar_documents: EaIntakeSimilarDocument[];
     }
     | {
         kind: 'preview';

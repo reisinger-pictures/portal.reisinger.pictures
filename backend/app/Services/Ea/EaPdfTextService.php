@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Ea\Reference\EaYear;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -259,5 +260,44 @@ final class EaPdfTextService
         }
 
         return hash_equals($this->normalize($current), $this->normalize($uploaded));
+    }
+
+    /**
+     * Zeitraum einer Monatsbericht-PDF aus ihrem eigenen Text (#398).
+     *
+     * Die gerenderte Fassung trägt genau eine Kopfzeile
+     * `Zeitraum: <Monat>/<Jahr>` (EaPdfService::monthly()); alle
+     * `Zeitraum:`-Treffer müssen denselben, buchbaren Zeitraum nennen.
+     * Kein, mehrere verschiedene oder ungültige Zeiträume ergeben `null` —
+     * der Aufrufer fällt dann auf die Vorschau zurück und rät nie.
+     *
+     * @return array{year: int, month: int}|null
+     */
+    public function monthlyReportPeriod(string $uploadedBytes): ?array
+    {
+        $text = $this->normalize($this->extractText($uploadedBytes));
+
+        if ($text === '' || ! str_contains($text, 'Monatsbericht')) {
+            return null;
+        }
+
+        if (preg_match_all('/Zeitraum:\s*(\d{1,2})\/(\d{4})\b/', $text, $matches) === false) {
+            return null;
+        }
+
+        $periods = [];
+
+        foreach ($matches[1] as $index => $month) {
+            $year = (int) $matches[2][$index];
+            $month = (int) $month;
+
+            if ($month < 1 || $month > 12 || ! EaYear::accepts($year)) {
+                return null;
+            }
+
+            $periods[$year.'-'.$month] = ['year' => $year, 'month' => $month];
+        }
+
+        return count($periods) === 1 ? array_values($periods)[0] : null;
     }
 }

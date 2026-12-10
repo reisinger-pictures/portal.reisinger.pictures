@@ -19,6 +19,7 @@ import {
     undoEaAssetDisposal,
     updateEaAsset,
     uploadEaDocument,
+    uploadSignedMonthlyEaDocument,
     useEaAssets,
     useEaDocuments,
     useEaReference,
@@ -59,6 +60,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         createEaAsset: vi.fn(),
         fetchEaComparison: vi.fn(),
         uploadEaDocument: vi.fn(),
+        uploadSignedMonthlyEaDocument: vi.fn(),
         switchEaAssetToLinear: vi.fn(),
         disposeEaAsset: vi.fn(),
         undoEaAssetDisposal: vi.fn(),
@@ -303,6 +305,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         });
         vi.mocked(attachEaAssetDocument).mockReset();
         vi.mocked(uploadEaDocument).mockReset();
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset();
+        vi.mocked(uploadSignedMonthlyEaDocument).mockResolvedValue({document: {id: 77}} as never);
         // Q5: die Datei wird vor dem Upload eingestuft; Standard ist eine
         // harmlose Vorschau-Entscheidung, einzelne Tests schärfen das zu.
         vi.mocked(classifyEaIntakeFile).mockReset();
@@ -1274,6 +1278,28 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         expect(await within(card).findByTestId('ea-asset-drop-feedback'))
             .toHaveTextContent('Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+    });
+
+    it('lädt eine signierte Monats-PDF automatisch hoch, ohne sie dem Gut zuzuordnen (#398)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'signed_monthly',
+            year: 2026,
+            month: 11,
+            document_name: 'Monatsbericht-2026-11.pdf',
+            similar_documents: [],
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'Monatsbericht-2026-11.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Die signierte Monatsbericht-PDF Monatsbericht-2026-11.pdf für 11/2026 wurde hochgeladen und nicht diesem Gut zugeordnet.');
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledWith({year: 2026, month: 11, file});
         expect(uploadEaDocument).not.toHaveBeenCalled();
         expect(takeOverEaInvoice).not.toHaveBeenCalled();
     });

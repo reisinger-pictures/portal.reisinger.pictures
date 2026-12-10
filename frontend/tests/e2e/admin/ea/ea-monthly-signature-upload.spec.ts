@@ -19,6 +19,9 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * test `EaMonthlySignedPdfUploadApiTest` with a real self-signed PAdES signature.
  * The success-path test below mocks only the POST response: it verifies the
  * browser-side global toast and dialog close, not signature verification.
+ * #398 adds the intake wiring case: a `signed_monthly` classify verdict
+ * auto-uploads without opening the preview dialog (both endpoints mocked;
+ * detection and signature verification stay covered by the backend tests).
  *
  * All view locators stay inside <main> (D-10); the year/month rail is the
  * complementary landmark. Years 3600+ stay clear of the neighbouring month
@@ -267,6 +270,59 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             await expect(globalToast.locator('.alert-success')).toContainText(success);
             await expect(globalToast).toContainText(success);
             await expect(dialog).toHaveCount(0);
+        });
+
+    test('Intake lädt die erkannte signierte Monats-PDF ohne Vorschau automatisch hoch (#398)',
+        {tag: ['@feature:ea-signature-upload', '@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
+            const month = 6;
+            await completeMonth(page, headers, year, month);
+            const main = await openMonth(page, year, month);
+            const documentName = `Monatsbericht-${year}-${String(month).padStart(2, '0')}.pdf`;
+
+            // Verdrahtung only: classify meldet die Erkennung, der Upload
+            // antwortet Erfolg. Erkennung/Signatur prüft der Backend-Test.
+            await page.route('**/api/management/ea/documents/intake/classify', async (route) => {
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        kind: 'signed_monthly',
+                        year,
+                        month,
+                        document_name: documentName,
+                        similar_documents: [],
+                    }),
+                });
+            });
+            const monthlySigned = page.waitForRequest((request) =>
+                request.method() === 'POST'
+                && new URL(request.url()).pathname === '/api/management/ea/documents/monthly-signed');
+            await page.route('**/api/management/ea/documents/monthly-signed', async (route) => {
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({document: {id: 1}}),
+                });
+            });
+
+            const report = await page.request.get(
+                `/api/management/ea/pdf/month?year=${year}&month=${month}`, {headers},
+            );
+            expect(report.status()).toBe(200);
+
+            // Der Kopf-Upload ist derselbe Intake wie der Fullpage-Drop.
+            await page.locator('header').getByTestId('ea-header-file-input').setInputFiles({
+                name: documentName,
+                mimeType: 'application/pdf',
+                buffer: await report.body(),
+            });
+
+            expect((await monthlySigned).method()).toBe('POST');
+            const success = `Die signierte Monatsbericht-PDF ${documentName} für ${String(month).padStart(2, '0')}/${year} wurde hochgeladen.`;
+            await expect(page.locator('[role="alert"].toast-global')).toContainText(success);
+            await expect(main.getByTestId('ea-intake-preview-dialog')).toHaveCount(0);
         });
 
     test.describe('mobil (390 px)', () => {

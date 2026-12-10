@@ -19,6 +19,7 @@ import {
     undoEaAssetDisposal,
     updateEaAsset,
     uploadEaDocument,
+    uploadSignedMonthlyEaDocument,
     useEaAssets,
     useEaDocuments,
     useEaReference,
@@ -1554,6 +1555,37 @@ export default function EaAssetsPanel({
                     kind: 'error',
                     text: t`Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird.`,
                 });
+                return;
+            }
+            if (decision.kind === 'signed_monthly') {
+                // #398: eine signierte Monatsbericht-PDF ohne Marker wird
+                // automatisch als Monats-Dokument hochgeladen — sie gehört
+                // nicht an dieses Gut und erzeugt keine Buchung. Der
+                // #403-Hook (similar_documents) liegt wie im globalen
+                // Intake in useEaDocumentIntake; hier gilt dieselbe Regel:
+                // bei ähnlichen Belegen nicht anhängen, sondern melden.
+                if (decision.similar_documents.length > 0) {
+                    setDropFeedbackFor(asset.id, {
+                        kind: 'error',
+                        text: t`Für diese Monatsbericht-PDF gibt es einen ähnlichen Beleg; die Datei wurde nicht hochgeladen. Bitte laden Sie sie im Belege-Bereich hoch.`,
+                    });
+                    return;
+                }
+                try {
+                    await uploadSignedMonthlyEaDocument({year: decision.year, month: decision.month, file});
+                    const documentName = decision.document_name;
+                    const monthLabel = `${String(decision.month).padStart(2, '0')}/${decision.year}`;
+                    setDropFeedbackFor(asset.id, {
+                        kind: 'success',
+                        text: t`Die signierte Monatsbericht-PDF ${documentName} für ${monthLabel} wurde hochgeladen und nicht diesem Gut zugeordnet.`,
+                    });
+                    void documents.mutate();
+                } catch (cause) {
+                    setDropFeedbackFor(asset.id, {
+                        kind: 'error',
+                        text: readIntakeError(cause, t`Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden.`),
+                    });
+                }
                 return;
             }
             if (decision.kind === 'preview'

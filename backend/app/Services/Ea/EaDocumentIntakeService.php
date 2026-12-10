@@ -27,6 +27,13 @@ use InvalidArgumentException;
  * erst nach einer erneuten, serverseitigen Einstufung. Ein Angebots-JWT ist
  * kein Rechnungsmarker; ein signiertes Berichtigungs-PDF ist kein
  * Buchungsbeleg. Beides fail closed.
+ *
+ * #398: Eine signierte Standard-Monats-PDF **ohne** Marker wird als
+ * `signed_monthly` erkannt (Dateiname + Text-Zeitraum, CMS-Signatur und
+ * Volltextbindung wie in `EaDocumentController::storeSignedMonthly()`).
+ * Der Upload selbst läuft weiter über diesen Endpunkt und erzeugt nur ein
+ * Dokument — nie eine Buchung. Der Client entscheidet; der Server prüft
+ * bei diesem Upload alles erneut.
  */
 final class EaDocumentIntakeService
 {
@@ -56,6 +63,8 @@ final class EaDocumentIntakeService
         private readonly EaInvoiceMarkerService $markers,
         private readonly EaPdfFingerprintService $fingerprints,
         private readonly EaReceiptOcrService $ocr,
+        private readonly EaPdfTextService $pdfText,
+        private readonly EaPdfSignatureService $signatures,
         private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
         private readonly EaMonthLockService $locks = new EaMonthLockService,
     ) {}
@@ -108,6 +117,14 @@ final class EaDocumentIntakeService
             ];
         }
 
+        // #398: die signierte Standard-Monats-PDF ohne Marker ist der einzige
+        // Nicht-Marker-Fall mit Voll-Auto; alles andere bleibt Vorschau.
+        $signedMonthly = $this->signedMonthlyDecision($file, $bytes);
+
+        if ($signedMonthly !== null) {
+            return $signedMonthly;
+        }
+
         $preview = $this->preview($file, $bytes);
 
         // Ein vorhandener, aber nicht passender Beleg-Marker ist kein
@@ -117,6 +134,98 @@ final class EaDocumentIntakeService
         }
 
         return $preview;
+    }
+
+    /**
+     * #398: Erkennung der signierten Standard-Monats-PDF ohne Marker.
+     *
+     * Kriterien sind ausschließlich die bestehenden des eigenständigen
+     * Monats-Uploads (`EaDocumentController::storeSignedMonthly()`):
+     * der Zeitraum steht eindeutig im PDF-Text
+     * ({@see EaPdfTextService::monthlyReportPeriod()}), ein kanonischer
+     * Dateiname `Monatsbericht-<Jahr>-<MM>` muss – falls vorhanden –
+     * denselben Zeitraum nennen, die CMS-Signatur besteht
+     * {@see EaPdfSignatureService::verifyStandalone()} und der
+     * normalisierte Volltext gleicht dem aktuellen Monatsbericht der
+     * laufenden Marke. Jede Abweichung ergibt `null` und damit die
+     * normale Vorschau — es wird nie geraten.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function signedMonthlyDecision(UploadedFile $file, string $bytes): ?array
+    {
+        if ($file->getMimeType() !== 'application/pdf' || ! str_starts_with($bytes, '%PDF-')) {
+            return null;
+        }
+
+        $period = $this->pdfText->monthlyReportPeriod($bytes);
+
+        if ($period === null) {
+            return null;
+        }
+
+        $filenamePeriods = $this->monthlyFilenamePeriods($file->getClientOriginalName());
+
+        if (count($filenamePeriods) > 1
+            || ($filenamePeriods !== [] && $filenamePeriods[0] !== $period)) {
+            return null;
+        }
+
+        if (! $this->signatures->verifyStandalone($bytes)) {
+            return null;
+        }
+
+        if (! $this->pdfText->matchesCurrentReport($bytes, $period['year'], $period['month'])) {
+            return null;
+        }
+
+        return [
+            'kind' => 'signed_monthly',
+            'year' => $period['year'],
+            'month' => $period['month'],
+            'document_name' => sprintf('Monatsbericht-%d-%02d.pdf', $period['year'], $period['month']),
+            'similar_documents' => $this->similarDocumentsForSignedMonthly($file, $bytes, $period),
+        ];
+    }
+
+    /**
+     * Alle kanonischen Monatsbericht-Zeiträume im Dateinamen, eindeutig.
+     *
+     * @return list<array{year: int, month: int}>
+     */
+    private function monthlyFilenamePeriods(string $filename): array
+    {
+        if (preg_match_all('/Monatsbericht-(\d{4})-(\d{1,2})(?!\d)/i', $filename, $matches) === false) {
+            return [];
+        }
+
+        $periods = [];
+
+        foreach ($matches[1] as $index => $year) {
+            $period = ['year' => (int) $year, 'month' => (int) $matches[2][$index]];
+            $periods[$period['year'].'-'.$period['month']] = $period;
+        }
+
+        return array_values($periods);
+    }
+
+    /**
+     * #403-Hook: ähnliche bestehende Belege zur Gegenüberstellung.
+     *
+     * Bewusst noch leer: Duplikate werden **nicht** automatisch
+     * zusammengeführt oder verworfen. Die parallel laufende #403-Welle
+     * füllt diese brand-scoped Liste hier (gleicher SHA, gleiche
+     * Belegnummer/Betrag/Datum, OCR-Textähnlichkeit); der Client
+     * interponiert dann die Duplikat-Vorschau an dieser Stelle, bevor
+     * irgendein Auto-Upload startet. Solange die Liste leer ist, läuft
+     * der #398-Auto-Upload weiter.
+     *
+     * @param  array{year: int, month: int}  $period
+     * @return list<array<string, mixed>>
+     */
+    private function similarDocumentsForSignedMonthly(UploadedFile $file, string $bytes, array $period): array
+    {
+        return [];
     }
 
     /**

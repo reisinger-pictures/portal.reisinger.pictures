@@ -967,7 +967,7 @@ Markerart, nie der Client.
 **nebenwirkungsfrei**: kein Beleg, keine Buchung, keine OCR-Zeile, kein Zähler
 und kein Audit-Eintrag; die OCR-Vorschläge werden nur im Speicher berechnet und
 nicht persistiert. Antwort 200 mit `kind` ∈ `manual_invoice | signed_document |
-preview`:
+signed_monthly | preview`:
 
 - `manual_invoice` —
   `{kind, invoice_number, date, amount_cents, brand}` aus einem gültigen
@@ -976,6 +976,20 @@ preview`:
 - `signed_document` — `{kind, reason, fingerprint}` mit
   `{kind, year, month, sha256, pre_marker_sha256}` aus einem `%EURDOC:`-Marker;
   die Datei gehört in den Signaturpfad und wird nie gebucht.
+- `signed_monthly` (#398) — `{kind, year, month, document_name,
+  similar_documents}` für die signierte **Standard**-Monats-PDF ohne Marker:
+  genau ein buchbarer `Zeitraum:`-Textzeitraum
+  (`EaPdfTextService::monthlyReportPeriod()`), ein kanonischer Dateiname
+  `Monatsbericht-<Jahr>-<MM>` muss – falls vorhanden – denselben Zeitraum
+  nennen, die CMS-Signatur besteht `EaPdfSignatureService::verifyStandalone()`
+  und der normalisierte Volltext gleicht dem aktuellen Monatsbericht der
+  laufenden Marke. Der Client lädt die Datei dann ohne Vorschau über
+  `POST /documents/monthly-signed` hoch (Dokument nur, nie eine Buchung;
+  der Endpunkt prüft alles erneut). `similar_documents` ist der #403-Hook:
+  leer, solange keine Duplikat-Vorschau existiert; sobald #403 ähnliche
+  Belege meldet, interponiert der Client die Gegenüberstellung statt des
+  Auto-Uploads. Asset-gebundene Uploads lehnen `signed_monthly` mit 422
+  (`reason_code: signed_monthly`) ab.
 - `preview` — `{kind, filename, mime, size, booking_source: null}` und optional
   `suggestions`, `reason` und `reason_code`. `suggestions` trägt
   `is_suggestion: true` und ist ausschließlich ein Vorschlag, nie Buchungsquelle.
