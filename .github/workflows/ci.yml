@@ -735,15 +735,15 @@ jobs:
           # erzeugten verteilte 5-s-Locator-Timeouts, mit 2 Workern liefen EA und
           # Smoke grün. Die 120s/Test- und 1500s/Global-Budgets bleiben getrennte,
           # begrenzte Limits, damit echte Hänger weiterhin fehlschlagen.
-          - {name: 'Desktop (EA/Public)', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
-          - {name: 'Desktop (Admin)', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
-          - {name: 'Desktop (Client)', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=1'}
-          - {name: 'Desktop (Photographer/Workspace)', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
-          - {name: 'Mobile (EA/Public)', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
-          - {name: 'Mobile (Admin)', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
-          - {name: 'Mobile (Client)', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=1'}
-          - {name: 'Mobile (Photographer/Workspace)', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
-          - {name: 'serial (isolated suites)', args: '--grep "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=1'}
+          - {name: 'Desktop (EA/Public)', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
+          - {name: 'Desktop (Admin)', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
+          - {name: 'Desktop (Client)', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
+          - {name: 'Desktop (Photographer/Workspace)', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
+          - {name: 'Mobile (EA/Public)', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
+          - {name: 'Mobile (Admin)', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
+          - {name: 'Mobile (Client)', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
+          - {name: 'Mobile (Photographer/Workspace)', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
+          - {name: 'serial (isolated suites)', args: '--grep "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
     env:
       # Zuordnung spiegelt backend/.env (lokales, funktionierendes E2E-Setup).
       JWT_SECRET: 2d093d84542d70f133a1689afb5866bed31edd1b520ce8c02ea9d25559fb0834
