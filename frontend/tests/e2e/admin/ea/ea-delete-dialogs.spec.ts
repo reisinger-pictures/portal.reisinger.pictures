@@ -68,7 +68,7 @@ test.describe('EAR Löschdialoge — Anlagegut und Beleg (#239)', () => {
             const main = await openEa(page);
             await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
-            const row = panel.locator('article:visible, tr:visible').filter({hasText: name}).first();
+            const row = panel.locator('article:visible').filter({hasText: name}).first();
             await expect(row).toBeVisible({timeout: 20_000});
 
             await row.getByRole('button', {name: 'Löschen'}).click();

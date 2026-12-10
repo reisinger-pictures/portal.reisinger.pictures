@@ -11,6 +11,7 @@ use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Models\EaNumberSequence;
 use App\Services\Ea\EaAssetDisposalService;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Support\BrandRegistry;
 
 /**
@@ -116,6 +117,10 @@ class EaAssetDisposalApiTest extends EaBookkeepingTestCase
         // Nutzungseinlage. Eine ausgestellte Nummer ist ein Dokument und darf
         // durch die Ausscheidung nicht verschwinden (D-129/D-131).
         $asset = $this->createAsset(30);
+        // #384: Nummern entstehen erst in der Vorbereitung; danach sind sie
+        // ausgestellte Belege und bleiben bei der Ausscheidung erhalten.
+        app(EaClosingPreparationService::class)->prepare(2026);
+        app(EaClosingPreparationService::class)->prepare(2027);
         $before = $asset->years()->orderBy('year')->get();
         $this->assertGreaterThan(1, $before->count());
         $future = $before->firstWhere('year', 2027);
@@ -135,6 +140,7 @@ class EaAssetDisposalApiTest extends EaBookkeepingTestCase
     public function test_undo_restores_the_shortened_year_without_a_new_number(): void
     {
         $asset = $this->createAsset(30);
+        app(EaClosingPreparationService::class)->prepare(2026);
         $row = $this->row($asset, 2026);
         $originalDepreciation = (int) $row->depreciation_cents;
         $originalBookValue = (int) $row->book_value_cents;

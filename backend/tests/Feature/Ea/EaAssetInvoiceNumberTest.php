@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Enums\Brand;
 use App\Models\EaAsset;
 use App\Models\EaAssetDocument;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaNumberSequence;
 use App\Services\Ea\EaAssetCreationService;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
 use App\Support\BrandRegistry;
+use App\Values\BrandConfig;
 
 /**
- * #211: `invoice_no` ist die serverseitig vergebene, schreibgeschützte
- * Belegnummer `ANG-<Jahr>-<NNNN}`; die Lieferanten-Rechnungsnummer liegt in
- * `supplier_invoice_no`. Bestandsnummern werden nicht umgeschrieben.
+ * #211/#384: `invoice_no` ist die schreibgeschützte Belegnummer
+ * `ANG-<Jahr>-<NNNN>`; das Gut entsteht ohne Nummer, die
+ * Abschlussvorbereitung vergibt sie im Kaufjahr. Die Lieferanten-Rechnungsnummer
+ * liegt in `supplier_invoice_no`. Bestandsnummern werden nicht umgeschrieben.
  */
 class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
 {
@@ -52,25 +56,45 @@ class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
         ]);
         $second = $this->createViaApi($token, ['name' => 'Zweites Gut']);
 
-        $this->assertSame('ANG-2026-0001', $first['invoice_no']);
+        // #384: beim Anlegen gibt es noch keine Nummer und keinen Zähler.
+        $this->assertNull($first['invoice_no']);
         $this->assertSame('LIEF-4711', $first['supplier_invoice_no']);
-        $this->assertSame('ANG-2026-0002', $second['invoice_no']);
+        $this->assertNull($second['invoice_no']);
         $this->assertNull($second['supplier_invoice_no']);
+        $this->assertSame(0, EaNumberSequence::count());
+
+        $prepared = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026]);
+        $prepared->assertOk()->assertJsonPath('prepared.ang', 2);
+
         $this->assertSame('ANG-2026-0001', EaAsset::findOrFail($first['id'])->invoice_no);
+        $this->assertSame('ANG-2026-0002', EaAsset::findOrFail($second['id'])->invoice_no);
+
+        // Zweite Vorbereitung: idempotent, kein Zählerverbrauch.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 0);
+        $this->assertSame(2, (int) EaNumberSequence::where('circle', 'ang')
+            ->where('year', 2026)->value('current_value'));
     }
 
     public function test_the_number_uses_the_purchase_year_and_is_isolated_per_brand(): void
     {
+        // «Aktuelles Buchungsjahr» ist 2026; das Zweitjahr 2027 braucht die
+        // eingefrorene Zeit im Folgejahr.
+        $this->travelTo('2027-06-15 10:00:00');
         $token = $this->tokenFor();
 
+        // Zweites, buchbares Kaufjahr (2025-Käufe holt die Vorbereitung des
+        // Folgejahrs nach — eigener Test unten).
         $older = $this->createViaApi($token, [
             'name' => 'Altjahr',
-            'purchase_date' => '2025-03-10',
+            'purchase_date' => '2027-03-10',
         ]);
         $current = $this->createViaApi($token);
 
-        $this->assertSame('ANG-2025-0001', $older['invoice_no']);
-        $this->assertSame('ANG-2026-0001', $current['invoice_no']);
+        $this->assertNull($older['invoice_no']);
+        $this->assertNull($current['invoice_no']);
 
         // Ein anderer Brand beginnt im selben Jahr bei 1; der Kreis `ang`
         // teilt sich weder mit `eb`/`r` noch mit anderen Marken.
@@ -86,10 +110,32 @@ class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
             'method' => 'linear',
         ], null);
 
-        $this->assertSame('ANG-2026-0001', $foreign->invoice_no);
+        $this->assertNull($foreign->invoice_no);
+        $this->assertSame(0, EaNumberSequence::count());
+
+        // Aufsteigend vorbereiten: 2026 nummeriert nur das 2026er Gut; die
+        // 2027er Vorbereitung würde umgekehrt auch 2026er Nachzügler holen.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 1);
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2027])
+            ->assertOk()->assertJsonPath('prepared.ang', 1);
+
+        $this->assertSame('ANG-2027-0001', EaAsset::findOrFail($older['id'])->invoice_no);
+        $this->assertSame('ANG-2026-0001', EaAsset::findOrFail($current['id'])->invoice_no);
+
+        BrandRegistry::set(new BrandConfig(self::OTHER_BRAND, 'SRP', 'rp', 'SRP', null, null));
+        try {
+            app(EaClosingPreparationService::class)->prepare(2026);
+        } finally {
+            BrandRegistry::set(Brand::B2B);
+        }
+
+        $this->assertSame('ANG-2026-0001', $foreign->fresh()->invoice_no);
         $this->assertSame(3, EaNumberSequence::count());
         foreach ([
-            [BrandRegistry::currentId(), 2025],
+            [BrandRegistry::currentId(), 2027],
             [BrandRegistry::currentId(), 2026],
             [self::OTHER_BRAND, 2026],
         ] as [$brand, $year]) {
@@ -98,26 +144,93 @@ class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
         }
     }
 
-    public function test_an_explicit_legacy_number_is_kept_byte_identical_and_does_not_move_the_counter(): void
+    /**
+     * #384-MEDIUM2: ein heute angelegtes Gut mit Kaufdatum vor dem ersten
+     * Buchungsjahr bleibt nicht nummerlos — die Vorbereitung des Folgejahrs
+     * nummeriert es in seiner Kaufjahr-Serie nach.
+     */
+    public function test_a_purchase_before_the_booking_years_is_numbered_by_the_next_preparation(): void
+    {
+        $token = $this->tokenFor();
+
+        $asset = $this->createViaApi($token, [
+            'name' => 'Vorjahr-Gut',
+            'purchase_date' => '2025-03-10',
+        ]);
+        $this->assertNull($asset['invoice_no']);
+        $this->assertSame(0, EaNumberSequence::count());
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 1);
+
+        $this->assertSame('ANG-2025-0001', EaAsset::findOrFail($asset['id'])->invoice_no);
+        $this->assertSame(1, (int) EaNumberSequence::where('circle', 'ang')
+            ->where('year', 2025)->value('current_value'));
+
+        // Zweite Vorbereitung: idempotent, kein Zählerverbrauch.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 0);
+        $this->assertSame('ANG-2025-0001', EaAsset::findOrFail($asset['id'])->invoice_no);
+        $this->assertSame(1, (int) EaNumberSequence::where('circle', 'ang')
+            ->where('year', 2025)->value('current_value'));
+    }
+
+    public function test_a_number_supplied_at_creation_is_discarded_and_assigned_at_preparation(): void
     {
         $token = $this->tokenFor();
 
         $legacy = $this->createViaApi($token, ['name' => 'Altbestand', 'invoice_no' => 'RF 16mm']);
         $next = $this->createViaApi($token, ['name' => 'Neues Gut']);
 
-        $this->assertSame('RF 16mm', $legacy['invoice_no']);
-        $this->assertSame('RF 16mm', EaAsset::findOrFail($legacy['id'])->invoice_no);
-        $this->assertSame('ANG-2026-0001', $next['invoice_no']);
+        // #384: ein mitgelieferter Wert erzeugt keine Nummer beim Anlegen.
+        $this->assertNull($legacy['invoice_no']);
+        $this->assertNull(EaAsset::findOrFail($legacy['id'])->invoice_no);
+        $this->assertSame(0, EaNumberSequence::count());
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 2);
+
+        $this->assertSame('ANG-2026-0001', EaAsset::findOrFail($legacy['id'])->invoice_no);
+        $this->assertSame('ANG-2026-0002', EaAsset::findOrFail($next['id'])->invoice_no);
     }
 
-    public function test_an_explicit_ang_number_raises_the_counter_and_grows_past_four_digits(): void
+    public function test_an_existing_ang_number_raises_the_counter_and_grows_past_four_digits(): void
     {
         $token = $this->tokenFor();
 
-        $this->createViaApi($token, ['name' => 'Import', 'invoice_no' => 'ANG-2026-9999']);
+        // Bestand (vor #384 angelegt): Nummer bleibt byte-identisch und hebt
+        // den Zähler über `raiseTo`, statt selbst eine neue zu erhalten.
+        $existing = EaAsset::create([
+            'brand' => BrandRegistry::currentId(),
+            'name' => 'Import',
+            'invoice_no' => 'ANG-2026-9999',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 5,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+        ]);
         $next = $this->createViaApi($token, ['name' => 'Danach']);
+        $this->assertNull($next['invoice_no']);
 
-        $this->assertSame('ANG-2026-10000', $next['invoice_no']);
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 1);
+
+        $this->assertSame('ANG-2026-9999', $existing->fresh()->invoice_no);
+        $this->assertSame('ANG-2026-10000', EaAsset::findOrFail($next['id'])->invoice_no);
+        $this->assertSame(10000, (int) EaNumberSequence::where('circle', 'ang')
+            ->where('year', 2026)->value('current_value'));
+
+        // Zweite Vorbereitung senkt den Zähler nie ab und vergibt nichts neu.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 0);
         $this->assertSame(10000, (int) EaNumberSequence::where('circle', 'ang')
             ->where('year', 2026)->value('current_value'));
     }
@@ -126,6 +239,12 @@ class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
         $asset = $this->createViaApi($token);
+
+        // Mit Monat≠Dezember: `ang` wird vergeben, die Dezember-AfA aber
+        // noch nicht gebucht — ein Update bleibt so zulässig.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 1])
+            ->assertOk()->assertJsonPath('prepared.ang', 1)->assertJsonPath('prepared.afa', 0);
 
         $response = $this->withHeaders($this->bearer($token))
             ->putJson('/api/management/ea/assets/'.$asset['id'], [
@@ -175,16 +294,29 @@ class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
             ])->assertCreated();
 
         $asset = EaAsset::forCurrentBrand()->firstOrFail();
-        $this->assertSame('ANG-2026-0001', $asset->invoice_no);
+        // #384: das Split-Gut entsteht ohne Nummer; Entnahme ohne `receipt_no`.
+        $this->assertNull($asset->invoice_no);
         $this->assertSame('LIEF-SPLIT-1', $asset->supplier_invoice_no);
         $this->assertSame([$document->id], EaAssetDocument::forCurrentBrand()
             ->where('ea_asset_id', $asset->id)->pluck('ea_document_id')->map('intval')->all());
 
         $entry = EaEntry::forCurrentBrand()->where('kind_type', EaEntnahmeService::KIND)->firstOrFail();
-        $this->assertSame($asset->invoice_no, $entry->receipt_no);
+        $this->assertNull($entry->receipt_no);
+        $this->assertTrue(str_starts_with((string) $entry->external_id, 'entnahme:'.$asset->id.':'));
         $this->assertSame(
             (int) $entry->id,
             app(EaEntnahmeService::class)->status($asset)['entry_id'],
+        );
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 1);
+
+        $this->assertSame('ANG-2026-0001', $asset->fresh()->invoice_no);
+        $this->assertSame('ANG-2026-0001', $entry->fresh()->receipt_no);
+        $this->assertSame(
+            (int) $entry->id,
+            app(EaEntnahmeService::class)->status($asset->fresh())['entry_id'],
         );
     }
 

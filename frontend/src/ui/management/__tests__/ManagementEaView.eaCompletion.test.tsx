@@ -9,6 +9,7 @@ import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import { usePermissions, type Permissions } from '../../../logic/usePermissions';
 import {
     createEaInterneAusgabe,
+    prepareEaClosing,
     saveEaSettings,
     useEaAnalytics,
     useEaIncomeTypeAnalytics,
@@ -26,6 +27,7 @@ import {
     useEaSummary,
     useEaWarehouse,
     useEaYears,
+    type EaClosingPreparationResponse,
 } from '../../../logic/useEa';
 import { renderWithProviders } from '../../../test-setup';
 import ManagementEaView from '../ManagementEaView';
@@ -79,8 +81,15 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         createEaInterneAusgabe: vi.fn(),
         importEaEntries: vi.fn(),
         saveEaSettings: vi.fn(),
+        prepareEaClosing: vi.fn(),
     };
 });
+
+const preparationResponse: EaClosingPreparationResponse = {
+    prepared: {ang: 1, ne: 1, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 1},
+    year: 2026,
+    month: null,
+};
 
 function permissions(isSuperAdmin: boolean): Permissions {
     return {
@@ -218,6 +227,7 @@ async function withFakeDate(isoDate: string, run: () => void | Promise<void>) {
 describe('ManagementEaView EAR completion UI', () => {
     beforeEach(() => {
         vi.mocked(apiDownload).mockReset();
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue(preparationResponse);
     });
 
     afterEach(() => {
@@ -519,22 +529,58 @@ describe('ManagementEaView EAR completion UI', () => {
 
     it('links one PDF per directory with its own scope and passes month E1A/E1B rows to the tax panel', async () => {
         mockHooks();
+        stubObjectUrl();
+        vi.mocked(apiDownload).mockResolvedValue({
+            blob: new Blob(['%PDF-1.4'], {type: 'application/pdf'}),
+            filename: null,
+        });
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
         renderView();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
-        expect(screen.getByRole('link', {name: 'Anlagenverzeichnis als PDF'}))
-            .toHaveAttribute('href', '/api/management/ea/pdf/assets?year=2026&scope=business');
-        expect(screen.getAllByRole('link', {name: /als PDF/})).toHaveLength(1);
+        await userEvent.click(screen.getByRole('button', {name: 'Anlagenverzeichnis als PDF'}));
+        await waitFor(() => expect(apiDownload).toHaveBeenCalledWith(
+            '/api/management/ea/pdf/assets?year=2026&scope=business',
+        ));
+        expect(prepareEaClosing).toHaveBeenCalledOnce();
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026);
+        expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(apiDownload).mock.invocationCallOrder[0]);
+        expect(screen.getAllByRole('button', {name: /als PDF/})).toHaveLength(1);
 
         await userEvent.click(screen.getByRole('tab', {name: 'Nutzungseinlagen'}));
-        expect(screen.getByRole('link', {name: 'Nutzungseinlagen als PDF'}))
-            .toHaveAttribute('href', '/api/management/ea/pdf/assets?year=2026&scope=nutzungseinlage');
-        expect(screen.getAllByRole('link', {name: /als PDF/})).toHaveLength(1);
-        expect(screen.queryByRole('link', {name: 'Anlagenverzeichnis als PDF'})).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', {name: 'Nutzungseinlagen als PDF'}));
+        await waitFor(() => expect(apiDownload).toHaveBeenCalledWith(
+            '/api/management/ea/pdf/assets?year=2026&scope=nutzungseinlage',
+        ));
+        expect(prepareEaClosing).toHaveBeenCalledTimes(2);
+        expect(screen.getAllByRole('button', {name: /als PDF/})).toHaveLength(1);
+        expect(screen.queryByRole('button', {name: 'Anlagenverzeichnis als PDF'})).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Steuer'}));
         expect(screen.getByRole('heading', {name: 'E1A/E1B je Kennzahl'})).toBeVisible();
         // #252: the Kennzahl keeps its group prefix so 9135 stays unambiguous.
         expect(screen.getByText('E1A 9040')).toBeVisible();
+        click.mockRestore();
+    });
+
+    it('shows the German closing-preparation failure without downloading a directory PDF', async () => {
+        mockHooks();
+        vi.mocked(prepareEaClosing).mockRejectedValue(Object.assign(
+            new Error('Jahr nicht buchbar.'),
+            {
+                status: 422,
+                info: {message: 'Das Jahr 2026 ist nicht als Buchungsjahr verfügbar.'},
+            },
+        ));
+        renderView();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Anlagenverzeichnis als PDF'}));
+
+        expect(await screen.findByTestId('ea-pdf-assets-error')).toHaveTextContent(
+            'Das Jahr 2026 ist nicht als Buchungsjahr verfügbar.',
+        );
+        expect(apiDownload).not.toHaveBeenCalled();
     });
 });

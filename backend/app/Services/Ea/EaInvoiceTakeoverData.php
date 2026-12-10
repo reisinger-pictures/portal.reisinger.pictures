@@ -42,7 +42,9 @@ final readonly class EaInvoiceTakeoverData
     /**
      * @param  string  $externalId  stabiler UUID-unabhängiger Dokumentschlüssel
      * @param  string  $source  eine der SOURCE_*-Konstanten
-     * @param  string  $invoiceNumber  Kunden-/Belegnummer der Quelle
+     * @param  ?string  $invoiceNumber  Kunden-/Belegnummer der Quelle; bei einer
+     *                                  manuellen Rechnung (#384) bis zur
+     *                                  Abschlussvorbereitung noch `null`
      * @param  int  $amountCents  Bruttobetrag der Rechnung in ganzen Cent
      * @param  int  $year  Buchungsjahr
      * @param  int  $month  Buchungsmonat 1–12
@@ -53,7 +55,7 @@ final readonly class EaInvoiceTakeoverData
     public function __construct(
         public string $externalId,
         public string $source,
-        public string $invoiceNumber,
+        public ?string $invoiceNumber,
         public int $amountCents,
         public int $year,
         public int $month,
@@ -64,7 +66,7 @@ final readonly class EaInvoiceTakeoverData
 
     public function isFiscalInvoice(): bool
     {
-        return str_starts_with($this->invoiceNumber, self::FISCAL_INVOICE_PREFIX);
+        return $this->invoiceNumber !== null && str_starts_with($this->invoiceNumber, self::FISCAL_INVOICE_PREFIX);
     }
 
     /**

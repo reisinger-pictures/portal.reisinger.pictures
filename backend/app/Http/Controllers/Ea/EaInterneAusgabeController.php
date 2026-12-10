@@ -11,7 +11,6 @@ use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
-use App\Services\Ea\EaNumberSequenceService;
 use App\Services\Ea\EaPdfService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
@@ -37,14 +36,18 @@ use Throwable;
  * alle anderen Arten behalten den bisherigen Fallback 9230.
  *
  * Portal #91: die interne Ausgabe ist zugleich der Belegnachweis der
- * Buchung. Sie wird als verschlüsseltes `EaDocument` gespeichert und die
- * Buchung trägt eine daraus abgeleitete, deterministische Belegnummer. Ohne
+ * Buchung. Sie wird als verschlüsseltes `EaDocument` gespeichert. Ohne
  * diese Persistenz wäre der Monat trotz erzeugter interner Ausgabe unsignierbar.
  *
  * D-131: vergebene `EB-…`-Nummern und die abgelegten PDF-Namen/-Pfade bleiben
  * historisch unverändert (Bestandsschutz); neue Nummern kommen aus dem Kreis
  * `ia`. Die alten Dateinamen sind Teil der Vollständigkeits-, Sperr- und
  * Fingerabdruck-Verträge und werden deshalb nicht umbenannt.
+ *
+ * #384: neue interne Ausgaben entstehen ohne Nummer; `IA-…` vergibt erst
+ * die Abschlussvorbereitung und verschiebt die Datei dann auf den
+ * nummernbasierten Pfad. Bis dahin trägt der Speicherpfad die Buchungs-ID,
+ * die die Vorbereitung als Zuordnung Buchung↔Beleg liest.
  */
 class EaInterneAusgabeController extends Controller
 {
@@ -65,7 +68,6 @@ class EaInterneAusgabeController extends Controller
     public function __construct(
         private readonly BoundFileEncryption $encryption,
         private readonly EaPdfService $pdf,
-        private readonly EaNumberSequenceService $sequences,
     ) {}
 
     public function store(Request $request): JsonResponse
@@ -127,12 +129,8 @@ class EaInterneAusgabeController extends Controller
                     'note' => $data['note'] ?? null,
                 ]);
 
-                // Die Nummer kommt aus dem eigenen Kreis `ia` und wird
-                // direkt nach dem Anlegen gesetzt. Eine bereits vorhandene
-                // Nummer wird übernommen, ohne einen Zähler zu verbrauchen.
-                $receiptNo = $this->receiptNumber($entry);
-                $entry->update(['receipt_no' => $receiptNo]);
-
+                // #384: die Buchung bleibt ohne Nummer; `IA-…` vergibt erst
+                // die Abschlussvorbereitung. Das PDF enthält keine Nummer.
                 $pdfBytes = $this->pdf->interneAusgabe(
                     (int) $entry->year,
                     (int) $entry->month,
@@ -140,19 +138,19 @@ class EaInterneAusgabeController extends Controller
                     (int) $entry->amount_cents,
                 );
                 $sha256 = hash('sha256', $pdfBytes);
-                // Der Pfad enthält die Belegnummer: zwei inhaltsgleiche PDFs
-                // (gleicher Text und Betrag) dürfen sich nicht denselben
-                // Chiffre-Envelope mit unterschiedlicher Dokument-ID teilen.
-                // Historischer Dateiname/-pfad (D-131): Bestandsbelege und die
-                // Monatsvollständigkeit hängen an diesem Pfad, deshalb bleibt er
-                // trotz der Umbenennung der Belegart unverändert.
-                $storagePath = sprintf('ea/%s/eigenbeleg/%s.pdf', $brand, $receiptNo);
+                // Der Pfad enthält die Buchungs-ID statt der Nummer: zwei
+                // inhaltsgleiche PDFs (gleicher Text und Betrag) dürfen sich
+                // nicht denselben Chiffre-Envelope mit unterschiedlicher
+                // Dokument-ID teilen, und die Vorbereitung liest aus dem
+                // Pfad die Zuordnung Buchung↔Beleg. Bestandsbelege behalten
+                // ihren nummernbasierten Pfad unverändert (D-131).
+                $storagePath = sprintf('ea/%s/eigenbeleg/ia-%d.pdf', $brand, (int) $entry->id);
 
                 $document = EaDocument::create([
                     'brand' => $brand,
                     'year' => (int) $entry->year,
                     'month' => (int) $entry->month,
-                    'receipt_no' => $receiptNo,
+                    'receipt_no' => null,
                     'original_name' => sprintf('Eigenbeleg-%02d-%d.pdf', (int) $entry->month, (int) $entry->year),
                     'storage_path' => $storagePath,
                     'mime_type' => 'application/pdf',
@@ -214,24 +212,6 @@ class EaInterneAusgabeController extends Controller
             'entry' => $this->serialize($entry->refresh()),
             'document' => $this->serializeDocument($document),
         ], 201);
-    }
-
-    /**
-     * Belegnummer der internen Ausgabe aus dem eigenen Kreis `ia`.
-     *
-     * Eine Bestandsnummer wird nie überschrieben und verbraucht auch keinen
-     * neuen Zählerstand; nur eine neue Buchung erhält eine Nummer der Serie.
-     */
-    private function receiptNumber(EaEntry $entry): string
-    {
-        if ($entry->receipt_no !== null && $entry->receipt_no !== '') {
-            return $entry->receipt_no;
-        }
-
-        $brand = BrandRegistry::normalizeId($entry->brand) ?? BrandRegistry::currentId();
-        $number = $this->sequences->next($brand, 'ia', (int) $entry->year);
-
-        return sprintf('IA-%d-%s', (int) $entry->year, EaNumberSequenceService::format($number));
     }
 
     /**

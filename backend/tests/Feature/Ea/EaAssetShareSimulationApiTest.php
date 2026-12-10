@@ -622,8 +622,9 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $plan = $this->yearRow($asset, $year);
         $this->assertSame('booked', $plan->status);
         $this->assertNotNull($plan->ea_entry_id);
-        $belegNo = (string) $plan->nutzungseinlage_beleg_no;
-        $this->assertNotSame('', $belegNo);
+        // #384: die automatische Buchung trägt noch keine Nummer.
+        $belegNo = $plan->nutzungseinlage_beleg_no;
+        $this->assertNull($belegNo);
         $previous = (int) $plan->nutzungseinlage_beleg_cents;
         $this->assertSame(32000, $previous);
         $simulated = Share::apply(80000, 50);
@@ -633,7 +634,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             'changes' => [['id' => $asset->id, 'business_share' => 50]],
         ])->assertOk()
             ->assertJsonPath('assets.0.id', $asset->id)
-            ->assertJsonPath('assets.0.nutzungseinlage_beleg_no', $belegNo)
+            ->assertJsonPath('assets.0.nutzungseinlage_beleg_no', null)
             ->assertJsonPath('assets.0.booking_month', 12)
             ->assertJsonPath('assets.0.nutzungseinlage_previous_cents', $previous)
             ->assertJsonPath('assets.0.nutzungseinlage_cents', $simulated)

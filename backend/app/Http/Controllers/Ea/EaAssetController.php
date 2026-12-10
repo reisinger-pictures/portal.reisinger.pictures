@@ -14,6 +14,7 @@ use App\Ea\Support\EaAssetPositionKey;
 use App\Ea\Support\Share;
 use App\Http\Controllers\Controller;
 use App\Models\EaAsset;
+use App\Models\EaAssetDirectorySwitch;
 use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroup;
 use App\Models\EaAssetYear;
@@ -23,25 +24,21 @@ use App\Models\EaEntry;
 use App\Services\Ea\EaAssetCreationService;
 use App\Services\Ea\EaAssetDisposalService;
 use App\Services\Ea\EaAssetGroupService;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaDisposalLockedException;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaMonthDirtyService;
-use App\Services\Ea\EaNumberSequenceService;
 use App\Services\Ea\EaNutzungseinlageBookingService;
-use App\Services\Ea\EaPdfService;
-use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
-use Throwable;
 
 /**
  * EAR · Anlagegüter und AfA (EUE-049 … EUE-061, DEG-001 … DEG-015).
@@ -83,10 +80,8 @@ class EaAssetController extends Controller
         private readonly EaAssetCreationService $creationService,
         private readonly EaAssetDisposalService $disposalService,
         private readonly EaKindService $kindService,
+        private readonly EaClosingPreparationService $closingPreparation,
         private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
-        private readonly EaPdfService $pdf = new EaPdfService,
-        private readonly BoundFileEncryption $encryption = new BoundFileEncryption,
-        private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -545,15 +540,12 @@ class EaAssetController extends Controller
         // Eine unterjährige Änderung betrifft zusätzlich ihren eigenen Monat.
         $months[] = ['year' => $changeYear, 'month' => $changeMonth];
 
-        if ($asset->invoice_no !== null && $asset->invoice_no !== '') {
-            $entnahme = EaEntry::forCurrentBrand()
-                ->where('receipt_no', $asset->invoice_no)
-                ->where('kind_type', EaEntnahmeService::KIND)
-                ->first();
+        // #384: die Entnahme hängt am stabilen `external_id`; Altzeilen
+        // werden über die Belegnummer des Guts gefunden.
+        $entnahme = EaEntnahmeService::entriesForAsset($asset, EaAssetPositionKey::forAsset($asset))->first();
 
-            if ($entnahme instanceof EaEntry) {
-                $months[] = ['year' => (int) $entnahme->year, 'month' => (int) $entnahme->month];
-            }
+        if ($entnahme instanceof EaEntry) {
+            $months[] = ['year' => (int) $entnahme->year, 'month' => (int) $entnahme->month];
         }
 
         $unique = [];
@@ -720,7 +712,9 @@ class EaAssetController extends Controller
      * Der Verzeichniswechsel-Beleg dokumentiert nur. Er erzeugt keine Journal-
      * buchung; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis
      * (betrieblich: AfA und EUE-055-Entnahme, privat: fiktive AfA als Beleg der
-     * Nutzungseinlage ohne Ausgabe). Gebuchte Jahre, vorhandene Belege und
+     * Nutzungseinlage ohne Ausgabe). #384: dieser Endpunkt schreibt nur den
+     * Wechsel-Datensatz (V104) — Beleg und Nummer entstehen in der
+     * Abschlussvorbereitung. Gebuchte Jahre, vorhandene Belege und
      * vergebene Nummern bleiben byte-identisch; nur offene Jahre werden neu
      * geplant.
      */
@@ -757,147 +751,113 @@ class EaAssetController extends Controller
         $newScope = $oldScope === 'business' ? 'nutzungseinlage' : 'business';
 
         $brand = BrandRegistry::currentId();
-        $documentYear = EaYear::currentOrLast();
-        $documentMonth = (int) now()->format('n');
         $calculator = new DepreciationCalculator(new RuleValues);
-        $document = null;
-        $storagePath = null;
 
-        try {
-            $result = DB::transaction(function () use (
-                $asset, $oldScope, $newScope, $reason, $brand, $documentYear, $documentMonth, $calculator, &$storagePath,
-            ): array {
-                // D-131/#289: der Stamm wird gesperrt und autoritativ neu
-                // gelesen. Zwei parallele Wechsel dürfen denselben Stamm nicht
-                // zweimal umstellen und zwei Belege erzeugen.
-                $locked = EaAsset::forCurrentBrand()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
-                if ($locked->resolvedScope() !== $oldScope
-                    || $locked->effectiveBusinessShare() !== 50
-                    || $locked->ea_asset_group_id !== null) {
-                    return ['conflict' => true];
-                }
-                $asset = $locked;
+        // #384: der Wechsel schreibt nur den strukturellen Datensatz (V104);
+        // Nummer, PDF und Beleg entstehen erst in der Abschlussvorbereitung
+        // des Wechseljahrs. Die Transaktion sperrt den Stamm wie bisher,
+        // damit zwei parallele Wechsel denselben Stamm nicht doppelt umstellen.
+        $result = DB::transaction(function () use (
+            $asset, $oldScope, $newScope, $reason, $brand, $calculator,
+        ): array {
+            $locked = EaAsset::forCurrentBrand()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
+            if ($locked->resolvedScope() !== $oldScope
+                || $locked->effectiveBusinessShare() !== 50
+                || $locked->ea_asset_group_id !== null) {
+                return ['conflict' => true];
+            }
+            $asset = $locked;
 
-                // Der Stamm ist hier bereits auf das Ziel umgestellt; die alte
-                // Verzeichnisangabe bleibt für den Beleg erhalten.
-                // Beim Verlassen des betrieblichen Verzeichnisses wird nur die
-                // Entnahme entfernt; Felder des Belegs der Nutzungseinlage gebuchter Jahre bleiben.
-                if ($oldScope === 'business') {
-                    $this->groupService->removeIndividualBookkeeping($asset, true);
-                }
+            // Der Stamm ist hier bereits auf das Ziel umgestellt; die alte
+            // Verzeichnisangabe bleibt im Wechsel-Datensatz erhalten.
+            // Beim Verlassen des betrieblichen Verzeichnisses wird nur die
+            // Entnahme entfernt; Felder des Belegs der Nutzungseinlage gebuchter Jahre bleiben.
+            if ($oldScope === 'business') {
+                $this->groupService->removeIndividualBookkeeping($asset, true);
+            }
 
-                $asset->forceFill([
-                    'scope' => $newScope,
-                    'is_nutzungseinlage' => $newScope === 'nutzungseinlage',
-                ])->save();
+            $asset->forceFill([
+                'scope' => $newScope,
+                'is_nutzungseinlage' => $newScope === 'nutzungseinlage',
+            ])->save();
 
-                // Gebuchte Zeilen werden nie angefasst. Ebenso bleiben Zeilen
-                // mit vergebenem Beleg der Nutzungseinlage byte-identisch: keine Umnummerung
-                // und kein Löschen vorhandener Belege. Bei einer Nutzungseinlage
-                // bleibt außerdem die offene Vergangenheit stehen.
-                $openYears = $asset->years()
-                    ->whereNull('ea_entry_id')
-                    ->where('status', '!=', 'booked')
-                    ->whereNull('nutzungseinlage_beleg_no')
-                    ->whereNull('nutzungseinlage_beleg_created_at');
-                if ($newScope === 'nutzungseinlage') {
-                    $openYears->where('year', '>=', EaYear::currentOrLast());
-                }
-                $openYears->delete();
+            // Gebuchte Zeilen werden nie angefasst. Ebenso bleiben Zeilen
+            // mit vergebenem Beleg der Nutzungseinlage byte-identisch: keine Umnummerung
+            // und kein Löschen vorhandener Belege. Bei einer Nutzungseinlage
+            // bleibt außerdem die offene Vergangenheit stehen.
+            $openYears = $asset->years()
+                ->whereNull('ea_entry_id')
+                ->where('status', '!=', 'booked')
+                ->whereNull('nutzungseinlage_beleg_no')
+                ->whereNull('nutzungseinlage_beleg_created_at');
+            if ($newScope === 'nutzungseinlage') {
+                $openYears->where('year', '>=', EaYear::currentOrLast());
+            }
+            $openYears->delete();
 
-                $this->creationService->writePlan($asset, $calculator, (int) $asset->purchase_date->format('n'));
+            $this->creationService->writePlan($asset, $calculator, (int) $asset->purchase_date->format('n'));
 
-                if ($newScope === 'business' && $asset->ea_asset_group_id === null) {
-                    $this->entnahmeService->createForAsset($asset, EaAssetPositionKey::forAsset($asset));
-                }
+            if ($newScope === 'business' && $asset->ea_asset_group_id === null) {
+                $this->entnahmeService->createForAsset($asset, EaAssetPositionKey::forAsset($asset));
+            }
 
-                $number = $this->sequences->next($brand, 'wechsel', $documentYear);
-                $receiptNo = sprintf('WECHSEL-%d-%s', $documentYear, EaNumberSequenceService::format($number));
-                $pdfBytes = $this->pdf->verzeichniswechselBeleg([
-                    'name' => (string) $asset->name,
-                    'old_scope' => $this->scopeLabel($oldScope),
-                    'new_scope' => $this->scopeLabel($newScope),
-                    'business_share' => $asset->effectiveBusinessShare(),
-                    'reason' => $reason,
-                    'receipt_no' => $receiptNo,
-                ]);
-                $storagePath = sprintf('ea/%s/verzeichniswechsel/%s.pdf', $brand, $receiptNo);
+            $switch = EaAssetDirectorySwitch::create([
+                'brand' => $brand,
+                // Namens-Snapshot (#384-Fix): der Beleg entsteht erst in der
+                // Vorbereitung und trägt den Namen zum Wechselzeitpunkt.
+                'name' => (string) $asset->name,
+                'ea_asset_id' => $asset->id,
+                'old_scope' => $oldScope,
+                'new_scope' => $newScope,
+                'business_share' => $asset->effectiveBusinessShare(),
+                'reason' => $reason,
+                'switched_at' => now(),
+                'ea_document_id' => null,
+                'receipt_no' => null,
+            ]);
 
-                $document = EaDocument::create([
-                    'brand' => $brand,
-                    'year' => $documentYear,
-                    'month' => $documentMonth,
-                    'receipt_no' => $receiptNo,
-                    'original_name' => sprintf('Verzeichniswechsel-Beleg-%d-%02d.pdf', $documentYear, $documentMonth),
-                    'storage_path' => $storagePath,
-                    'mime_type' => 'application/pdf',
-                    'size_bytes' => strlen($pdfBytes),
-                    'sha256' => hash('sha256', $pdfBytes),
-                    'status' => 'uploaded',
-                ]);
-                $this->encryption->store($storagePath, $pdfBytes, $brand, (string) $document->id);
-
-                EaAssetDocument::firstOrCreate([
-                    'brand' => $brand,
-                    'ea_asset_id' => $asset->id,
-                    'ea_document_id' => $document->id,
-                ]);
-
-                return ['asset' => $asset, 'document' => $document];
-            });
-        } catch (Throwable $exception) {
-            $this->discardFile($storagePath);
-
-            throw $exception;
-        }
+            return ['asset' => $asset, 'switch' => $switch];
+        });
 
         if (isset($result['conflict'])) {
             return response()->json(['error' => self::SWITCH_CONCURRENT_MESSAGE], 409);
         }
 
         $asset = $result['asset'];
-        $document = $result['document'];
+        $switch = $result['switch'];
 
         $this->audit('verzeichniswechsel_beleg_created', $asset, [
             'old_scope' => $oldScope,
             'new_scope' => $newScope,
             'business_share' => $asset->effectiveBusinessShare(),
             'reason' => $reason,
-            'document_id' => (int) $document->id,
-            'receipt_no' => $document->receipt_no,
+            'switch_id' => (int) $switch->id,
         ]);
 
         return response()->json([
             'asset' => $this->serialize($asset->refresh()),
-            'document' => $this->serializeDocument($document),
+            'document' => null,
+            'switch' => $this->serializeSwitch($switch),
         ]);
     }
 
     /**
-     * Deutsche Verzeichnisbezeichnung für Beleg und Audit.
+     * @return array<string, mixed>
      */
-    private function scopeLabel(string $scope): string
+    private function serializeSwitch(EaAssetDirectorySwitch $switch): array
     {
-        return $scope === 'business' ? 'Anlagenverzeichnis (betrieblich)' : 'Nutzungseinlagen (privat)';
-    }
-
-    /**
-     * Best-effort-Rückbau einer Datei nach einer fehlgeschlagenen Transaktion.
-     */
-    private function discardFile(?string $storagePath): void
-    {
-        if ($storagePath === null) {
-            return;
-        }
-
-        try {
-            $disk = Storage::disk(BoundFileEncryption::DISK);
-            if ($disk->exists($storagePath)) {
-                $disk->delete($storagePath);
-            }
-        } catch (Throwable) {
-            // Der ursprüngliche Fehler bleibt maßgeblich.
-        }
+        return [
+            'id' => (int) $switch->id,
+            'name' => $switch->name,
+            'ea_asset_id' => (int) $switch->ea_asset_id,
+            'old_scope' => $switch->old_scope,
+            'new_scope' => $switch->new_scope,
+            'business_share' => (int) $switch->business_share,
+            'reason' => $switch->reason,
+            'switched_at' => $switch->switched_at?->toIso8601String(),
+            'ea_document_id' => $switch->ea_document_id === null ? null : (int) $switch->ea_document_id,
+            'receipt_no' => $switch->receipt_no,
+        ];
     }
 
     /**
@@ -974,62 +934,15 @@ class EaAssetController extends Controller
             ], $result['already_booked'] ? 200 : 201);
         }
 
-        if ($plan->ea_entry_id !== null) {
-            return response()->json([
-                'entry' => $this->serializeEntry(EaEntry::forCurrentBrand()->findOrFail($plan->ea_entry_id)),
-                'already_booked' => true,
-            ]);
+        // #384: die 31.12.-Buchung betrieblicher Güter entsteht nicht mehr
+        // hier, sondern in der Abschlussvorbereitung. Der Endpunkt delegiert
+        // an denselben Code und behält seine Antwort und Idempotenz.
+        try {
+            /** @var array{entry: EaEntry|null, already_booked: bool} $result */
+            $result = $this->closingPreparation->allocateBusinessDepreciation($asset, $year);
+        } catch (InvalidArgumentException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 409);
         }
-
-        /** @var array{entry: EaEntry|null, already_booked: bool} $result */
-        $result = DB::transaction(function () use ($asset, $plan, $year): array {
-            $locked = EaAssetYear::forCurrentBrand()
-                ->whereKey($plan->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            // #96: nach der Sperre gilt nur noch der gelesene Zeilenstand. Die
-            // zweite Anfrage einer Doppelbuchung liefert die vorhandene Buchung
-            // und schreibt weder eine zweite EaEntry noch einen zweiten Audit.
-            if ($locked->ea_entry_id !== null) {
-                return [
-                    'entry' => EaEntry::forCurrentBrand()->findOrFail($locked->ea_entry_id),
-                    'already_booked' => true,
-                ];
-            }
-
-            if ((int) $locked->business_use_cents <= 0) {
-                return ['entry' => null, 'already_booked' => false];
-            }
-
-            $code = $this->categoryCode((string) $asset->category);
-
-            // Der Betrag ist bereits der Betriebsanteil (private_use wurde im
-            // Plan abgezogen), daher wird er nicht erneut gekürzt.
-            $entry = EaEntry::create([
-                'brand' => $asset->brand,
-                'year' => $year,
-                'month' => 12,
-                'day' => 31,
-                'direction' => 'expense',
-                'kind_type' => 'AfA',
-                // D-107: die AfA ist eine Systembuchung mit festem Namen;
-                // die (nullable) Anlagenkategorie ist hier keine Kategorie.
-                'category' => 'AfA',
-                'description' => 'Jahresabschluss '.$asset->name,
-                'e1a_code' => $code,
-                'business_share' => 100,
-                'amount_cents' => (int) $locked->business_use_cents,
-                'business_amount_cents' => (int) $locked->business_use_cents,
-                'receipt_no' => 'AV-'.$asset->id.'-'.$year,
-                'note' => 'Automatische AfA-Buchung aus dem Anlagegut '.$asset->name,
-            ]);
-
-            $locked->forceFill(['ea_entry_id' => $entry->id, 'booked_at' => now(), 'status' => 'booked'])->save();
-            $this->audit('booked_depreciation', $asset, ['year' => $year, 'entry_id' => $entry->id]);
-
-            return ['entry' => $entry, 'already_booked' => false];
-        });
 
         if (! $result['entry'] instanceof EaEntry) {
             return response()->json(['error' => 'Für dieses Jahr ist keine betriebliche Abschreibung vorhanden.'], 422);

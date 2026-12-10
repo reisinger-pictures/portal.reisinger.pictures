@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Support\BrandRegistry;
 use App\Support\PersistedMoney;
 use DateTimeImmutable;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -24,13 +23,14 @@ use InvalidArgumentException;
  * Rechnungsübernahmepfad und ist idempotent — ein zweiter Aufruf findet die
  * bereits gebuchte Zeile statt eine zweite anzulegen.
  *
- * Geld ist ausschließlich ganzzahliger Cent-Betrag; die Rechnungsnummer ist
- * der sichtbare Belegschlüssel, die externe ID bleibt `invoice:<nummer>`.
+ * Geld ist ausschließlich ganzzahliger Cent-Betrag. #384: die
+ * Rechnungsvorbereitung entsteht ohne Nummer (`R-…` vergibt erst die
+ * Abschlussvorbereitung); die externe ID der Buchung ist deshalb stabil
+ * `invoice-preparation:<id>`, Altbuchungen mit `invoice:<nummer>` bleiben
+ * unverändert auffindbar.
  */
 class EaInvoicePreparationService
 {
-    public const DUPLICATE_MESSAGE = 'Für diese Rechnungsnummer existiert bereits eine Rechnungsvorbereitung.';
-
     public const PAID_DELETE_MESSAGE = 'Eine bezahlte Rechnungsvorbereitung kann nicht gelöscht werden.';
 
     /** #265: der manuelle Kreis ist `R-`, getrennt vom Onlineshop-Kreis `P-`. */
@@ -67,7 +67,6 @@ class EaInvoicePreparationService
         $month = (int) $data['month'];
         $day = (int) $data['day'];
         $amountCents = (int) $data['amount_cents'];
-        $invoiceNumber = isset($data['invoice_number']) ? trim((string) $data['invoice_number']) : '';
 
         // Die Übernahme erzeugt später eine Buchung; 2024/2025 sind reine
         // Regeljahre und keine Buchungsjahre.
@@ -82,10 +81,6 @@ class EaInvoicePreparationService
         }
         PersistedMoney::assertFitsCents($amountCents, 'invoice_preparation.amount_cents');
 
-        if (mb_strlen($invoiceNumber) > 64) {
-            throw new InvalidArgumentException('Ungültige Rechnungsnummer der Rechnungsvorbereitung.');
-        }
-
         $note = isset($data['note']) ? trim((string) $data['note']) : null;
         if ($note === '') {
             $note = null;
@@ -94,59 +89,19 @@ class EaInvoicePreparationService
             throw new InvalidArgumentException('Die Notiz der Rechnungsvorbereitung ist zu lang.');
         }
 
-        // Vergabe, Vorabprüfung und Insert gehören in dieselbe Transaktion:
-        // ein abgebrochenes Speichern (auch ein Duplicate) verbraucht keine
-        // Nummer. Ohne Request-Nummer reserviert `next()` unter dem Row-Lock;
-        // eine mitgelieferte, bereits angezeigte Nummer wird behalten und
-        // erst nach dem erfolgreichen Insert in den Zähler übernommen.
-        return DB::transaction(function () use (
-            $brand, $year, $month, $day, $amountCents, $invoiceNumber, $note, $data,
-        ): EaInvoicePreparation {
-            $assigned = $invoiceNumber === '';
-            if ($assigned) {
-                $number = $this->sequences->next(
-                    $brand, self::CIRCLE, $year, $this->invoiceNumberFloor($brand, $year),
-                );
-                $invoiceNumber = $this->formatNumber($year, $number);
-            }
-
-            // Trashed preparations keep the unique `(brand, invoice_number)`
-            // index until the 30-day purge, so they count as taken here as well.
-            $duplicate = EaInvoicePreparation::withTrashed()
-                ->where('brand', $brand)
-                ->where('invoice_number', $invoiceNumber)
-                ->exists();
-            if ($duplicate) {
-                throw new InvalidArgumentException(self::DUPLICATE_MESSAGE);
-            }
-
-            // Der Vorab-Check ist nur ein Komfortpfad: bei parallelen POSTs
-            // entscheidet der Unique-Index `(brand, invoice_number)`. Der
-            // Konflikt wird als derselbe 422-Fall gemeldet statt als 500.
-            try {
-                $preparation = EaInvoicePreparation::create([
-                    'brand' => $brand,
-                    'invoice_number' => $invoiceNumber,
-                    'year' => $year,
-                    'month' => $month,
-                    'day' => $day,
-                    'amount_cents' => $amountCents,
-                    'document_id' => isset($data['document_id']) ? (int) $data['document_id'] : null,
-                    'note' => $note,
-                ]);
-            } catch (UniqueConstraintViolationException) {
-                throw new InvalidArgumentException(self::DUPLICATE_MESSAGE);
-            }
-
-            if (! $assigned) {
-                $suffix = $this->numberSuffix($invoiceNumber, $year);
-                if ($suffix !== null) {
-                    $this->sequences->raiseTo($brand, self::CIRCLE, $year, $suffix);
-                }
-            }
-
-            return $preparation;
-        });
+        // #384: die Vorbereitung entsteht ohne Nummer; ein mitgelieferter
+        // Wert wird verworfen. `R-<Jahr>-<NNN>` vergibt erst die
+        // Abschlussvorbereitung (mit dem Floor aus dem Bestand unten).
+        return EaInvoicePreparation::create([
+            'brand' => $brand,
+            'invoice_number' => null,
+            'year' => $year,
+            'month' => $month,
+            'day' => $day,
+            'amount_cents' => $amountCents,
+            'document_id' => isset($data['document_id']) ? (int) $data['document_id'] : null,
+            'note' => $note,
+        ]);
     }
 
     private function formatNumber(int $year, int $number): string
@@ -227,7 +182,9 @@ class EaInvoicePreparationService
         }
 
         $data = new EaInvoiceTakeoverData(
-            externalId: 'invoice:'.$preparation->invoice_number,
+            // #384: stabil aus der Vorbereitungs-ID, nicht aus der Nummer,
+            // die es vor der Abschlussvorbereitung noch nicht gibt.
+            externalId: self::externalIdFor($preparation),
             source: EaInvoiceTakeoverData::SOURCE_MANUAL_INVOICE,
             invoiceNumber: $preparation->invoice_number,
             amountCents: (int) $preparation->amount_cents,
@@ -278,11 +235,34 @@ class EaInvoicePreparationService
         return $date;
     }
 
+    /** Stabiler Buchungsschlüssel einer Vorbereitung (#384). */
+    public static function externalIdFor(EaInvoicePreparation $preparation): string
+    {
+        return 'invoice-preparation:'.$preparation->id;
+    }
+
     private function findEntry(EaInvoicePreparation $preparation): ?EaEntry
     {
-        return EaEntry::query()
-            ->where('brand', BrandRegistry::normalizeId($preparation->brand))
-            ->where('external_id', 'invoice:'.$preparation->invoice_number)
+        $brand = BrandRegistry::normalizeId($preparation->brand);
+
+        $entry = EaEntry::query()
+            ->where('brand', $brand)
+            ->where('external_id', self::externalIdFor($preparation))
             ->first();
+
+        if ($entry instanceof EaEntry) {
+            return $entry;
+        }
+
+        // Altbestand: vor #384 gebuchte Vorbereitungen tragen
+        // `invoice:<nummer>` und bleiben byte-identisch auffindbar.
+        if ($preparation->invoice_number !== null && $preparation->invoice_number !== '') {
+            return EaEntry::query()
+                ->where('brand', $brand)
+                ->where('external_id', 'invoice:'.$preparation->invoice_number)
+                ->first();
+        }
+
+        return null;
     }
 }

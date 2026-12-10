@@ -1,0 +1,197 @@
+import {test, expect, type Locator, type Page, type Request} from '@playwright/test';
+import {AuthHelper} from '../../helpers/AuthHelper';
+import {browserAuthHeadersFromPage} from '../../helpers/BrowserAuthHeaders';
+import {E2ESessionHelper} from '../../helpers/E2ESessionHelper';
+import {SidebarHelper} from '../../helpers/SidebarHelper';
+
+/**
+ * #384: Belegnummern entstehen ausschließlich in der Abschlussvorbereitung.
+ * Der Monats-PDF-Download im initialen Signatur-Dialog muss daher zuerst den
+ * POST /ea/closing-preparation aufrufen; die Nummer der Nutzungseinlage steht
+ * danach in der Datenbank und in der heruntergeladenen PDF. Ein Berichtigungs-
+ * Download darf denselben POST auslösen — dort liegt die Vorbereitung beim
+ * Anlegen der Berichtigung.
+ *
+ * SPA-Navigation ohne page.goto, alle Ansichts-Locators auf <main> bzw. die
+ * Monatsleiste begrenzt (D-10). Das Jahr liegt bewusst außerhalb der von
+ * anderen EA-Specs genutzten Bereiche, damit parallele Worker sich nicht
+ * gegenseitig NUMMERN und Buchungen überschreiben.
+ */
+const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+);
+const MONTH_NAMES = [
+    'Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni',
+    'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
+];
+
+test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = {email: '', password: ''};
+
+    test.beforeEach(async ({request}) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
+    async function createNutzungseinlage(
+        page: Page,
+        headers: Record<string, string>,
+        name: string,
+        year: number,
+    ): Promise<{id: number; scope: string}> {
+        const response = await page.request.post('/api/management/ea/assets', {
+            headers,
+            data: {
+                name,
+                supplier: 'Lieferant',
+                purchase_date: `${year}-01-15`,
+                cost_cents: 240000,
+                useful_life_years: 3,
+                business_share: 40,
+                method: 'linear',
+            },
+        });
+        expect(response.status(), await response.text()).toBe(201);
+        return (await response.json() as {asset: {id: number; scope: string}}).asset;
+    }
+
+    /** Ein gebuchter Beleg mit Dokument macht den Monat vollständig und wählbar. */
+    async function completeMonth(page: Page, headers: Record<string, string>, year: number, month: number) {
+        const receipt = `E2E-ABC-${Date.now()}-${Math.random()}`;
+        const booked = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year,
+                month,
+                day: 4,
+                direction: 'expense',
+                kind_type: 'Software',
+                category: 'Software',
+                business_share: 100,
+                amount_cents: 10000,
+                receipt_no: receipt,
+                description: 'E2E Abschlussvorbereitung',
+            },
+        });
+        expect(booked.status(), await booked.text()).toBe(201);
+
+        const bytes = Buffer.concat([PNG, Buffer.from(`\nnonce-${receipt}`)]);
+        const uploaded = await page.request.post('/api/management/ea/documents', {
+            headers,
+            multipart: {
+                file: {name: `${receipt}.png`, mimeType: 'image/png', buffer: bytes},
+                year: String(year),
+                month: String(month),
+                receipt_no: receipt,
+            },
+        });
+        expect([200, 201]).toContain(uploaded.status());
+    }
+
+    async function openMonth(page: Page, year: number, month: number): Promise<Locator> {
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        const main = page.getByRole('main');
+        const yearSelect = page.getByRole('combobox', {name: 'Jahr', exact: true});
+        await expect(yearSelect.locator(`option[value="${year}"]`)).toHaveCount(1, {timeout: 20_000});
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
+
+        const rail = page.getByRole('complementary', {name: 'Monate'});
+        const toggle = rail.getByTestId('ea-months-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await rail.getByTestId(`ea-month-option-${month}`).click();
+        await expect(main.getByRole('heading', {name: `${MONTH_NAMES[month - 1]} ${year}`, exact: true}))
+            .toBeVisible();
+        return main;
+    }
+
+    function neBelegNo(assets: Array<{
+        id: number;
+        years: Array<{year: number; nutzungseinlage_beleg_no: string | null}>;
+    }>, assetId: number, year: number): string | null {
+        return assets.find((asset) => asset.id === assetId)?.years
+            .find((row) => row.year === year)?.nutzungseinlage_beleg_no ?? null;
+    }
+
+    test('vergibt die NE-Nummer vor dem Monats-PDF-Download und weist sie dem Gut zu',
+        {tag: ['@regression', '@feature:ea-closing-preparation']}, async ({page}) => {
+            const headers = await login(page);
+            const year = 3900 + Math.floor(Math.random() * 100);
+            const month = 6;
+            const name = `V384-NE-${Date.now()}`;
+            const asset = await createNutzungseinlage(page, headers, name, year);
+            expect(asset.scope).toBe('nutzungseinlage');
+            await completeMonth(page, headers, year, month);
+
+            const before = await page.request.get('/api/management/ea/assets', {headers});
+            expect(before.ok(), await before.text()).toBe(true);
+            expect(neBelegNo(
+                (await before.json() as {assets: Array<{
+                    id: number;
+                    years: Array<{year: number; nutzungseinlage_beleg_no: string | null}>;
+                }>}).assets,
+                asset.id,
+                year,
+            )).toBeNull();
+
+            const main = await openMonth(page, year, month);
+            await main.getByTestId('ea-month-sign').click();
+            const dialog = main.getByRole('dialog', {name: 'Monat signieren'});
+            await expect(dialog).toBeVisible();
+
+            // Die Reihenfolge der Browser-Requests ist der Nachweis, dass der
+            // POST vor dem GET steht — nicht nur, dass beide stattfinden.
+            const order: string[] = [];
+            const watch = (request: Request) => {
+                const path = new URL(request.url()).pathname;
+                if (request.method() === 'POST' && path === '/api/management/ea/closing-preparation') {
+                    order.push('prepare');
+                }
+                if (request.method() === 'GET' && path === '/api/management/ea/pdf/month') {
+                    order.push('pdf');
+                }
+            };
+            page.on('request', watch);
+            const prepared = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && new URL(response.url()).pathname === '/api/management/ea/closing-preparation');
+
+            await dialog.getByTestId('ea-monthly-signature-download').click();
+
+            const preparation = await prepared;
+            expect(preparation.status(), await preparation.text()).toBe(200);
+            const preparationBody = await preparation.json() as {
+                prepared: {ne: number};
+                year: number;
+                month: number | null;
+            };
+            expect(preparationBody.year).toBe(year);
+            expect(preparationBody.month).toBe(month);
+            expect(preparationBody.prepared.ne).toBeGreaterThanOrEqual(1);
+            await expect(dialog.getByTestId('ea-monthly-signature-success'))
+                .toContainText('Der aktuelle Monatsbericht wurde heruntergeladen.');
+            page.off('request', watch);
+            expect(order).toEqual(['prepare', 'pdf']);
+
+            await expect.poll(async () => {
+                const response = await page.request.get('/api/management/ea/assets', {headers});
+                if (!response.ok()) return null;
+                const body = await response.json() as {assets: Array<{
+                    id: number;
+                    years: Array<{year: number; nutzungseinlage_beleg_no: string | null}>;
+                }>};
+                return neBelegNo(body.assets, asset.id, year) ?? '';
+            }).toMatch(new RegExp(`^NE-${year}-\\d+$`));
+        });
+});

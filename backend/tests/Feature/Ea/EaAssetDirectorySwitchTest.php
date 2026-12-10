@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
+use App\Models\EaAssetDirectorySwitch;
 use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroup;
 use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Models\EaNumberSequence;
 use App\Models\EaSignature;
+use App\Services\Ea\EaPdfTextService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Facades\Storage;
@@ -137,22 +140,26 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
             ['reason' => 'Der Betrieb wird im laufenden Jahr privat genutzt.'],
         );
         $response->assertOk()
-            ->assertJsonPath('asset.scope', 'nutzungseinlage');
+            ->assertJsonPath('asset.scope', 'nutzungseinlage')
+            ->assertJsonPath('document', null)
+            ->assertJsonPath('switch.name', 'SHIFT-SPLIT')
+            ->assertJsonPath('switch.old_scope', 'business')
+            ->assertJsonPath('switch.new_scope', 'nutzungseinlage')
+            ->assertJsonPath('switch.receipt_no', null)
+            ->assertJsonPath('switch.ea_document_id', null);
 
-        $receiptNo = (string) $response->json('document.receipt_no');
-        $this->assertMatchesRegularExpression('/^WECHSEL-2026-\d{3}$/', $receiptNo);
-        $this->assertStringStartsWith('Verzeichniswechsel-Beleg-2026-', (string) $response->json('document.original_name'));
-        $this->assertStringEndsWith('.pdf', (string) $response->json('document.original_name'));
+        // #384: kein Dokument, keine Nummer, kein Zähler beim Wechsel selbst.
+        $this->assertSame(0, EaDocument::forCurrentBrand()->count());
+        $this->assertSame(0, (int) EaNumberSequence::where('circle', 'wechsel')->count());
+        $switch = EaAssetDirectorySwitch::forCurrentBrand()->firstOrFail();
+        $this->assertSame((int) $response->json('switch.id'), (int) $switch->id);
+        $this->assertSame(50, (int) $switch->business_share);
+        $this->assertSame('SHIFT-SPLIT', $switch->name);
+        $this->assertSame('Der Betrieb wird im laufenden Jahr privat genutzt.', $switch->reason);
 
-        $document = EaDocument::forCurrentBrand()->findOrFail((int) $response->json('document.id'));
-        $this->assertSame($receiptNo, $document->receipt_no);
-        $this->assertTrue(Storage::disk(BoundFileEncryption::DISK)->exists(
-            sprintf('ea/%s/verzeichniswechsel/%s.pdf', BrandRegistry::currentId(), $receiptNo),
-        ));
-        $this->assertSame(1, EaAssetDocument::forCurrentBrand()
-            ->where('ea_asset_id', $assetId)
-            ->where('ea_document_id', $document->id)
-            ->count());
+        // #384-Fix: der Beleg trägt den Namens-Snapshot des Wechsels, auch
+        // wenn das Gut danach umbenannt wird.
+        EaAsset::findOrFail($assetId)->forceFill(['name' => 'Umbenannt-Spaeter'])->save();
 
         $audit = EaAuditLog::forCurrentBrand()
             ->where('action', 'verzeichniswechsel_beleg_created')
@@ -162,7 +169,9 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $this->assertSame('nutzungseinlage', $audit->payload['new_scope']);
         $this->assertSame(50, (int) $audit->payload['business_share']);
         $this->assertSame('Der Betrieb wird im laufenden Jahr privat genutzt.', $audit->payload['reason']);
-        $this->assertSame($document->id, (int) $audit->payload['document_id']);
+        $this->assertArrayNotHasKey('document_id', $audit->payload);
+        $this->assertArrayNotHasKey('receipt_no', $audit->payload);
+        $this->assertSame((int) $switch->id, (int) $audit->payload['switch_id']);
 
         // Gebuchte Zeilen bleiben byte-identisch; nur offene Jahre werden neu
         // geplant und tragen das Zielverzeichnis.
@@ -177,6 +186,45 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
             $this->assertSame('nutzungseinlage', $year->scope);
         }
 
+        // Die Abschlussvorbereitung erzeugt Beleg, PDF und Nummer.
+        $switchYear = (int) $switch->switched_at->format('Y');
+        $prepared = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => $switchYear]);
+        $prepared->assertOk()->assertJsonPath('prepared.wechsel', 1);
+
+        $receiptNo = sprintf('WECHSEL-%d-001', $switchYear);
+        $document = EaDocument::forCurrentBrand()->where('receipt_no', $receiptNo)->firstOrFail();
+        $this->assertStringStartsWith('Verzeichniswechsel-Beleg-'.$switchYear.'-', $document->original_name);
+        $this->assertStringEndsWith('.pdf', $document->original_name);
+        $this->assertSame((int) $document->id, (int) $switch->fresh()->ea_document_id);
+        $this->assertSame($receiptNo, $switch->fresh()->receipt_no);
+        $this->assertTrue(Storage::disk(BoundFileEncryption::DISK)->exists(
+            sprintf('ea/%s/verzeichniswechsel/%s.pdf', BrandRegistry::currentId(), $receiptNo),
+        ));
+        $this->assertSame(1, EaAssetDocument::forCurrentBrand()
+            ->where('ea_asset_id', $assetId)
+            ->where('ea_document_id', $document->id)
+            ->count());
+
+        // Die PDF enthält die vergebene Nummer.
+        $download = $this->withHeaders($this->bearer($token))
+            ->get('/api/management/ea/documents/'.$document->id.'/download');
+        $download->assertOk();
+        $text = app(EaPdfTextService::class);
+        $pdfText = $text->normalize($text->extractText($download->streamedContent()) ?? '');
+        $this->assertStringContainsString($receiptNo, $pdfText);
+        // Namens-Snapshot statt des späteren Namens.
+        $this->assertStringContainsString('SHIFT-SPLIT', $pdfText);
+        $this->assertStringNotContainsString('Umbenannt-Spaeter', $pdfText);
+
+        // Zweite Vorbereitung: idempotent, ein Beleg, kein neuer Zähler.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => $switchYear])
+            ->assertOk()->assertJsonPath('prepared.wechsel', 0);
+        $this->assertSame(1, EaDocument::forCurrentBrand()->where('receipt_no', $receiptNo)->count());
+        $this->assertSame(1, (int) EaNumberSequence::where('circle', 'wechsel')
+            ->where('year', $switchYear)->value('current_value'));
+
         // Der Beleg selbst bucht nichts: keine AfA-Ausbuchung und kein Journal
         // unter der Belegnummer des Verzeichniswechsel-Belegs.
         $this->assertSame($afaBefore, EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->count());
@@ -189,6 +237,15 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $asset = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
             $this->payload('SHIFT-EB', 50))->assertCreated()->json('asset');
         $assetId = (int) $asset['id'];
+
+        // #384: ein Anlagegut entsteht ohne Nummer. Hier simuliert eine
+        // Bestandszeile den schon ausgestellten Beleg, der geschützt bleibt.
+        $legacy = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)
+            ->orderBy('year')->firstOrFail();
+        $legacy->forceFill([
+            'nutzungseinlage_beleg_no' => 'EB-'.$assetId.'-2026',
+            'nutzungseinlage_beleg_created_at' => now()->subDay(),
+        ])->save();
 
         $documented = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)
             ->whereNotNull('nutzungseinlage_beleg_no')
@@ -210,6 +267,13 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
 
         $this->assertSame($before, EaAssetYear::findOrFail($before['id'])->toArray());
         $this->assertSame((string) $before['nutzungseinlage_beleg_no'], (string) EaAssetYear::findOrFail($before['id'])->nutzungseinlage_beleg_no);
+
+        // #384: der Beleg entsteht erst in der Abschlussvorbereitung.
+        $this->assertSame(0, EaAssetDocument::forCurrentBrand()->where('ea_asset_id', $assetId)->count());
+        $switchYear = (int) EaAssetDirectorySwitch::forCurrentBrand()->firstOrFail()->switched_at->format('Y');
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => $switchYear])
+            ->assertOk()->assertJsonPath('prepared.wechsel', 1);
         $this->assertGreaterThan(0, EaAssetDocument::forCurrentBrand()->where('ea_asset_id', $assetId)->count());
 
         $replanned = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)
@@ -260,6 +324,7 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('zwischenzeitlich geändert', (string) $response->json('error'));
         $this->assertSame('business', (string) EaAsset::findOrFail($assetId)->scope);
         $this->assertSame(0, EaDocument::forCurrentBrand()->where('receipt_no', 'like', 'WECHSEL-%')->count());
+        $this->assertSame(0, EaAssetDirectorySwitch::forCurrentBrand()->count());
     }
 
     public function test_group_members_are_rejected_but_signature_only_months_allow_the_switch(): void
@@ -300,7 +365,9 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         );
         $switched->assertOk();
         $this->assertSame('nutzungseinlage', (string) $switched->json('asset.scope'));
-        $this->assertSame(1, EaDocument::forCurrentBrand()->where('receipt_no', 'like', 'WECHSEL-%')->count());
+        // #384: noch kein Beleg — nur der Wechsel-Datensatz.
+        $this->assertSame(0, EaDocument::forCurrentBrand()->where('receipt_no', 'like', 'WECHSEL-%')->count());
+        $this->assertSame(1, EaAssetDirectorySwitch::forCurrentBrand()->count());
         $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 

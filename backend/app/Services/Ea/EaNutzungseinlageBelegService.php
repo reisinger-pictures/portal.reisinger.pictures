@@ -8,6 +8,7 @@ use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Support\BrandRegistry;
+use Illuminate\Support\Facades\DB;
 
 /**
  * EAR · automatischer Beleg der Nutzungseinlage im privaten Anlagenverzeichnis (D-85, EUE-055).
@@ -27,7 +28,9 @@ use App\Support\BrandRegistry;
  * noch offenen Dezember in-place (gleiche Nummer) bzw. stellt nach Abschluss
  * einen Änderungsbeleg aus. Alle Beträge bleiben ganze Cent.
  *
- * Neue Nummern kommen aus dem eigenen Kreis `ne` (eine Serie je Brand und
+ * #384: der Service schreibt Betrag und Erstellungszeitpunkt, aber keine
+ * Nummer. Nummern vergibt ausschließlich die Abschlussvorbereitung über
+ * {@see self::allocateForYear()} aus dem Kreis `ne` (eine Serie je Brand und
  * Jahr, `NE-<Jahr>-<NNN>`, D-131). Bestehende Nummern — auch die alten
  * `EB-…`-Formen — werden byte-identisch übernommen, ohne einen neuen
  * Zählerstand zu verbrauchen.
@@ -73,14 +76,9 @@ final class EaNutzungseinlageBelegService
             ? (int) $year->nutzungseinlage_beleg_cents
             : Share::apply($theoreticalCents, $usagePercent);
 
-        // Bestandsnummer behalten: kein zweiter Zähler und keine Umschreibung
-        // eines alten Formats (`EB-<assetId>-<Jahr>`).
+        // #384: eine vorhandene Nummer bleibt stehen; eine fehlende wird erst
+        // in der Abschlussvorbereitung vergeben. Hier entsteht nur der Beleg.
         $nutzungseinlageBelegNo = $year->nutzungseinlage_beleg_no;
-        if ($nutzungseinlageBelegNo === null || $nutzungseinlageBelegNo === '') {
-            $brand = BrandRegistry::normalizeId($asset->brand) ?? BrandRegistry::currentId();
-            $number = $this->sequences->next($brand, 'ne', (int) $year->year);
-            $nutzungseinlageBelegNo = sprintf('NE-%d-%s', (int) $year->year, EaNumberSequenceService::format($number));
-        }
 
         $year->forceFill([
             'nutzungseinlage_beleg_no' => $nutzungseinlageBelegNo,
@@ -91,6 +89,46 @@ final class EaNutzungseinlageBelegService
         ])->save();
 
         return ['nutzungseinlage_beleg' => $this->serialize($year->refresh()), 'already_created' => false];
+    }
+
+    /**
+     * #384: Abschlussvorbereitung einer einzelnen Nutzungseinlage. Nur eine
+     * fällige, noch unnummerierte Jahreszeile erhält eine Nummer; der 0-%-Guard
+     * aus #383 bleibt auch hier wirksam. Ein zweiter Aufruf verbraucht keinen
+     * Zähler und gibt null zurück.
+     */
+    public function allocateForYear(EaAsset $asset, EaAssetYear $year): ?string
+    {
+        if (! $asset->isNutzungseinlage() || $asset->ea_asset_group_id !== null
+            || $asset->effectiveBusinessShare() <= 0) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($asset, $year): ?string {
+            $locked = EaAssetYear::forCurrentBrand()
+                ->whereKey($year->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->nutzungseinlage_beleg_no !== null && $locked->nutzungseinlage_beleg_no !== '') {
+                return null;
+            }
+
+            $usagePercent = $locked->usage_percent !== null
+                ? (int) $locked->usage_percent
+                : 100 - (int) $locked->private_use_percent;
+            if ($usagePercent <= 0) {
+                return null;
+            }
+
+            $brand = BrandRegistry::normalizeId($asset->brand) ?? BrandRegistry::currentId();
+            $number = $this->sequences->next($brand, 'ne', (int) $locked->year);
+            $belegNo = sprintf('NE-%d-%s', (int) $locked->year, EaNumberSequenceService::format($number));
+
+            $locked->forceFill(['nutzungseinlage_beleg_no' => $belegNo])->save();
+
+            return $belegNo;
+        });
     }
 
     /**

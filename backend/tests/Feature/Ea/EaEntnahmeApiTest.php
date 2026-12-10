@@ -33,7 +33,15 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         ]);
         $response->assertCreated();
 
-        $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'ENT-1')->firstOrFail();
+        // #384: Gut und Entnahme entstehen ohne Nummer; die Entnahme hängt
+        // am stabilen `external_id` aus Anlagegut-ID, Position und Jahr.
+        $response->assertJsonPath('asset.invoice_no', null);
+        $entry = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail();
+        $this->assertNull($entry->receipt_no);
+        $this->assertSame(
+            'entnahme:'.$response->json('asset.id').':-:2026',
+            $entry->external_id,
+        );
         $this->assertSame('income', $entry->direction);
         $this->assertSame('Entnahme', $entry->kind_type);
         $this->assertSame('Entnahme', $entry->category);
@@ -50,6 +58,15 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         $response->assertJsonPath('asset.entnahme.done', true);
         $response->assertJsonPath('asset.entnahme.entry_id', $entry->id);
         $response->assertJsonPath('asset.entnahme.amount_cents', 108000);
+
+        // Die Abschlussvorbereitung zieht die ANG-Nummer an beiden Zeilen nach.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 1);
+        $asset = EaAsset::forCurrentBrand()->findOrFail((int) $response->json('asset.id'));
+        $this->assertSame('ANG-2026-0001', $asset->invoice_no);
+        $this->assertSame('ANG-2026-0001', $entry->fresh()->receipt_no);
+        $this->assertSame('entnahme:'.$asset->id.':-:2026', $entry->fresh()->external_id);
     }
 
     /** D-107: die Entnahme ist eine Systembuchung ohne CATEGORY-Hinweis. */
@@ -185,15 +202,12 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
 
         $assets = EaAsset::forCurrentBrand()->orderBy('id')->get()->keyBy('name');
         $service = app(EaEntnahmeService::class);
-        $entryA = EaEntry::forCurrentBrand()
-            ->where('receipt_no', $assets['Gut A']->invoice_no)
-            ->where('description', 'like', '%Gut A%')
-            ->firstOrFail();
-        $this->assertSame((int) $entryA->id, $service->status($assets['Gut A'])['entry_id']);
+        // #384: jede Position hat ihren eigenen stabilen Entnahme-Schlüssel
+        // (und später ihre eigene ANG-Nummer); nur die gelöschte Entnahme
+        // darf EUE-055 auslösen.
+        $entryA = EaEntry::forCurrentBrand()->findOrFail((int) $service->status($assets['Gut A'])['entry_id']);
+        $this->assertStringContainsString('Gut A', (string) $entryA->description);
         $entryA->delete();
-
-        // #211: jede Position hat ihre eigene ANG-Belegnummer; nur die
-        // gelöschte Entnahme darf EUE-055 auslösen.
         $this->assertFalse($service->status($assets['Gut A'])['done']);
         $this->assertTrue($service->status($assets['Gut B'])['done']);
         $this->assertSame(45000, $service->status($assets['Gut B'])['amount_cents']);

@@ -15,6 +15,7 @@ use App\Models\EaAssetGroupYear;
 use App\Models\EaEntry;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * EAR · Abrechnung einer Anlagegruppe als EINER Einheit (Portal #57).
@@ -213,19 +214,14 @@ final class EaAssetGroupService
      */
     public function removeIndividualBookkeeping(EaAsset $asset, bool $preserveNutzungseinlageBelege = false): void
     {
-        $query = EaEntry::forCurrentBrand()
-            ->where('receipt_no', $asset->invoice_no)
-            ->where('kind_type', 'Entnahme');
-
         // Portal #59: Split-Geschwister teilen dieselbe Belegnummer. Ohne
         // Positionsschlüssel würde das Gruppieren eines Guts die Entnahmen
-        // seiner ungruppierten Geschwister mitlöschen.
+        // seiner ungruppierten Geschwister mitlöschen. #384: neue Entnahmen
+        // hängen am stabilen `external_id`, Altzeilen an der Belegnummer —
+        // die Entnahme-Abfrage des Entnahme-Dienstes kennt beide.
         $positionKey = EaAssetPositionKey::forAsset($asset);
-        if ($positionKey !== null) {
-            $query->where('description', 'like', '% (Position '.$positionKey.')');
-        }
 
-        $query->delete();
+        EaEntnahmeService::entriesForAsset($asset, $positionKey)->delete();
 
         if (! $preserveNutzungseinlageBelege) {
             $asset->years()->update([
@@ -310,6 +306,41 @@ final class EaAssetGroupService
             'receipt_no' => $receiptNo,
             'note' => sprintf('Automatische Entnahme Anlagegruppe #57 (%d %% privat)', $privatePercent),
         ]);
+    }
+
+    /**
+     * #384: Abschlussvorbereitung einer privaten Gruppe. Die Nummer kommt aus
+     * demselben Kreis `ne` wie die Einzelgüter; eine vorhandene Nummer und ein
+     * 0-%-Anteil verhindern jede Zählerbewegung.
+     */
+    public function allocateForYear(EaAssetGroup $group, EaAssetGroupYear $year): ?string
+    {
+        if ((int) $group->business_share <= 0) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($group, $year): ?string {
+            $locked = EaAssetGroupYear::forCurrentBrand()
+                ->whereKey($year->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->nutzungseinlage_beleg_no !== null && $locked->nutzungseinlage_beleg_no !== '') {
+                return null;
+            }
+
+            if ((int) ($locked->usage_percent ?? 0) <= 0) {
+                return null;
+            }
+
+            $brand = BrandRegistry::normalizeId($group->brand) ?? BrandRegistry::currentId();
+            $number = $this->sequences->next($brand, 'ne', (int) $locked->year);
+            $belegNo = sprintf('NE-%d-%s', (int) $locked->year, EaNumberSequenceService::format($number));
+
+            $locked->forceFill(['nutzungseinlage_beleg_no' => $belegNo])->save();
+
+            return $belegNo;
+        });
     }
 
     /**
@@ -428,16 +459,11 @@ final class EaAssetGroupService
             $cumulative += $nutzungseinlageBeleg;
             // #383: bei genau 0 % gibt es auch für eine private Gruppe keinen
             // Beleg der Nutzungseinlage — weder Nummer noch Erstellungszeitpunkt.
-            // Bestandsnummern (u. a. `EBG-<groupId>-<Jahr>`) bleiben byte-identisch;
-            // ihre Bereinigung ist eine bewusste Produktionsaktion.
+            // #384: eine vorhandene Nummer bleibt byte-identisch; eine fehlende
+            // vergibt erst die Abschlussvorbereitung.
             $belegNo = $row->nutzungseinlage_beleg_no;
             $belegCreatedAt = $row->nutzungseinlage_beleg_created_at;
             if ($businessPercent > 0) {
-                if ($belegNo === null || $belegNo === '') {
-                    $belegNo = sprintf('NE-%d-%s', $year, EaNumberSequenceService::format(
-                        $this->sequences->next(BrandRegistry::normalizeId($group->brand) ?? BrandRegistry::currentId(), 'ne', $year),
-                    ));
-                }
                 $belegCreatedAt ??= now();
             }
 

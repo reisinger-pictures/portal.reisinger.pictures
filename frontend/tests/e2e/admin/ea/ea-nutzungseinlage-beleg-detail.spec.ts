@@ -13,7 +13,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * The private asset is created through the real endpoint, because creating the
  * auto-generated Beleg der Nutzungseinlage is backend behaviour (#101) and the subject here is
  * the detail dialog. Locators stay scoped to <main> and to the asset's own
- * rendered row/card (D-10); the panel renders a table from `md` and cards below.
+ * card (D-10); since #387 the card is the only markup at every width.
  */
 test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorschau (#112)', () => {
     let helper: E2ESessionHelper;
@@ -95,10 +95,10 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
         return main;
     }
 
-    /** The asset row rendered at this viewport (desktop table or mobile card). */
+    /** The asset's card (#387: cards only at every viewport). */
     function visibleAsset(main: Locator, name: string): Locator {
         return main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
-            .locator('article:visible, tr:visible')
+            .locator('article:visible')
             .filter({hasText: name})
             .first();
     }

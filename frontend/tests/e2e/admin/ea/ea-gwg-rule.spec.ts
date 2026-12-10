@@ -72,8 +72,8 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
         const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
         await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
 
-        // #154: `:visible` follows the table/card switch at the `md` breakpoint.
-        const businessRow = businessPanel.locator('article:visible, tr:visible')
+        // #387: cards only — `:visible` names the asset's card.
+        const businessRow = businessPanel.locator('article:visible')
             .filter({ hasText: businessName }).first();
         await expect(businessRow).toBeVisible();
 
@@ -83,7 +83,7 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
 
         await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
         const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
-        const privateRow = privatePanel.locator('article:visible, tr:visible')
+        const privateRow = privatePanel.locator('article:visible')
             .filter({ hasText: privateName }).first();
         await expect(privateRow).toBeVisible();
 

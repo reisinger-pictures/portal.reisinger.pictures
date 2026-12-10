@@ -17,7 +17,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  */
 test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
     // Der Test „Verzeichnisse, Beleg der Nutzungseinlage und Jahrübernahme" legt über
-    // „Jahr übernehmen" Belege der Nutzungseinlage für alle aktiven Güter des geteilten Brands
+    // „Aus Vorjahr übernehmen" Belege der Nutzungseinlage für alle aktiven Güter des geteilten Brands
     // an — also auch für die Güter, die die übrigen Tests dieser Datei parallel
     // gerade erst erstellen. Im seriellen Modus sieht jeder Test den Zustand,
     // den der vorige hinterlassen hat, statt eines halb übernommenen Brands.
@@ -70,11 +70,11 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
     }
 
     /**
-     * The asset panel renders a table from `md` upwards and cards below it;
-     * both markups stay in the DOM, so the viewport picks its own list.
+     * Owner 2026-12-10 (#387): cards only in both directories — the asset's
+     * card is its `<article>` at every viewport width.
      */
     function visibleAsset(panel: Locator, name: string): Locator {
-        return panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+        return panel.locator('article:visible').filter({ hasText: name }).first();
     }
 
     /**
@@ -88,7 +88,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(await badges.count()).toBeGreaterThan(0);
         for (let index = 0; index < await badges.count(); index += 1) {
             const box = await badges.nth(index).evaluate((element: HTMLElement) => {
-                const row = element.closest('tr, article');
+                const row = element.closest('article');
                 return {
                     label: element.textContent?.trim() ?? '',
                     clientHeight: element.clientHeight,
@@ -135,6 +135,11 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(business.scope).toBe('business');
         expect(privateAsset.scope).toBe('nutzungseinlage');
 
+        // #386: „Aus Vorjahr übernehmen" ist nur mit einer Vorjahreszeile im
+        // gezeigten Verzeichnis aktiv — dieses Gut (Kauf 2025) liefert sie.
+        const previousYearAsset = await createAsset(page, headers, `V071-Vorjahr-${suffix}`, 30, year - 1);
+        expect(previousYearAsset.scope).toBe('nutzungseinlage');
+
         const main = await openAssets(page);
         const businessPanel = scopePanel(main, 'business');
         await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
@@ -142,14 +147,14 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // Jedes Verzeichnis zeigt nur seine Güter; der frühere Filter entfällt.
         // Die Listen laden nach den API-Fixtures (20 s wegen paralleler Worker).
         await expect(visibleAsset(businessPanel, businessName)).toBeVisible({ timeout: 20_000 });
-        await expect(businessPanel.getByRole('row').filter({ hasText: privateName })).toHaveCount(0);
+        await expect(visibleAsset(businessPanel, privateName)).toHaveCount(0);
 
         await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
         const privatePanel = scopePanel(main, 'nutzungseinlage');
         await expect(privatePanel.getByRole('heading', { name: 'Nutzungseinlagen' })).toBeVisible();
         const privateRow = visibleAsset(privatePanel, privateName);
         await expect(privateRow).toBeVisible({ timeout: 20_000 });
-        await expect(privatePanel.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
+        await expect(visibleAsset(privatePanel, businessName)).toHaveCount(0);
 
         // EUE-055: der Beleg der Nutzungseinlage entsteht automatisch ohne Benutzeraktion.
         // Der Button „Beleg der Nutzungseinlage erstellen" ist deshalb nicht mehr gerendert.
@@ -192,14 +197,14 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             response.request().method() === 'POST'
             && response.url().endsWith('/api/management/ea/assets/carry-over')
             && [200, 201].includes(response.status()));
-        await privatePanel.getByRole('button', { name: 'Jahr übernehmen' }).click();
+        await privatePanel.getByRole('button', { name: 'Aus Vorjahr übernehmen' }).click();
         expect((await carryOverResponse).ok()).toBe(true);
         await expect(privatePanel.getByRole('status').filter({ hasText: /übernommen/ })).toBeVisible();
 
         const tryAgain = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().endsWith('/api/management/ea/assets/carry-over'));
-        await privatePanel.getByRole('button', { name: 'Jahr übernehmen' }).click();
+        await privatePanel.getByRole('button', { name: 'Aus Vorjahr übernehmen' }).click();
         expect((await tryAgain).ok()).toBe(true);
         await expect(privatePanel.getByRole('status').filter({ hasText: /bereits vollständig übernommen/ })).toBeVisible();
     });
@@ -228,7 +233,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // 50000 ct). Der Beleg der Nutzungseinlage ist 25 % davon = 12500 ct je Jahr, und der
         // Plan läuft, bis die kumulierten Belege der Nutzungseinlage die 100000 ct Kosten
         // erreicht haben — 8 Jahre ab 2024. 2026 ist damit bereits beim Anlegen
-        // vorhanden; ein „Jahr übernehmen" wäre obsolete.
+        // vorhanden; ein „Aus Vorjahr übernehmen" wäre obsolete.
         const plan = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
         expect(plan.ok()).toBe(true);
         const body = await plan.json() as {
@@ -321,15 +326,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const row = visibleAsset(businessPanel, name);
         await expect(row).toBeVisible();
 
-        // Seit #373/#377 liegt die Beleg-Zuordnung in der Tabelle in einer
-        // eigenen Zeile direkt nach der Asset-Zeile, in der Kartenansicht
-        // weiterhin in der Karte selbst. `visibleAsset` liefert bewusst nur
-        // die Hauptzeile/Karte; hier wird die Doku-Fläche für beide Layouts
-        // aus ihr abgeleitet.
-        const documentAreaOf = (entry: Locator): Locator =>
-            entry.locator('xpath=following-sibling::tr[1]')
-                .or(entry.locator('xpath=self::article'));
-        const documents = documentAreaOf(row);
+        // Seit #387 gibt es nur die Karte: die Beleg-Zuordnung steht in der
+        // Karte selbst unter den Aktionen (#373/#377 in Kartenform).
+        const documents = row;
         await expect(documents).toBeVisible();
         await documents.getByRole('combobox').selectOption({ label: document.original_name });
 
@@ -441,20 +440,14 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         });
 
     /**
-     * #154/UX-02: below `md` the 815 px wide table no longer fits a phone and
-     * is replaced by one card per asset. The card must carry what the table
-     * offered — the row checkbox, edit and receipt assignment — and must not
-     * push the page into horizontal scrolling.
-     *
-     * #185 regression: Tailwind emits `.hidden` before its bare `table` display
-     * utility, so `hidden md:table table` stayed visible on a phone. The page
-     * grew far past the viewport, Playwright scrolled sideways and clicks landed
-     * on table cells instead of the panel buttons (carry-over timeouts). The
-     * wrapper is hidden now; both assertions below must stay.
+     * #154/UX-02, #387: the card is the only layout at every width. On a phone
+     * it must carry selection, edit and receipt assignment and must not push
+     * the page into horizontal scrolling. (The former #185 table-hiding
+     * regression is superseded: there is no table left to hide.)
      */
     test('bedient Auswahl, Bearbeiten und Belegzuordnung aus der Mobile-Karte (UX-02)',
         { tag: ['@feature:ea-assets', '@mobile', '@regression'] }, async ({ page }) => {
-            test.skip(test.info().project.name !== 'Mobile Chrome', 'Die Karte ersetzt die Tabelle nur unterhalb von md');
+            test.skip(test.info().project.name !== 'Mobile Chrome', 'Der Mobile-Lauf misst die einspaltige Karte; die zweispaltige Breite misst der Falt-Test bei 1536 px');
 
             const headers = await login(page);
             const suffix = Date.now();
@@ -471,7 +464,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
             const main = await openAssets(page);
             const panel = scopePanel(main, 'business');
-            await expect(panel.getByTestId('ea-assets-table')).toBeHidden();
+            await expect(panel.getByTestId('ea-assets-table')).toHaveCount(0);
+            await expect(panel.getByTestId('ea-assets-cards'))
+                .toHaveClass(/grid-cols-1/);
 
             const card = panel.getByTestId('ea-asset-card').filter({ hasText: name }).first();
             await expect(card).toBeVisible({ timeout: 20_000 });
@@ -510,5 +505,82 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await expect(panel.getByRole('status').filter({ hasText: receiptDoc.original_name })).toBeVisible();
             await expect(renamedCard.getByTestId('ea-asset-documents').getByText(receiptDoc.original_name))
                 .toBeVisible({ timeout: 10_000 });
+        });
+
+    /**
+     * Folded in from the deleted `ea-assets-table.spec.ts` (#101, #373/#377
+     * geometry) in card form (#387): at 1536 px the two-column card grid must
+     * stay inside its container — no horizontal overflow, the receipt
+     * assignment lives in the asset's own card (no "Belege" column or sub-row
+     * any more), and the attach button is reachable in the viewport.
+     * jsdom applies no layout, so this measures the rendered box in a real
+     * browser; the width budget is a property of the built CSS, re-measured
+     * by CI on every run.
+     */
+    test('hält Karten und Belegbereich bei 1536 px im Container (#101, #387)',
+        { tag: ['@feature:ea-assets'] }, async ({ page }) => {
+            test.skip(
+                test.info().project.name !== 'Desktop Chrome',
+                'Der Viewport ist auf 1536×1024 gepinnt; der Mobile-Lauf misst die einspaltige Karte (UX-02).',
+            );
+            await page.setViewportSize({ width: 1536, height: 1024 });
+
+            const headers = await login(page);
+            const name = `E2E-Kartenbreite-${Date.now()}`;
+            await createAsset(page, headers, name, 30, year);
+
+            const main = await openPrivateAssets(page);
+            const panel = scopePanel(main, 'nutzungseinlage');
+            const card = visibleAsset(panel, name);
+            await expect(card).toBeVisible({ timeout: 20_000 });
+
+            // Kartenform: keine Tabelle, keine Belege-Spalte; die Zuordnung
+            // steht in der Karte selbst unter den Aktionen.
+            await expect(panel.getByTestId('ea-assets-table')).toHaveCount(0);
+            await expect(panel.getByRole('columnheader', { name: 'Belege' })).toHaveCount(0);
+            await expect(card.getByTestId('ea-asset-documents')).toHaveCount(1);
+            await expect(card.getByRole('combobox')).toBeVisible();
+            const attachButton = card.getByRole('button', { name: 'Beleg anhängen' });
+            await expect(attachButton).toBeVisible();
+
+            const geometry = await panel.getByTestId('ea-assets-cards').evaluate((element, assetName) => {
+                const containerRect = element.getBoundingClientRect();
+                const assetCard = Array.from(element.querySelectorAll('article'))
+                    .find((candidate) => candidate.textContent?.includes(assetName)) as HTMLElement | undefined;
+                const cardRect = assetCard?.getBoundingClientRect();
+                return {
+                    containerClientWidth: element.clientWidth,
+                    containerScrollWidth: element.scrollWidth,
+                    hasCard: assetCard !== undefined,
+                    cardRight: cardRect?.right ?? null,
+                    cardLeft: cardRect?.left ?? null,
+                    containerRight: containerRect.right,
+                    containerLeft: containerRect.left,
+                };
+            }, name);
+
+            expect(geometry.hasCard, 'Karte fehlt im Raster').toBe(true);
+            // Die Messung ist nur aussagekräftig, wenn der Container Breite hat.
+            expect(geometry.containerClientWidth).toBeGreaterThan(0);
+
+            // Kein horizontaler Überlauf im Raster-Container, und die Karte
+            // endet innerhalb des Containers — der Nachfolger der alten
+            // Tabellenmessung, dass die letzte Spalte im Container endet.
+            expect(geometry.containerScrollWidth,
+                'Das Kartenraster läuft im Container horizontal über')
+                .toBeLessThanOrEqual(geometry.containerClientWidth + 1);
+            expect(geometry.cardRight).not.toBeNull();
+            expect(geometry.cardRight!,
+                'Die Karte liegt rechts außerhalb des Rasters')
+                .toBeLessThanOrEqual(geometry.containerRight + 1);
+            expect(geometry.cardLeft!,
+                'Die Karte liegt links außerhalb des Rasters')
+                .toBeGreaterThanOrEqual(geometry.containerLeft - 1);
+
+            // Die Beleg-Zuordnung ist im Viewport erreichbar (scrollt bei
+            // Bedarf in den sichtbaren Bereich, statt die Scroll-Position
+            // nach dem Aufbau zu messen).
+            await attachButton.scrollIntoViewIfNeeded();
+            await expect(attachButton).toBeInViewport();
         });
 });

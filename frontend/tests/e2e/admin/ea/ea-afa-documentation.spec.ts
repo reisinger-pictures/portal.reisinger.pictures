@@ -5,15 +5,15 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * F12 (#201)/D-133: the AfA column carries a permanently visible, compact hint
- * in the private directory because the explanatory sentence above the table
- * scrolls out of view. Since D-133 the hint names the booking date (the capped
- * business share is booked as an expense on 31 December); business assets share
- * the same AfA column but no longer need a separate documentation label.
+ * F12 (#201)/D-133: the AfA field of the card carries a permanently visible,
+ * compact hint in the private directory because the explanatory sentence
+ * above the card list scrolls out of view. Since D-133 the hint names the
+ * booking date (the capped business share is booked as an expense on
+ * 31 December); business assets share the same AfA field but no longer need
+ * a separate documentation label.
  *
- * Locators stay scoped to <main> and the panel's own markup (D-10). The AfA
- * label is a table header from `md` and a card term below it, so the locator
- * follows the visible one instead of depending on a fixed viewport.
+ * Locators stay scoped to <main> and the panel's own markup (D-10); since
+ * #387 the card is the only markup at every width.
  */
 test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-133)', () => {
     let helper: E2ESessionHelper;
@@ -81,7 +81,7 @@ test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-1
             await expect(badge).toHaveAttribute('title', /AfA-Ausgabe gebucht/);
 
             // Der vorhandene Tooltip und der Kleinsatz bleiben erhalten.
-            const row = panel.locator('article:visible, tr:visible')
+            const row = panel.locator('article:visible')
                 .filter({hasText: privateName}).first();
             await expect(row).toBeVisible({timeout: 20_000});
             await expect(row.getByTestId('ea-asset-status-badge'))

@@ -119,6 +119,15 @@ class EaAsset extends Model
     }
 
     /**
+     * #384/V104: strukturelle Verzeichniswechsel dieses Guts; Nummer und
+     * Beleg entstehen erst in der Abschlussvorbereitung.
+     */
+    public function directorySwitches(): HasMany
+    {
+        return $this->hasMany(EaAssetDirectorySwitch::class, 'ea_asset_id')->orderBy('id');
+    }
+
+    /**
      * Belege gehören zum stabilen Stamm, nicht zum Jahresplan (D-85).
      */
     public function assetDocuments(): BelongsToMany

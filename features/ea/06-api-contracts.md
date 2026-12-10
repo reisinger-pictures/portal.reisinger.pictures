@@ -345,33 +345,35 @@ solange die Sequenzzeile fehlt); nicht numerische Suffixe werden ignoriert.
 Über 999 wächst die Nummer vierstellig (`R-2026-1000`), ohne den Kreis zu
 wechseln. Derselbe nicht reservierende Vorschlag wird im manuellen
 Rechnungsformular (`useInvoiceDraft.ts`) angezeigt: er ist ein Leseergebnis mit
-deutschem Hinweis, und auch dort vergibt allein der Schreibpfad
-`POST /ea/invoice-preparations` mit `invoice_number` die Nummer verbindlich und
-hebt den Zähler an. Ein Abbruch des Formulars verbraucht keine Nummer.
+deutschem Hinweis. Verbindlich vergibt die Nummer erst die
+Abschlussvorbereitung (#384) — nicht das Anlegen und nicht die Vorschau.
+Ein Abbruch des Formulars verbraucht keine Nummer.
 
-`POST` legt eine vorbereitete Rechnung an (201). `invoice_number` ist dabei
-**optional**: fehlt oder ist sie leer, vergibt der Server im selben
-Transaction-Rahmen die nächste Nummer des Kreises `r` (Format
-`R-<Jahr>-<NNN>`, Jahr des Rechnungsdatums, **nicht** Panel-Jahr). Wird die
-vorschauierte Nummer mitgesendet, bleibt sie erhalten; nach dem erfolgreichen
-Insert wird der Zähler auf mindestens diese Nummer angehoben, damit die nächste
-Vorschau keine vergebene Nummer erneut anbietet. Eine Nummer anderer Kreise
-(z. B. `RE-`, `P-`) bleibt unverändert und beeinflusst den `r`-Zähler nicht.
-Doppelte Rechnungsnummer im selben Brand → 422 mit `DUPLICATE_MESSAGE` (auch
-bei einem Race über den Unique-Index `(brand, invoice_number)`); eine
-fehlgeschlagene Erstellung verbraucht keine Nummer.
+`POST` legt eine vorbereitete Rechnung an (201). Seit #384/V104 ist
+`invoice_number` **nullable** und wird beim Anlegen **nicht** vergeben: eine
+mitgesendete Nummer wird verworfen und als `null` gespeichert (mehrere
+NULL-Zeilen sind über den Unique-Index `(brand, invoice_number)` erlaubt);
+die Nummer `R-<Jahr>-<NNN>` vergibt erst die Abschlussvorbereitung
+(`POST /ea/closing-preparation`, s. u.). Bereits vorhandene Nummern bleiben
+byte-identisch; die Vorschau (`next-number`) bleibt ein reines `peek()`
+ohne Schreibzugriff und ohne Zählerverbrauch. Eine Nummer anderer Kreise
+(z. B. `RE-`, `P-`) als Altbestand bleibt unverändert und beeinflusst den
+`r`-Zähler über den Floor der Vorbereitung nicht über ihren numerischen
+Suffix hinaus.
 
 `PUT /ea/invoice-preparations/{id}/mark-paid` mit `{paid_date: "YYYY-MM-DD"}`
 schaltet hart auf bezahlt und erzeugt genau **eine** Einnahme-Buchung mit
-`external_id = invoice:<Nummer>` und `receipt_no = <Nummer>`. Ein zweiter
+`external_id = invoice-preparation:<id>` (stabil, #384) und
+`receipt_no = <Nummer>` (`null`, bis die Abschlussvorbereitung die Nummer
+nachzieht; Altbuchungen mit `external_id = invoice:<Nummer>` bleiben
+findbar). Ein zweiter
 Aufruf ist ein No-Op (keine zweite Buchung). Die Nummer ist die des Belegs: nur
 bei den Snapshot-Quellen (Checkout, Sammelrechnung, Vertrag) unterscheidet das
 `P-`-Präfix Rechnung, Lieferschein (`L-`) und Angebot (`A-`); eine hier
 vorbereitete Rechnung bucht unabhängig vom Präfix, damit die Zahlung nie
 stillschweigend ungebucht bleibt. Ein `paid_date` in einem Regeljahr (vor 2026)
 wird mit 422 abgewiesen, statt die Rechnung ohne Buchung auf „bezahlt" zu
-setzen; duplizierte Rechnungsnummern (Vorabprüfung oder Unique-Index bei
-parallelem POST) → 422. `DELETE /ea/invoice-preparations/{id}`
+setzen. `DELETE /ea/invoice-preparations/{id}`
 lehnt bezahlte Rechnungen mit 422 ab. Fremde IDs → 404. Beträge sind immer
 ganze Cent.
 
@@ -700,6 +702,29 @@ Endpunkts. Siehe
   mit historischer Fassung). Ein veralteter Nachweis blockiert den Abschluss;
   der Upload der signierten Berichtigung schließt den Monat atomar und setzt
   eine neue Nachweisgrenze.
+- `POST /ea/closing-preparation` (#384) — expliziter, idempotenter
+  Schreibschritt **vor** jedem Monats-, Jahres- und Anlagen-PDF sowie vor
+  dem Signaturdialog; die GET-PDF-Endpunkte bleiben ohne Schreibzugriff.
+  Request `{year: int (Pflicht, Buchungsjahr), month?: int 1–12}`. Ohne
+  `month` werden die jahresweiten Serien vorbereitet (`ang` inkl. Nachholung
+  von Kaufjahren vor dem Vorbereitungsjahr, `ne`, `ne_group`, `nea`, `r` und
+  die betriebliche AfA-Buchung am 31.12.); mit `month` zusätzlich die des
+  Buchungsmonats (`ia`, `wechsel`), mit `month = 12` auch die AfA. Antwort
+  `200 {prepared: {ang, ne, ne_group, ia, wechsel, nea, r, afa}, year,
+  month}` — jeder Zähler ist die Anzahl der **in diesem Lauf neu vergebenen**
+  Nummern (zweiter Aufruf: überall 0). Nur leere Nummernfelder werden
+  gefüllt; vorhandene Nummern bleiben byte-identisch und verbrauchen keinen
+  Zähler (`peek()`/`raiseTo()` bleiben Floor/Vorschau). Fehler: 422 bei
+  fehlendem/nicht buchbarem Jahr oder ungültigem Monat; **409** mit deutscher
+  `{error}`-Meldung, wenn der Zielmonat abgeschlossen/signiert ist **und**
+  ein Allokator des Aufrufumfangs noch Arbeit hätte — ohne anstehende Arbeit
+  antwortet derselbe gesperrte Monat mit 200 und Null-Zählern, damit
+  Jahres-/Anlagen-PDFs nach der Signatur ladbar bleiben. Ist der Dezember
+  gesperrt, der Zielmonat aber offen (`month ≠ 12`), werden die
+  dezembernahen Serien (`ne`, `ne_group`, `nea`) übersprungen statt in
+  Dezember-Zeilen zu schreiben; `nea` vergibt dann nur die Vorbereitung der
+  Berichtigungs-PDF (`EaClosingPreparationService::prepareForCorrection()`,
+  serverseitig aus `POST /ea/documents/corrections`).
 - `GET /ea/pdf/month?year=&month=` — Monatsbericht als PDF, ausgeliefert als
   `attachment`. `#91`: dieselbe
   jahr-/monatsbezogene Beleg-Vollständigkeitsprüfung wie bei der Signatur;
@@ -1004,23 +1029,26 @@ degressive_business_cents}` sowie `suggested_category` aus dem gepinnten
 Katalog (keine hartcodierte Kategorie). Neue Anlagegüter übernehmen den
 Kategorievorschlag, sofern nichts anderes angegeben wird.
 
-**Belegnummer und Lieferantennummer (#211).** `invoice_no` ist kein
-Pflichtfeld mehr: fehlt sie beim `POST /ea/assets`, vergibt der Server beim
-Anlegen die interne, schreibgeschützte Belegnummer
-`ANG-<Kaufjahr>-<NNNN>` (vier Stellen, Werte über 9999 wachsen über die
-Polsterbreite hinaus) aus dem eigenen Kreis `ang` der Tabelle
+**Belegnummer und Lieferantennummer (#211, #384/V104).** `invoice_no` ist
+**nullable**: ein neues Anlagegut entsteht ohne Nummer (`asset.invoice_no ===
+null`); eine beim `POST /ea/assets` mitgelieferte Nummer wird verworfen.
+Die interne, schreibgeschützte Belegnummer `ANG-<Kaufjahr>-<NNNN>` (vier
+Stellen, Werte über 9999 wachsen über die Polsterbreite hinaus) vergibt erst
+die Abschlussvorbereitung aus dem eigenen Kreis `ang` der Tabelle
 `ea_number_sequences` — getrennt von `eb`, `r` und den `E`/`A`-Kreisen, je
-Marke und Jahr race-sicher, ohne Reservierung. Die Antwort enthält sie als
-`asset.invoice_no`; `supplier_invoice_no` (nullable, Freitext, maximal 64
-Zeichen) trägt die optionale Rechnungsnummer des Lieferanten und wird
-unverändert zurückgegeben. Ein ausdrücklich übermittelter `invoice_no`-Wert
-bleibt byte-identisch (Bestandschutz, kein Backfill, keine Umschreibung);
-nur eine mitgelieferte Nummer im Format `ANG-<Jahr>-<Ziffern>` hebt den Zähler
-auf mindestens diesen Stand. `PUT /ea/assets/{id}` ignoriert ein mitgesendetes
+Marke und Kaufjahr race-sicher, ohne Reservierung; sie nummeriert auch Güter
+mit Kaufjahr vor dem Vorbereitungsjahr nach (Serie = Kaufjahr, Floor je
+Kaufjahr). `supplier_invoice_no` (nullable, Freitext, maximal 64 Zeichen)
+trägt die optionale Rechnungsnummer des Lieferanten und wird unverändert
+zurückgegeben. Bereits vorhandene Nummern (Altbestand, auch vom Client
+früher mitgelieferte) bleiben byte-identisch (kein Backfill, keine
+Umschreibung); der Floor der Vorbereitung hebt den Zähler auf den höchsten
+Bestand `ANG-<Jahr>-<Ziffern>` desselben Brands und Jahrs. `PUT /ea/assets/{id}` ignoriert ein mitgesendetes
 `invoice_no` vollständig — ein Client kann die vergebene Nummer nicht ändern —
 und akzeptiert `supplier_invoice_no` als optionales Feld. Der Beleg-Split
-(`POST /ea/documents/{id}/positions`) vergibt dieselbe `ANG-`-Nummer über
-`EaAssetCreationService::create()`; die Nummer des Quellbelegs wird als
+(`POST /ea/documents/{id}/positions`) legt die Teile über
+`EaAssetCreationService::create()` ebenfalls ohne Nummer an; ihre `ANG-`
+verleiht erst die Abschlussvorbereitung. Die Nummer des Quellbelegs wird als
 `supplier_invoice_no` übernommen, sofern sie nicht selbst `ANG-` trägt.
 `ANG-` ist für manuell getippte Belegnummern reserviert: `POST /ea/entries`
 (Buchungsweg und CSV-Import, Feld `receipt_no`, ebenso `own_receipt_no`) und
@@ -1034,8 +1062,12 @@ Bei `0 < business_share < 100` legt das Portal zusätzlich die **Entnahme** nach
 EUE-055 automatisch an: eine Einnahme mit `kind_type = "Entnahme"`, `e1a_code =
 "9040"` (die gepinnte Ausfüllhilfe beschreibt 9060 als Erlös eines *abgegangenen*
 Anlageguts, hier liegt kein Abgang vor), `receipt_no = invoice_no` des
-Anlageguts und `amount_cents = cost_cents × (100 − business_share)` in ganzen
-Cent. Sie ist über Belegnummer + Art idempotent. Die Entnahme entsteht nur in
+Anlageguts — bei neuen Gütern `null`, bis die Abschlussvorbereitung die
+`ANG-`-Nummer nachzieht — und `amount_cents = cost_cents × (100 − business_share)` in ganzen
+Cent. Sie ist über den stabilen, brand-scoped `external_id`
+(`entnahme:<assetId>:<positionKey|->:<Kaufjahr>`, #384) idempotent; Altzeilen
+ohne `external_id` werden weiter über `receipt_no = invoice_no` gefunden.
+Die Entnahme entsteht nur in
 einem buchbaren Jahr (`EaYear::accepts`, ab 2026): ein freies Kaufdatum davor
 (privates Verzeichnis, #85) erzeugt keine Einnahme in einem Regeljahr. Das
 Anlagegut liefert `entnahme: {done, entry_id, amount_cents}`; fehlende
@@ -1063,9 +1095,8 @@ Festplan mit 1-ct-Erinnerungswert.
 `PUT /ea/assets/{id}` korrigiert ein noch nicht gebuchtes Anlagegut
 (`EaCreateAssetPayload`; `business_share` in 5-%-Schritten). Der Endpunkt
 schreibt den offenen AfA-Plan neu und ersetzt die automatische Entnahme, statt
-eine zweite anzulegen. Die Entnahme bleibt über `receipt_no = invoice_no` des
-Anlageguts idempotent; da `invoice_no` nun unveränderlich ist, bleibt dieser
-Schlüssel über Korrekturen stabil. Fehlerfälle: fremde
+eine zweite anzulegen. Die Entnahme bleibt über ihren stabilen `external_id`
+(#384, s. o.) idempotent und damit über Korrekturen stabil. Fehlerfälle: fremde
 ID → 404; ein gebuchtes AfA-Jahr → 422; Rückwechsel von linear auf degressiv
 nach vollzogenem Wechsel → 422; ein abgeschlossener oder signierter Monat der
 automatischen Entnahme → 422 (die signierte Fassung darf nicht nachträglich
@@ -1330,13 +1361,19 @@ ein Gruppenmitglied, ein anderer Anteil und ein abgeschlossener oder signierter
 Monat der betroffenen Entnahme bzw. des Kaufdatums werden mit 422 abgewiesen.
 Gebuchte Jahre sperren den Wechsel nicht. Der Stamm wird in der Transaktion
 gesperrt und neu gelesen; eine zwischenzeitliche Änderung des Verzeichnisses
-durch eine parallele Anfrage bricht mit 409 ab. Er antwortet mit
-`{asset, document}`. `document` ist ein verschlüsseltes `EaDocument` mit
-`receipt_no = WECHSEL-<Jahr>-<NNN>` aus dem eigenen Kreis `wechsel` und
-`original_name = Verzeichniswechsel-Beleg-<Jahr>-<MM>.pdf`, verknüpft über
-`ea_asset_documents`. Der Audit-Eintrag
+durch eine parallele Anfrage bricht mit 409 ab. Seit #384/V104 schreibt der
+Endpunkt nur den strukturellen Datensatz (`ea_asset_directory_switches`
+inklusive Namens-Snapshot `name`) und antwortet mit
+`{asset, document: null, switch}`; `switch` trägt `name`, altes/neues
+Verzeichnis, Anteil, Begründung, `switched_at`, `ea_document_id: null` und
+`receipt_no: null`. Nummer `WECHSEL-<Jahr>-<NNN>` (eigener Kreis `wechsel`),
+verschlüsseltes `EaDocument` (`original_name =
+Verzeichniswechsel-Beleg-<Jahr>-<MM>.pdf`, verknüpft über
+`ea_asset_documents`) und der zugehörige Audit entstehen erst in der
+Abschlussvorbereitung des Wechseljahrs. Der Audit-Eintrag
 `verzeichniswechsel_beleg_created` enthält altes und neues Verzeichnis,
-Betriebsanteil, Begründung und Dokument-ID. Der Beleg bucht selbst nichts: es
+Betriebsanteil, Begründung und `switch_id` (noch keine Dokument-ID und
+keine Nummer). Der Beleg bucht selbst nichts: es
 entsteht keine `ea_entries`-Zeile unter seiner Belegnummer. Gebuchte
 `ea_asset_years` und offene Zeilen mit vergebener Nummer des Belegs der Nutzungseinlage bleiben
 byte-identisch; nur die übrigen offenen Zeilen werden für das Zielverzeichnis

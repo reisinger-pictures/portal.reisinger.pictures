@@ -62,8 +62,12 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
         ]);
     }
 
-    /** #383: 5 % liegen über der 0-%-Grenze und erzeugen weiterhin einen Beleg. */
-    public function test_five_percent_still_creates_a_numbered_beleg(): void
+    /**
+     * #383/#384: 5 % liegen über der 0-%-Grenze und erzeugen weiterhin einen
+     * Beleg — aber ohne Nummer. Erst der Allokator der Abschlussvorbereitung
+     * vergibt `NE-…`, und zwar genau einmal.
+     */
+    public function test_five_percent_creates_a_beleg_and_only_preparation_assigns_a_number(): void
     {
         $asset = $this->asset(['business_share' => 5]);
         $year = $this->year($asset, [
@@ -77,11 +81,17 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
         $fresh = $year->fresh();
         $this->assertSame(5, (int) $fresh->usage_percent);
         $this->assertSame(500, (int) $fresh->nutzungseinlage_beleg_cents);
-        $this->assertSame('NE-2026-001', $fresh->nutzungseinlage_beleg_no);
+        $this->assertNull($fresh->nutzungseinlage_beleg_no);
+        $this->assertNull($result['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
         $this->assertNotNull($fresh->nutzungseinlage_beleg_created_at);
-        $this->assertSame('NE-2026-001', $result['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
-        $this->assertSame(1, EaNumberSequence::where('brand', BrandRegistry::currentId())
+        $this->assertSame(0, EaNumberSequence::where('brand', BrandRegistry::currentId())
             ->where('circle', 'ne')->where('year', 2026)->count());
+
+        $this->assertSame('NE-2026-001', $this->service->allocateForYear($asset, $fresh));
+        $this->assertSame('NE-2026-001', $fresh->fresh()->nutzungseinlage_beleg_no);
+        $this->assertNull($this->service->allocateForYear($asset, $fresh->fresh()));
+        $this->assertSame(1, (int) EaNumberSequence::where('brand', BrandRegistry::currentId())
+            ->where('circle', 'ne')->where('year', 2026)->value('current_value'));
     }
 
     /**
@@ -106,6 +116,32 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
             $this->assertNull($row->nutzungseinlage_beleg_no);
             $this->assertNull($row->nutzungseinlage_beleg_created_at);
         }
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ne', 'year' => 2026,
+        ]);
+    }
+
+    /** #384: ein Bestandsbeleg behält seine Nummer auch in der Vorbereitung. */
+    public function test_allocation_keeps_an_existing_number_without_consuming_a_counter(): void
+    {
+        $asset = $this->asset(['business_share' => 100]);
+        $year = $this->year($asset, ['nutzungseinlage_beleg_no' => 'EB-3-2026']);
+
+        $this->assertNull($this->service->allocateForYear($asset, $year));
+        $this->assertSame('EB-3-2026', $year->fresh()->nutzungseinlage_beleg_no);
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ne', 'year' => 2026,
+        ]);
+    }
+
+    /** #384: genau 0 % erhält auch in der Vorbereitung keine Nummer. */
+    public function test_allocation_skips_a_zero_percent_year(): void
+    {
+        $asset = $this->asset();
+        $year = $this->year($asset, ['private_use_percent' => 100, 'usage_percent' => 0]);
+
+        $this->assertNull($this->service->allocateForYear($asset, $year));
+        $this->assertNull($year->fresh()->nutzungseinlage_beleg_no);
         $this->assertDatabaseMissing('ea_number_sequences', [
             'brand' => BrandRegistry::currentId(), 'circle' => 'ne', 'year' => 2026,
         ]);

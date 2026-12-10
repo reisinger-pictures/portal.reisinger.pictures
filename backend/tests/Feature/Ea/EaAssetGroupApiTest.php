@@ -13,6 +13,7 @@ use App\Models\EaEntry;
 use App\Models\EaNumberSequence;
 use App\Services\Ea\EaAssetCreationService;
 use App\Services\Ea\EaAssetGroupService;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Support\BrandRegistry;
 
 /** Portal #57: Anlagegruppen als eine Abrechnungseinheit. */
@@ -97,8 +98,12 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assertSame(100000, (int) $year->depreciation_cents);
             $this->assertSame(30000, (int) $year->nutzungseinlage_beleg_cents);
             $this->assertSame(30, (int) $year->usage_percent);
-            $this->assertStringStartsWith('NE-', (string) $year->nutzungseinlage_beleg_no);
+            // #384: die Gruppenbelege entstehen ohne Nummer; 2024/2025 sind
+            // keine Buchungsjahre und werden auch nicht vorbereitet.
+            $this->assertNull($year->nutzungseinlage_beleg_no);
         }
+        $this->prepare(2026);
+        $this->assertStringStartsWith('NE-2026-', (string) $group->years()->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no);
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
         $this->assertSame(0, $first->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         $this->assertSame(0, $second->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
@@ -142,7 +147,9 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
 
         // (240000/3 + 60000/3) × 30 % = 30000 ct im Zieljahr.
         $row = EaAssetGroup::findOrFail($groupId)->years()->where('year', 2027)->firstOrFail();
-        $this->assertSame('NE-2027-001', $row->nutzungseinlage_beleg_no);
+        $this->assertNull($row->nutzungseinlage_beleg_no);
+        $this->prepare(2027);
+        $this->assertStringStartsWith('NE-2027-', (string) $row->fresh()->nutzungseinlage_beleg_no);
         $this->assertSame(30000, (int) $row->nutzungseinlage_beleg_cents);
         $this->assertSame(30, (int) $row->usage_percent);
     }
@@ -167,8 +174,11 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])
             ->assertCreated()
             ->assertJsonPath('created', 2);
-        $this->assertSame('NE-2027-001', EaAssetGroup::findOrFail($groupId)
+        $this->assertNull(EaAssetGroup::findOrFail($groupId)
             ->years()->where('year', 2027)->firstOrFail()->nutzungseinlage_beleg_no);
+        $this->prepare(2027);
+        $number = EaAssetGroup::findOrFail($groupId)
+            ->years()->where('year', 2027)->firstOrFail()->nutzungseinlage_beleg_no;
 
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/asset-groups/{$groupId}", [
@@ -179,7 +189,7 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $years = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->pluck('year')->all();
         $this->assertSame([2024, 2025, 2026, 2027], $years);
         $row = EaAssetGroup::findOrFail($groupId)->years()->where('year', 2027)->firstOrFail();
-        $this->assertSame('NE-2027-001', $row->nutzungseinlage_beleg_no);
+        $this->assertSame($number, $row->nutzungseinlage_beleg_no);
         $this->assertSame(30000, (int) $row->nutzungseinlage_beleg_cents);
     }
 
@@ -548,13 +558,13 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame([], $groupBelegNosBefore);
         $groupBelegNosAfter = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->get()
             ->mapWithKeys(static fn (EaAssetGroupYear $year): array => [(int) $year->year => $year->nutzungseinlage_beleg_no])->all();
-        // Der Gruppenplan endet erst 2031 bei 240000 ct; `sync()` erzeugt ohne
-        // Zieljahr nur die Zeilen bis zum laufenden Buchungsjahr.
-        $expectedGroupBelegNos = [];
-        foreach (range(2024, 2026) as $year) {
-            $expectedGroupBelegNos[$year] = sprintf('NE-%d-001', $year);
-        }
-        $this->assertSame($expectedGroupBelegNos, $groupBelegNosAfter);
+        // #384: ohne Vorbereitung bleiben alle Gruppenjahre unnummeriert.
+        $this->assertSame([2024 => null, 2025 => null, 2026 => null], $groupBelegNosAfter);
+        $this->prepare(2026);
+        $this->assertStringStartsWith('NE-2026-', (string) EaAssetGroup::findOrFail($groupId)
+            ->years()->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no);
+        $this->assertNull(EaAssetGroup::findOrFail($groupId)
+            ->years()->where('year', 2024)->firstOrFail()->nutzungseinlage_beleg_no);
 
         // Die private Gruppe dokumentiert die lineare AfA im Beleg der Nutzungseinlage.
         $group = EaAssetGroup::findOrFail($groupId);
@@ -781,7 +791,9 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame('nutzungseinlage', $asset->fresh()->scope);
         // D-130: 240000 ct / 3 Jahre / 30 % → 24000 ct Beleg der Nutzungseinlage je Jahr,
         // zehn Jahre bis die kumulierten Belege der Nutzungseinlage die Kosten erreichen.
-        $this->assertSame(10, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
+        // #384: zehn Belege, aber ohne Nummer bis zur Vorbereitung.
+        $this->assertSame(10, $asset->years()->whereNotNull('nutzungseinlage_beleg_created_at')->count());
+        $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         $this->assertSame(24000, (int) $asset->years()->first()->nutzungseinlage_beleg_cents);
     }
 
@@ -882,5 +894,11 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             ->getJson('/api/management/ea/asset-groups')->assertOk()->json('groups');
 
         return collect($groups)->firstWhere('id', $id);
+    }
+
+    /** @return array<string, int> */
+    private function prepare(int $year): array
+    {
+        return app(EaClosingPreparationService::class)->prepare($year);
     }
 }

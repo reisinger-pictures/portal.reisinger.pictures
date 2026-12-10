@@ -11,6 +11,8 @@ use App\Models\EaAssetGroup;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Services\Ea\EaAssetGroupService;
+use App\Services\Ea\EaClosingPreparationService;
+use App\Services\Ea\EaEntnahmeService;
 use App\Support\BrandRegistry;
 use Illuminate\Testing\TestResponse;
 
@@ -34,23 +36,35 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $this->assertSame([240000, 60000], $assets->pluck('cost_cents')->map(static fn (mixed $c): int => (int) $c)->all());
 
         foreach ($assets as $asset) {
-            // #211: der Quellbeleg bleibt als Lieferantennummer erhalten; die
-            // Belegnummer des Guts kommt aus dem `ang`-Kreis.
-            $this->assertMatchesRegularExpression('/^ANG-\d{4}-\d{4}$/', $asset->invoice_no);
+            // #211/#384: der Quellbeleg bleibt als Lieferantennummer erhalten;
+            // das Gut entsteht ohne `ANG-`Nummer — sie vergibt die
+            // Abschlussvorbereitung.
+            $this->assertNull($asset->invoice_no);
             $this->assertSame('R-SPLIT-1', $asset->supplier_invoice_no);
             $this->assertNull($asset->ea_asset_group_id);
             $this->assertCount(3, $asset->years);
-            // Jedes Gut hat seinen eigenen privaten Beleg der Nutzungseinlage.
-            $this->assertSame(3, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
+            // #383/#384: genau 0 % betrieblich ist rein privat — kein Beleg,
+            // keine Nummer, auch nicht in der Vorbereitung.
+            $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
+            $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_created_at')->count());
         }
 
-        // #82: beide Positionen sind privat (0 % betrieblich). Sie werden im
-        // privaten Verzeichnis ausschließlich per Beleg der Nutzungseinlage dokumentiert und
+        // #82/#383: beide Positionen sind privat (0 % betrieblich) und
         // erzeugen keine Entnahme-Buchung.
         $this->assertSame(0, EaEntry::forCurrentBrand()
-            ->whereIn('receipt_no', $assets->pluck('invoice_no')->all())
             ->where('kind_type', 'Entnahme')
             ->count());
+
+        // Die Vorbereitung vergibt jedem Gut eine eigene `ANG-`Nummer; die
+        // 0-%-Regel (#383) sperrt weiterhin nur den Eigenbeleg (`NE`).
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.ang', 2)->assertJsonPath('prepared.ne', 0);
+        $numbers = $assets->fresh()->pluck('invoice_no')->all();
+        foreach ($numbers as $number) {
+            $this->assertMatchesRegularExpression('/^ANG-2026-\d{4}$/', (string) $number);
+        }
+        $this->assertCount(2, array_unique($numbers));
 
         $listed = $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/documents')
@@ -161,7 +175,8 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $this->assertNull(EaAssetDocument::find($pivot->id));
         $asset = EaAsset::forCurrentBrand()->findOrFail($assetId);
         $this->assertSame(240000, (int) $asset->cost_cents);
-        $this->assertSame(3, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
+        // #383/#384: 0 % betrieblich bleibt ohne Beleg und ohne Nummer.
+        $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->whereIn('receipt_no', EaAsset::forCurrentBrand()->pluck('invoice_no')->all())
             ->where('kind_type', 'Entnahme')->count());
@@ -220,9 +235,15 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $group = EaAssetGroup::findOrFail($groupId);
         $this->assertCount(3, $group->years);
         foreach ($group->years as $year) {
-            $this->assertStringStartsWith('NE-', (string) $year->nutzungseinlage_beleg_no);
+            // #384: die Gruppenbelege entstehen ohne Nummer.
+            $this->assertNull($year->nutzungseinlage_beleg_no);
             $this->assertSame(30000, (int) $year->nutzungseinlage_beleg_cents);
         }
+
+        // Nur das Buchungsjahr 2026 wird vorbereitet; 2024/2025 bleiben offen.
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepare(2026)['ne_group']);
+        $this->assertStringStartsWith('NE-2026-', (string) $group->years()->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no);
+        $this->assertNull($group->years()->where('year', 2024)->firstOrFail()->nutzungseinlage_beleg_no);
 
         foreach (EaAsset::forCurrentBrand()->get() as $asset) {
             $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
@@ -331,10 +352,11 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
 
         foreach (EaAsset::forCurrentBrand()->get() as $asset) {
             $this->assertNull($asset->fresh()->ea_asset_group_id);
-            $this->assertSame(3, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
+            // #383/#384: 0 % betrieblich — auch nach dem Detach kein Beleg,
+            // keine Nummer.
+            $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
+            $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_created_at')->count());
         }
-        // #82: nach dem Detach liegen wieder private Güter vor — Belege der Nutzungseinlage
-        // ohne Entnahme-Buchung.
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('receipt_no', 'R-DETACH')->where('kind_type', 'Entnahme')->count());
     }
@@ -419,14 +441,19 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             ->assertOk();
 
         // Regressionsfall: ohne Positionsschlüssel löschte das Gruppieren
-        // die Entnahme des ungruppierten Geschwisters. Die Nummern stammen
-        // jetzt aus dem `ang`-Kreis und bleiben je Position eindeutig.
+        // die Entnahme des ungruppierten Geschwisters. #384: die Entnahmen
+        // hängen am stabilen `external_id` aus Anlagegut-ID + Position;
+        // nur die des gruppierten Guts A ist entfernt.
         $remaining = EaEntry::forCurrentBrand()
-            ->whereIn('receipt_no', $assets->pluck('invoice_no')->all())
+            ->where('external_id', 'like', EaEntnahmeService::EXTERNAL_PREFIX.$assets->last()->id.':%')
             ->where('kind_type', 'Entnahme')
             ->get();
         $this->assertCount(1, $remaining);
         $this->assertStringContainsString('Gut B', (string) $remaining->first()->description);
+        $this->assertSame(0, EaEntry::forCurrentBrand()
+            ->where('external_id', 'like', EaEntnahmeService::EXTERNAL_PREFIX.$assets->first()->id.':%')
+            ->where('kind_type', 'Entnahme')
+            ->count());
         $this->assertNull($assets->last()->fresh()->ea_asset_group_id);
     }
 

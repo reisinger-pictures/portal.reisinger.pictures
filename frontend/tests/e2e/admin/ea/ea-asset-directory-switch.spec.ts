@@ -43,7 +43,7 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', () => {
     }
 
     function visibleAsset(panel: Locator, name: string): Locator {
-        return panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+        return panel.locator('article:visible').filter({ hasText: name }).first();
     }
 
     test('wechselt bei 50 % mit Begründung und aktualisiert beide Verzeichnisse', { tag: ['@feature:ea-asset-directory-switch', '@regression'] }, async ({ page }) => {

@@ -18,6 +18,7 @@ use App\Http\Controllers\Ea\EaAssetController;
 use App\Http\Controllers\Ea\EaAssetGroupController;
 use App\Http\Controllers\Ea\EaAssetShareSimulationController;
 use App\Http\Controllers\Ea\EaAusfuellhilfeController;
+use App\Http\Controllers\Ea\EaClosingPreparationController;
 use App\Http\Controllers\Ea\EaDocumentController;
 use App\Http\Controllers\Ea\EaDocumentIntakeController;
 use App\Http\Controllers\Ea\EaDocumentPositionController;
@@ -401,6 +402,9 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // (D-97) greift über `year`/`month` für beide Zeilen.
     Route::post('/management/ea/leistungstausch', [EaLeistungstauschController::class, 'store'])->name('api.management.ea.leistungstausch.store');
     Route::post('/management/ea/interne-ausgaben', [EaInterneAusgabeController::class, 'store'])->name('api.management.ea.interne_ausgaben.store');
+
+    // #384: Abschlussvorbereitung als eigener POST; PDF-GETs bleiben lesend.
+    Route::post('/management/ea/closing-preparation', [EaClosingPreparationController::class, 'store'])->name('api.management.ea.closing-preparation.store');
     Route::put('/management/ea/entries/{id}', [EaEntryController::class, 'update'])->name('api.management.ea.entries.update');
     Route::delete('/management/ea/entries/{id}', [EaEntryController::class, 'destroy'])->name('api.management.ea.entries.destroy');
     Route::get('/management/ea/asset-groups', [EaAssetGroupController::class, 'index'])->name('api.management.ea.asset-groups.index');

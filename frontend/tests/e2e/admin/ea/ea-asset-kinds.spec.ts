@@ -72,7 +72,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         expect(body.asset.years).toHaveLength(0);
 
         await expect(dialog).toHaveCount(0);
-        await expect(panel.locator('article:visible, tr:visible').filter({ hasText: name }).first()).toBeVisible();
+        await expect(panel.locator('article:visible').filter({ hasText: name }).first()).toBeVisible();
     });
 
     test('Gebäude wählt 2,5 % oder 1,5 % und legt den Satzplan an', { tag: ['@feature:ea-asset-kinds'] }, async ({ page }) => {
@@ -186,7 +186,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
     });
 
     // #211: die Belegnummer entsteht im Backend; das Formular hat kein
-    // Nummernfeld mehr und die Tabelle zeigt die vergebene ANG-Nummer.
+    // Nummernfeld mehr und die Karte zeigt die vergebene ANG-Nummer.
     test('Belegnummer wird beim Anlegen ohne Nummernfeld vergeben', { tag: ['@feature:ea-assets', '@regression'] }, async ({ page }) => {
         await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
@@ -224,7 +224,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         expect(body.asset.supplier_invoice_no).toBeNull();
 
         await expect(dialog).toHaveCount(0);
-        const row = panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+        const row = panel.locator('article:visible').filter({ hasText: name }).first();
         // Die Zeile trägt die sichtbare Beschriftung „Belegnummer" vor der Nummer.
         await expect(row.getByTestId('ea-asset-invoice-no')).toContainText(body.asset.invoice_no);
     });

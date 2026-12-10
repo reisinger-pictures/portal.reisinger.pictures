@@ -12,6 +12,7 @@ use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Services\Ea\EaAssetGroupService;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Facades\Schema;
 
@@ -29,7 +30,10 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
         $asset = $this->createAsset($token, 'NE-Einzelgut', 10, 100000);
         $plan = $this->planRow($asset, 2026);
-        $belegNo = (string) $plan->nutzungseinlage_beleg_no;
+        $this->assertNull($plan->nutzungseinlage_beleg_no);
+        // #384: die Buchung trägt die Nummer erst nach der Vorbereitung.
+        $this->assertSame(1, $this->prepare(2026)['ne']);
+        $belegNo = (string) $plan->fresh()->nutzungseinlage_beleg_no;
         $belegCreatedAt = $plan->nutzungseinlage_beleg_created_at?->toIso8601String();
 
         $first = $this->withHeaders($this->bearer($token))->postJson($this->bookUrl($asset), ['year' => 2026]);
@@ -82,8 +86,11 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
         $asset = $this->createAsset($token, 'NE-Null-Prozent', 0, 100000);
         $plan = $this->planRow($asset, 2026);
-        $belegNo = (string) $plan->nutzungseinlage_beleg_no;
-        $createdAt = $plan->nutzungseinlage_beleg_created_at?->toIso8601String();
+        $this->assertNull($plan->nutzungseinlage_beleg_no);
+        $this->assertSame(0, $this->prepare(2026)['ne']);
+        $belegNo = $plan->fresh()->nutzungseinlage_beleg_no;
+        $this->assertNull($belegNo);
+        $createdAt = $plan->fresh()->nutzungseinlage_beleg_created_at?->toIso8601String();
 
         $this->withHeaders($this->bearer($token))->postJson($this->bookUrl($asset), ['year' => 2026])
             ->assertUnprocessable()
@@ -95,7 +102,7 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $this->assertNull($fresh->ea_entry_id);
         $this->assertNull($fresh->booked_at);
         $this->assertSame('planned', $fresh->status);
-        $this->assertSame($belegNo, (string) $fresh->nutzungseinlage_beleg_no);
+        $this->assertNull($fresh->nutzungseinlage_beleg_no);
         $this->assertSame(0, (int) $fresh->nutzungseinlage_beleg_cents);
         $this->assertSame($createdAt, $fresh->nutzungseinlage_beleg_created_at?->toIso8601String());
     }
@@ -126,7 +133,9 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
 
         $group = EaAssetGroup::forCurrentBrand()->findOrFail($groupId);
         $groupRow = $group->years()->where('year', 2026)->firstOrFail();
-        $belegNo = (string) $groupRow->nutzungseinlage_beleg_no;
+        $this->assertNull($groupRow->nutzungseinlage_beleg_no);
+        $this->assertSame(1, $this->prepare(2026)['ne_group']);
+        $belegNo = (string) $groupRow->fresh()->nutzungseinlage_beleg_no;
         // Zwei Mitglieder × (100000 ct / 5) × 10 % = 4000 ct je Gruppenjahr.
         $this->assertSame(4000, (int) $groupRow->nutzungseinlage_beleg_cents);
 
@@ -192,12 +201,17 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $groupId = $this->createGroup($token, 'Kommando-Gruppe', 10);
         $this->assign($token, $groupId, $groupAsset);
         $groupRow = EaAssetGroup::findOrFail($groupId)->years()->where('year', 2025)->firstOrFail();
-        $belegNo = (string) $groupRow->nutzungseinlage_beleg_no;
+        $this->assertNull($groupRow->nutzungseinlage_beleg_no);
 
         $this->artisan('ea:book-nutzungseinlagen')->assertExitCode(0);
 
-        $this->assertSame(2, EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->count());
-        $this->assertSame(2000, (int) EaEntry::forCurrentBrand()->where('receipt_no', $belegNo)->firstOrFail()->amount_cents);
+        $entries = EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->get();
+        $this->assertCount(2, $entries);
+        $this->assertSame([2000, 2000], $entries->pluck('amount_cents')->map(static fn (mixed $cents): int => (int) $cents)->all());
+        foreach ($entries as $entry) {
+            // #384: 2025 ist kein Buchungsjahr und wird nicht vorbereitet.
+            $this->assertNull($entry->receipt_no);
+        }
         $this->assertNotNull($this->planRow($asset, 2025)->ea_entry_id);
         $this->assertNotNull($groupRow->fresh()->ea_entry_id);
         $this->assertNull($this->planRow($asset, 2026)->ea_entry_id);
@@ -366,5 +380,11 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
             ->where('ea_asset_id', $asset->id)
             ->where('year', $year)
             ->firstOrFail();
+    }
+
+    /** @return array<string, int> */
+    private function prepare(int $year): array
+    {
+        return app(EaClosingPreparationService::class)->prepare($year);
     }
 }

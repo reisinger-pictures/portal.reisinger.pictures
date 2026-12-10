@@ -16,7 +16,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * reason. The exact „Beleg der Nutzungseinlage offen" branch needs a legacy/inconsistent row
  * and is covered by the EaAssetsPanel unit test.
  *
- * #246 — „Jahr übernehmen" is disabled in an empty directory and says why.
+ * #246/#386 — „Aus Vorjahr übernehmen" is disabled in an empty directory and
+ * without a previous-year row in the shown directory, and says why.
  * Assets are brand-wide, not per user, so an isolated user alone does not
  * guarantee an empty directory in the shared CI shards. This E2E checks the
  * branch only when the API list is actually empty and skips with a named
@@ -79,10 +80,10 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
         return main;
     }
 
-    /** Table from `md`, cards below — both markups stay in the DOM (D-10). */
+    /** #387: cards only at every width (D-10). */
     function visibleAsset(main: Locator, name: string): Locator {
         return main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
-            .locator('article:visible, tr:visible')
+            .locator('article:visible')
             .filter({hasText: name})
             .first();
     }
@@ -153,11 +154,15 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             await expect(panel).not.toHaveText(/Nutzungseinlage buchen/);
         });
 
-    test('zeigt nach einer Anteilsänderung keine manuelle Buchung, sondern die automatische Nutzungseinlage in der Vorschau (#372, #377)',
+    // #372/#377 in save-on-input form (Owner 2026-12-10, #387): the share
+    // change itself creates the automatic Nutzungseinlage in the backend —
+    // no manual booking step and no simulation preview any more. The card
+    // shows the save state and the persisted share proves the write.
+    test('speichert nach einer Anteilsänderung ohne manuelle Buchung und zeigt „Gespeichert" in der Karte (#372, #377)',
         {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
             const headers = await login(page);
             const name = `E2E-Automatik-${Date.now()}`;
-            await createPrivateAsset(page, headers, name, '2026-01-15', 3);
+            const asset = await createPrivateAsset(page, headers, name, '2026-01-15', 3);
 
             const main = await openPrivateAssets(page);
             const row = visibleAsset(main, name);
@@ -168,17 +173,19 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             await expect(row.getByRole('button', {name: 'Nutzungseinlage buchen'})).toHaveCount(0);
             await expect(row.getByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'})).toHaveCount(0);
 
-            await main.getByTestId('ea-share-simulation-run').click();
-            const preview = main.getByTestId('ea-share-simulation-preview');
-            await expect(preview).toBeVisible();
-            await expect(preview.getByRole('columnheader', {name: 'Nutzungseinlage (Höhe)'})).toBeVisible();
-            const neCell = preview.locator('tbody tr').first()
-                .getByTestId('ea-share-simulation-nutzungseinlage');
-            await expect(neCell).toBeVisible();
-            await expect(neCell).toHaveText(/\d{1,3}(?:\.\d{3})*,\d{2}\s?€/);
+            await expect(row.getByTestId('ea-asset-share-state'))
+                .toContainText('Nicht gespeichert', {timeout: 5_000});
+            await expect(row.getByTestId('ea-asset-share-state'))
+                .toContainText('Gespeichert', {timeout: 15_000});
+            await expect(main.getByTestId('ea-share-simulation-preview')).toHaveCount(0);
+
+            const assetsResponse = await page.request.get('/api/management/ea/assets', {headers});
+            expect(assetsResponse.ok()).toBe(true);
+            const assetsBody = await assetsResponse.json() as {assets: Array<{id: number; business_share: number}>};
+            expect(assetsBody.assets.find((candidate) => candidate.id === asset.id)?.business_share).toBe(50);
         });
 
-    test('deaktiviert „Jahr übernehmen" im leeren Verzeichnis und aktiviert es mit Gütern (#246)',
+    test('deaktiviert „Aus Vorjahr übernehmen" im leeren Verzeichnis und ohne Vorjahreszeile (#246, #386)',
         {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
             const headers = await login(page);
 
@@ -204,17 +211,22 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             const reason = panel.getByTestId('ea-carry-over-empty-reason');
             await expect(reason).toBeVisible();
             await expect(reason).toContainText('keine Güter, für die das Vorjahr übernommen werden könnte');
-            await expect(panel.getByTestId('ea-carry-over-hint')).toContainText('Jahr übernehmen');
+            await expect(panel.getByTestId('ea-carry-over-hint')).toContainText('Aus Vorjahr übernehmen');
 
-            // Ein neu angelegtes Gut schaltet den Button über den normalen
-            // SWR-Lebenszyklus wieder frei — ohne localStorage und ohne goto.
+            // #386: ein neu angelegtes Gut ohne Vorjahreszeile (Kauf 2026,
+            // Paneljahr 2026) schaltet den Button nicht frei — der
+            // Leergrund entfällt, der Vorjahresgrund erscheint stattdessen.
             const name = `E2E-Leerzustand-${Date.now()}`;
             const created = await createPrivateAsset(page, headers, name, '2026-01-15', 3);
             expect(created.scope).toBe('nutzungseinlage');
             await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
             await page.getByRole('tab', {name: 'Nutzungseinlagen', exact: true}).click();
             await expect(visibleAsset(main, name)).toBeVisible({timeout: 20_000});
-            await expect(carryOver).toBeEnabled();
             await expect(panel.getByTestId('ea-carry-over-empty-reason')).toHaveCount(0);
+            await expect(carryOver).toBeDisabled();
+            const noPreviousYear = panel.getByTestId('ea-carry-over-no-previous-year-reason');
+            await expect(noPreviousYear).toBeVisible();
+            await expect(noPreviousYear).toContainText('Für dieses Verzeichnis gibt es kein Vorjahr');
+            await expect(noPreviousYear).toContainText('2025');
         });
 });

@@ -14,6 +14,7 @@ use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Models\EaNumberSequence;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaNutzungseinlageBelegService;
 use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Support\BrandRegistry;
@@ -70,13 +71,14 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $created = $this->service->syncAfterShareChange($asset, $this->year);
 
         $this->assertSame('created', $created['mode']);
-        $this->assertSame('NE-'.$this->year.'-001', $created['beleg']['nutzungseinlage_beleg_no']);
+        // #384: Anlage und Buchung entstehen ohne Nummer.
+        $this->assertNull($created['beleg']['nutzungseinlage_beleg_no']);
         $this->assertSame(3000, $created['beleg']['nutzungseinlage_beleg_cents']);
         $this->assertIsInt($created['beleg']['nutzungseinlage_beleg_cents']);
         $original = EaEntry::forCurrentBrand()->firstOrFail();
         $this->assertSame(3000, (int) $original->amount_cents);
         $this->assertSame('expense', $original->direction);
-        $this->assertSame($created['beleg']['nutzungseinlage_beleg_no'], $original->receipt_no);
+        $this->assertNull($original->receipt_no);
 
         $asset->forceFill(['business_share' => 40])->save();
         $updated = $this->service->syncAfterShareChange($asset, $this->year);
@@ -84,16 +86,24 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertSame('updated', $updated['mode']);
         $this->assertSame(1000, $updated['entry_delta_cents']);
         $this->assertIsInt($updated['entry_delta_cents']);
-        $this->assertSame('NE-'.$this->year.'-001', $updated['beleg']['nutzungseinlage_beleg_no']);
+        $this->assertNull($updated['beleg']['nutzungseinlage_beleg_no']);
         $this->assertSame(4000, $updated['beleg']['nutzungseinlage_beleg_cents']);
 
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
         $this->assertSame((int) $original->id, (int) EaEntry::forCurrentBrand()->firstOrFail()->id);
         $this->assertSame(4000, (int) EaEntry::forCurrentBrand()->firstOrFail()->amount_cents);
         $this->assertSame(1, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->count());
-        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertNull($plan->fresh()->nutzungseinlage_beleg_no);
         $this->assertSame(1, EaAuditLog::where('action', 'nutzungseinlage_beleg_created')->count());
         $this->assertSame(1, EaAuditLog::where('action', 'nutzungseinlage_beleg_updated')->count());
+
+        // Erst die Vorbereitung vergibt genau eine Nummer und zieht sie in die
+        // bereits vorhandene Buchung nach.
+        $prepared = app(EaClosingPreparationService::class)->prepare($this->year, 1);
+        $this->assertSame(1, $prepared['ne']);
+        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-'.$this->year.'-001', EaEntry::forCurrentBrand()->firstOrFail()->receipt_no);
+        $this->assertSame(0, app(EaClosingPreparationService::class)->prepare($this->year, 1)['ne']);
     }
 
     public function test_a_repeated_call_without_a_share_change_is_a_noop(): void
@@ -125,7 +135,7 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $amended = $this->service->syncAfterShareChange($asset, $this->year);
 
         $this->assertSame('amended', $amended['mode']);
-        $this->assertSame('NEÄ-'.$this->year.'-001', $amended['amendment_no']);
+        $this->assertNull($amended['amendment_no']);
         $this->assertSame(1000, $amended['entry_delta_cents']);
         $this->assertIsInt($amended['entry_delta_cents']);
 
@@ -136,7 +146,7 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $delta = EaEntry::forCurrentBrand()->whereNotNull('external_id')->firstOrFail();
         $this->assertSame('expense', $delta->direction);
         $this->assertSame(1000, (int) $delta->amount_cents);
-        $this->assertSame('NEÄ-'.$this->year.'-001', $delta->receipt_no);
+        $this->assertNull($delta->receipt_no);
         $this->assertSame('9130', $delta->e1a_code);
         $this->assertSame(100, (int) $delta->business_share);
         $this->assertSame(12, (int) $delta->month);
@@ -149,6 +159,10 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertSame(0, $replay['entry_delta_cents']);
         $this->assertSame(2, EaEntry::forCurrentBrand()->count());
         $this->assertSame(1, EaAuditLog::where('action', 'nutzungseinlage_beleg_amended')->count());
+
+        $this->assertSame(1, $this->service->allocateAmendments($this->year));
+        $this->assertSame('NEÄ-'.$this->year.'-001', $delta->fresh()->receipt_no);
+        $this->assertSame(0, $this->service->allocateAmendments($this->year));
     }
 
     public function test_a_closed_december_without_a_booking_books_the_original_and_amends_the_delta(): void
@@ -162,15 +176,22 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
 
         $this->assertSame('amended', $result['mode']);
         $this->assertSame(1000, $result['entry_delta_cents']);
-        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertNull($plan->fresh()->nutzungseinlage_beleg_no);
         $this->assertSame(3000, (int) $plan->fresh()->nutzungseinlage_beleg_cents);
 
         $entries = EaEntry::forCurrentBrand()->orderBy('id')->get();
         $this->assertCount(2, $entries);
         $this->assertSame(3000, (int) $entries[0]->amount_cents);
-        $this->assertSame('NE-'.$this->year.'-001', $entries[0]->receipt_no);
+        $this->assertNull($entries[0]->receipt_no);
         $this->assertSame(1000, (int) $entries[1]->amount_cents);
-        $this->assertSame('NEÄ-'.$this->year.'-001', $entries[1]->receipt_no);
+        $this->assertNull($entries[1]->receipt_no);
+
+        $prepared = app(EaClosingPreparationService::class)->prepare($this->year, 1);
+        $this->assertSame(1, $prepared['ne']);
+        $this->assertSame(1, $prepared['nea']);
+        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-'.$this->year.'-001', EaEntry::forCurrentBrand()->findOrFail($entries[0]->id)->receipt_no);
+        $this->assertSame('NEÄ-'.$this->year.'-001', EaEntry::forCurrentBrand()->findOrFail($entries[1]->id)->receipt_no);
     }
 
     /**
@@ -193,7 +214,7 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
 
         $this->assertSame('amended', $result['mode']);
         $this->assertSame(2000, $result['entry_delta_cents']);
-        $this->assertSame('NEÄ-'.$this->year.'-001', $result['amendment_no']);
+        $this->assertNull($result['amendment_no']);
         $this->assertIsInt($result['entry_delta_cents']);
 
         $entries = EaEntry::forCurrentBrand()->orderBy('id')->get();
@@ -202,6 +223,8 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertSame(2000, (int) $entries[1]->amount_cents);
         $this->assertSame(5000, (int) $entries->sum('amount_cents'));
         $this->assertStringContainsString(':3000:5000', (string) $entries[1]->external_id);
+        $this->assertSame(1, $this->service->allocateAmendments($this->year));
+        $this->assertSame('NEÄ-'.$this->year.'-001', $entries[1]->fresh()->receipt_no);
 
         // Ein Replay mit demselben veralteten Objekt bleibt idempotent: nach
         // der Sperre ist der Zielbetrag bereits erreicht.
@@ -237,7 +260,7 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $again = $this->service->syncAfterShareChange($asset, $this->year);
         $this->assertSame('amended', $again['mode']);
         $this->assertSame(1000, $again['entry_delta_cents']);
-        $this->assertSame('NEÄ-'.$this->year.'-003', $again['amendment_no']);
+        $this->assertNull($again['amendment_no']);
 
         $entries = EaEntry::forCurrentBrand()->orderBy('id')->get();
         $this->assertCount(4, $entries);
@@ -247,6 +270,13 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         )->all());
         $this->assertSame(4000, (int) $entries->where('direction', 'expense')->sum('amount_cents')
             - (int) $entries->where('direction', 'income')->sum('amount_cents'));
+        $this->assertSame(3, $this->service->allocateAmendments($this->year));
+        $this->assertSame([
+            'NEÄ-'.$this->year.'-001',
+            'NEÄ-'.$this->year.'-002',
+            'NEÄ-'.$this->year.'-003',
+        ], EaEntry::forCurrentBrand()->whereNotNull('external_id')->orderBy('id')
+            ->pluck('receipt_no')->all());
 
         $replay = $this->service->syncAfterShareChange($asset, $this->year);
         $this->assertSame('unchanged', $replay['mode']);
@@ -269,7 +299,7 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $decrease = $this->service->syncAfterShareChange($asset, $this->year);
 
         $this->assertSame('amended', $decrease['mode']);
-        $this->assertSame('NEÄ-'.$this->year.'-002', $decrease['amendment_no']);
+        $this->assertNull($decrease['amendment_no']);
         $this->assertSame(-2000, $decrease['entry_delta_cents']);
 
         $entries = EaEntry::forCurrentBrand()->whereNotNull('external_id')->orderBy('id')->get();
@@ -278,7 +308,13 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertSame(1000, (int) $entries[0]->amount_cents);
         $this->assertSame('income', $entries[1]->direction);
         $this->assertSame(2000, (int) $entries[1]->amount_cents);
-        $this->assertSame('NEÄ-'.$this->year.'-002', $entries[1]->receipt_no);
+        $this->assertNull($entries[1]->receipt_no);
+        $this->assertNull($plan->fresh()->nutzungseinlage_beleg_no);
+
+        $prepared = app(EaClosingPreparationService::class)->prepare($this->year, 1);
+        $this->assertSame(1, $prepared['ne']);
+        $this->assertSame(2, $prepared['nea']);
+        $this->assertSame('NEÄ-'.$this->year.'-002', $entries[1]->fresh()->receipt_no);
         $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
     }
 
@@ -339,7 +375,7 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
         $this->assertSame(0, EaEntry::forCurrentBrand()->whereNotNull('external_id')->count());
         $this->assertSame(0, $this->sequenceCount(Brand::B2B->value));
-        $this->assertSame(1, (int) EaNumberSequence::where('brand', BrandRegistry::currentId())
+        $this->assertSame(0, (int) EaNumberSequence::where('brand', BrandRegistry::currentId())
             ->where('circle', 'ne')->where('year', $this->year)->count());
     }
 
@@ -357,11 +393,15 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $result = $this->service->syncAfterShareChange($asset, $this->year);
 
         $this->assertSame('created', $result['mode']);
-        $this->assertSame('NE-'.$this->year.'-001', $result['beleg']['nutzungseinlage_beleg_no']);
+        $this->assertNull($result['beleg']['nutzungseinlage_beleg_no']);
         $this->assertSame(4000, (int) $result['beleg']['nutzungseinlage_beleg_cents']);
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
         $this->assertSame(4000, (int) EaEntry::forCurrentBrand()->firstOrFail()->amount_cents);
+        $this->assertNull($plan->fresh()->nutzungseinlage_beleg_no);
+
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepare($this->year, 1)['ne']);
         $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-'.$this->year.'-001', EaEntry::forCurrentBrand()->firstOrFail()->receipt_no);
     }
 
     public function test_amendment_numbers_are_isolated_per_brand_and_never_reused(): void
@@ -372,6 +412,7 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->closeDecember();
         $rp->forceFill(['business_share' => 40])->save();
         $rpResult = $this->service->syncAfterShareChange($rp, $this->year);
+        $rpAmendmentId = EaEntry::forCurrentBrand()->whereNotNull('external_id')->firstOrFail()->id;
 
         BrandRegistry::set(new BrandConfig('srp', 'SRP', 'light', 'SRP', null, null));
         $srp = $this->asset(30, 'srp');
@@ -380,13 +421,21 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->closeDecember();
         $srp->forceFill(['business_share' => 50])->save();
         $srpResult = $this->service->syncAfterShareChange($srp, $this->year);
+        $srpAmendmentId = EaEntry::forCurrentBrand()->whereNotNull('external_id')->firstOrFail()->id;
 
-        $this->assertSame('NEÄ-'.$this->year.'-001', $rpResult['amendment_no']);
-        $this->assertSame('NEÄ-'.$this->year.'-001', $srpResult['amendment_no']);
+        $this->assertNull($rpResult['amendment_no']);
+        $this->assertNull($srpResult['amendment_no']);
         $this->assertSame(1000, $rpResult['entry_delta_cents']);
         $this->assertSame(2000, $srpResult['entry_delta_cents']);
         $this->assertSame(2, EaEntry::forCurrentBrand()->count());
         $this->assertSame(1, (int) EaEntry::forCurrentBrand()->whereNotNull('external_id')->count());
+
+        BrandRegistry::set(Brand::B2B);
+        $this->assertSame(1, $this->service->allocateAmendments($this->year));
+        BrandRegistry::set(new BrandConfig('srp', 'SRP', 'light', 'SRP', null, null));
+        $this->assertSame(1, $this->service->allocateAmendments($this->year));
+        $this->assertSame('NEÄ-'.$this->year.'-001', EaEntry::findOrFail($rpAmendmentId)->receipt_no);
+        $this->assertSame('NEÄ-'.$this->year.'-001', EaEntry::findOrFail($srpAmendmentId)->receipt_no);
         $this->assertSame(1, (int) $this->sequenceCount('rp'));
         $this->assertSame(1, (int) $this->sequenceCount('srp'));
     }

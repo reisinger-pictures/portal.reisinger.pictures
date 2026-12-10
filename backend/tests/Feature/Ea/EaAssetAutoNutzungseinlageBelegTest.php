@@ -35,7 +35,8 @@ class EaAssetAutoNutzungseinlageBelegTest extends EaBookkeepingTestCase
 
         foreach ($years as $year) {
             $this->assertNotNull($year->nutzungseinlage_beleg_created_at);
-            $this->assertSame(sprintf('NE-%d-001', $year->year), $year->nutzungseinlage_beleg_no);
+            // #384: der Beleg entsteht ohne Nummer; erst die Vorbereitung vergibt sie.
+            $this->assertNull($year->nutzungseinlage_beleg_no);
             $this->assertSame(70, (int) $year->private_use_percent);
             $this->assertSame(30, (int) $year->usage_percent);
             $this->assertSame(
@@ -126,7 +127,7 @@ class EaAssetAutoNutzungseinlageBelegTest extends EaBookkeepingTestCase
             ->assertCreated();
 
         $row = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->where('year', 2026)->firstOrFail();
-        $this->assertSame('NE-2026-002', $row->nutzungseinlage_beleg_no);
+        $this->assertNull($row->nutzungseinlage_beleg_no);
         $this->assertNotNull($row->nutzungseinlage_beleg_created_at);
         $this->assertSame(30, (int) $row->usage_percent);
         $this->assertSame(Share::apply((int) $row->depreciation_cents, 30), (int) $row->nutzungseinlage_beleg_cents);

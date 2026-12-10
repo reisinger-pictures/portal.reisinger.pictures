@@ -89,6 +89,72 @@ final class EaEntnahmeServiceTest extends TestCase
         $this->assertIsInt($entry->amount_cents);
         $this->assertSame(2026, $entry->year);
         $this->assertSame(5, $entry->month);
+        // #384: stabiler Schlüssel ohne Nummer; eine am Modell gesetzte
+        // Bestandsnummer bleibt die `receipt_no` der Entnahme.
+        $this->assertSame('entnahme:'.$asset->id.':-:2026', $entry->external_id);
+        $this->assertSame('UNIT-ENT-NORMAL', $entry->receipt_no);
+    }
+
+    /** #384: ohne `invoice_no` (neues Gut) entsteht die Entnahme ohne Nummer, idempotent über `external_id`. */
+    public function test_without_an_invoice_number_the_entry_has_no_receipt_no_and_is_idempotent(): void
+    {
+        $asset = $this->asset([
+            'invoice_no' => null,
+        ]);
+
+        $entry = $this->service->createForAsset($asset);
+        $this->assertNotNull($entry);
+        $this->assertNull($entry->receipt_no);
+        $this->assertSame('entnahme:'.$asset->id.':-:2026', $entry->external_id);
+
+        $replay = $this->service->createForAsset($asset->refresh());
+        $this->assertSame((int) $entry->id, (int) $replay?->id);
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertSame((int) $entry->id, $this->service->status($asset->refresh())['entry_id']);
+    }
+
+    /**
+     * #384-Regression: beim Gruppieren wird die Entnahme soft-gelöscht; beim
+     * Zurücksetzen auf die Einzelabrechnung muss dieselbe Zeile
+     * wiederhergestellt werden — ein Neu-Insert mit demselben stabilen
+     * `external_id` würde den Unique-Index verletzen.
+     */
+    public function test_a_soft_deleted_entry_is_restored_instead_of_duplicated(): void
+    {
+        $asset = $this->asset(['invoice_no' => null]);
+
+        $entry = $this->service->createForAsset($asset);
+        $this->assertNotNull($entry);
+        $entry->delete();
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(false, $this->service->status($asset->refresh())['done']);
+
+        $restored = $this->service->createForAsset($asset->refresh());
+        $this->assertSame((int) $entry->id, (int) $restored?->id);
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertNull($restored?->deleted_at);
+        $this->assertSame('entnahme:'.$asset->id.':-:2026', $restored?->external_id);
+        $this->assertSame(true, $this->service->status($asset->refresh())['done']);
+    }
+
+    /**
+     * #384-MEDIUM3: die Entnahme entstand mit Positionsschlüssel; ein
+     * späterer Aufruf ohne Schlüssel muss dieselbe Zeile finden (Asset-
+     * Präfixsuche) statt eine zweite Entnahme zu erzeugen.
+     */
+    public function test_create_without_position_key_finds_the_positioned_entry(): void
+    {
+        $asset = $this->asset(['invoice_no' => null]);
+
+        $positioned = $this->service->createForAsset($asset, 'POS-1');
+        $this->assertNotNull($positioned);
+        $this->assertSame('entnahme:'.$asset->id.':POS-1:2026', $positioned->external_id);
+
+        $replay = $this->service->createForAsset($asset->refresh());
+        $this->assertSame((int) $positioned->id, (int) $replay?->id);
+        $this->assertSame('entnahme:'.$asset->id.':POS-1:2026', $replay?->external_id);
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertSame((int) $positioned->id, $this->service->status($asset->refresh())['entry_id']);
     }
 
     /** @param array<string, mixed> $overrides */

@@ -11,6 +11,7 @@ use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Models\EaNumberSequence;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Facades\Event;
@@ -44,12 +45,13 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $plan = $this->planRow($asset);
         $this->assertNotNull($plan->ea_entry_id);
         $this->assertSame('booked', $plan->status);
-        $this->assertNotNull($plan->nutzungseinlage_beleg_no);
+        // #384: Beleg und Buchung stehen, die Nummer kommt erst aus der Vorbereitung.
+        $this->assertNull($plan->nutzungseinlage_beleg_no);
         $this->assertSame(32000, (int) $plan->nutzungseinlage_beleg_cents);
         $this->assertIsInt($plan->nutzungseinlage_beleg_cents);
 
         $entry = EaEntry::forCurrentBrand()->findOrFail($plan->ea_entry_id);
-        $this->assertSame($plan->nutzungseinlage_beleg_no, $entry->receipt_no);
+        $this->assertNull($entry->receipt_no);
         $this->assertSame(32000, (int) $entry->amount_cents);
         $this->assertSame('expense', $entry->direction);
         $this->assertSame('AfA', $entry->kind_type);
@@ -57,6 +59,10 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->assertSame(12, (int) $entry->month);
         $this->assertSame(31, (int) $entry->day);
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+
+        $this->assertSame(1, $this->prepare()['ne']);
+        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-'.$this->year.'-001', $entry->fresh()->receipt_no);
     }
 
     public function test_a_second_open_december_change_updates_the_same_number_and_booking(): void
@@ -70,7 +76,8 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->update($asset, 50)->assertOk();
 
         $after = $this->planRow($asset);
-        $this->assertSame($before->nutzungseinlage_beleg_no, $after->nutzungseinlage_beleg_no);
+        $this->assertNull($before->nutzungseinlage_beleg_no);
+        $this->assertNull($after->nutzungseinlage_beleg_no);
         $this->assertSame((int) $before->ea_entry_id, (int) $after->ea_entry_id);
         $this->assertSame(40000, (int) $after->nutzungseinlage_beleg_cents);
         $this->assertSame(40000, (int) $entryBefore->fresh()->amount_cents);
@@ -79,6 +86,10 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
             ->where('ea_asset_id', $asset->id)
             ->where('year', $this->year)
             ->count());
+
+        $this->assertSame(1, $this->prepare()['ne']);
+        $this->assertSame('NE-'.$this->year.'-001', $after->fresh()->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-'.$this->year.'-001', $entryBefore->fresh()->receipt_no);
     }
 
     public function test_a_change_after_december_closure_adds_an_amendment_and_keeps_the_original_booking(): void
@@ -100,15 +111,24 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->update($asset, 50)->assertOk();
 
         $this->assertSame($original, $this->planRow($asset)->toArray());
-        $this->assertSame($originalEntry, EaEntry::forCurrentBrand()->findOrFail($originalEntry['id'])->toArray());
+        $this->assertNull($originalEntry['receipt_no']);
 
         $amendment = EaEntry::forCurrentBrand()->whereNotNull('external_id')->firstOrFail();
-        $this->assertSame('NEÄ-'.$this->year.'-001', $amendment->receipt_no);
+        $this->assertNull($amendment->receipt_no);
         $this->assertSame(8000, (int) $amendment->amount_cents);
         $this->assertIsInt($amendment->amount_cents);
         $this->assertSame('expense', $amendment->direction);
         $this->assertSame(2, EaEntry::forCurrentBrand()->count());
-        $this->assertNotSame($originalEntry['receipt_no'], $amendment->receipt_no);
+
+        $prepared = $this->prepare(1);
+        $this->assertSame(1, $prepared['nea']);
+        $this->assertSame('NEÄ-'.$this->year.'-001', $amendment->fresh()->receipt_no);
+        // Der Ursprung behält alles bis auf die nachgezogene Belegnummer.
+        $originalAfter = EaEntry::forCurrentBrand()->findOrFail($originalEntry['id'])->toArray();
+        $originalBefore = $originalEntry;
+        unset($originalBefore['receipt_no'], $originalAfter['receipt_no'], $originalBefore['updated_at'], $originalAfter['updated_at']);
+        $this->assertSame($originalBefore, $originalAfter);
+        $this->assertSame('NE-'.$this->year.'-001', EaEntry::forCurrentBrand()->findOrFail($originalEntry['id'])->receipt_no);
 
         // Wiederholter Service-Aufruf derselben Änderung (der PUT mit
         // unverändertem Anteil wird von der bestehenden Validierung abgelehnt):
@@ -205,7 +225,9 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->assertNull($after->ea_entry_id);
 
         $amendment = EaEntry::forCurrentBrand()->whereNotNull('external_id')->firstOrFail();
-        $this->assertSame('NEÄ-'.$this->year.'-001', $amendment->receipt_no);
+        $this->assertNull($amendment->receipt_no);
+        $this->assertSame(1, $this->prepare(1)['nea']);
+        $this->assertSame('NEÄ-'.$this->year.'-001', $amendment->fresh()->receipt_no);
         $this->assertSame(40000, (int) $amendment->amount_cents);
         $this->assertSame('expense', $amendment->direction);
         $this->assertSame(12, (int) $amendment->month);
@@ -233,22 +255,26 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->assertSame(0, (int) EaNumberSequence::whereIn('circle', ['ne', 'nea'])->count());
     }
 
-    /** #383: 5 % erzeugen weiterhin einen nummerierten Beleg ohne Buchung. */
-    public function test_a_five_percent_share_still_creates_a_numbered_beleg(): void
+    /** #383/#384: 5 % erzeugen weiterhin einen Beleg, aber erst die Vorbereitung nummeriert ihn. */
+    public function test_a_five_percent_share_creates_a_beleg_numbered_by_preparation(): void
     {
         $asset = $this->createAsset(5);
 
         $plan = $this->planRow($asset);
-        $this->assertNotNull($plan->nutzungseinlage_beleg_no);
-        $this->assertStringStartsWith('NE-'.$this->year.'-', (string) $plan->nutzungseinlage_beleg_no);
+        $this->assertNull($plan->nutzungseinlage_beleg_no);
         $this->assertNotNull($plan->nutzungseinlage_beleg_created_at);
         $this->assertSame(5, (int) $plan->usage_percent);
         $this->assertGreaterThan(0, (int) $plan->nutzungseinlage_beleg_cents);
         $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(0, (int) EaNumberSequence::whereIn('circle', ['ne', 'nea'])->count());
+
+        $this->assertSame(1, $this->prepare()['ne']);
+        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
     }
 
-    /** #383: aus 0 % wird bei einer späteren Änderung auf 40 % ein Beleg und eine Buchung. */
-    public function test_a_later_change_from_zero_to_forty_percent_books_a_numbered_beleg(): void
+    /** #383/#384: aus 0 % wird bei 40 % ein Beleg und eine Buchung — die Nummer folgt in der Vorbereitung. */
+    public function test_a_later_change_from_zero_to_forty_percent_books_an_unnumbered_beleg(): void
     {
         $asset = $this->createAsset(0);
         $this->assertNull($this->planRow($asset)->nutzungseinlage_beleg_no);
@@ -256,11 +282,16 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->update($asset, 40)->assertOk();
 
         $plan = $this->planRow($asset);
-        $this->assertSame('NE-'.$this->year.'-001', (string) $plan->nutzungseinlage_beleg_no);
+        $this->assertNull($plan->nutzungseinlage_beleg_no);
         $this->assertNotNull($plan->nutzungseinlage_beleg_created_at);
         $this->assertNotNull($plan->ea_entry_id);
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
         $this->assertSame(32000, (int) EaEntry::forCurrentBrand()->firstOrFail()->amount_cents);
+        $this->assertNull(EaEntry::forCurrentBrand()->firstOrFail()->receipt_no);
+
+        $this->assertSame(1, $this->prepare()['ne']);
+        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-'.$this->year.'-001', EaEntry::forCurrentBrand()->firstOrFail()->receipt_no);
     }
 
     /**
@@ -386,5 +417,11 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
             ->where('ea_asset_id', $asset->id)
             ->where('year', $this->year)
             ->firstOrFail();
+    }
+
+    /** @return array<string, int> */
+    private function prepare(?int $month = null): array
+    {
+        return app(EaClosingPreparationService::class)->prepare($this->year, $month);
     }
 }

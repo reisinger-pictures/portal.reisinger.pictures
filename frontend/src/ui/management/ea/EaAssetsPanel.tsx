@@ -1,8 +1,8 @@
-import { Fragment, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useUI } from '../../components/UIContext';
-import { formatEuro, formatEuroDecimal } from '../../../logic/formatCurrency';
+import { formatEuro } from '../../../logic/formatCurrency';
 import { gwgEligible } from '../../../logic/eaAssetGwg';
 import { sortGerman } from '../../../logic/sortGerman';
 import {
@@ -11,7 +11,6 @@ import {
     carryOverEaAssets,
     deleteEaAsset,
     detachEaAssetDocument,
-    simulateEaAssetShares,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
     undoEaAssetDisposal,
@@ -24,8 +23,6 @@ import {
     type EaAssetDocument,
     type EaCreateAssetPayload,
     type EaPlanYear,
-    type EaShareSimulation,
-    type EaShareSimulationRow,
 } from '../../../logic/useEa';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
 import EaAssetDisposeDialog from './EaAssetDisposeDialog';
@@ -34,19 +31,6 @@ import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import EaNutzungseinlageBelegDetailDialog from './EaNutzungseinlageBelegDetailDialog';
 
 const cents = (value: number): string => formatEuro(value / 100);
-
-/**
- * #372/#377: the share simulation may still answer without the automatic
- * Nutzungseinlage fields while the backend rolls out. Read them as optional so
- * the preview never breaks on an older response; a missing amount means 0.
- */
-interface NutzungseinlageSimulationFields {
-    nutzungseinlage_cents?: number | null;
-    nutzungseinlage_previous_cents?: number | null;
-    nutzungseinlage_delta_cents?: number | null;
-    booking_month?: number | null;
-    nutzungseinlage_beleg_no?: string | null;
-}
 
 /**
  * D-128 (#151): Grund und Boden hat keine AfA; Gebäude nennen ihren festen
@@ -145,7 +129,7 @@ const hasShareBlockingBookedYear = (asset: EaAsset, year: number): boolean => {
 /**
  * #217/#376: why no business share can be changed in this year. A missing year
  * row is a data fact, not an open input — except for a Nutzungseinlage (#376):
- * its row is created on apply, so the share can already be entered and previewed.
+ * its row is created on save, so the share can already be entered and saved.
  * A group member follows its group's share.
  */
 type ShareGapReason = 'booked' | 'group' | 'land' | 'missing-year';
@@ -160,9 +144,9 @@ const shareGapReason = (asset: EaAsset, year: number, booked: boolean): ShareGap
     return null;
 };
 
-/** #376: one German sentence for the share field and the preview row. */
+/** #376: one German sentence for the share field. */
 const missingYearHintText = (): string =>
-    t`Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt`;
+    t`Für dieses Jahr wird die Nutzungseinlage beim Speichern angelegt`;
 
 const shareGapHint = (gap: ShareGapReason, selectedYear: number): string =>
     gap === 'booked'
@@ -185,7 +169,6 @@ interface AssetActionsProps {
     busy: boolean;
     switching: boolean;
     reason: string;
-    idPrefix: string;
     onBook: (plan: EaPlanYear) => void;
     onEdit: () => void;
     onRemove: () => void;
@@ -215,23 +198,15 @@ function DisabledReason({busy, booked, id, wide = false}: {busy: boolean, booked
 }
 
 /**
- * #153: the action cell must never clip its labels. A two-column grid squeezed
- * both buttons into a 90 px cell while daisyUI's `btn` keeps its text on one
- * line (`flex-wrap: nowrap`), so the label drew outside the button. A single
- * column lets the widest label define the cell's min-content instead of
- * summing two columns, which keeps its width below the former grid.
- * #377: receipt controls live in a full-width sub-row and the remaining action
- * labels fit on one line. Do NOT add `whitespace-nowrap` to the table stack:
- * with `table-layout: auto` its inherited nowrap inflated the column from 103 px
- * to 206 px, pushing the table from 918 px to 1029 px and clipping the buttons
- * inside the 918 px scroll container. The cells' own `whitespace-normal` keeps
- * every whole label visible without that overflow.
+ * #153/#373: the action row must never clip its labels. daisyUI's `btn` keeps
+ * its text on one line (`flex-wrap: nowrap`), so the row wraps instead and the
+ * cells' own `whitespace-normal` keeps every whole label visible.
  * `min-h-11` gives phones a 44 px tap target; `md` resets it to the compact
- * table height. #373: the card keeps the single column only where it is narrow;
- * at half width its wider body lays the same buttons out in a wrapping row.
+ * height. At half (two-column) width the wider card body lays the same buttons
+ * out in a wrapping row.
  */
 function AssetActions({
-    asset, plan, istNutzungseinlage, booked, busy, switching, reason, idPrefix,
+    asset, plan, istNutzungseinlage, booked, busy, switching, reason,
     onBook, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
     onStartDirectorySwitch, onStartDispose, onUndoDispose,
 }: AssetActionsProps) {
@@ -243,20 +218,17 @@ function AssetActions({
     // private directory's Beleg and 31.12. booking are created automatically.
     const bookLabel = t`AfA buchen`;
     const switched = asset.switched_to_linear_at != null;
-    // Table and card share this markup; the id must stay unique per copy.
-    const reasonId = `reason-${idPrefix}-${asset.id}`;
+    const reasonId = `reason-card-${asset.id}`;
     const reasonHintId = `${reasonId}-hint`;
     // #166: the same id the visible reason renders with; `undefined` when the
     // buttons are enabled, so the description is not attached to nothing.
-    const disabledReasonId = `disabled-reason-${idPrefix}-${asset.id}`;
+    const disabledReasonId = `disabled-reason-card-${asset.id}`;
     const disabledDescription = booked || busy ? disabledReasonId : undefined;
 
     return (
-        <div className={idPrefix === 'card'
-            ? 'flex flex-row flex-wrap items-stretch gap-1 hyphens-auto'
-            : 'flex flex-col items-stretch gap-1'}
+        <div className="flex flex-row flex-wrap items-stretch gap-1 hyphens-auto"
             data-testid="ea-asset-actions">
-            <DisabledReason busy={busy} booked={booked} id={disabledReasonId} wide={idPrefix === 'card'} />
+            <DisabledReason busy={busy} booked={booked} id={disabledReasonId} wide />
             {!istNutzungseinlage && plan && plan.ea_entry_id == null && (
                 <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                     disabled={busy}
@@ -313,7 +285,7 @@ function AssetActions({
             )}
             {!istNutzungseinlage && asset.method === 'degressive' && !switched && (
                 switching ? (
-                    <div className={idPrefix === 'card' ? 'flex w-full flex-col gap-1' : 'flex flex-col gap-1'}>
+                    <div className="flex w-full flex-col gap-1">
                         {/* #162: the label and the five-character rule used to be
                             invisible, so the disabled button had no explanation. */}
                         <label className="label-text text-xs" htmlFor={reasonId}>{reasonLabel}</label>
@@ -460,6 +432,9 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     const nutzungseinlageBelegBadgeLabel = t`Beleg der Nutzungseinlage ${nutzungseinlageBelegNo}`;
     const nutzungseinlageBelegTitle = `${nutzungseinlageBelegBadgeLabel} · ${nutzungseinlageBelegDetail}`;
     const nutzungseinlageBelegOpenTitle = t`Der Beleg der Nutzungseinlage für ${year} wird beim Ändern des Anteils automatisch erzeugt`;
+    // #384: der Beleg ist angelegt (Zeitstempel), seine Nummer folgt aber
+    // erst mit der Abschlussvorbereitung — kein Erfolg-Button mit leerer Nummer.
+    const nutzungseinlageBelegNumberOpenTitle = t`Die Belegnummer wird mit der Abschlussvorbereitung vergeben`;
     const switchTitle = t`Der Wechsel zur linearen AfA ist dauerhaft.`;
 
     return (
@@ -482,7 +457,13 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                 </span>
             ) : istNutzungseinlage ? (
                 // #383: bei genau 0 % gibt es weder Badge noch Detailaktion.
-                zeroShare ? null : nutzungseinlageBelegDone ? (
+                zeroShare ? null : nutzungseinlageBelegDone && nutzungseinlageBelegNo === '' ? (
+                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
+                        title={nutzungseinlageBelegNumberOpenTitle}
+                        data-testid="ea-asset-status-badge">
+                        <Trans>Nummer folgt mit der Abschlussvorbereitung</Trans>
+                    </span>
+                ) : nutzungseinlageBelegDone ? (
                     // D-130: der Plan läuft bis zum Verbrauch der Belege der Nutzungseinlage.
                     // #373: keine feste Breite — die volle Nummer bleibt einzeilig lesbar.
                     // #385: als Schaltfläche mit Fokus-/Hover-Hinweis erkennbar.
@@ -553,29 +534,19 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
 }
 
 /**
- * F12 (#201)/D-133: the AfA column keeps the booking date visible, since the
- * sentence above the table scrolls out of view. A Nutzungseinlage books its
+ * F12 (#201)/D-133: the AfA field keeps the booking date visible, since the
+ * sentence above the card list scrolls out of view. A Nutzungseinlage books its
  * capped business share as an expense on 31 December; the separate voucher
  * documents the theoretical AfA. The badge therefore says „Ausgabe am 31.12.",
  * never „Nur Dokumentation".
- *
- * The table header narrows the badge to „31.12." below `lg` to keep the 864 px
- * table inside its scroll container; cards keep the full label at every width.
  */
-function AfaDocumentationBadge({compactBelowLg = false}: {compactBelowLg?: boolean}) {
+function AfaDocumentationBadge() {
     const title = t`Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA.`;
     return (
         <span className="badge badge-info badge-xs ml-1 whitespace-nowrap align-middle"
             title={title}
             data-testid="ea-afa-documentation-badge">
-            {compactBelowLg ? (
-                <>
-                    <span className="lg:hidden"><Trans>31.12.</Trans></span>
-                    <span className="hidden lg:inline"><Trans>Ausgabe am 31.12.</Trans></span>
-                </>
-            ) : (
-                <span><Trans>Ausgabe am 31.12.</Trans></span>
-            )}
+            <span><Trans>Ausgabe am 31.12.</Trans></span>
         </span>
     );
 }
@@ -585,7 +556,6 @@ interface AssetDocumentsProps {
     documents: EaAssetDocument[];
     selection: string;
     busy: boolean;
-    idPrefix: string;
     onSelectionChange: (value: string) => void;
     onAttach: () => void;
     onDetach: (document: EaAssetDocument) => void;
@@ -593,11 +563,11 @@ interface AssetDocumentsProps {
 
 /**
  * #154: the document list used to render `original_name` untruncated and the
- * picker at its auto width, which inflated the table's min-content far beyond
+ * picker at its auto width, which inflated the card's min-content far beyond
  * the viewport. Both are capped; the full filename stays in the `title`.
  */
 function AssetDocuments({
-    asset, documents, selection, busy, idPrefix, onSelectionChange, onAttach, onDetach,
+    asset, documents, selection, busy, onSelectionChange, onAttach, onDetach,
 }: AssetDocumentsProps) {
     // #214: the filename opens the same same-origin preview the document tab
     // uses; detach and attach stay separate actions next to/below it.
@@ -606,8 +576,8 @@ function AssetDocuments({
     // and the visible hint all say so; attached receipts stay selectable so the
     // existing (idempotent) attach call keeps its semantics.
     const documentLabel = t`Beleg zum Anhängen wählen`;
-    const selectId = `document-${idPrefix}-${asset.id}`;
-    const sharedHintId = `document-shared-hint-${idPrefix}-${asset.id}`;
+    const selectId = `document-card-${asset.id}`;
+    const sharedHintId = `document-shared-hint-card-${asset.id}`;
     const attachedIds = new Set((asset.documents ?? []).map((document) => document.id));
     // #235: sorted by receipt/filename only; the "(bereits zugeordnet)" suffix is display-only.
     const sortedDocuments = sortGerman(documents, (document) => document.receipt_no ?? document.original_name);
@@ -617,9 +587,7 @@ function AssetDocuments({
             <ul className="text-xs" data-testid="ea-asset-documents">
                 {(asset.documents ?? []).map((document) => (
                     <li key={document.id} className="flex items-center gap-1">
-                        <button type="button" className={idPrefix === 'table'
-                            ? 'link link-hover text-left max-w-40 min-w-0 break-all'
-                            : 'link link-hover text-left max-w-40 min-w-0 truncate'}
+                        <button type="button" className="link link-hover text-left max-w-40 min-w-0 truncate"
                             title={document.original_name}
                             data-testid="ea-asset-document-preview-open"
                             onClick={() => setPreviewDocument(document)}>
@@ -683,25 +651,38 @@ const isDirectoryShare = (share: number, scope: EaAssetScope): boolean => {
 };
 
 /**
- * #113/#217: nur was der Schreibpfad auch ändern würde, ist simulierbar. Der
- * Grund dafür ist dieselbe sachliche Einordnung wie im Status — die Anzeige
- * spricht bei fehlender Zeile nicht mehr von einer offenen Eingabe.
+ * #113/#217: nur was der Schreibpfad auch ändern würde, ist während der
+ * Eingabe speicherbar. Der Grund dafür ist dieselbe sachliche Einordnung wie
+ * im Status — die Anzeige spricht bei fehlender Zeile nicht mehr von einer
+ * offenen Eingabe.
  */
-const isSimulatableShare = (asset: EaAsset, year: number, booked: boolean): boolean =>
+const isShareSaveable = (asset: EaAsset, year: number, booked: boolean): boolean =>
     shareGapReason(asset, year, booked) === null;
-
-const signedCents = (value: number): string => `${value > 0 ? '+' : ''}${formatEuro(value / 100)}`;
-
-/** #113: eine Vorschau betrifft die sichtbare Auswahl, nicht den Bestand. */
-const MAX_SHARE_CHANGES = 50;
 
 interface ShareDraftState {
     year: number;
     drafts: Record<number, string>;
-    simulation: EaShareSimulation | null;
 }
 
 const EMPTY_SHARE_DRAFTS: Record<number, string> = {};
+
+/**
+ * Owner 2026-12-10: a valid new share is saved while typing, shortly after
+ * the last change. The entry drives the in-row state next to the share input.
+ */
+type ShareSaveEntry =
+    | {kind: 'saving'; value: number}
+    | {kind: 'saved'; value: number}
+    | {kind: 'error'; value: number; message: string};
+
+interface ShareSaveState {
+    year: number;
+    entries: Record<number, ShareSaveEntry>;
+}
+
+const EMPTY_SHARE_SAVE_ENTRIES: Record<number, ShareSaveEntry> = {};
+
+const SHARE_SAVE_DEBOUNCE_MS = 600;
 
 export default function EaAssetsPanel({
     year, scope, onSwitchScope, prefill, intakeFile, onIntakeConsumed, onDraftHandled,
@@ -732,17 +713,40 @@ export default function EaAssetsPanel({
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [batchShare, setBatchShare] = useState('100');
     const [isBatchBusy, setIsBatchBusy] = useState(false);
-    // #113: je Anlagegut ein eigener Anteil. Die Eingabe bleibt ein Entwurf,
-    // bis die Vorschau bestätigt ist; nichts davon ist gespeichert. Entwurf und
-    // Vorschau gehören zu genau einem Cockpit-Jahr: der Zustand trägt sein
-    // Jahr und wird beim Jahreswechsel beim Lesen verworfen — ohne Effekt.
-    const [shareState, setShareState] = useState<ShareDraftState>({
-        year, drafts: EMPTY_SHARE_DRAFTS, simulation: null,
+    // #113, Owner 2026-12-10: je Anlagegut ein eigener Anteil, der während
+    // der Eingabe gespeichert wird — kurz nach der letzten Änderung (600 ms),
+    // ohne Vorschau, Bestätigung oder Knopf außerhalb der Zeile. Entwurf und
+    // Speicherzustand gehören zu genau einem Cockpit-Jahr: der Zustand trägt
+    // sein Jahr und wird beim Jahreswechsel beim Lesen verworfen.
+    const [shareDraftState, setShareDraftState] = useState<ShareDraftState>({
+        year, drafts: EMPTY_SHARE_DRAFTS,
     });
-    const shareDrafts = shareState.year === year ? shareState.drafts : EMPTY_SHARE_DRAFTS;
-    const shareSimulation = shareState.year === year ? shareState.simulation : null;
-    const [isSimulationBusy, setIsSimulationBusy] = useState(false);
-    const [isShareApplyBusy, setIsShareApplyBusy] = useState(false);
+    const shareDrafts = shareDraftState.year === year ? shareDraftState.drafts : EMPTY_SHARE_DRAFTS;
+    const [shareSaveState, setShareSaveState] = useState<ShareSaveState>({
+        year, entries: EMPTY_SHARE_SAVE_ENTRIES,
+    });
+    const shareSaveEntries = shareSaveState.year === year ? shareSaveState.entries : EMPTY_SHARE_SAVE_ENTRIES;
+    const shareTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+    // The marker carries the flight's value for same-value dedupe plus a
+    // unique per-flight token: ownership is by token, not by value, so a
+    // superseded flight settling against a replacement flight with the
+    // same value cannot claim it (#388 NEW-8).
+    const shareInFlightRef = useRef<Record<number, {value: number; token: object}>>({});
+    const shareQueuedRef = useRef<Record<number, number>>({});
+    const shareSavedRef = useRef<Record<number, number>>({});
+    // Synchronous mirror of the drafts: an async save's revalidation in its
+    // `finally` must see the draft the user has *now*, not the render
+    // snapshot its closure was created from (#388 NEW-5).
+    const shareDraftsRef = useRef<Record<number, string>>({});
+    // Pending debounce timers must not fire for a year the panel has left or
+    // after it unmounted; the year's draft/save state is discarded on read.
+    useEffect(() => {
+        return () => {
+            for (const timer of Object.values(shareTimersRef.current)) clearTimeout(timer);
+            shareTimersRef.current = {};
+            shareDraftsRef.current = {};
+        };
+    }, [year]);
     const [reason, setReason] = useState('');
     const [message, setMessageState] = useState<AssetsMessage | null>(null);
     /**
@@ -758,6 +762,14 @@ export default function EaAssetsPanel({
 
     const all = assets.data?.assets ?? [];
     const shown = all.filter((asset) => scopeOf(asset) === scope);
+    // #386: „Aus Vorjahr übernehmen" trägt nur, wenn ein gezeigtes Gut eine
+    // Jahreszeile aus dem Vorjahr hat — sonst gibt es nichts zu übernehmen
+    // und der Knopf bleibt mit sichtbarem Grund deaktiviert.
+    const previousYear = year - 1;
+    const hasPreviousYearRow = shown.some(
+        (asset) => asset.years?.some((row) => row.year === previousYear) ?? false,
+    );
+    const carryOverDisabled = carryOverBusy || shown.length === 0 || !hasPreviousYearRow;
     // N1 (#202): the panel mounts on the first tab switch, so `assets.data` is
     // still undefined while the request is in flight. `shown.length === 0`
     // alone therefore rendered ,,keine Anlagen erfasst" for a moment even
@@ -792,122 +804,211 @@ export default function EaAssetsPanel({
     const draftShareValue = (asset: EaAsset): string =>
         shareDrafts[asset.id] ?? String(asset.business_share);
 
-    const draftShareNumber = (asset: EaAsset): number => {
-        const draft = draftShareValue(asset).trim();
+    const parseShareDraft = (value: string): number => {
+        const draft = value.trim();
         // Ein geleertes Feld ist kein 0-%-Anteil.
         return draft === '' ? Number.NaN : Number(draft);
     };
 
+    const draftShareNumber = (asset: EaAsset): number =>
+        parseShareDraft(draftShareValue(asset));
+
     const draftShareValid = (asset: EaAsset): boolean =>
         isDirectoryShare(draftShareNumber(asset), scopeOf(asset));
 
-    // #113/#217: derselbe sachliche Grund steht in Karte und Tabelle am
-    // Anteilsfeld; die Anzeige behauptet keine offene Eingabe.
+    // #113/#217: derselbe sachliche Grund steht in der Karte am Anteilsfeld;
+    // die Anzeige behauptet keine offene Eingabe.
     const shareUnavailableHint = (gap: ShareGapReason | null): string =>
         shareGapHint(gap ?? 'missing-year', year);
 
-    // Nur gültige, tatsächlich geänderte und simulierbare Güter werden
-    // übernommen — auch beim Bestätigen, nicht nur in der Vorschau.
-    const changedShareAssets = shown.filter((asset) =>
-        isSimulatableShare(asset, year, hasShareBlockingBookedYear(asset, year))
-        && draftShareValid(asset)
-        && draftShareNumber(asset) !== asset.business_share);
-    const changedShareCount = changedShareAssets.length;
+    // The last value this panel has persisted for the asset; until the first
+    // background save, the asset's own share is the saved baseline. This is
+    // the no-double-PUT guard next to the in-flight value.
+    const effectiveSavedShare = (asset: EaAsset): number =>
+        shareSavedRef.current[asset.id] ?? asset.business_share;
 
-    const updateShareDraft = (asset: EaAsset, value: string) => {
-        setShareState((previous) => ({
+    // Validity is re-checked before scheduling and again before firing, so an
+    // intermediate keystroke on the way to a valid value never saves.
+    const isSaveableShareValue = (asset: EaAsset, value: number): boolean =>
+        isShareSaveable(asset, year, hasShareBlockingBookedYear(asset, year))
+        && isDirectoryShare(value, scopeOf(asset))
+        && value !== effectiveSavedShare(asset);
+
+    const cancelShareTimer = (assetId: number) => {
+        const timer = shareTimersRef.current[assetId];
+        if (timer !== undefined) {
+            clearTimeout(timer);
+            delete shareTimersRef.current[assetId];
+        }
+    };
+
+    const setShareSaveEntry = (assetId: number, entry: ShareSaveEntry) => {
+        setShareSaveState((previous) => ({
             year,
-            drafts: {...(previous.year === year ? previous.drafts : EMPTY_SHARE_DRAFTS), [asset.id]: value},
-            // Eine geänderte Eingabe macht die alte Vorschau ungültig.
-            simulation: null,
+            entries: {
+                ...(previous.year === year ? previous.entries : EMPTY_SHARE_SAVE_ENTRIES),
+                [assetId]: entry,
+            },
         }));
     };
 
-    const setSharePreview = (next: EaShareSimulation | null) => {
-        setShareState((previous) => ({
-            year,
-            drafts: previous.year === year ? previous.drafts : EMPTY_SHARE_DRAFTS,
-            simulation: next,
-        }));
+    const clearShareSaveEntry = (assetId: number) => {
+        setShareSaveState((previous) => {
+            if (previous.year !== year || !(assetId in previous.entries)) return previous;
+            const entries = {...previous.entries};
+            delete entries[assetId];
+            return {year, entries};
+        });
     };
 
-    const clearShareDrafts = () => {
-        setShareState({year, drafts: EMPTY_SHARE_DRAFTS, simulation: null});
+    // A queued value is only the user's intent while it still stands: every
+    // later edit that is not saveable, a revert to the in-flight value, or a
+    // batch overwrite drops it synchronously (#388 NEW-5).
+    const clearQueuedShareSave = (assetId: number) => {
+        delete shareQueuedRef.current[assetId];
     };
 
-    const simulateShares = async () => {
-        if (changedShareAssets.length === 0 || changedShareCount > MAX_SHARE_CHANGES
-            || isSimulationBusy || isShareApplyBusy) return;
-        setIsSimulationBusy(true);
+    const saveShare = async (asset: EaAsset, value: number) => {
+        if (shareInFlightRef.current[asset.id]?.value === value) {
+            // The incoming value is the one already in flight; a queued
+            // entry contradicting it (revert during the flight) is dropped,
+            // so the flight's completion cannot fire the stale value (#388).
+            clearQueuedShareSave(asset.id);
+            return;
+        }
+        if (!isSaveableShareValue(asset, value)) return;
+        if (shareInFlightRef.current[asset.id] !== undefined) {
+            // A newer valid value typed during the flight saves right after.
+            shareQueuedRef.current[asset.id] = value;
+            return;
+        }
+        const flight = {value, token: {}};
+        shareInFlightRef.current[asset.id] = flight;
+        setShareSaveEntry(asset.id, {kind: 'saving', value});
         setMessage(null);
         try {
-            const result = await simulateEaAssetShares(
-                year,
-                changedShareAssets.map((asset) => ({
-                    id: asset.id,
-                    business_share: draftShareNumber(asset),
-                })),
-            );
-            setSharePreview(result);
+            await updateEaAsset(asset.id, {
+                name: asset.name,
+                supplier: asset.supplier,
+                purchase_date: asset.purchase_date.slice(0, 10),
+                cost_cents: asset.cost_cents,
+                useful_life_years: asset.useful_life_years,
+                business_share: value,
+                method: asset.method === 'degressive' ? 'degressive' : 'linear',
+                degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
+                category: asset.category ?? '',
+                is_nutzungseinlage: value <= 50,
+            });
+            await assets.mutate();
+            // A batch overwrite during the flight supersedes this save: it
+            // cleared the in-flight marker, so its outcome must neither
+            // reclaim the saved baseline nor resurrect a save entry (#388).
+            // Ownership is this flight's token, not its value (#388 NEW-8).
+            if (shareInFlightRef.current[asset.id]?.token === flight.token) {
+                shareSavedRef.current[asset.id] = value;
+                if (parseShareDraft(shareDraftsRef.current[asset.id] ?? '') === value) {
+                    delete shareDraftsRef.current[asset.id];
+                }
+                setShareDraftState((previous) => {
+                    if (previous.year !== year || !(asset.id in previous.drafts)) return previous;
+                    if (parseShareDraft(previous.drafts[asset.id] ?? '') !== value) return previous;
+                    const drafts = {...previous.drafts};
+                    delete drafts[asset.id];
+                    return {year, drafts};
+                });
+                setShareSaveEntry(asset.id, {kind: 'saved', value});
+            }
         } catch (error) {
-            setSharePreview(null);
             // Den Grund des Servers nicht verschlucken: er benennt z. B. ein
             // gebuchtes Jahr oder einen gesperrten Entnahme-Monat konkret.
-            setErrorMessage(error instanceof Error && error.message !== ''
+            // Der Entwurf bleibt stehen, damit Verlassen oder eine neue
+            // Eingabe denselben Wert erneut versuchen kann. Ein während des
+            // Flugs gelandeter Batch hat diesen Speicher abgelöst (#388).
+            const messageText = error instanceof Error && error.message !== ''
                 ? error.message
-                : t`Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut.`);
+                : t`Der Betriebsanteil konnte nicht gespeichert werden. Bitte prüfen Sie den Wert und versuchen Sie es erneut.`;
+            if (shareInFlightRef.current[asset.id]?.token === flight.token) {
+                setShareSaveEntry(asset.id, {kind: 'error', value, message: messageText});
+                setErrorMessage(messageText);
+            }
         } finally {
-            setIsSimulationBusy(false);
+            // Only the flight still owning the marker releases it and
+            // consumes the queue; a batch-superseded flight leaves both to
+            // the flight (or batch) that replaced it (#388 NEW-5).
+            if (shareInFlightRef.current[asset.id]?.token === flight.token) {
+                delete shareInFlightRef.current[asset.id];
+                const queued = shareQueuedRef.current[asset.id];
+                clearQueuedShareSave(asset.id);
+                if (queued !== undefined && queued !== value) {
+                    // Defensive revalidation (#388 NEW-5): the queued value
+                    // fires only while it is still the user's current draft
+                    // and not yet the saved value; a draft that has moved on
+                    // (revert, cleared field, batch) drops it silently.
+                    // No ref entry means no current draft — a set queue
+                    // always implies a ref write unless batch/year/unmount
+                    // intervened, in which case dropping is correct (#388 NEW-9).
+                    const currentDraft = parseShareDraft(
+                        shareDraftsRef.current[asset.id] ?? '',
+                    );
+                    if (currentDraft === queued && queued !== shareSavedRef.current[asset.id]) {
+                        void saveShare(asset, queued);
+                    }
+                }
+            }
         }
     };
 
-    const applySimulatedShares = async () => {
-        if (!shareSimulation || changedShareAssets.length === 0 || isShareApplyBusy) return;
-        const targets = [...changedShareAssets];
-        const count = targets.length;
-        const assetWord = count === 1 ? t`Anlage` : t`Anlagen`;
-        const confirmed = await confirm({
-            title: t`Betriebsanteil für ${count} ${assetWord} übernehmen?`,
-            message: t`Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Der Beleg der Nutzungseinlage und die Buchung werden beim Übernehmen automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF.`,
-            confirmText: t`Anteil übernehmen`,
-            confirmColor: 'primary',
-        });
-        if (!confirmed) return;
+    const scheduleShareSave = (asset: EaAsset, value: number) => {
+        cancelShareTimer(asset.id);
+        shareTimersRef.current[asset.id] = setTimeout(() => {
+            delete shareTimersRef.current[asset.id];
+            void saveShare(asset, value);
+        }, SHARE_SAVE_DEBOUNCE_MS);
+    };
 
-        setIsShareApplyBusy(true);
-        setMessage(null);
-        let updated = 0;
-        try {
-            for (const asset of targets) {
-                const nextShare = draftShareNumber(asset);
-                await updateEaAsset(asset.id, {
-                    name: asset.name,
-                    supplier: asset.supplier,
-                    purchase_date: asset.purchase_date.slice(0, 10),
-                    cost_cents: asset.cost_cents,
-                    useful_life_years: asset.useful_life_years,
-                    business_share: nextShare,
-                    method: asset.method === 'degressive' ? 'degressive' : 'linear',
-                    degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
-                    category: asset.category ?? '',
-                    is_nutzungseinlage: nextShare <= 50,
-                });
-                updated += 1;
-            }
-            clearShareDrafts();
-            const updatedWord = updated === 1 ? t`Anlage` : t`Anlagen`;
-            setMessage(t`Der Betriebsanteil von ${updated} ${updatedWord} wurde übernommen. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig.`);
-        } catch (error) {
-            clearShareDrafts();
-            // Der 422-Grund (z. B. gesperrter Anschaffungsmonat) ist die
-            // einzige Information, die dem Nutzer sagt, was zu tun ist.
-            setErrorMessage(error instanceof Error && error.message !== ''
-                ? error.message
-                : t`Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreicher Übernahme; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
-        } finally {
-            setIsShareApplyBusy(false);
-            void assets.mutate();
+    const updateShareDraft = (asset: EaAsset, rawValue: string) => {
+        shareDraftsRef.current[asset.id] = rawValue;
+        setShareDraftState((previous) => ({
+            year,
+            drafts: {
+                ...(previous.year === year ? previous.drafts : EMPTY_SHARE_DRAFTS),
+                [asset.id]: rawValue,
+            },
+        }));
+        const value = parseShareDraft(rawValue);
+        // A draft that cannot save, or that reverts to the value already in
+        // flight, invalidates any value queued behind that flight (#388).
+        if (!isSaveableShareValue(asset, value) || shareInFlightRef.current[asset.id]?.value === value) {
+            cancelShareTimer(asset.id);
+            clearQueuedShareSave(asset.id);
+            return;
         }
+        scheduleShareSave(asset, value);
+    };
+
+    // Blur flush: a pending debounced save fires immediately on leaving the
+    // field; the in-flight/saved guards in saveShare prevent a double PUT.
+    const flushShareSave = (asset: EaAsset, rawValue: string) => {
+        cancelShareTimer(asset.id);
+        const value = parseShareDraft(rawValue);
+        if (!isSaveableShareValue(asset, value) || shareInFlightRef.current[asset.id]?.value === value) {
+            clearQueuedShareSave(asset.id);
+            return;
+        }
+        void saveShare(asset, value);
+    };
+
+    // Owner 2026-12-10: the save state stands in the asset's own row/card.
+    const shareStateFor = (asset: EaAsset): string => {
+        const entry = shareSaveEntries[asset.id];
+        if (entry?.kind === 'saving') return t`Wird gespeichert …`;
+        if (entry?.kind === 'error' && draftShareNumber(asset) === entry.value) return entry.message;
+        const hasDraft = asset.id in shareDrafts;
+        if (entry?.kind === 'saved' && (!hasDraft || draftShareNumber(asset) === entry.value)) {
+            return t`Gespeichert`;
+        }
+        if (draftShareNumber(asset) !== asset.business_share) return t`Nicht gespeichert`;
+        return '';
     };
 
     const toggleAll = () => {
@@ -926,6 +1027,25 @@ export default function EaAssetsPanel({
         });
         if (!confirmed) return;
 
+        // The deliberate multi-asset overwrite supersedes per-field drafts
+        // of the SELECTED assets only: their pending timers, queued values
+        // behind a flight, the flight's claim itself and their save entries
+        // give way to the batch. Unselected assets keep their drafts,
+        // timers and queues untouched (#388 NEW-9).
+        for (const asset of selectedAssets) {
+            cancelShareTimer(asset.id);
+            delete shareDraftsRef.current[asset.id];
+            clearQueuedShareSave(asset.id);
+            delete shareInFlightRef.current[asset.id];
+            clearShareSaveEntry(asset.id);
+        }
+        setShareDraftState((previous) => {
+            const drafts = {...(previous.year === year ? previous.drafts : EMPTY_SHARE_DRAFTS)};
+            for (const asset of selectedAssets) {
+                delete drafts[asset.id];
+            }
+            return {year, drafts};
+        });
         setIsBatchBusy(true);
         setMessage(null);
         let updated = 0;
@@ -943,6 +1063,11 @@ export default function EaAssetsPanel({
                     category: asset.category ?? '',
                     is_nutzungseinlage: nextShare <= 50,
                 });
+                // The batch value is the persisted baseline from here on
+                // (#388 NEW-6): re-entering an older per-field value must
+                // save again instead of being read as already saved.
+                shareSavedRef.current[asset.id] = nextShare;
+                clearShareSaveEntry(asset.id);
                 updated += 1;
             }
             setSelectedIds([]);
@@ -1036,6 +1161,8 @@ export default function EaAssetsPanel({
     };
 
     const carryOver = async () => {
+        // #386: dieselbe Bedingung wie am Knopf (Defence in depth).
+        if (carryOverDisabled) return;
         setCarryOverBusy(true);
         setMessage(null);
         try {
@@ -1120,9 +1247,13 @@ export default function EaAssetsPanel({
         try {
             const result = await switchEaAssetDirectory(asset.id, directoryReason.trim());
             const name = asset.name;
-            const receipt = result.document.receipt_no ?? '';
             const target = scopeOf(asset) === 'business' ? t`Nutzungseinlagen` : t`Anlagenverzeichnis`;
-            setMessage(t`${name} wurde in ${target} gewechselt. Der Verzeichniswechsel-Beleg ${receipt} dokumentiert nur; die Buchung folgt dem Zielverzeichnis.`);
+            const receipt = result.document?.receipt_no ?? '';
+            // #384: der Wechsel schreibt nur den Datensatz; der Beleg entsteht
+            // mit der Abschlussvorbereitung und trägt dann seine Nummer.
+            setMessage(result.document === null
+                ? t`${name} wurde in ${target} gewechselt. Der Verzeichniswechsel-Beleg entsteht mit der Abschlussvorbereitung.`
+                : t`${name} wurde in ${target} gewechselt. Der Verzeichniswechsel-Beleg ${receipt} dokumentiert nur; die Buchung folgt dem Zielverzeichnis.`);
             setDirectorySwitchAsset(null);
             setDirectoryReason('');
             // Beide Verzeichnisse lesen denselben SWR-Schlüssel; ein Mutate
@@ -1142,7 +1273,6 @@ export default function EaAssetsPanel({
     // #171: der Ein-Klick-Button sagte nicht, was er kopiert. Der Hinweis nennt
     // die übernommenen Werte und das Vorjahr; er steht sichtbar unter der
     // Kopfzeile und zusätzlich als Tooltip am Knopf.
-    const previousYear = year - 1;
     const carryOverTitle = t`Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus ${previousYear}; vorhandene und gebuchte Jahre bleiben unverändert.`;
 
     return (
@@ -1156,10 +1286,10 @@ export default function EaAssetsPanel({
                             <Trans>Anlagegut anlegen</Trans>
                         </button>
                         <button type="button" className="btn btn-sm btn-outline"
-                            disabled={carryOverBusy || shown.length === 0}
+                            disabled={carryOverDisabled}
                             onClick={() => void carryOver()} title={carryOverTitle}
                             aria-describedby="ea-carry-over-hint" data-testid="ea-carry-over">
-                            <Trans>Jahr übernehmen</Trans>
+                            <Trans>Aus Vorjahr übernehmen</Trans>
                         </button>
                     </div>
                 </div>
@@ -1171,10 +1301,15 @@ export default function EaAssetsPanel({
                     )}
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
-                    <Trans>„Jahr übernehmen" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert.</Trans>
+                    <Trans>„Aus Vorjahr übernehmen" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert.</Trans>
                     {!isAssetsPending && shown.length === 0 && (
                         <span className="block break-words" data-testid="ea-carry-over-empty-reason">
                             <Trans>Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr übernommen werden könnte. Legen Sie zuerst ein Anlagegut an.</Trans>
+                        </span>
+                    )}
+                    {!isAssetsPending && shown.length > 0 && !hasPreviousYearRow && (
+                        <span className="block break-words" data-testid="ea-carry-over-no-previous-year-reason">
+                            <Trans>Für dieses Verzeichnis gibt es kein Vorjahr ({previousYear}); keines der gezeigten Güter hat eine Jahreszeile aus {previousYear}, die übernommen werden könnte.</Trans>
                         </span>
                     )}
                 </p>
@@ -1220,24 +1355,10 @@ export default function EaAssetsPanel({
 
                 {shown.length > 0 && (
                     <div className="mt-3 flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3"
-                         data-testid="ea-share-simulation-bar">
-                        <span className="min-w-0 flex-1 basis-full text-sm opacity-70 sm:basis-auto">
-                            <Trans>Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. „Änderungen speichern" zeigt zuerst eine schreibgeschützte Vorschau; gespeichert wird erst nach Ihrer Bestätigung.</Trans>
+                         data-testid="ea-share-save-hint">
+                        <span className="min-w-0 flex-1 text-sm opacity-70">
+                            <Trans>Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Ein gültiger neuer Anteil wird während der Eingabe gespeichert – kurz nach der letzten Änderung, ohne zusätzlichen Knopf. Der Speicherzustand steht je Zeile am Eingabefeld.</Trans>
                         </span>
-                        <span className="badge badge-primary" data-testid="ea-share-changed-count">
-                            <Trans>{changedShareCount} geändert</Trans>
-                        </span>
-                        {changedShareCount > MAX_SHARE_CHANGES && (
-                            <span className="text-sm text-error-strong" role="alert" data-testid="ea-share-changed-limit">
-                                <Trans>Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen.</Trans>
-                            </span>
-                        )}
-                        <button type="button" className="btn btn-sm btn-primary"
-                            disabled={changedShareAssets.length === 0 || changedShareCount > MAX_SHARE_CHANGES
-                                || isSimulationBusy || isShareApplyBusy}
-                            onClick={() => void simulateShares()} data-testid="ea-share-simulation-run">
-                            <Trans>Änderungen speichern</Trans>
-                        </button>
                     </div>
                 )}
 
@@ -1273,20 +1394,20 @@ export default function EaAssetsPanel({
                             : <Trans>Für „Nutzungseinlagen" sind keine Anlagen erfasst.</Trans>}
                     </p>
                 ) : (
-                    <div className="mt-3 md:overflow-x-auto">
-                        {/* #154: below `md` the table cannot fit a phone; the cards
-                            carry the same values, actions and receipt picker. */}
-                        <div className="2xl:hidden space-y-3" data-testid="ea-assets-cards">
+                    <div className="mt-3">
+                        {/* Owner 2026-12-10 (#387): cards only in both directories —
+                            one column on narrow screens, two side by side when wide. */}
+                        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3" data-testid="ea-assets-cards">
                             {shown.map((asset) => {
                                 const plan = asset.years.find((candidate) => candidate.year === year);
                                 const isGwg = gwgEligible(asset, year, gwgLimitCents);
                                 const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
                                 const booked = hasShareBlockingBookedYear(asset, year);
                                 const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
-                                // #113: dasselbe Anteilsfeld wie in der Tabelle, damit
-                                // die Vorschau-Leiste auf dem Handy bedienbar bleibt.
+                                // #113, Owner 2026-12-10: das Anteilsfeld speichert
+                                // während der Eingabe; der Zustand steht in der Karte.
                                 const shareGap = shareGapReason(asset, year, booked);
-                                const simulatable = shareGap === null;
+                                const shareEditable = shareGap === null;
                                 const shareBound = shareBounds(scopeOf(asset));
                                 const shareMin = shareBound.min;
                                 const shareMax = shareBound.max;
@@ -1294,10 +1415,15 @@ export default function EaAssetsPanel({
                                 const draftShare = draftShareValue(asset);
                                 const draftShareIsValid = draftShareValid(asset);
                                 const shareErrorId = `ea-asset-share-error-card-${asset.id}`;
+                                const shareEntry = shareSaveEntries[asset.id];
+                                const shareStateText = shareStateFor(asset);
+                                const shareStateClass = shareEntry?.kind === 'error' && shareStateText === shareEntry.message
+                                    ? 'text-error-strong'
+                                    : shareEntry?.kind === 'saved' ? 'text-success-strong' : 'opacity-70';
                                 const shareUnavailable = shareUnavailableHint(shareGap);
                                 // #376: ohne Zeile im gewählten Jahr wird die Zeile erst beim
-                                // Übernehmen angelegt — die Eingabe ist schon jetzt möglich.
-                                const createHint = simulatable && istNutzungseinlage && plan === undefined
+                                // Speichern angelegt — die Eingabe ist schon jetzt möglich.
+                                const createHint = shareEditable && istNutzungseinlage && plan === undefined
                                     ? missingYearHintText()
                                     : null;
                                 // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
@@ -1310,7 +1436,7 @@ export default function EaAssetsPanel({
                                                 <div className="min-w-0">
                                                     <h3 className="font-semibold break-words">{asset.name}</h3>
                                                     <span className="block text-xs opacity-70" data-testid="ea-asset-invoice-no">
-                                                        <Trans>Belegnummer</Trans> {asset.invoice_no}
+                                                        <Trans>Belegnummer</Trans> {asset.invoice_no ?? t`noch keine Belegnummer`}
                                                     </span>
                                                     <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
                                                 </div>
@@ -1349,7 +1475,7 @@ export default function EaAssetsPanel({
                                             </dl>
                                             <div className="flex flex-col gap-1" data-testid="ea-asset-share-field">
                                                 <span className="text-sm opacity-60"><Trans>Betriebsanteil (%)</Trans></span>
-                                                {simulatable ? (
+                                                {shareEditable ? (
                                                     <>
                                                         <input type="number" step={5}
                                                             min={shareMin} max={shareMax}
@@ -1359,8 +1485,19 @@ export default function EaAssetsPanel({
                                                             aria-describedby={draftShareIsValid ? undefined : shareErrorId}
                                                             value={draftShare}
                                                             onChange={(event) => updateShareDraft(asset, event.target.value)}
-                                                            disabled={isBatchBusy || isSimulationBusy || isShareApplyBusy}
+                                                            onBlur={(event) => flushShareSave(asset, event.currentTarget.value)}
+                                                            disabled={isBatchBusy}
                                                             data-testid="ea-asset-share-input" />
+                                                        <span className={`block text-xs ${shareStateClass}`}
+                                                            role={shareStateText === ''
+                                                                ? undefined
+                                                                : shareEntry?.kind === 'error'
+                                                                    && shareStateText === shareEntry.message
+                                                                    ? 'alert'
+                                                                    : 'status'}
+                                                            data-testid="ea-asset-share-state">
+                                                            {shareStateText}
+                                                        </span>
                                                         {!draftShareIsValid && (
                                                             <span className="text-error-strong text-xs" id={shareErrorId}
                                                                 data-testid="ea-asset-share-error">
@@ -1377,9 +1514,7 @@ export default function EaAssetsPanel({
                                                 ) : (
                                                     <span className="block max-w-20 break-words text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
-                                                        {shareGap === 'booked'
-                                                            ? <Trans>nicht simulierbar</Trans>
-                                                            : shareUnavailable}
+                                                        {shareUnavailable}
                                                     </span>
                                                 )}
                                             </div>
@@ -1397,7 +1532,6 @@ export default function EaAssetsPanel({
                                                 busy={busyId === asset.id}
                                                 switching={switchingId === asset.id}
                                                 reason={reason}
-                                                idPrefix="card"
                                                 onBook={(target) => void bookAfA(asset, target)}
                                                 onEdit={() => setEditing(asset)}
                                                 onRemove={() => void remove(asset)}
@@ -1416,7 +1550,6 @@ export default function EaAssetsPanel({
                                                 documents={documents.data?.documents ?? []}
                                                 selection={linkSelection[asset.id] ?? ''}
                                                 busy={documentBusyId === asset.id}
-                                                idPrefix="card"
                                                 onSelectionChange={(value) => setLinkSelection((previous) => ({
                                                     ...previous, [asset.id]: value,
                                                 }))}
@@ -1429,216 +1562,6 @@ export default function EaAssetsPanel({
                             })}
                         </div>
 
-                        {/* #185: `.hidden` is emitted before Tailwind's bare
-                            `table` display utility, so `hidden md:table table`
-                            computes `display: table` on a phone. The desktop
-                            table stayed in the layout, pushed the page past the
-                            viewport and made Playwright scroll sideways until
-                            clicks landed on table cells instead of the panel's
-                            buttons. Hide a plain wrapper with no display
-                            utility of its own below `md`. */}
-                        <div className="hidden 2xl:block">
-                            <table className="table table-xs w-full" data-testid="ea-assets-table">
-                            {/* #101: daisyUI setzt `whitespace: nowrap` auf
-                                `thead`; ohne die Normalisierung treiben die
-                                langen Spaltenlabels die Tabelle über ihren
-                                Container. `Betriebl. Anteil`/`Privatanteil`
-                                zeigen die Euro-Aufteilung; unterhalb von `xl`
-                                entfallen sie, weil das Anteilsfeld nur den
-                                Prozentwert führt und die Aufteilung im
-                                Bearbeiten-Dialog steht. Die Beleg-Spalte
-                                bleibt in jedem Fall sichtbar. */}
-                            <thead className="whitespace-normal">
-                                <tr>
-                                    <th className="w-8">
-                                        <span className="sr-only"><Trans>Auswahl</Trans></span>
-                                    </th>
-                                    <th><Trans>Anlagegut</Trans></th>
-                                    <th><Trans>Methode</Trans></th>
-                                    <th className="text-right"><Trans>Kosten</Trans></th>
-                                    {/* #101: `table-xs` gibt Zellen 8 px Innenabstand je Seite;
-                                        mit `px-1` sind es nur 4 px. Das spart 8 px Spaltenbreite
-                                        und hält die Tabelle bei 864 px im Container. Die Anteils-
-                                        zelle trägt dieselbe Klasse. */}
-                                    <th className="px-1"><Trans>Anteil (%)</Trans></th>
-                                    <th className="text-right">
-                                        <span><Trans>AfA {year}</Trans></span>
-                                        {scope === 'nutzungseinlage' && <AfaDocumentationBadge compactBelowLg />}
-                                    </th>
-                                    {scope === 'business' && (
-                                        <th className="hidden text-right xl:table-cell"><Trans>Betriebl. Anteil</Trans></th>
-                                    )}
-                                    {scope === 'business' && (
-                                        <th className="hidden text-right xl:table-cell"><Trans>Privatanteil</Trans></th>
-                                    )}
-                                    {/* #101: wie Anteil — `px-1` statt der
-                                        8 px Standard-Padding spart 8 px Breite. */}
-                                    <th className="px-1"><Trans>Status</Trans></th>
-                                    {/* #377: die Aktionen behalten ihre feste Breite; die
-                                        Beleg-Zuordnung steht in einer eigenen Zeile. */}
-                                    <th className="w-40"><Trans>Aktion</Trans></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {shown.map((asset) => {
-                                    const plan = asset.years.find((candidate) => candidate.year === year);
-                                    // D-93: GWG nur im Erwerbsjahr, nie für Nutzungseinlagen.
-                                    const isGwg = gwgEligible(asset, year, gwgLimitCents);
-                                    const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
-                                    const booked = hasShareBlockingBookedYear(asset, year);
-                                    const assetScope = scopeOf(asset);
-                                    const shareGap = shareGapReason(asset, year, booked);
-                                    const simulatable = shareGap === null;
-                                    const shareBound = shareBounds(assetScope);
-                                    const shareMin = shareBound.min;
-                                    const shareMax = shareBound.max;
-                                    const assetName = asset.name;
-                                    const draftShare = draftShareValue(asset);
-                                    const draftShareIsValid = draftShareValid(asset);
-                                    const shareErrorId = `ea-asset-share-error-${asset.id}`;
-                                    // #113/#217: der sachliche Grund steht am Anteilsfeld.
-                                    const shareUnavailable = shareUnavailableHint(shareGap);
-                                    // #376: ohne Zeile im gewählten Jahr wird die Zeile erst beim
-                                    // Übernehmen angelegt — die Eingabe ist schon jetzt möglich.
-                                    const createHint = simulatable && istNutzungseinlage && plan === undefined
-                                        ? missingYearHintText()
-                                        : null;
-                                    // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
-                                    const methodText = depreciationLabel(asset);
-                                    const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
-                                    return (
-                                        <Fragment key={asset.id}>
-                                        <tr>
-                                            <td>
-                                                <input type="checkbox" className="checkbox checkbox-xs"
-                                                    aria-label={t`Anlagegut auswählen`}
-                                                    checked={selectedIds.includes(asset.id)}
-                                                    onChange={() => toggleSelection(asset.id)}
-                                                    disabled={booked || isBatchBusy}
-                                                    title={bookedTitle} />
-                                                <DisabledReason busy={isBatchBusy} booked={booked} />
-                                            </td>
-                                            <td>
-                                                {/* #101: generated asset names are single long tokens; `break-all` keeps
-                                                    their min-content small so the 864 px table cannot be pushed past its container. */}
-                                                <span className="font-medium max-w-24 break-all">{asset.name}</span>
-                                                {/* #211: die zweite Zeile bleibt in der Karte immer sichtbar,
-                                                    in der Tabelle erst ab `xl` — sonst wachsen die Zeilen
-                                                    bei 864 px und die Tabelle ragt aus dem Container. */}
-                                                <span className="hidden text-xs opacity-70 xl:block" data-testid="ea-asset-invoice-no">
-                                                    <Trans>Belegnummer</Trans> {asset.invoice_no}
-                                                </span>
-                                                <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
-                                            </td>
-                                            <td data-testid="ea-asset-method">{methodText}</td>
-                                            <td className="whitespace-nowrap text-right">{cents(asset.cost_cents)}</td>
-                                            {/* #101: explizites `px-1` wie im Header — 4 px statt
-                                                8 px je Seite halten die Tabelle bei 864 px im Container. */}
-                                            <td className="px-1">
-                                                {simulatable ? (
-                                                    <span className="flex flex-col gap-1">
-                                                        <input type="number" step={5}
-                                                            min={shareMin} max={shareMax}
-                                                            className="input input-bordered input-xs w-12"
-                                                            aria-label={t`Betriebsanteil für ${assetName}`}
-                                                            aria-invalid={!draftShareIsValid}
-                                                            aria-describedby={draftShareIsValid ? undefined : shareErrorId}
-                                                            value={draftShare}
-                                                            onChange={(event) => updateShareDraft(asset, event.target.value)}
-                                                            disabled={isBatchBusy || isSimulationBusy || isShareApplyBusy}
-                                                            data-testid="ea-asset-share-input" />
-                                                        {!draftShareIsValid && (
-                                                            <span className="text-error-strong text-xs" id={shareErrorId}
-                                                                data-testid="ea-asset-share-error">
-                                                                <Trans>{shareMin}–{shareMax} % in 5-%-Schritten</Trans>
-                                                            </span>
-                                                        )}
-                                                    </span>
-                                                ) : (
-                                                    <span className="block max-w-20 break-words text-xs opacity-70" title={shareUnavailable}
-                                                        data-testid="ea-asset-share-unavailable">
-                                                        {shareGap === 'booked'
-                                                            ? <Trans>nicht simulierbar</Trans>
-                                                            : shareUnavailable}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="whitespace-nowrap text-right">{plan ? cents(plan.depreciation_cents) : '—'}</td>
-                                            {scope === 'business' && (
-                                                <>
-                                                    <td className="hidden whitespace-nowrap text-right xl:table-cell">
-                                                        {plan ? cents(plan.business_use_cents) : '—'}
-                                                    </td>
-                                                    <td className="hidden whitespace-nowrap text-right xl:table-cell">
-                                                        {plan ? cents(plan.depreciation_cents - plan.business_use_cents) : '—'}
-                                                    </td>
-                                                </>
-                                            )}
-                                            {/* #101: `px-1` wie im Header hält die Tabelle schmal genug. */}
-                                            <td className="px-1" data-testid="ea-asset-status">
-                                                <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
-                                                    onShowNutzungseinlageBeleg={() => {
-                                                        if (plan) setNutzungseinlageBelegDetail({asset, plan});
-                                                    }} />
-                                                {/* #377: der Hinweis stand in der 88 px-Anteilsspalte
-                                                    senkrecht gestapelt; Status hat Platz dafür. */}
-                                                {createHint !== null && (
-                                                    <span className="block text-xs opacity-70"
-                                                        data-testid="ea-asset-share-create-hint">
-                                                        {createHint}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td>
-                                                <AssetActions
-                                                    asset={asset}
-                                                    plan={plan}
-                                                    istNutzungseinlage={istNutzungseinlage}
-                                                    booked={booked}
-                                                    busy={busyId === asset.id}
-                                                    switching={switchingId === asset.id}
-                                                    reason={reason}
-                                                    idPrefix="table"
-                                                    onBook={(target) => void bookAfA(asset, target)}
-                                                        onEdit={() => setEditing(asset)}
-                                                    onRemove={() => void remove(asset)}
-                                                    onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
-                                                    onReasonChange={setReason}
-                                                    onConfirmSwitch={() => void switchToLinear(asset)}
-                                                    onStartDirectorySwitch={() => {
-                                                        setDirectorySwitchAsset(asset);
-                                                        setDirectoryReason('');
-                                                    }}
-                                                    onStartDispose={() => setDisposeTarget({asset, istNutzungseinlage})}
-                                                    onUndoDispose={() => void undoDispose(asset)}
-                                                />
-                                            </td>
-                                        </tr>
-                                        {/* #377: die Beleg-Zuordnung braucht mehr Breite als die
-                                            80 px-Spalte bot; eine eigene Zeile nutzt die volle
-                                            Tabellenbreite und befreit 80 px für die Aktionen. */}
-                                        <tr className="border-b border-base-300">
-                                            <td colSpan={scope === 'business' ? 10 : 8}>
-                                                <AssetDocuments
-                                                    asset={asset}
-                                                    documents={documents.data?.documents ?? []}
-                                                    selection={linkSelection[asset.id] ?? ''}
-                                                    busy={documentBusyId === asset.id}
-                                                    idPrefix="table"
-                                                    onSelectionChange={(value) => setLinkSelection((previous) => ({
-                                                        ...previous, [asset.id]: value,
-                                                    }))}
-                                                    onAttach={() => void attach(asset)}
-                                                    onDetach={(document) => void detach(asset, document)}
-                                                />
-                                            </td>
-                                        </tr>
-                                        </Fragment>
-                                    );
-                                })}
-                            </tbody>
-                            </table>
-                        </div>
                     </div>
                 )}
 
@@ -1673,136 +1596,6 @@ export default function EaAssetsPanel({
                             <button type="button" className="btn btn-ghost btn-sm" disabled={directorySwitchBusy}
                                 onClick={() => { setDirectorySwitchAsset(null); setDirectoryReason(''); }}>
                                 <Trans>Abbrechen</Trans>
-                            </button>
-                        </div>
-                    </section>
-                )}
-
-                {shareSimulation && (
-                    <section className="mt-4 rounded-box border border-info/40 bg-base-200 p-4"
-                        data-testid="ea-share-simulation-preview" aria-live="polite">
-                        <h3 className="font-semibold text-info">
-                            <Trans>Vorschau der Anteilsänderung — noch nicht gespeichert</Trans>
-                        </h3>
-                        <p className="text-sm opacity-70 mt-1">
-                            <Trans>Die Vorschau rechnet nur; gespeichert wird erst mit „Anteil übernehmen". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar.</Trans>
-                        </p>
-                        <dl className="grid grid-cols-2 gap-2 mt-3 text-sm sm:grid-cols-3">
-                            <dt className="opacity-70"><Trans>AfA {year} jetzt</Trans></dt>
-                            <dd className="text-right font-medium" data-testid="ea-share-simulation-current-afa">
-                                {cents(shareSimulation.current_afa_cents)}
-                            </dd>
-                            <dt className="opacity-70"><Trans>AfA {year} neu</Trans></dt>
-                            <dd className="text-right font-medium" data-testid="ea-share-simulation-simulated-afa">
-                                {cents(shareSimulation.simulated_afa_cents)}
-                            </dd>
-                            <dt className="opacity-70"><Trans>AfA-Differenz</Trans></dt>
-                            <dd className="text-right font-medium" data-testid="ea-share-simulation-afa-delta">
-                                {signedCents(shareSimulation.simulated_afa_cents - shareSimulation.current_afa_cents)}
-                            </dd>
-                            <dt className="opacity-70"><Trans>Gewinn jetzt</Trans></dt>
-                            <dd className="text-right font-medium" data-testid="ea-share-simulation-current-profit">
-                                {cents(shareSimulation.current_profit_cents)}
-                            </dd>
-                            <dt className="opacity-70"><Trans>Gewinn neu</Trans></dt>
-                            <dd className="text-right font-medium" data-testid="ea-share-simulation-simulated-profit">
-                                {cents(shareSimulation.simulated_profit_cents)}
-                            </dd>
-                            <dt className="opacity-70"><Trans>Gewinn-Differenz</Trans></dt>
-                            <dd className="text-right font-medium" data-testid="ea-share-simulation-profit-delta">
-                                {signedCents(shareSimulation.profit_delta_cents)}
-                            </dd>
-                            {shareSimulation.entnahme_delta_cents !== 0 && (
-                                <>
-                                    <dt className="opacity-70"><Trans>Automatische Entnahme im Kaufjahr</Trans></dt>
-                                    <dd className="text-right font-medium" data-testid="ea-share-simulation-entnahme-delta">
-                                        {signedCents(shareSimulation.entnahme_delta_cents)}
-                                    </dd>
-                                </>
-                            )}
-                        </dl>
-                        <div className="overflow-x-auto mt-3">
-                            <table className="table table-xs w-full">
-                                <thead>
-                                    <tr>
-                                        <th><Trans>Anlagegut</Trans></th>
-                                        <th className="text-right"><Trans>Anteil jetzt</Trans></th>
-                                        <th className="text-right"><Trans>Anteil neu</Trans></th>
-                                        <th className="text-right"><Trans>Betriebl. Betrag jetzt</Trans></th>
-                                        <th className="text-right"><Trans>Betriebl. Betrag neu</Trans></th>
-                                        <th className="text-right"><Trans>AfA-Differenz</Trans></th>
-                                        <th className="text-right"><Trans>Nutzungseinlage (Höhe)</Trans></th>
-                                        <th className="text-right"><Trans>Entnahme (Kaufjahr)</Trans></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {shareSimulation.assets.map((row) => {
-                                        const assetName = shown.find((asset) => asset.id === row.id)?.name ?? '';
-                                        // #372: defensive read — an older response may not carry
-                                        // the automatic Nutzungseinlage fields yet.
-                                        const neRow = row as EaShareSimulationRow & NutzungseinlageSimulationFields;
-                                        const neCents = neRow.nutzungseinlage_cents ?? 0;
-                                        const nePreviousCents = neRow.nutzungseinlage_previous_cents ?? 0;
-                                        const neDeltaCents = neRow.nutzungseinlage_delta_cents ?? 0;
-                                        const neAmountText = formatEuroDecimal(neCents / 100);
-                                        const nePreviousText = formatEuroDecimal(nePreviousCents / 100);
-                                        const neDeltaText = signedCents(neDeltaCents);
-                                        const neBelegNo = neRow.nutzungseinlage_beleg_no ?? '';
-                                        const neBookingText = neRow.booking_month === 12
-                                            ? t`automatische Buchung am 31.12.`
-                                            : t`automatische Buchung beim Übernehmen`;
-                                        const neTitle = neBelegNo !== ''
-                                            ? t`Nutzungseinlage (Höhe) ${neAmountText} € · Beleg ${neBelegNo} · ${neBookingText} · bisher ${nePreviousText} € · ${neDeltaText}`
-                                            : t`Nutzungseinlage (Höhe) ${neAmountText} € · ${neBookingText} · bisher ${nePreviousText} € · ${neDeltaText}`;
-                                        return (
-                                            <tr key={row.id} data-testid={`ea-share-simulation-row-${row.id}`}>
-                                                <td>
-                                                    {assetName}
-                                                    {row.missing_year === true && (
-                                                        <span className="block text-xs opacity-70"
-                                                            data-testid="ea-share-simulation-missing-year">
-                                                            {missingYearHintText()}
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="text-right">{row.current_business_share} %</td>
-                                                <td className="text-right">{row.simulated_business_share} %</td>
-                                                <td className="text-right">{cents(row.current_business_use_cents)}</td>
-                                                <td className="text-right">{cents(row.simulated_business_use_cents)}</td>
-                                                <td className="text-right">{signedCents(row.afa_delta_cents)}</td>
-                                                <td className="text-right" title={neTitle}
-                                                    data-testid="ea-share-simulation-nutzungseinlage">
-                                                    <span className="font-medium">{cents(neCents)}</span>
-                                                    {neDeltaCents !== 0 && (
-                                                        <span className="block text-xs opacity-70"
-                                                            data-testid="ea-share-simulation-nutzungseinlage-delta">
-                                                            <Trans>Änderung {neDeltaText}</Trans>
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="text-right">
-                                                    {row.simulated_entnahme_cents > 0
-                                                        ? cents(row.simulated_entnahme_cents)
-                                                        : '—'}
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                        <div className="form-actions mt-3">
-                            <button type="button" className="btn btn-sm btn-outline"
-                                disabled={isShareApplyBusy}
-                                onClick={() => setSharePreview(null)}
-                                data-testid="ea-share-simulation-discard">
-                                <Trans>Verwerfen</Trans>
-                            </button>
-                            <button type="button" className="btn btn-sm btn-primary"
-                                disabled={isShareApplyBusy}
-                                onClick={() => void applySimulatedShares()}
-                                data-testid="ea-share-simulation-apply">
-                                <Trans>Änderungen übernehmen</Trans>
                             </button>
                         </div>
                     </section>

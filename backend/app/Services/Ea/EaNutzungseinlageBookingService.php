@@ -81,6 +81,12 @@ final class EaNutzungseinlageBookingService
                 return ['entry' => null, 'already_booked' => false];
             }
 
+            // #384: die Nummer stammt aus dem Beleg; vor der Vorbereitung ist
+            // sie leer und die Buchung bleibt ohne Belegnummer.
+            $belegNo = $locked->nutzungseinlage_beleg_no !== null && $locked->nutzungseinlage_beleg_no !== ''
+                ? (string) $locked->nutzungseinlage_beleg_no
+                : null;
+
             $entry = EaEntry::create([
                 'brand' => $asset->brand,
                 'year' => $year,
@@ -94,9 +100,9 @@ final class EaNutzungseinlageBookingService
                 'business_share' => 100,
                 'amount_cents' => $cents,
                 'business_amount_cents' => $cents,
-                'receipt_no' => (string) $locked->nutzungseinlage_beleg_no,
+                'receipt_no' => $belegNo,
                 'note' => 'Automatische AfA-Buchung der Nutzungseinlage '.$asset->name
-                    .' aus dem Beleg '.(string) $locked->nutzungseinlage_beleg_no.'.',
+                    .' aus dem Beleg '.($belegNo ?? 'der Nutzungseinlage').'.',
             ]);
 
             $locked->forceFill([
@@ -104,7 +110,7 @@ final class EaNutzungseinlageBookingService
                 'booked_at' => now(),
                 'status' => 'booked',
             ])->save();
-            $this->auditBooking('ea_asset', (int) $asset->id, $year, $entry, $locked->nutzungseinlage_beleg_no);
+            $this->auditBooking('ea_asset', (int) $asset->id, $year, $entry, $belegNo);
 
             return ['entry' => $entry, 'already_booked' => false];
         });
@@ -270,11 +276,12 @@ final class EaNutzungseinlageBookingService
                 ];
             }
 
-            // Bestandsnummern (u. a. `EBG-<groupId>-<Jahr>`) bleiben die
-            // Belegnummer der Buchung; neue Nummern stammen aus Kreis `ne`.
+            // #384: Bestandsnummern (u. a. `EBG-<groupId>-<Jahr>`) bleiben die
+            // Belegnummer der Buchung; ohne Nummer bleibt `receipt_no` null und
+            // die Vorbereitung zieht sie nach. Es gibt keinen `GR-`-Ersatz.
             $belegNo = $locked->nutzungseinlage_beleg_no !== null && $locked->nutzungseinlage_beleg_no !== ''
                 ? (string) $locked->nutzungseinlage_beleg_no
-                : 'GR-'.$group->id;
+                : null;
 
             $entry = EaEntry::create([
                 'brand' => $group->brand,
@@ -291,7 +298,7 @@ final class EaNutzungseinlageBookingService
                 'business_amount_cents' => $cents,
                 'receipt_no' => $belegNo,
                 'note' => 'Automatische AfA-Buchung der Anlagegruppe '.$group->name
-                    .' aus dem Beleg '.$belegNo.'.',
+                    .' aus dem Beleg '.($belegNo ?? 'der Nutzungseinlage').'.',
             ]);
 
             $locked->forceFill([
@@ -345,6 +352,76 @@ final class EaNutzungseinlageBookingService
     }
 
     /**
+     * #384: Abschlussvorbereitung der Berichtigungen. Nur Änderungseinträge
+     * ohne Nummer erhalten `NEÄ-<Jahr>-<NNN>` aus Kreis `nea`; der stabile
+     * Replay-Schlüssel bleibt unverändert. Idempotent: ein zweiter Aufruf
+     * verbraucht keinen Zähler.
+     */
+    public function allocateAmendments(int $year): int
+    {
+        $entries = EaEntry::forCurrentBrand()
+            ->where('year', $year)
+            ->where('external_id', 'like', self::AMENDMENT_EXTERNAL_PREFIX.'%')
+            ->where(static function ($query): void {
+                $query->whereNull('receipt_no')->orWhere('receipt_no', '');
+            })
+            ->orderBy('id')
+            ->get();
+
+        $count = 0;
+        foreach ($entries as $entry) {
+            $parts = explode(':', (string) $entry->external_id);
+            $assetId = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : null;
+            $asset = $assetId === null ? null : EaAsset::forCurrentBrand()->find($assetId);
+
+            // #383: genau 0 % ist rein privat — auch die Vorbereitung vergibt
+            // hier keine Nummer, schreibt keine Buchung und kein Audit.
+            if ($asset instanceof EaAsset && $asset->effectiveBusinessShare() === 0) {
+                continue;
+            }
+
+            $brand = BrandRegistry::normalizeId($entry->brand) ?? BrandRegistry::currentId();
+            $number = DB::transaction(function () use ($entry, $brand, $year): ?string {
+                $locked = EaEntry::forCurrentBrand()
+                    ->whereKey($entry->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($locked->receipt_no !== null && $locked->receipt_no !== '') {
+                    return null;
+                }
+
+                $value = $this->sequences->next($brand, self::AMENDMENT_CIRCLE, $year);
+                $amendmentNo = sprintf('NEÄ-%d-%s', $year, EaNumberSequenceService::format($value));
+                $locked->forceFill(['receipt_no' => $amendmentNo])->save();
+
+                return $amendmentNo;
+            });
+
+            if ($number === null) {
+                continue;
+            }
+
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'receipt_number_assigned',
+                'subject_type' => $asset instanceof EaAsset ? 'ea_asset' : 'ea_entry',
+                'subject_id' => $asset instanceof EaAsset ? (int) $asset->id : (int) $entry->id,
+                'payload' => [
+                    'circle' => self::AMENDMENT_CIRCLE,
+                    'year' => $year,
+                    'number' => $number,
+                    'receipt_no' => $number,
+                ],
+            ]);
+            $count++;
+        }
+
+        return $count;
+    }
+
+    /**
      * @param  array<string, mixed>  $beleg
      */
     private function auditBeleg(EaAsset $asset, int $year, array $beleg): void
@@ -365,7 +442,7 @@ final class EaNutzungseinlageBookingService
                 'nutzungseinlage_beleg_no' => $beleg['nutzungseinlage_beleg_no'],
                 'nutzungseinlage_beleg_cents' => $beleg['nutzungseinlage_beleg_cents'],
                 'amount_cents' => (int) $beleg['nutzungseinlage_beleg_cents'],
-                'receipt_no' => (string) $beleg['nutzungseinlage_beleg_no'],
+                'receipt_no' => $beleg['nutzungseinlage_beleg_no'],
                 'description' => sprintf('Beleg der Nutzungseinlage %s für %d erstellt.', $asset->name, $year),
             ],
         ]);
@@ -385,7 +462,7 @@ final class EaNutzungseinlageBookingService
                 'affected_months' => [['year' => $year, 'month' => 12]],
                 'entry_id' => $entry->id,
                 'nutzungseinlage_beleg_no' => $belegNo,
-                'receipt_no' => (string) ($belegNo ?? ''),
+                'receipt_no' => $belegNo,
                 'amount_cents' => (int) $entry->amount_cents,
                 'description' => sprintf('Abschreibung (Nutzungseinlage) für %d gebucht.', $year),
             ],
@@ -461,10 +538,11 @@ final class EaNutzungseinlageBookingService
     }
 
     /**
-     * Abgeschlossener Dezember: neuer Änderungsbeleg aus dem Kreis `nea` und
-     * eine Delta-Buchung. Der Ursprungsbeleg liegt in der Jahreszeile und
-     * bleibt unangetastet; der Replay-Schlüssel verhindert eine zweite Buchung
-     * desselben Anteilsschritts.
+     * Abgeschlossener Dezember: neuer Änderungseintrag ohne Belegnummer und
+     * eine Delta-Buchung. Die Nummer aus Kreis `nea` vergibt erst die
+     * Abschlussvorbereitung der Berichtigung. Der Ursprungsbeleg liegt in der
+     * Jahreszeile und bleibt unangetastet; der Replay-Schlüssel verhindert eine
+     * zweite Buchung desselben Anteilsschritts.
      *
      * Die vor der Sperre berechneten Beträge sind nur ein schneller Pfad.
      * Innerhalb der Transaktion werden Stamm, Planzeile und die bereits
@@ -539,8 +617,10 @@ final class EaNutzungseinlageBookingService
                 ];
             }
 
-            $number = $this->sequences->next($brand, self::AMENDMENT_CIRCLE, $year);
-            $amendmentNo = sprintf('NEÄ-%d-%s', $year, EaNumberSequenceService::format($number));
+            // #384: der Änderungseintrag entsteht ohne Nummer. Sein
+            // `external_id` ist bereits stabil und trägt keine Belegnummer;
+            // die Vorbereitung der Berichtigung vergibt `NEÄ-…` nach.
+            $amendmentNo = null;
             $direction = $deltaCents > 0 ? 'expense' : 'income';
             $amountCents = abs($deltaCents);
 
@@ -585,7 +665,7 @@ final class EaNutzungseinlageBookingService
                     'amount_cents' => $targetCents,
                     'entry_delta_cents' => $deltaCents,
                     'entry_id' => $entry->id,
-                    'description' => sprintf('Änderungsbeleg %s für %d erstellt.', $amendmentNo, $year),
+                    'description' => sprintf('Änderungsbeleg für %d erstellt.', $year),
                 ],
             ]);
             $this->auditBooking('ea_asset', (int) $asset->id, $year, $entry, $amendmentNo);

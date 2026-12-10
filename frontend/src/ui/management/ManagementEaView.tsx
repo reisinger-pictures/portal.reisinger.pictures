@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
+import {apiDownload} from '../../api';
 import {monthPdfFailure, type MonthPdfFailure} from '../../logic/eaMonthlySignatureUpload';
 import { isCalendarIsoDate } from '../../logic/eaInputGuards';
 import { formatEuro } from '../../logic/formatCurrency';
+import {saveDownloadedFile} from '../../logic/saveDownloadedFile';
 import { useBrand } from '../../logic/useBrand';
 import { useBillingDetails } from '../../logic/useLicenseTerms';
 import { usePermissions } from '../../logic/usePermissions';
@@ -14,6 +16,7 @@ import {
     createEaCorrectionDocument,
     eaExportMonthUrl,
     eaPdfAssetsUrl,
+    prepareEaClosing,
     saveEaSettings,
     uploadSignedEaDocument,
     useEaDocuments,
@@ -368,6 +371,12 @@ export default function ManagementEaView() {
     const [monthSignatureMode, setMonthSignatureMode] = useState<'initial' | 'correction' | null>(null);
     const [correctionDocumentId, setCorrectionDocumentId] = useState<number | null>(null);
     const [correctionPreparationError, setCorrectionPreparationError] = useState<MonthPdfFailure | null>(null);
+    /** #384: die Verzeichnis-PDFs bereiten den Jahresabschluss vor dem Download vor. */
+    const [assetsDownloadScope, setAssetsDownloadScope] = useState<'business' | 'nutzungseinlage' | null>(null);
+    const [assetsDownloadError, setAssetsDownloadError] = useState<{
+        scope: 'business' | 'nutzungseinlage';
+        message: string;
+    } | null>(null);
     /**
      * A wrong-share entry in one directory hands its draft to the other one.
      * The version forces a remount so the target form picks up the prefill.
@@ -728,6 +737,30 @@ export default function ManagementEaView() {
             }
         }
         setMonthSignatureMode(mode);
+    };
+
+    /** #384: erst die Vorbereitung, dann der Download — kein GET ohne POST. */
+    const downloadAssetsPdf = async (scope: 'business' | 'nutzungseinlage') => {
+        if (assetsDownloadScope !== null) return;
+        setAssetsDownloadScope(scope);
+        setAssetsDownloadError(null);
+        try {
+            await prepareEaClosing(year);
+            const {blob, filename} = await apiDownload(eaPdfAssetsUrl(year, scope));
+            saveDownloadedFile(blob, filename, scope === 'business'
+                ? `Anlagenverzeichnis-${year}.pdf`
+                : `Nutzungseinlagen-${year}.pdf`);
+        } catch (cause) {
+            setAssetsDownloadError({
+                scope,
+                message: monthPdfFailure(
+                    cause,
+                    t`Das Verzeichnis konnte nicht als PDF heruntergeladen werden.`,
+                ).message,
+            });
+        } finally {
+            setAssetsDownloadScope(null);
+        }
     };
 
     const intake = useEaDocumentIntake({
@@ -1186,9 +1219,22 @@ export default function ManagementEaView() {
                                 <p className="opacity-70">
                                     <Trans>Betriebliche Anlagen ab 50 % Betriebsanteil; bei genau 50 % kann das Gut in beiden Verzeichnissen geführt werden. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht.</Trans>
                                 </p>
-                                <a href={eaPdfAssetsUrl(year, 'business')} className="btn btn-outline btn-sm mt-3" download>
+                                <button type="button" className="btn btn-outline btn-sm mt-3"
+                                        data-testid="ea-pdf-assets-business"
+                                        aria-busy={assetsDownloadScope === 'business'}
+                                        disabled={assetsDownloadScope !== null}
+                                        onClick={() => void downloadAssetsPdf('business')}>
                                     <Trans>Anlagenverzeichnis als PDF</Trans>
-                                </a>
+                                </button>
+                                {assetsDownloadScope === 'business' && (
+                                    <p className="alert alert-info text-sm mt-2" role="status">
+                                        <Trans>Das Anlagenverzeichnis wird vorbereitet …</Trans>
+                                    </p>
+                                )}
+                                {assetsDownloadError?.scope === 'business' && (
+                                    <p className="alert alert-warning text-sm mt-2" role="alert"
+                                       data-testid="ea-pdf-assets-error">{assetsDownloadError.message}</p>
+                                )}
                             </div>
                             <EaAssetsPanel
                                 key={`business-${assetDraft?.version ?? 0}`}
@@ -1207,9 +1253,22 @@ export default function ManagementEaView() {
                     {tab === 'nutzungseinlagen' && (
                         <>
                             <div className="rounded-box border border-base-300 bg-base-100 p-5">
-                                <a href={eaPdfAssetsUrl(year, 'nutzungseinlage')} className="btn btn-outline btn-sm" download>
+                                <button type="button" className="btn btn-outline btn-sm"
+                                        data-testid="ea-pdf-assets-nutzungseinlage"
+                                        aria-busy={assetsDownloadScope === 'nutzungseinlage'}
+                                        disabled={assetsDownloadScope !== null}
+                                        onClick={() => void downloadAssetsPdf('nutzungseinlage')}>
                                     <Trans>Nutzungseinlagen als PDF</Trans>
-                                </a>
+                                </button>
+                                {assetsDownloadScope === 'nutzungseinlage' && (
+                                    <p className="alert alert-info text-sm mt-2" role="status">
+                                        <Trans>Die Nutzungseinlagen werden vorbereitet …</Trans>
+                                    </p>
+                                )}
+                                {assetsDownloadError?.scope === 'nutzungseinlage' && (
+                                    <p className="alert alert-warning text-sm mt-2" role="alert"
+                                       data-testid="ea-pdf-assets-error">{assetsDownloadError.message}</p>
+                                )}
                             </div>
                             <EaAssetsPanel
                                 key={`nutzungseinlage-${assetDraft?.version ?? 0}`}

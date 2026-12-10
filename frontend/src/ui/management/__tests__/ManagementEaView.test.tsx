@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import UIProvider from '../../components/UIProvider';
-import { apiUpload } from '../../../api';
+import { apiDownload, apiUpload } from '../../../api';
 import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import { usePermissions, type Permissions } from '../../../logic/usePermissions';
@@ -29,6 +29,7 @@ import {
     useEaSummary,
     useEaWarehouse,
     uploadSignedMonthlyEaDocument,
+    prepareEaClosing,
     useEaYears,
     type EaDocument,
     type EaDocumentResponse,
@@ -57,7 +58,7 @@ vi.mock('../../../logic/useLicenseTerms', async (importOriginal) => {
 // monthly-signed one. `uploadSignedEaDocument` stays real and is observed here.
 vi.mock('../../../api', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../api')>();
-    return {...actual, apiUpload: vi.fn()};
+    return {...actual, apiUpload: vi.fn(), apiDownload: vi.fn()};
 });
 
 vi.mock('../../../logic/useEa', async (importOriginal) => {
@@ -88,6 +89,7 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         uploadEaDocument: vi.fn(),
         deleteEaDocument: vi.fn(),
         uploadSignedMonthlyEaDocument: vi.fn(),
+        prepareEaClosing: vi.fn(),
         eaDocumentDownloadUrl: vi.fn(() => '/api/management/ea/documents/1/download'),
         createEaHour: vi.fn(),
         createEaWarehouse: vi.fn(),
@@ -1260,6 +1262,11 @@ describe('Buchungsfläche als Drop-Ziel (#298)', () => {
 });
 
 describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () => {
+    beforeEach(() => {
+        vi.mocked(prepareEaClosing).mockReset();
+        vi.mocked(apiDownload).mockReset();
+    });
+
     /**
      * D-136: der Download hängt an lesbaren signierten Bytes, nicht am Status —
      * eine nach der Signatur geänderte Monatsfassung bleibt downloadbar.
@@ -1423,6 +1430,31 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () =>
 
         expect(await screen.findByRole('dialog', {name: 'Monat signieren'})).toBeVisible();
         expect(createEaCorrectionDocument).not.toHaveBeenCalled();
+    });
+
+    it('zeigt die deutsche Sperre der Abschlussvorbereitung im initialen Monats-Dialog (#384)', async () => {
+        mockHooks();
+        vi.mocked(prepareEaClosing).mockReset().mockRejectedValue(Object.assign(
+            new Error('Monat gesperrt.'),
+            {
+                status: 409,
+                info: {error: 'Der Monat 05/2026 ist signiert und kann nicht vorbereitet werden.'},
+            },
+        ));
+        vi.mocked(apiDownload).mockReset();
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+        await userEvent.click(main().getByTestId('ea-month-sign'));
+
+        const dialog = await screen.findByRole('dialog', {name: 'Monat signieren'});
+        await userEvent.click(within(dialog).getByTestId('ea-monthly-signature-download'));
+
+        expect(prepareEaClosing).toHaveBeenCalledOnce();
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 5);
+        expect(within(dialog).getByTestId('ea-monthly-signature-download-error')).toHaveTextContent(
+            'Der Monat 05/2026 ist signiert und kann nicht vorbereitet werden.',
+        );
+        expect(apiDownload).not.toHaveBeenCalled();
     });
 
     it('zeigt die deutsche 422 des Berichtigungs-Aufbaus im geöffneten Dialog (D-136)', async () => {

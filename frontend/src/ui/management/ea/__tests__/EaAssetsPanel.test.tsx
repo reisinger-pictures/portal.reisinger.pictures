@@ -12,7 +12,6 @@ import {
     detachEaAssetDocument,
     disposeEaAsset,
     fetchEaComparison,
-    simulateEaAssetShares,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
     undoEaAssetDisposal,
@@ -26,7 +25,6 @@ import {
     type EaAssetDisposalResult,
     type EaDocument,
     type EaPlanYear,
-    type EaShareSimulation,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetsPanel from '../EaAssetsPanel';
@@ -65,7 +63,6 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         carryOverEaAssets: vi.fn(),
         attachEaAssetDocument: vi.fn(),
         detachEaAssetDocument: vi.fn(),
-        simulateEaAssetShares: vi.fn(),
         switchEaAssetDirectory: vi.fn(),
     };
 });
@@ -150,6 +147,84 @@ function setAssets(...assets: EaAsset[]) {
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
 }
 
+/**
+ * Stateful SWR mock for share saves: the mocked PUT records the new share
+ * and the next render after `mutate` carries it, like an SWR revalidation.
+ * Returns the mutate mock so tests can prove the revalidation happened.
+ */
+function serveStatefulAssets(initial: EaAsset[]) {
+    const shares = new Map(initial.map((item) => [item.id, item.business_share]));
+    const mutate = vi.fn(async () => undefined);
+    vi.mocked(updateEaAsset).mockImplementation(async (id, payload) => {
+        shares.set(id, payload.business_share);
+        const base = initial.find((item) => item.id === id) ?? asset();
+        return {asset: {...base, business_share: payload.business_share}};
+    });
+    vi.mocked(useEaAssets).mockImplementation(() => ({
+        data: {
+            assets: initial.map((item) => ({
+                ...item,
+                business_share: shares.get(item.id) ?? item.business_share,
+            })),
+        },
+        error: undefined,
+        isLoading: false,
+        mutate,
+    }) as unknown as ReturnType<typeof useEaAssets>);
+    vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
+        assets: {gwg_limit_cents: 100000},
+    }));
+    vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
+    return {mutate};
+}
+
+type DeferredSharePut = {
+    id: number;
+    businessShare: number;
+    settle: () => void;
+};
+
+/**
+ * Deferred PUT mock for the in-flight races (#388 NEW-5): every PUT is
+ * recorded and its share reaches the served assets only when the test
+ * settles that call, so resolution order is deterministic.
+ */
+function serveDeferredAssets(initial: EaAsset[]) {
+    const shares = new Map(initial.map((item) => [item.id, item.business_share]));
+    const mutate = vi.fn(async () => undefined);
+    const calls: DeferredSharePut[] = [];
+    vi.mocked(updateEaAsset).mockImplementation(
+        (id, payload) => new Promise<{asset: EaAsset}>((resolvePromise) => {
+            const base = initial.find((item) => item.id === id) ?? asset();
+            const businessShare = payload.business_share;
+            calls.push({
+                id,
+                businessShare,
+                settle: () => {
+                    shares.set(id, businessShare);
+                    resolvePromise({asset: {...base, business_share: businessShare}});
+                },
+            });
+        }),
+    );
+    vi.mocked(useEaAssets).mockImplementation(() => ({
+        data: {
+            assets: initial.map((item) => ({
+                ...item,
+                business_share: shares.get(item.id) ?? item.business_share,
+            })),
+        },
+        error: undefined,
+        isLoading: false,
+        mutate,
+    }) as unknown as ReturnType<typeof useEaAssets>);
+    vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
+        assets: {gwg_limit_cents: 100000},
+    }));
+    vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
+    return {mutate, calls, shares};
+}
+
 function panelTree(node: ReactElement) {
     return (
         <SWRConfig value={{provider: () => new Map(), dedupingInterval: 0}}>{node}</SWRConfig>
@@ -179,15 +254,7 @@ function IntakeDraftHarness() {
     );
 }
 
-/**
- * #154: the panel renders the table from `md` upwards and the cards below it;
- * jsdom applies no media query, so both markups are in the DOM and a test
- * must name the list it means.
- */
-function desktopTable() {
-    return within(screen.getByRole('table'));
-}
-
+/** Owner 2026-12-10 (#387): cards only — the scope every test names. */
 function assetCards() {
     return within(screen.getByTestId('ea-assets-cards'));
 }
@@ -234,7 +301,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(uploadEaDocument).mockReset();
         vi.mocked(detachEaAssetDocument).mockReset();
         vi.mocked(carryOverEaAssets).mockReset();
-        vi.mocked(simulateEaAssetShares).mockReset();
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
         vi.mocked(createEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
@@ -254,8 +320,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Anlagenverzeichnis');
-        expect(desktopTable().getByText('Betrieb-Kamera')).toBeVisible();
-        expect(desktopTable().queryByText('Privat-Notebook')).not.toBeInTheDocument();
+        expect(assetCards().getByText('Betrieb-Kamera')).toBeVisible();
+        expect(assetCards().queryByText('Privat-Notebook')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Nutzungseinlagen'})).not.toBeInTheDocument();
     });
 
@@ -268,11 +334,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Nutzungseinlagen');
-        expect(desktopTable().getByText('Privat-Notebook')).toBeVisible();
-        expect(desktopTable().queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
+        expect(assetCards().getByText('Privat-Notebook')).toBeVisible();
+        expect(assetCards().queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
     });
 
-    it('lässt in der Privat-Ansicht das redundante „Privat"-Badge und die konstanten Anteilsspalten weg (Nachtrag 2026-11-28)', () => {
+    it('lässt in der Privat-Ansicht das redundante „Privat"-Badge und die Euro-Anteilswerte weg (Nachtrag 2026-11-28)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
@@ -283,23 +349,20 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const table = screen.getByTestId('ea-assets-table');
-        const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent ?? '');
-        expect(headers).not.toContain('Betriebl. Anteil');
-        expect(headers).not.toContain('Privatanteil');
-        const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Privat-Kamera').closest('article') as HTMLElement;
+        expect(within(row).queryByText('Betriebl. Anteil')).not.toBeInTheDocument();
+        expect(within(row).queryByText('Privatanteil')).not.toBeInTheDocument();
         expect(within(row).queryByText('Privat', {exact: true})).not.toBeInTheDocument();
     });
 
-    it('zeigt die Anteilsspalten unverändert im betrieblichen Verzeichnis (Nachtrag 2026-11-28)', () => {
+    it('zeigt die Euro-Anteilswerte unverändert in der Karte des betrieblichen Verzeichnisses (Nachtrag 2026-11-28)', () => {
         setAssets(asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const table = screen.getByTestId('ea-assets-table');
-        const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent ?? '');
-        expect(headers).toContain('Betriebl. Anteil');
-        expect(headers).toContain('Privatanteil');
+        const row = assetCards().getByText('Betrieb-Kamera').closest('article') as HTMLElement;
+        expect(within(row).getByText('Betriebl. Anteil')).toBeVisible();
+        expect(within(row).getByText('Privatanteil')).toBeVisible();
     });
 
     // #164: `badge-success badge-outline` painted the pale fill token as the
@@ -309,7 +372,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Gebuchte Kamera').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Gebuchte Kamera').closest('article') as HTMLElement;
         const badge = within(row).getByText('Gebucht');
         expect(badge).toHaveClass('badge', 'badge-success');
         expect(badge).not.toHaveClass('badge-outline');
@@ -323,7 +386,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Gebrauchte Kamera').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Gebrauchte Kamera').closest('article') as HTMLElement;
         for (const label of ['Gebraucht', 'Sonder-AfA']) {
             const badge = within(row).getByText(label);
             expect(badge).toHaveClass('badge', 'badge-warning');
@@ -352,7 +415,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const status = desktopTable().getByTestId('ea-asset-status');
+        const status = assetCards().getByTestId('ea-asset-status');
         const badge = within(status).getByTestId('ea-asset-status-badge');
         expect(badge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-002$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Theoretische AfA'));
@@ -371,9 +434,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByTestId('ea-nutzungseinlage-beleg-dialog')).not.toBeInTheDocument();
     });
 
-    // F12 (#201): der Hinweis bleibt an der AfA-Spalte sichtbar, während
+    // F12 (#201): der Hinweis bleibt am AfA-Feld der Karte sichtbar, während
     // Tooltip und Kleinsatz unverändert weitergelten.
-    it('kennzeichnet die AfA-Spalte in Privat dauerhaft als Ausgabe am 31.12. (#201, D-133)', () => {
+    it('kennzeichnet das AfA-Feld in Privat dauerhaft als Ausgabe am 31.12. (#201, D-133)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
@@ -393,56 +456,26 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const header = desktopTable().getByRole('columnheader', {name: /AfA 2026/});
-        const badge = within(header).getByTestId('ea-afa-documentation-badge');
+        const card = assetCards().getByRole('article');
+        const badge = within(card).getByTestId('ea-afa-documentation-badge');
         expect(badge).toBeVisible();
         expect(badge).toHaveTextContent('Ausgabe am 31.12.');
         expect(badge).toHaveAttribute('title',
             'Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA.');
 
         // Der Tooltip des Status-Badges bleibt unverändert.
-        const status = desktopTable().getByTestId('ea-asset-status-badge');
+        const status = assetCards().getByTestId('ea-asset-status-badge');
         // `formatEuro` trennt Betrag und Währung mit einem geschützten Leerzeichen.
         expect(status).toHaveAttribute('title', expect.stringMatching(
             /Beleg der Nutzungseinlage EB-2026-003 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Beleg der Nutzungseinlage 0,00\s€/,
         ));
-        // Der Kleinsatz über der Tabelle bleibt erhalten, nennt aber seit #377
-        // die automatische Entstehung statt einer manuellen AfA-Ausgabe.
+        // Der Kleinsatz über der Kartenliste bleibt erhalten, nennt aber
+        // seit #377 die automatische Entstehung statt einer manuellen Ausgabe.
         expect(screen.getByText(/Die Höhe der Nutzungseinlage wird linear abgeschrieben/))
             .toHaveTextContent(/automatisch im Hintergrund/);
-        // Die Karte unter md trägt denselben Hinweis an ihrem AfA-Feld.
-        expect(within(assetCards().getByRole('article')).getByTestId('ea-afa-documentation-badge'))
-            .toBeVisible();
     });
 
-    // #101/#201: die lange Badge-Beschriftung im Tabellenkopf sprengte bei
-    // 864 px den Scroll-Container. Unter lg genügt „31.12."; die Karten behalten
-    // den vollen Text, und der vollständige Satz bleibt im title.
-    it('verdichtet den AfA-Hinweis im Kopf unter lg, nicht in den Karten (#201)', () => {
-        setAssets(asset({
-            id: 1,
-            name: 'Privat-Kamera',
-            scope: 'nutzungseinlage',
-            is_nutzungseinlage: true,
-        }));
-
-        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
-
-        const headerBadge = within(desktopTable().getByRole('columnheader', {name: /AfA 2026/}))
-            .getByTestId('ea-afa-documentation-badge');
-        expect(within(headerBadge).getByText('31.12.')).toHaveClass('lg:hidden');
-        // jsdom kennt keine Media Queries: beide Varianten liegen im textContent.
-        expect(headerBadge).toHaveTextContent('Ausgabe am 31.12.');
-        const fullHeaderText = within(headerBadge).getByText('Ausgabe am 31.12.');
-        expect(fullHeaderText).toHaveClass('hidden', 'lg:inline');
-
-        const cardBadge = within(assetCards().getByRole('article'))
-            .getByTestId('ea-afa-documentation-badge');
-        expect(within(cardBadge).queryByText('31.12.')).not.toBeInTheDocument();
-        expect(cardBadge).toHaveTextContent('Ausgabe am 31.12.');
-    });
-
-    it('kennzeichnet die AfA-Spalte im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
+    it('kennzeichnet das AfA-Feld im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
         setAssets(asset());
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
@@ -526,8 +559,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const linearRow = desktopTable().getByText('Linear-Gut').closest('tr') as HTMLElement;
-        const degressiveRow = desktopTable().getByText('Degressiv-Gut').closest('tr') as HTMLElement;
+        const linearRow = assetCards().getByText('Linear-Gut').closest('article') as HTMLElement;
+        const degressiveRow = assetCards().getByText('Degressiv-Gut').closest('article') as HTMLElement;
         expect(within(linearRow).getByTestId('ea-asset-method')).toHaveTextContent('10 Jahre');
         expect(within(degressiveRow).getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
         expect(within(degressiveRow).getByTestId('ea-asset-method')).not.toHaveTextContent('%');
@@ -540,7 +573,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const panel = screen.getByTestId('ea-assets-panel');
-        await user.click(desktopTable().getByRole('button', {name: 'AfA buchen'}));
+        await user.click(assetCards().getByRole('button', {name: 'AfA buchen'}));
 
         expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
         expect(within(panel).getByRole('status')).toHaveTextContent(/AV-1-2026/);
@@ -554,8 +587,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const openRow = desktopTable().getByText('Offenes Gut').closest('tr') as HTMLElement;
-        const bookedRow = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+        const openRow = assetCards().getByText('Offenes Gut').closest('article') as HTMLElement;
+        const bookedRow = assetCards().getByText('Gebuchtes Gut').closest('article') as HTMLElement;
 
         expect(within(openRow).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
         expect(within(openRow).getByRole('button', {name: 'Löschen'})).toBeEnabled();
@@ -574,8 +607,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const openRow = desktopTable().getByText('Offenes Gut').closest('tr') as HTMLElement;
-        const bookedRow = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+        const openRow = assetCards().getByText('Offenes Gut').closest('article') as HTMLElement;
+        const bookedRow = assetCards().getByText('Gebuchtes Gut').closest('article') as HTMLElement;
 
         expect(within(openRow).queryByTestId('ea-disabled-reason')).not.toBeInTheDocument();
 
@@ -602,7 +635,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(desktopTable().getByRole('button', {name: 'Bearbeiten'}));
+        await user.click(assetCards().getByRole('button', {name: 'Bearbeiten'}));
         const dialog = await screen.findByTestId('ea-asset-edit-dialog');
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Altes Gut');
 
@@ -622,7 +655,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(desktopTable().getByRole('button', {name: 'Löschen'}));
+        await user.click(assetCards().getByRole('button', {name: 'Löschen'}));
 
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({confirmColor: 'error'}));
         await waitFor(() => expect(deleteEaAsset).toHaveBeenCalledWith(1));
@@ -636,7 +669,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(desktopTable().getByRole('button', {name: 'Löschen'}));
+        await user.click(assetCards().getByRole('button', {name: 'Löschen'}));
 
         expect(confirmMock).toHaveBeenCalled();
         expect(deleteEaAsset).not.toHaveBeenCalled();
@@ -669,9 +702,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(section).getByText('GWG im Erwerbsjahr')).toBeVisible();
         expect(within(section).queryByText('GWG aus dem Vorjahr')).not.toBeInTheDocument();
 
-        const table = screen.getByTestId('ea-assets-table');
-        const currentRow = within(table).getByText('GWG im Erwerbsjahr').closest('tr') as HTMLElement;
-        const previousRow = within(table).getByText('GWG aus dem Vorjahr').closest('tr') as HTMLElement;
+        const currentRow = assetCards().getByText('GWG im Erwerbsjahr').closest('article') as HTMLElement;
+        const previousRow = assetCards().getByText('GWG aus dem Vorjahr').closest('article') as HTMLElement;
         expect(within(currentRow).getByTestId('ea-gwg-hint')).toBeVisible();
         expect(within(previousRow).queryByTestId('ea-gwg-hint')).not.toBeInTheDocument();
     });
@@ -684,7 +716,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(screen.queryByTestId('ea-gwg-section')).not.toBeInTheDocument();
-        const row = desktopTable().getByText('Genau an der Grenze').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Genau an der Grenze').closest('article') as HTMLElement;
         expect(within(row).queryByTestId('ea-gwg-hint')).not.toBeInTheDocument();
     });
 
@@ -721,7 +753,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
         const panel = screen.getByTestId('ea-assets-panel');
-        const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Privat-Kamera').closest('article') as HTMLElement;
         const card = assetCards().getByRole('article');
         const input = within(row).getByTestId('ea-asset-share-input');
         await user.clear(input);
@@ -761,7 +793,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
-        const row = desktopTable().getByText('NE-Buchgut').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('NE-Buchgut').closest('article') as HTMLElement;
 
         expect(within(row).queryByRole('button', {name: 'Nutzungseinlage buchen'})).not.toBeInTheDocument();
         await user.click(within(row).getByTestId('ea-asset-status-badge'));
@@ -788,7 +820,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
-        const row = desktopTable().getByText('NE-Null').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('NE-Null').closest('article') as HTMLElement;
 
         expect(within(row).queryByRole('button', {name: 'Nutzungseinlage buchen'})).not.toBeInTheDocument();
         expect(within(row).queryByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'}))
@@ -814,7 +846,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
-        const row = desktopTable().getByText('NE-Gebucht').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('NE-Gebucht').closest('article') as HTMLElement;
 
         expect(within(row).queryByRole('button', {name: 'AfA buchen'})).not.toBeInTheDocument();
         expect(within(row).queryByRole('button', {name: 'Nutzungseinlage buchen'})).not.toBeInTheDocument();
@@ -842,14 +874,15 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
     it('übernimmt das Jahr idempotent (D-85)', async () => {
         const user = userEvent.setup();
-        setAssets(asset());
+        // #386: der Knopf ist nur mit einer Vorjahreszeile aktiv.
+        setAssets(asset({years: [plan({year: 2025}), plan()]}));
         vi.mocked(carryOverEaAssets)
             .mockResolvedValueOnce({year: 2026, created: 2})
             .mockResolvedValueOnce({year: 2026, created: 0});
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const panel = screen.getByTestId('ea-assets-panel');
-        const button = within(panel).getByRole('button', {name: 'Jahr übernehmen'});
+        const button = within(panel).getByRole('button', {name: 'Aus Vorjahr übernehmen'});
 
         await user.click(button);
         expect(carryOverEaAssets).toHaveBeenCalledWith(2026);
@@ -860,7 +893,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(panel).getByRole('status')).toHaveTextContent(/bereits vollständig übernommen/);
     });
 
-    it('deaktiviert „Jahr übernehmen" im Leerzustand mit sichtbarer Begründung (#246)', async () => {
+    it('deaktiviert „Aus Vorjahr übernehmen" im Leerzustand mit sichtbarer Begründung (#246)', async () => {
         const user = userEvent.setup();
         setAssets();
 
@@ -879,6 +912,47 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(carryOverEaAssets).not.toHaveBeenCalled();
     });
 
+    // #386: ohne Vorjahreszeile im gezeigten Verzeichnis ist der Knopf
+    // deaktiviert, der Grund steht sichtbar im Hinweis, und der Handler
+    // läuft auch per Klick nicht an.
+    it('deaktiviert „Aus Vorjahr übernehmen" ohne Vorjahreszeile und nennt das Vorjahr (#386)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset());
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const panel = screen.getByTestId('ea-assets-panel');
+        const button = within(panel).getByTestId('ea-carry-over');
+
+        expect(button).toBeDisabled();
+        const reason = within(panel).getByTestId('ea-carry-over-no-previous-year-reason');
+        expect(reason).toBeVisible();
+        expect(reason).toHaveTextContent(/Für dieses Verzeichnis gibt es kein Vorjahr/);
+        expect(reason).toHaveTextContent('2025');
+        expect(within(panel).getByTestId('ea-carry-over-hint')).toContainElement(reason);
+        expect(within(panel).queryByTestId('ea-carry-over-empty-reason')).not.toBeInTheDocument();
+
+        await user.click(button);
+        expect(carryOverEaAssets).not.toHaveBeenCalled();
+    });
+
+    // #386: eine Vorjahreszeile auf einem gezeigten Gut aktiviert den Knopf.
+    it('aktiviert „Aus Vorjahr übernehmen" mit einer Vorjahreszeile (#386)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({years: [plan({year: 2025}), plan()]}));
+        vi.mocked(carryOverEaAssets).mockResolvedValueOnce({year: 2026, created: 1});
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const panel = screen.getByTestId('ea-assets-panel');
+        const button = within(panel).getByTestId('ea-carry-over');
+
+        expect(button).toBeEnabled();
+        expect(within(panel).queryByTestId('ea-carry-over-no-previous-year-reason')).not.toBeInTheDocument();
+
+        await user.click(button);
+        expect(carryOverEaAssets).toHaveBeenCalledTimes(1);
+        expect(carryOverEaAssets).toHaveBeenCalledWith(2026);
+    });
+
     it('hängt einen Beleg aus dem Jahresverzeichnis an (D-85)', async () => {
         const user = userEvent.setup();
         setAssets(asset({documents: []}));
@@ -893,8 +967,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
-        await user.selectOptions(desktopTable().getByLabelText('Beleg zum Anhängen wählen'), '7');
-        await user.click(desktopTable().getByRole('button', {name: 'Beleg anhängen'}));
+        await user.selectOptions(assetCards().getByLabelText('Beleg zum Anhängen wählen'), '7');
+        await user.click(assetCards().getByRole('button', {name: 'Beleg anhängen'}));
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
@@ -907,12 +981,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const table = desktopTable();
-        expect(table.getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
-        expect(table.getByRole('option', {name: 'Beleg zum Anhängen wählen'})).toBeInTheDocument();
-        expect(table.getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
-            .toBeVisible();
 
         const card = assetCards().getByRole('article');
         expect(within(card).getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
@@ -939,12 +1007,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const picker = desktopTable().getByLabelText('Beleg zum Anhängen wählen');
+        const picker = assetCards().getByLabelText('Beleg zum Anhängen wählen');
         expect(within(picker).getByRole('option', {name: 'R-7 (bereits zugeordnet)'})).toBeInTheDocument();
         expect(within(picker).getByRole('option', {name: 'R-8'})).toBeInTheDocument();
 
         await user.selectOptions(picker, '7');
-        await user.click(desktopTable().getByRole('button', {name: 'Beleg anhängen'}));
+        await user.click(assetCards().getByRole('button', {name: 'Beleg anhängen'}));
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
@@ -958,8 +1026,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        expect(desktopTable().getByText('rechnung.pdf')).toBeVisible();
-        await user.click(desktopTable().getByRole('button', {name: 'Lösen'}));
+        expect(assetCards().getByText('rechnung.pdf')).toBeVisible();
+        await user.click(assetCards().getByRole('button', {name: 'Lösen'}));
 
         expect(detachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
@@ -973,9 +1041,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        // #377: Beleg-Controls stehen in der eigenen Tabellenzeile, nicht mehr
-        // in der Anlagegut-Zeile.
-        await user.click(desktopTable().getByRole('button', {name: 'rechnung.pdf'}));
+        // #377/#387: Beleg-Controls stehen in der Karte unter den Aktionen.
+        await user.click(assetCards().getByRole('button', {name: 'rechnung.pdf'}));
 
         const dialog = screen.getByRole('dialog', {name: 'Vorschau: rechnung.pdf'});
         const frame = within(dialog).getByTitle('Vorschau rechnung.pdf');
@@ -986,9 +1053,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         // #215: Lösen und Anhängen bleiben daneben unverändert bedienbar.
-        expect(desktopTable().getByRole('button', {name: 'Lösen'})).toBeVisible();
-        expect(desktopTable().getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
-        expect(desktopTable().getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
+        expect(assetCards().getByRole('button', {name: 'Lösen'})).toBeVisible();
+        expect(assetCards().getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
+        expect(assetCards().getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
             .toBeVisible();
         open.mockRestore();
     });
@@ -1017,10 +1084,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(desktopTable().getByRole('button', {name: 'Zu linear wechseln'}));
-        const input = desktopTable().getByRole('textbox', {name: 'Begründung'});
+        await user.click(assetCards().getByRole('button', {name: 'Zu linear wechseln'}));
+        const input = assetCards().getByRole('textbox', {name: 'Begründung'});
         await user.type(input, 'Wirtschaftlichkeitsprüfung 2026');
-        await user.click(desktopTable().getByRole('button', {name: 'Bestätigen'}));
+        await user.click(assetCards().getByRole('button', {name: 'Bestätigen'}));
 
         expect(switchEaAssetToLinear).toHaveBeenCalledWith(1, 2026, 'Wirtschaftlichkeitsprüfung 2026');
         expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/Gebuchte Jahre bleiben unverändert/);
@@ -1035,11 +1102,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(desktopTable().getByRole('button', {name: 'Zu linear wechseln'}));
+        await user.click(assetCards().getByRole('button', {name: 'Zu linear wechseln'}));
 
-        const input = desktopTable().getByRole('textbox', {name: 'Begründung'});
-        const hint = desktopTable().getByTestId('ea-asset-switch-reason-hint');
-        const confirm = desktopTable().getByRole('button', {name: 'Bestätigen'});
+        const input = assetCards().getByRole('textbox', {name: 'Begründung'});
+        const hint = assetCards().getByTestId('ea-asset-switch-reason-hint');
+        const confirm = assetCards().getByRole('button', {name: 'Bestätigen'});
         expect(input).toHaveAttribute('placeholder', 'Mindestens 5 Zeichen');
         expect(input).toHaveAttribute('aria-describedby', hint.id);
         expect(hint).toHaveTextContent(/mindestens 5 Zeichen/i);
@@ -1064,8 +1131,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        expect(desktopTable().getByRole('button', {name: 'Zu linear wechseln'})).toBeVisible();
-        expect(desktopTable().getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
+        expect(assetCards().getByRole('button', {name: 'Zu linear wechseln'})).toBeVisible();
+        expect(assetCards().getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
     });
 
     it('zeigt die nicht blockierende Wechsel-Erinnerung (DEG-013)', () => {
@@ -1082,8 +1149,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        expect(desktopTable().getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
-        expect(desktopTable().getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
+        expect(assetCards().getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
+        expect(assetCards().getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
     });
 
     it('zeigt die DEG-Ausschlussmerkmale (DEG-006/007/008)', () => {
@@ -1097,11 +1164,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        expect(desktopTable().getByText('Gebraucht')).toBeVisible();
-        expect(desktopTable().getByText('Immateriell')).toBeVisible();
-        expect(desktopTable().getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
-        expect(desktopTable().getByText('Sonder-AfA')).toBeVisible();
-        expect(desktopTable().getByText('Elektroauto')).toBeVisible();
+        expect(assetCards().getByText('Gebraucht')).toBeVisible();
+        expect(assetCards().getByText('Immateriell')).toBeVisible();
+        expect(assetCards().getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
+        expect(assetCards().getByText('Sonder-AfA')).toBeVisible();
+        expect(assetCards().getByText('Elektroauto')).toBeVisible();
     });
 
     it('setzt den Betriebsanteil für ausgewählte Anlagen nach Bestätigung sequenziell (Owner 2026-11-28)', async () => {
@@ -1115,8 +1182,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const rowA = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
-        const rowB = desktopTable().getByText('Kamera B').closest('tr') as HTMLElement;
+        const rowA = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
+        const rowB = assetCards().getByText('Kamera B').closest('article') as HTMLElement;
         await user.click(within(rowA).getByLabelText('Anlagegut auswählen'));
         await user.click(within(rowB).getByLabelText('Anlagegut auswählen'));
         expect(screen.getByTestId('ea-batch-count')).toHaveTextContent('2 ausgewählt');
@@ -1150,7 +1217,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
         await user.click(within(row).getByLabelText('Anlagegut auswählen'));
         await user.click(screen.getByTestId('ea-batch-apply'));
 
@@ -1163,11 +1230,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Gebuchtes Gut').closest('article') as HTMLElement;
         expect(within(row).getByLabelText('Anlagegut auswählen')).toBeDisabled();
     });
 
-    it('rendert unterhalb von md eine Karte je Anlagegut mit Werten, Status und Auswahl (#154)', () => {
+    it('rendert eine Karte je Anlagegut mit Werten, Status und Auswahl im ein- bis zweispaltigen Raster (#154, #387)', () => {
         setAssets(
             asset({id: 1, name: 'Kamera A'}),
             asset({id: 2, name: 'Kamera B'}),
@@ -1175,13 +1242,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        // #377: die Karten reichen bis 2xl; darüber übernimmt die schmalere Tabelle.
-        expect(screen.getByTestId('ea-assets-cards')).toHaveClass('2xl:hidden');
-        // #185: `.hidden` is emitted before Tailwind's bare `table` display
-        // utility, so hiding the table itself cannot work. The wrapper carries
-        // the rule.
-        expect(screen.getByTestId('ea-assets-table').parentElement)
-            .toHaveClass('hidden', '2xl:block');
+        // Owner 2026-12-10 (#387): cards only — one column narrow, two when
+        // wide (`xl` so 1536 px definitely gets two); no table anywhere.
+        expect(screen.getByTestId('ea-assets-cards'))
+            .toHaveClass('grid', 'grid-cols-1', 'xl:grid-cols-2');
+        expect(screen.queryByTestId('ea-assets-table')).not.toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
 
         const cards = assetCards().getAllByRole('article');
         expect(cards).toHaveLength(2);
@@ -1196,23 +1262,22 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(first.getByLabelText('Beleg zum Anhängen wählen')).toBeInTheDocument();
     });
 
-    it('hält die Tabellen-Aktionen ohne nowrap in der Spalte und die Belege in einer eigenen Zeile (#373, #377)', () => {
+    it('hält die Karten-Aktionen ohne nowrap umbruchfähig und die Belege in derselben Karte (#373, #377, #387)', () => {
         setAssets(asset({id: 1, name: 'Kamera A'}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const actions = desktopTable().getByTestId('ea-asset-actions');
-        // `whitespace-nowrap` am Stapel liess die Tabelle mit `table-layout: auto`
-        // von 918 px auf 1029 px wachsen und schnitt die Buttons ab.
-        expect(actions).toHaveClass('flex-col');
+        const actions = assetCards().getByTestId('ea-asset-actions');
+        // The card action row wraps; `whitespace-nowrap` on the stack would
+        // clip the labels instead of letting them wrap.
+        expect(actions).toHaveClass('flex-row', 'flex-wrap');
         expect(actions).not.toHaveClass('whitespace-nowrap');
 
-        // Die Beleg-Zuordnung nutzt die volle Tabellenbreite statt einer
-        // schmalen eigenen Spalte; die Kopfzeile hat daher keine "Belege".
-        const row = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
-        const belegRow = row.nextElementSibling as HTMLElement;
-        expect(belegRow.querySelector('td')).toHaveAttribute('colspan', '10');
-        expect(desktopTable().queryByRole('columnheader', {name: 'Belege'})).not.toBeInTheDocument();
+        // Die Beleg-Zuordnung steht in der Karte selbst unter den Aktionen.
+        const card = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
+        expect(within(card).getByTestId('ea-asset-documents')).toBeInTheDocument();
+        expect(within(card).getByLabelText('Beleg zum Anhängen wählen')).toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
     });
 
     it('wählt ein Anlagegut über die Karte für die Batch-Änderung aus (#154)', async () => {
@@ -1275,21 +1340,16 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const badge = desktopTable().getByTestId('ea-asset-status-badge');
+        const badge = assetCards().getByTestId('ea-asset-status-badge');
         // Die ganze Nummer steht sichtbar im Badge, nicht nur im Tooltip.
         expect(badge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-123456$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Beleg der Nutzungseinlage EB-2026-123456'));
-        // #373: ohne w-16/max-w-20 bleibt die lange Nummer auf einer Zeile —
-        // in der Tabelle und in der Karte unter md (720 px).
+        // #373: ohne w-16/max-w-20 bleibt die lange Nummer auf einer Zeile.
         expect(badge).toHaveClass('badge', 'badge-success', 'whitespace-nowrap');
         expect(badge).not.toHaveClass('w-16', 'max-w-20', 'break-words', 'whitespace-normal', 'truncate');
         expect(badge.querySelector('.truncate')).toBeNull();
         // Das Badge bleibt eine Schaltfläche mit derselben Detailansicht.
         expect(badge).toHaveAttribute('type', 'button');
-
-        const cardBadge = assetCards().getByTestId('ea-asset-status-badge');
-        expect(cardBadge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-123456$/);
-        expect(cardBadge).toHaveClass('badge', 'badge-success', 'whitespace-nowrap');
     });
 
     it('hält Entnahme- und Linear-Badges ohne Zeilenumbruch (#156)', () => {
@@ -1303,7 +1363,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const status = desktopTable().getByTestId('ea-asset-status');
+        const status = assetCards().getByTestId('ea-asset-status');
         const entnahme = within(status).getByText('Entnahme fehlt');
         const linear = within(status).getByText('Linear (fest)');
         for (const label of [entnahme, linear]) {
@@ -1314,7 +1374,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(linear.parentElement).toHaveAttribute('title');
     });
 
-    it('bricht lange Belegnamen in der Tabellenzelle um und hält den vollen Namen im title (#154)', () => {
+    it('kürzt lange Belegnamen in der Karte und hält den vollen Namen im title (#154)', () => {
         const longName = 'rechnung-mit-sehr-langem-dateinamen-2026.pdf';
         setAssets(asset({
             documents: [{id: 7, receipt_no: 'R-7', original_name: longName, sha256: 'abc'}],
@@ -1322,34 +1382,15 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const documentName = desktopTable().getByText(longName);
-        expect(documentName).toHaveClass('max-w-40', 'min-w-0', 'break-all');
+        const documentName = assetCards().getByText(longName);
+        expect(documentName).toHaveClass('max-w-40', 'min-w-0', 'truncate');
         expect(documentName).toHaveAttribute('title', longName);
     });
 
-    // #113: Anteil je Anlagegut mit Vorschau und ausdrücklicher Bestätigung.
-    const simulation: EaShareSimulation = {
-        year: 2026,
-        current_afa_cents: 20000,
-        simulated_afa_cents: 10000,
-        current_profit_cents: 170000,
-        simulated_profit_cents: 180000,
-        profit_delta_cents: 10000,
-        entnahme_delta_cents: 0,
-        assets: [{
-            id: 1,
-            current_business_share: 100,
-            simulated_business_share: 55,
-            current_business_use_cents: 20000,
-            simulated_business_use_cents: 10000,
-            afa_delta_cents: -10000,
-            current_entnahme_cents: 0,
-            simulated_entnahme_cents: 0,
-            entnahme_year: 2026,
-        }],
-    };
-
-    it('begrenzt den Anteil je Zeile auf das Verzeichnis und blendet gebuchte Güter aus (#113)', () => {
+    // #113, Owner 2026-12-10: Anteil je Anlagegut — gespeichert während der
+    // Eingabe (Debounce 600 ms, Blur-Flush), Zustand in der Karte, keine
+    // Vorschau, keine Bestätigung, kein Knopf außerhalb der Karte.
+    it('begrenzt den Anteil je Karte auf das Verzeichnis und blendet gebuchte Güter aus (#113)', () => {
         setAssets(
             asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
             asset({id: 2, name: 'Gebuchtes Gut', scope: 'business', years: [plan({status: 'booked'})]}),
@@ -1357,121 +1398,112 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const businessRow = desktopTable().getByText('Betrieb-Kamera').closest('tr') as HTMLElement;
-        const businessInput = within(businessRow).getByTestId('ea-asset-share-input');
+        const businessCard = assetCards().getByText('Betrieb-Kamera').closest('article') as HTMLElement;
+        const businessInput = within(businessCard).getByTestId('ea-asset-share-input');
         // D-131/#289: genau 50 % liegt in beiden Verzeichnissen.
         expect(businessInput).toHaveAttribute('min', '50');
         expect(businessInput).toHaveAttribute('max', '100');
         expect(businessInput).toHaveAttribute('step', '5');
 
-        const bookedRow = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
-        expect(within(bookedRow).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
-        expect(within(bookedRow).getByTestId('ea-asset-share-unavailable'))
+        const bookedCard = assetCards().getByText('Gebuchtes Gut').closest('article') as HTMLElement;
+        expect(within(bookedCard).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
+        expect(within(bookedCard).getByTestId('ea-asset-share-unavailable'))
             .toHaveAttribute('title', 'Gebuchte Jahre bleiben unverändert');
+        expect(updateEaAsset).not.toHaveBeenCalled();
     });
 
-    it('hält private Anteile bei 0–50 % und verhindert ungültige Vorschauen (#113/D-130)', async () => {
+    it('hält private Anteile bei 0–50 % und speichert ungültige Werte nie (#113/D-130)', async () => {
         const user = userEvent.setup();
         setAssets(asset({id: 1, name: 'Privat-Kamera', scope: 'nutzungseinlage', is_nutzungseinlage: true, business_share: 30}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Privat-Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         expect(input).toHaveAttribute('min', '0');
         expect(input).toHaveAttribute('max', '50');
 
         await user.clear(input);
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
-        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
-
         await user.type(input, '55');
 
-        expect(within(row).getByTestId('ea-asset-share-error')).toHaveTextContent('0–50 % in 5-%-Schritten');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
-        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
-        expect(simulateEaAssetShares).not.toHaveBeenCalled();
+        expect(within(card).getByTestId('ea-asset-share-error')).toHaveTextContent('0–50 % in 5-%-Schritten');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+
+        // Auch das Verlassen des Feldes speichert einen ungültigen Wert nie.
+        await user.tab();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('ea-share-simulation-run')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
     });
 
-    it('zeigt die Wirkung einer Anteilsänderung read-only an, ohne zu speichern (#113)', async () => {
+    it('speichert einen gültigen Anteil während der Eingabe und zeigt den Zustand in der Karte (#113, Owner 2026-12-10)', async () => {
         const user = userEvent.setup();
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
-        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
 
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-
-        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 55}]);
-        const preview = await screen.findByTestId('ea-share-simulation-preview');
-        expect(preview).toHaveTextContent('noch nicht gespeichert');
-        expect(within(preview).getByTestId('ea-share-simulation-current-afa')).toHaveTextContent('200,00');
-        expect(within(preview).getByTestId('ea-share-simulation-simulated-afa')).toHaveTextContent('100,00');
-        expect(within(preview).getByTestId('ea-share-simulation-afa-delta')).toHaveTextContent('100,00');
-        expect(within(preview).getByTestId('ea-share-simulation-current-profit')).toHaveTextContent('1.700,00');
-        expect(within(preview).getByTestId('ea-share-simulation-simulated-profit')).toHaveTextContent('1.800,00');
-        expect(within(preview).getByTestId('ea-share-simulation-profit-delta')).toHaveTextContent('100,00');
-        expect(within(preview).getByTestId('ea-share-simulation-row-1')).toHaveTextContent('100 %');
-        expect(within(preview).getByTestId('ea-share-simulation-row-1')).toHaveTextContent('55 %');
-        // #372: ohne die neuen Felder bleibt die Vorschau lesbar (0 als Default).
-        expect(within(preview).getByTestId('ea-share-simulation-nutzungseinlage')).toHaveTextContent('0,00');
-
-        // Bis zur Bestätigung wird nichts geschrieben.
+        // Noch nicht gespeichert: das Debounce ist noch nicht abgelaufen.
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
         expect(updateEaAsset).not.toHaveBeenCalled();
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            name: 'Kamera',
+            supplier: 'Händler',
+            purchase_date: '2026-01-15',
+            cost_cents: 200000,
+            useful_life_years: 10,
+            business_share: 55,
+            method: 'linear',
+            is_nutzungseinlage: false,
+        }));
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'), {timeout: 3000});
+        expect(input).toHaveValue(55);
+
+        // Kein Bestätigungsdialog, keine Vorschau, kein externer Speicherknopf.
+        expect(confirmMock).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Änderungen speichern'})).not.toBeInTheDocument();
     });
 
-    it('zeigt die automatische Nutzungseinlage je Anlagegut in der Vorschau (#372, #377)', async () => {
+    it('speichert eine Nutzungseinlage während der Eingabe ohne manuellen Buchungsschritt (#372, #377)', async () => {
         const user = userEvent.setup();
-        vi.mocked(simulateEaAssetShares).mockResolvedValue({
-            ...simulation,
-            assets: [{
-                ...simulation.assets[0]!,
-                nutzungseinlage_cents: 6000,
-                nutzungseinlage_previous_cents: 2000,
-                nutzungseinlage_delta_cents: 4000,
-                booking_month: 12,
-                nutzungseinlage_beleg_no: 'NE-2026-012',
-            }],
-        } as EaShareSimulation);
-        setAssets(asset({
+        serveStatefulAssets([asset({
             id: 1, name: 'Privat-Kamera', scope: 'nutzungseinlage',
             is_nutzungseinlage: true, business_share: 30,
-        }));
+        })]);
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
-        const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Privat-Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '50');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
 
-        const preview = await screen.findByTestId('ea-share-simulation-preview');
-        expect(within(preview).getByRole('columnheader', {name: 'Nutzungseinlage (Höhe)'})).toBeVisible();
-        const neCell = within(preview).getByTestId('ea-share-simulation-nutzungseinlage');
-        expect(neCell).toHaveTextContent('60,00');
-        expect(neCell).toHaveTextContent('+40,00');
-        expect(neCell).toHaveAttribute('title', expect.stringContaining('NE-2026-012'));
-        expect(neCell).not.toHaveTextContent('6000');
-        // Kein manueller Buchungsschritt — die Vorschau zeigt nur die Automatik.
-        expect(screen.queryByRole('button', {name: 'Nutzungseinlage buchen'})).not.toBeInTheDocument();
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 50,
+            is_nutzungseinlage: true,
+        }));
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'), {timeout: 3000});
+        expect(input).toHaveValue(50);
+        // Kein manueller Buchungsschritt — die Automatik läuft im Hintergrund.
+        expect(within(card).queryByRole('button', {name: 'Nutzungseinlage buchen'})).not.toBeInTheDocument();
     });
 
     // #376: der Plan einer Nutzungseinlage endet vor dem gewählten Jahr.
-    // Die Zeile wird erst beim Übernehmen angelegt, Vorschau und Übernehmen
-    // müssen aber schon jetzt bedienbar sein.
-    it('ermöglicht Vorschau und Übernehmen für eine Nutzungseinlage ohne Zeile im gewählten Jahr (#376)', async () => {
+    // Die Zeile wird erst beim Speichern angelegt; die Eingabe muss schon
+    // jetzt möglich sein und während der Eingabe speichern.
+    it('ermöglicht das Speichern während der Eingabe für eine Nutzungseinlage ohne Zeile im gewählten Jahr (#376)', async () => {
         const user = userEvent.setup();
-        vi.mocked(simulateEaAssetShares).mockResolvedValue({
-            ...simulation,
-            assets: [{...simulation.assets[0]!, missing_year: true}],
-        });
-        setAssets(asset({
+        serveStatefulAssets([asset({
             id: 1,
             name: 'Canon 85mm inkl. Gegenlichtblende',
             scope: 'nutzungseinlage',
@@ -1487,125 +1519,439 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
                 plan({year: 2024, depreciation_cents: 5334}),
                 plan({year: 2025, depreciation_cents: 5334}),
             ],
-        }));
+        })]);
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Canon 85mm inkl. Gegenlichtblende').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Canon 85mm inkl. Gegenlichtblende').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         expect(input).toBeEnabled();
-        expect(within(row).getByTestId('ea-asset-share-create-hint'))
-            .toHaveTextContent('Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
+        expect(within(card).getByTestId('ea-asset-share-create-hint'))
+            .toHaveTextContent('Für dieses Jahr wird die Nutzungseinlage beim Speichern angelegt');
 
         await user.clear(input);
         await user.type(input, '50');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
-        expect(screen.getByTestId('ea-share-simulation-run')).toBeEnabled();
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
 
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 50}]);
-        const preview = await screen.findByTestId('ea-share-simulation-preview');
-        expect(preview).toHaveTextContent('noch nicht gespeichert');
-        expect(within(preview).getByTestId('ea-share-simulation-missing-year'))
-            .toHaveTextContent('Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt');
-        expect(updateEaAsset).not.toHaveBeenCalled();
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 50,
+            is_nutzungseinlage: true,
+        }));
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'), {timeout: 3000});
     });
 
-    it('übernimmt nur die geänderten Anlagen nach Bestätigung und revalidiert SWR (#113)', async () => {
+    it('speichert nur die geänderte Anlage während der Eingabe und revalidiert SWR (#113)', async () => {
         const user = userEvent.setup();
-        const mutate = vi.fn();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
-        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
-        setAssets(
+        const {mutate} = serveStatefulAssets([
             asset({id: 1, name: 'Kamera A', scope: 'business'}),
             asset({id: 2, name: 'Kamera B', scope: 'business', business_share: 60}),
-        );
-        vi.mocked(useEaAssets).mockReturnValue({
-            data: {
-                assets: [
-                    asset({id: 1, name: 'Kamera A', scope: 'business'}),
-                    asset({id: 2, name: 'Kamera B', scope: 'business', business_share: 60}),
-                ],
-            },
-            error: undefined,
-            isLoading: false,
-            mutate,
-        } as unknown as ReturnType<typeof useEaAssets>);
+        ]);
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        await screen.findByTestId('ea-share-simulation-preview');
 
-        await user.click(screen.getByTestId('ea-share-simulation-apply'));
-
-        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
-            title: 'Betriebsanteil für 1 Anlage übernehmen?',
-        }));
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             business_share: 55,
             is_nutzungseinlage: false,
         }));
         await waitFor(() => expect(mutate).toHaveBeenCalled());
-        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/übernommen/);
-        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'), {timeout: 3000});
+        expect(input).toHaveValue(55);
+        expect(confirmMock).not.toHaveBeenCalled();
     });
 
-    it('speichert die Vorschau nicht ohne Bestätigung (#113)', async () => {
+    it('spült einen ausstehenden Speicher beim Verlassen des Feldes sofort und nur einmal (Owner 2026-12-10)', async () => {
         const user = userEvent.setup();
-        confirmMock.mockResolvedValue(false);
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
-        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        await screen.findByTestId('ea-share-simulation-preview');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
 
-        await user.click(screen.getByTestId('ea-share-simulation-apply'));
+        // Tab before the 600 ms debounce elapses: the pending save fires now.
+        await user.tab();
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({business_share: 55}));
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'), {timeout: 3000});
 
-        expect(confirmMock).toHaveBeenCalled();
-        expect(updateEaAsset).not.toHaveBeenCalled();
-        expect(screen.getByTestId('ea-share-simulation-preview')).toBeInTheDocument();
+        // A second blur with the already-saved value is a no-op (no double PUT).
+        await user.click(input);
+        await user.tab();
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
     });
 
-    it('zeigt den Grund eines abgelehnten Speicherns statt einer Sammelmeldung (#113)', async () => {
+    it('zeigt den Servergrund eines abgelehnten Speicherns in der Karte und behält den Entwurf (#113)', async () => {
         const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
         vi.mocked(updateEaAsset).mockRejectedValue(new Error(
             'Der Anschaffungsmonat (01/2026) ist abgeschlossen oder signiert. Der Anteil kann dort nicht geändert werden; signierte Monate bleiben unverändert.',
         ));
-        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
-            .getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        await screen.findByTestId('ea-share-simulation-preview');
-        await user.click(screen.getByTestId('ea-share-simulation-apply'));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Anschaffungsmonat (01/2026)');
-        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Anschaffungsmonat (01/2026)'), {timeout: 3000});
+        expect(within(card).getByTestId('ea-asset-share-state')).not.toHaveTextContent('Gespeichert');
+        // Der Entwurf bleibt stehen; Verlassen des Feldes versucht erneut.
+        expect(input).toHaveValue(55);
+        await user.tab();
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2), {timeout: 3000});
     });
 
-    it('verwirft Entwurf und Vorschau beim Jahreswechsel (#113)', async () => {
+    it('feuert einen während des Flugs zurückgenommenen Wert nicht nach dessen Abschluss (#388 NEW-5)', async () => {
         const user = userEvent.setup();
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        const state = () => within(card).getByTestId('ea-asset-share-state');
+
+        // A=55 in flight (deferred), via the blur flush.
+        await user.clear(input);
+        await user.type(input, '55');
+        await user.tab();
+        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
+        expect(calls[0]!.businessShare).toBe(55);
+        expect(state()).toHaveTextContent('Wird gespeichert');
+
+        // B=70 typed during the flight and flushed: queued behind A, no PUT yet.
+        await user.click(input);
+        await user.clear(input);
+        await user.type(input, '70');
+        await user.tab();
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
+
+        // Revert to A before A lands: the queued B is invalidated.
+        await user.click(input);
+        await user.clear(input);
+        await user.type(input, '55');
+        await user.tab();
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
+
+        calls[0]!.settle();
+        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+        await new Promise((resolve) => { setTimeout(resolve, 150); });
+
+        // Exactly one PUT total (A); no B PUT lands after the flight resolves.
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
+        expect(calls).toHaveLength(1);
+        expect(shares.get(1)).toBe(55);
+        expect(input).toHaveValue(55);
+    });
+
+    it('feuert einen während des Flugs gelöschten Wert nicht nach dessen Abschluss (#388 NEW-5)', async () => {
+        const user = userEvent.setup();
+        const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        const state = () => within(card).getByTestId('ea-asset-share-state');
+
+        // A=55 in flight, B=70 queued behind it.
+        await user.clear(input);
+        await user.type(input, '55');
+        await user.tab();
+        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
+        await user.click(input);
+        await user.clear(input);
+        await user.type(input, '70');
+        await user.tab();
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
+
+        // Clearing the field invalidates the queued B.
+        await user.click(input);
+        await user.clear(input);
+        await user.tab();
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
+
+        calls[0]!.settle();
+        await waitFor(() => expect(state()).toHaveTextContent('Nicht gespeichert'), {timeout: 3000});
+        await new Promise((resolve) => { setTimeout(resolve, 150); });
+
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
+        expect(shares.get(1)).toBe(55);
+        expect((input as HTMLInputElement).value).toBe('');
+        expect(state()).not.toHaveTextContent('Gespeichert');
+    });
+
+    it('lässt keinen Einzel-Speicher nach dem Batch-Setzen landen (#388 NEW-5)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+
+        // A=55 in flight, B=70 queued behind it.
+        await user.clear(input);
+        await user.type(input, '55');
+        await user.tab();
+        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
+        await user.click(input);
+        await user.clear(input);
+        await user.type(input, '70');
+        await user.tab();
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
+
+        // Batch 80 for the same asset: its PUT is the second call.
+        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
+        const batchShare = screen.getByTestId('ea-batch-share');
+        await user.clear(batchShare);
+        await user.type(batchShare, '80');
+        await user.click(screen.getByTestId('ea-batch-apply'));
+        await waitFor(() => expect(calls).toHaveLength(2), {timeout: 3000});
+        expect(calls[1]!.businessShare).toBe(80);
+
+        // A lands after the batch started: no queued B PUT may follow it.
+        calls[0]!.settle();
+        await new Promise((resolve) => { setTimeout(resolve, 150); });
+        expect(updateEaAsset).toHaveBeenCalledTimes(2);
+        expect(calls).toHaveLength(2);
+
+        // The batch PUT settles last and stays the persisted value.
+        calls[1]!.settle();
+        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
+            .toHaveTextContent(/auf 80 % gesetzt/), {timeout: 3000});
+        await waitFor(() => expect(input).toHaveValue(80), {timeout: 3000});
+        await new Promise((resolve) => { setTimeout(resolve, 150); });
+
+        expect(updateEaAsset).toHaveBeenCalledTimes(2);
+        expect(calls.map((call) => call.businessShare)).toEqual([55, 80]);
+        expect(shares.get(1)).toBe(80);
+    });
+
+    it('schreibt einen früher gespeicherten Anteil nach dem Batch-Setzen erneut (#388 NEW-6)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        const state = () => within(card).getByTestId('ea-asset-share-state');
+
+        // Per-field save 55.
+        await user.clear(input);
+        await user.type(input, '55');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+
+        // Batch overwrite to 70.
+        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
+        const batchShare = screen.getByTestId('ea-batch-share');
+        await user.clear(batchShare);
+        await user.type(batchShare, '70');
+        await user.click(screen.getByTestId('ea-batch-apply'));
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenNthCalledWith(2, 1, expect.objectContaining({business_share: 70}));
+        await waitFor(() => expect(input).toHaveValue(70), {timeout: 3000});
+
+        // Re-entering 55 must save again: after the batch it is no longer
+        // the persisted baseline, and the card must not claim „Gespeichert".
+        await user.clear(input);
+        await user.type(input, '55');
+        expect(state()).toHaveTextContent('Nicht gespeichert');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(3), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenNthCalledWith(3, 1, expect.objectContaining({business_share: 55}));
+        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+    });
+
+    it('setzt role="alert" nur, solange der Fehlertext selbst angezeigt wird (#388 NEW-7)', async () => {
+        const user = userEvent.setup();
+        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
+        vi.mocked(updateEaAsset).mockRejectedValue(new Error(
+            'Der Anschaffungsmonat (01/2026) ist abgeschlossen.',
+        ));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        const state = () => within(card).getByTestId('ea-asset-share-state');
+
+        await user.clear(input);
+        await user.type(input, '55');
+        await waitFor(() => expect(state())
+            .toHaveTextContent('Anschaffungsmonat (01/2026)'), {timeout: 3000});
+        expect(state()).toHaveAttribute('role', 'alert');
+
+        // Editing away from the failed value: the span shows the unsaved
+        // draft state, so it must no longer announce as an alert.
+        await user.clear(input);
+        await user.type(input, '60');
+        expect(state()).toHaveTextContent('Nicht gespeichert');
+        expect(state()).not.toHaveAttribute('role', 'alert');
+        expect(state()).toHaveAttribute('role', 'status');
+    });
+
+    // PUT sequence asserted below: 55 (A, batch-superseded) → 80 (batch) →
+    // 55 (B, replacement flight) → 60 (C, queued behind B).
+    it('lässt einen abgelösten Flug mit gleichem Wert nicht in den Ersatzflug eingreifen — PUT-Folge 55→80→55→60 (#388 NEW-8)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        const state = () => within(card).getByTestId('ea-asset-share-state');
+
+        // Flight A=55 (deferred), started via the blur flush.
+        await user.clear(input);
+        await user.type(input, '55');
+        await user.tab();
+        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
+        expect(calls[0]!.businessShare).toBe(55);
+
+        // The batch (80) supersedes A and completes.
+        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
+        const batchShare = screen.getByTestId('ea-batch-share');
+        await user.clear(batchShare);
+        await user.type(batchShare, '80');
+        await user.click(screen.getByTestId('ea-batch-apply'));
+        await waitFor(() => expect(calls).toHaveLength(2), {timeout: 3000});
+        expect(calls[1]!.businessShare).toBe(80);
+        calls[1]!.settle();
+        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
+            .toHaveTextContent(/auf 80 % gesetzt/), {timeout: 3000});
+        await waitFor(() => expect(input).toHaveValue(80), {timeout: 3000});
+
+        // Flight B re-enters A's value (55) as a new deferred flight.
+        await user.clear(input);
+        await user.type(input, '55');
+        await user.tab();
+        await waitFor(() => expect(calls).toHaveLength(3), {timeout: 3000});
+        expect(calls[2]!.businessShare).toBe(55);
+        expect(state()).toHaveTextContent('Wird gespeichert');
+
+        // C=60 queued behind B via the blur-flush path.
+        await user.click(input);
+        await user.clear(input);
+        await user.type(input, '60');
+        await user.tab();
+        expect(calls).toHaveLength(3);
+
+        // A settles last-but-one: same value, different flight. It must not
+        // set „Gespeichert" prematurely, delete B's marker or fire C in
+        // parallel.
+        calls[0]!.settle();
+        await new Promise((resolve) => { setTimeout(resolve, 150); });
+        expect(state()).toHaveTextContent('Wird gespeichert');
+        expect(state()).not.toHaveTextContent('Gespeichert');
+        expect(calls).toHaveLength(3);
+        // B's marker is intact: flushing C again only re-queues it.
+        await user.click(input);
+        await user.tab();
+        expect(calls).toHaveLength(3);
+
+        // Settling B fires C exactly once, after B.
+        calls[2]!.settle();
+        await waitFor(() => expect(calls).toHaveLength(4), {timeout: 3000});
+        expect(calls.map((call) => call.businessShare)).toEqual([55, 80, 55, 60]);
+
+        calls[3]!.settle();
+        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+        await waitFor(() => expect(input).toHaveValue(60), {timeout: 3000});
+        await new Promise((resolve) => { setTimeout(resolve, 150); });
+
+        expect(updateEaAsset).toHaveBeenCalledTimes(4);
+        expect(calls.map((call) => call.businessShare)).toEqual([55, 80, 55, 60]);
+        expect(shares.get(1)).toBe(60);
+    });
+
+    it('lässt Entwurf und Queue eines nicht ausgewählten Guts beim Batch unberührt (#388 NEW-9)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        const {calls, shares} = serveDeferredAssets([
+            asset({id: 1, name: 'Kamera S', scope: 'business'}),
+            asset({id: 2, name: 'Kamera U', scope: 'business'}),
+        ]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const cardS = assetCards().getByText('Kamera S').closest('article') as HTMLElement;
+        const cardU = assetCards().getByText('Kamera U').closest('article') as HTMLElement;
+        const inputS = within(cardS).getByTestId('ea-asset-share-input');
+        const inputU = within(cardU).getByTestId('ea-asset-share-input');
+        const stateU = () => within(cardU).getByTestId('ea-asset-share-state');
+
+        // U: flight 55 (deferred) with 70 queued behind it.
+        await user.clear(inputU);
+        await user.type(inputU, '55');
+        await user.tab();
+        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
+        expect(calls[0]!.id).toBe(2);
+        expect(calls[0]!.businessShare).toBe(55);
+        await user.click(inputU);
+        await user.clear(inputU);
+        await user.type(inputU, '70');
+        await user.tab();
+        expect(calls).toHaveLength(1);
+
+        // Batch 80 applies to S only and completes.
+        await user.click(within(cardS).getByLabelText('Anlagegut auswählen'));
+        const batchShare = screen.getByTestId('ea-batch-share');
+        await user.clear(batchShare);
+        await user.type(batchShare, '80');
+        await user.click(screen.getByTestId('ea-batch-apply'));
+        await waitFor(() => expect(calls).toHaveLength(2), {timeout: 3000});
+        expect(calls[1]!.id).toBe(1);
+        expect(calls[1]!.businessShare).toBe(80);
+        calls[1]!.settle();
+        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
+            .toHaveTextContent(/auf 80 % gesetzt/), {timeout: 3000});
+        await waitFor(() => expect(inputS).toHaveValue(80), {timeout: 3000});
+
+        // U is untouched by the batch: draft, saving state and queue stand.
+        expect(inputU).toHaveValue(70);
+        expect(stateU()).toHaveTextContent('Wird gespeichert');
+
+        // U's flight settles: the queued 70 fires exactly once, after it.
+        calls[0]!.settle();
+        await waitFor(() => expect(calls).toHaveLength(3), {timeout: 3000});
+        expect(calls.map((call) => [call.id, call.businessShare]))
+            .toEqual([[2, 55], [1, 80], [2, 70]]);
+
+        calls[2]!.settle();
+        await waitFor(() => expect(stateU()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+        await waitFor(() => expect(inputU).toHaveValue(70), {timeout: 3000});
+        await new Promise((resolve) => { setTimeout(resolve, 150); });
+
+        expect(updateEaAsset).toHaveBeenCalledTimes(3);
+        expect(calls.filter((call) => call.id === 2).map((call) => call.businessShare))
+            .toEqual([55, 70]);
+        expect(shares.get(1)).toBe(80);
+        expect(shares.get(2)).toBe(70);
+    });
+
+    it('verwirft einen Anteilsentwurf beim Jahreswechsel, ohne zu speichern (#113)', async () => {
+        const user = userEvent.setup();
         setAssets(asset({
             id: 1,
             name: 'Kamera',
@@ -1615,72 +1961,68 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
-            .getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        await screen.findByTestId('ea-share-simulation-preview');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
 
         rerender(panelTree(<EaAssetsPanel year={2027} scope="business"/>));
 
-        // Kein Effekt, keine Geistervorschau: der Entwurf gilt nur für 2026.
-        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
-        expect(within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
-            .getByTestId('ea-asset-share-input')).toHaveValue(100);
+        // Kein Effekt, kein Geist pinnt den Entwurf ans neue Jahr: er ist weg,
+        // und sein ausstehendes Debounce darf nie feuern.
+        const nextCard = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        expect(within(nextCard).getByTestId('ea-asset-share-input')).toHaveValue(100);
+        expect(within(nextCard).getByTestId('ea-asset-share-state')).toHaveTextContent('');
+        await new Promise((resolve) => { setTimeout(resolve, 700); });
+        expect(updateEaAsset).not.toHaveBeenCalled();
     });
 
-    it('speichert ein degressives Gut mit dem Draht-Wert (#113)', async () => {
+    it('speichert ein degressives Gut mit dem Draht-Wert während der Eingabe (#113)', async () => {
         const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
-        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
-        setAssets(asset({
+        serveStatefulAssets([asset({
             id: 1, name: 'Degressiv', scope: 'business', method: 'degressive', degressive_rate: 25,
-        }));
+        })]);
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const input = within(desktopTable().getByText('Degressiv').closest('tr') as HTMLElement)
-            .getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Degressiv').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        await screen.findByTestId('ea-share-simulation-preview');
-        await user.click(screen.getByTestId('ea-share-simulation-apply'));
 
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
         // `degressive` ist der Draht-Wert (#162); `degressiv` wäre ein
         // unbekannter Modus und würde das Speichern verfälschen.
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             method: 'degressive',
             degressive_rate: 25,
+            business_share: 55,
         }));
     });
 
-    it('nennt die 50er-Grenze statt sie still zu überschreiten (#113)', () => {
-        const many = Array.from({length: 51}, (_, index) => asset({
-            id: index + 1, name: `Gut ${index + 1}`, scope: 'business',
-        }));
-        setAssets(...many);
+    it('zeigt keine Sammelgrenze und keine Vorschau-Leiste mehr (#113, Owner 2026-12-10)', () => {
+        setAssets(
+            asset({id: 1, name: 'Gut 1', scope: 'business'}),
+            asset({id: 2, name: 'Gut 2', scope: 'business'}),
+            asset({id: 3, name: 'Gut 3', scope: 'business'}),
+        );
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        for (const input of desktopTable().getAllByTestId('ea-asset-share-input')) {
+        for (const input of assetCards().getAllByTestId('ea-asset-share-input')) {
             fireEvent.change(input, {target: {value: '55'}});
         }
 
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('51 geändert');
-        expect(screen.getByTestId('ea-share-changed-limit')).toHaveTextContent('Höchstens 50 Änderungen');
-        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
-        expect(simulateEaAssetShares).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('ea-share-changed-count')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-share-changed-limit')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-share-simulation-run')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Änderungen speichern'})).not.toBeInTheDocument();
     });
 
-    it('bietet das Anteilsfeld auch in der Karte unterhalb von md (#113)', async () => {
+    it('speichert den Anteil aus der Karte während der Eingabe (#113)', async () => {
         const user = userEvent.setup();
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
-        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
@@ -1702,58 +2044,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.type(input, '55');
         expect(input).toHaveAttribute('aria-invalid', 'false');
         expect(input).not.toHaveAttribute('aria-describedby');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
 
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        await screen.findByTestId('ea-share-simulation-preview');
-        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 55}]);
-    });
-
-    it('zeigt den Servergrund einer abgelehnten Vorschau statt einer Sammelmeldung (#113)', async () => {
-        const user = userEvent.setup();
-        setAssets(asset({id: 1, name: 'Gebucht', scope: 'business'}));
-        vi.mocked(simulateEaAssetShares).mockRejectedValue(
-            new Error('Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden.'),
-        );
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const input = within(desktopTable().getByText('Gebucht').closest('tr') as HTMLElement)
-            .getByTestId('ea-asset-share-input');
-        await user.clear(input);
-        await user.type(input, '55');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden.',
-        );
-    });
-
-    it('zeigt die automatische Entnahme der Vorschau (#113)', async () => {
-        const user = userEvent.setup();
-        vi.mocked(simulateEaAssetShares).mockResolvedValue({
-            ...simulation,
-            simulated_profit_cents: 300000,
-            profit_delta_cents: 130000,
-            entnahme_delta_cents: 120000,
-            assets: [{
-                ...simulation.assets[0]!,
-                simulated_entnahme_cents: 120000,
-            }],
-        });
-        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
-            .getByTestId('ea-asset-share-input');
-        await user.clear(input);
-        await user.type(input, '55');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-
-        expect(await screen.findByTestId('ea-share-simulation-entnahme-delta')).toHaveTextContent('+1.200,00');
-        expect(screen.getByTestId('ea-share-simulation-row-1')).toHaveTextContent('1.200,00');
-        expect(screen.getByTestId('ea-share-simulation-simulated-profit')).toHaveTextContent('3.000,00');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({business_share: 55}));
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'), {timeout: 3000});
     });
 
     // N1 (#202): der erste Tab-Wechsel mountet das Panel, während die
@@ -1769,7 +2065,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByTestId('ea-assets-loading')).toBeVisible();
         expect(screen.getByTestId('ea-assets-loading')).toHaveTextContent(/werden geladen/);
         expect(screen.queryByText(/keine Anlagen erfasst/)).not.toBeInTheDocument();
-        expect(screen.queryByTestId('ea-assets-table')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-assets-cards')).not.toBeInTheDocument();
 
         setAssets(asset({
             id: 1,
@@ -1781,7 +2077,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
         expect(screen.queryByText(/keine Anlagen erfasst/)).not.toBeInTheDocument();
-        expect(desktopTable().getByText('Privat-Kamera')).toBeVisible();
+        expect(assetCards().getByText('Privat-Kamera')).toBeVisible();
     });
 
     it('zeigt den Leerzustand erst nach abgeschlossener Abfrage ohne Güter (#202)', () => {
@@ -1819,7 +2115,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Canon 16mm').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Canon 16mm').closest('article') as HTMLElement;
         expect(within(row).queryByText('Beleg der Nutzungseinlage offen')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
         const statusHint = within(row).getByTestId('ea-asset-status-hint');
@@ -1835,7 +2131,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // schon jetzt eingebbar und der Hinweis sagt das ausdrücklich.
         expect(within(row).getByTestId('ea-asset-share-input')).toBeEnabled();
         expect(within(row).getByTestId('ea-asset-share-create-hint'))
-            .toHaveTextContent('Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt');
+            .toHaveTextContent('Für dieses Jahr wird die Nutzungseinlage beim Speichern angelegt');
         expect(within(row).queryByText(/abgeschrieben/)).not.toBeInTheDocument();
 
         // Dieselbe sachliche Einordnung in der Karte unter md.
@@ -1843,7 +2139,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(card).getByTestId('ea-asset-status-hint'))
             .toHaveTextContent('keine AfA-Zeile für 2026');
         expect(within(card).getByTestId('ea-asset-share-create-hint'))
-            .toHaveTextContent('Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt');
+            .toHaveTextContent('Für dieses Jahr wird die Nutzungseinlage beim Speichern angelegt');
     });
 
     // #377/D-136: der erste automatische NE-Beleg bucht das laufende Jahr. Eine
@@ -1851,7 +2147,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     // die Eingabe und die Aktionen.
     it('lässt eine Nutzungseinlage mit automatisch gebuchtem NE-Beleg weitere Anteilsänderungen zu (#377, D-136)', async () => {
         const user = userEvent.setup();
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
         setAssets(
             asset({
                 id: 1,
@@ -1879,9 +2174,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Gebuchte NE').closest('tr') as HTMLElement;
-        const tableInput = within(row).getByTestId('ea-asset-share-input');
-        expect(tableInput).toBeEnabled();
+        const row = assetCards().getByText('Gebuchte NE').closest('article') as HTMLElement;
+        const shareInput = within(row).getByTestId('ea-asset-share-input');
+        expect(shareInput).toBeEnabled();
         expect(within(row).queryByTestId('ea-asset-share-unavailable')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
         const card = assetCards().getByRole('article');
@@ -1892,16 +2187,17 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toHaveAttribute('type', 'button');
         expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
 
-        await user.clear(tableInput);
-        await user.type(tableInput, '40');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 40}]);
-        await screen.findByTestId('ea-share-simulation-preview');
+        await user.clear(shareInput);
+        await user.type(shareInput, '40');
+        expect(within(row).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 40,
+            is_nutzungseinlage: true,
+        })), {timeout: 3000});
 
         // Ein gebuchtes AfA-Jahr eines Betriebsguts bleibt unverändert gesperrt.
         rerender(<EaAssetsPanel year={2026} scope="business"/>);
-        const bookedRow = desktopTable().getByText('Gebuchtes Betriebsgut').closest('tr') as HTMLElement;
+        const bookedRow = assetCards().getByText('Gebuchtes Betriebsgut').closest('article') as HTMLElement;
         expect(within(bookedRow).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
         expect(within(bookedRow).getByTestId('ea-asset-share-unavailable'))
             .toHaveAttribute('title', 'Gebuchte Jahre bleiben unverändert');
@@ -1922,8 +2218,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const withRow = desktopTable().getByText('Mit Zeile').closest('tr') as HTMLElement;
-        const withoutRow = desktopTable().getByText('Ohne Zeile').closest('tr') as HTMLElement;
+        const withRow = assetCards().getByText('Mit Zeile').closest('article') as HTMLElement;
+        const withoutRow = assetCards().getByText('Ohne Zeile').closest('article') as HTMLElement;
         const badge = within(withRow).getByTestId('ea-asset-status-badge');
         expect(badge).toHaveTextContent('Beleg der Nutzungseinlage offen');
         expect(badge).not.toHaveAttribute('type', 'button');
@@ -1942,6 +2238,30 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(panel).not.toHaveTextContent('Beleg der Nutzungseinlage erzeugen');
     });
 
+    it('zeigt bei angelegtem Beleg ohne Nummer den offenen Zustand statt eines leeren Buttons (#384)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Ohne Nummer',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 30,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                nutzungseinlage_beleg_no: null,
+                nutzungseinlage_beleg_created_at: '2026-11-28T10:00:00+01:00',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = assetCards().getByText('Ohne Nummer').closest('article') as HTMLElement;
+        const badge = within(row).getByTestId('ea-asset-status-badge');
+        expect(badge.tagName).toBe('SPAN');
+        expect(badge).toHaveTextContent('Nummer folgt mit der Abschlussvorbereitung');
+        expect(badge).toHaveAttribute('title', 'Die Belegnummer wird mit der Abschlussvorbereitung vergeben');
+        expect(badge).not.toHaveTextContent(/^Beleg der Nutzungseinlage$/);
+    });
+
     it('nennt bei Grund und Boden den sachlichen Grund statt einer offenen Aufgabe (#217)', () => {
         setAssets(asset({
             id: 1,
@@ -1954,7 +2274,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Grundstück').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Grundstück').closest('article') as HTMLElement;
         expect(within(row).getByTestId('ea-asset-status-hint'))
             .toHaveTextContent('kein AfA-Plan – Grund und Boden');
         expect(within(row).getByTestId('ea-asset-share-unavailable'))
@@ -1974,7 +2294,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Nutzungseinlagen');
-        expect(desktopTable().getByText('Legacy-Kamera')).toBeVisible();
+        expect(assetCards().getByText('Legacy-Kamera')).toBeVisible();
     });
 
     it('verwirft einen Anteilsentwurf beim Cockpit-Jahreswechsel (#240)', async () => {
@@ -1983,18 +2303,19 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const {rerender} = renderWithProviders(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Kamera').closest('article') as HTMLElement;
         const input = within(row).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '60');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
+        expect(within(row).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
 
         // Ein Entwurf gehört zum sichtbaren Jahr; im neuen Jahr wäre er eine
         // Änderung an einer nicht mehr gezeigten AfA-Zeile.
         rerender(<EaAssetsPanel year={2027} scope="business"/>);
 
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
+        expect(screen.queryByTestId('ea-share-changed-count')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+        expect(updateEaAsset).not.toHaveBeenCalled();
     });
 
     it('nennt bei privaten Gruppenmitgliedern den Gruppenanteil statt eines offenen Belegs der Nutzungseinlage (#217)', () => {
@@ -2009,7 +2330,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Gruppen-Gut').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Gruppen-Gut').closest('article') as HTMLElement;
         expect(within(row).getByTestId('ea-asset-status-hint'))
             .toHaveTextContent('Anteil folgt der Anlagegruppe');
         expect(within(row).getByTestId('ea-asset-share-unavailable'))
@@ -2025,7 +2346,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Grenz-Gut').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Grenz-Gut').closest('article') as HTMLElement;
         await user.click(within(row).getByTestId('ea-asset-directory-switch-open'));
 
         const dialog = screen.getByTestId('ea-directory-switch-dialog');
@@ -2061,19 +2382,28 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             isLoading: false,
             mutate,
         } as unknown as ReturnType<typeof useEaAssets>);
+        // #384: die Antwort trägt `document: null` plus den Wechsel-Datensatz;
+        // Beleg und Nummer entstehen erst in der Abschlussvorbereitung.
         vi.mocked(switchEaAssetDirectory).mockResolvedValue({
             asset: asset({id: 1, name: 'Grenz-Gut', business_share: 50, scope: 'business'}),
-            document: {
-                id: 12,
-                receipt_no: 'WECHSEL-2026-001',
-                original_name: 'Verzeichniswechsel-Beleg-2026-12.pdf',
-                sha256: 'abc',
+            document: null,
+            switch: {
+                id: 7,
+                name: 'Grenz-Gut',
+                ea_asset_id: 1,
+                old_scope: 'nutzungseinlage',
+                new_scope: 'business',
+                business_share: 50,
+                reason: 'Die Nutzung wechselt zum Betrieb.',
+                switched_at: '2026-12-10T10:00:00+01:00',
+                ea_document_id: null,
+                receipt_no: null,
             },
         });
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Grenz-Gut').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Grenz-Gut').closest('article') as HTMLElement;
         await user.click(within(row).getByTestId('ea-asset-directory-switch-open'));
         await user.type(screen.getByTestId('ea-directory-switch-reason'), 'Die Nutzung wechselt zum Betrieb.');
         await user.click(screen.getByTestId('ea-directory-switch-confirm'));
@@ -2081,7 +2411,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await waitFor(() => expect(switchEaAssetDirectory).toHaveBeenCalledWith(1, 'Die Nutzung wechselt zum Betrieb.'));
         expect(screen.queryByTestId('ea-directory-switch-dialog')).not.toBeInTheDocument();
         expect(mutate).toHaveBeenCalled();
-        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent('WECHSEL-2026-001');
+        expect(screen.getByTestId('ea-assets-panel'))
+            .toHaveTextContent('Der Verzeichniswechsel-Beleg entsteht mit der Abschlussvorbereitung.');
+        expect(screen.getByTestId('ea-assets-panel')).not.toHaveTextContent('WECHSEL-2026-001');
     });
 
     // D-131/#289: gebuchte Jahre bleiben byte-identisch, dürfen den Wechsel
@@ -2098,7 +2430,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Gebuchtes Grenz-Gut').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Gebuchtes Grenz-Gut').closest('article') as HTMLElement;
         const switchButton = within(row).getByTestId('ea-asset-directory-switch-open');
         expect(switchButton).toBeEnabled();
         expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
@@ -2127,7 +2459,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(desktopTable().getByTestId('ea-asset-dispose-open'));
+        await user.click(assetCards().getByTestId('ea-asset-dispose-open'));
         const dialog = await screen.findByTestId('ea-asset-dispose-dialog');
         expect(within(dialog).getByTestId('ea-dispose-booking-hint')).toHaveTextContent(/9060/);
         expect(within(dialog).getByTestId('ea-dispose-booking-hint')).toHaveTextContent(/9210/);
@@ -2148,7 +2480,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        await user.click(desktopTable().getByTestId('ea-asset-dispose-open'));
+        await user.click(assetCards().getByTestId('ea-asset-dispose-open'));
         const dialog = await screen.findByTestId('ea-asset-dispose-dialog');
         expect(within(dialog).getByRole('heading', {name: 'Nutzungseinlage ausscheiden'})).toBeVisible();
         expect(within(dialog).getByText(/Privat-Objektiv · Stichtag und Begründung/)).toBeVisible();
@@ -2192,7 +2524,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const badge = desktopTable().getByTestId('ea-asset-disposed-badge');
+        const badge = assetCards().getByTestId('ea-asset-disposed-badge');
         expect(badge).toHaveTextContent('ausgeschieden am 2026-06-30');
         expect(badge).not.toHaveTextContent('Erlös');
         expect(badge).toHaveAttribute('title', 'Letztes Nutzungsjahr 2026');
@@ -2210,11 +2542,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const badge = desktopTable().getByTestId('ea-asset-disposed-badge');
+        const badge = assetCards().getByTestId('ea-asset-disposed-badge');
         expect(badge).toHaveTextContent('ausgeschieden am 2026-06-30');
         expect(badge).toHaveTextContent('Erlös');
         expect(badge.getAttribute('title')).toContain('Letztes Nutzungsjahr 2026');
-        expect(desktopTable().getByTestId('ea-asset-dispose-undo')).toBeVisible();
+        expect(assetCards().getByTestId('ea-asset-dispose-undo')).toBeVisible();
     });
 
     it('zeigt die 409-Meldung der Rücknahme ohne Erfolgsmeldung (#348)', async () => {
@@ -2232,7 +2564,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(desktopTable().getByTestId('ea-asset-dispose-undo'));
+        await user.click(assetCards().getByTestId('ea-asset-dispose-undo'));
 
         await waitFor(() => expect(undoEaAssetDisposal).toHaveBeenCalledWith(1));
         const error = screen.getByTestId('ea-assets-error');
@@ -2256,10 +2588,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(screen.queryByTestId('ea-asset-dispose-undo')).not.toBeInTheDocument();
-        expect(desktopTable().getByTestId('ea-dispose-locked-hint')).toHaveTextContent(/nur Korrekturbeleg/);
+        expect(assetCards().getByTestId('ea-dispose-locked-hint')).toHaveTextContent(/nur Korrekturbeleg/);
     });
 
-    it('zeigt den gespeicherten Buchungsstatus dauerhaft in Tabelle und Karte (#385)', () => {
+    it('zeigt den gespeicherten Buchungsstatus dauerhaft in der Karte (#385, #387)', () => {
         setAssets(asset({
             id: 1,
             name: 'Gebuchte NE',
@@ -2278,7 +2610,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Gebuchte NE').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Gebuchte NE').closest('article') as HTMLElement;
         const card = assetCards().getByRole('article');
         for (const area of [row, card]) {
             expect(within(area).getByTestId('ea-asset-booking-status'))
@@ -2307,7 +2639,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Rein privat').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Rein privat').closest('article') as HTMLElement;
         const card = assetCards().getByRole('article');
         for (const area of [row, card]) {
             expect(within(area).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
@@ -2338,74 +2670,54 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const row = desktopTable().getByText('Gruppenmitglied').closest('tr') as HTMLElement;
+        const row = assetCards().getByText('Gruppenmitglied').closest('article') as HTMLElement;
         // Der Gruppenanteil ist maßgeblich: Beleg und Buchung bleiben sichtbar.
         expect(within(row).getByTestId('ea-asset-status-badge')).toHaveTextContent('NE-2026-002');
         expect(within(row).queryByText('rein privat – keine Buchung')).not.toBeInTheDocument();
     });
 
-    /** Vorschau → Bestätigung → refetch; deterministic through a stateful SWR mock. */
+    /** Eingabe → Debounce → PUT → refetch; deterministic through a stateful SWR mock. */
     async function expectSharePersisted(scope: 'business' | 'nutzungseinlage', before: number, after: number) {
         const user = userEvent.setup();
-        let currentShare = before;
-        const currentAsset = (): EaAsset => asset({
+        serveStatefulAssets([asset({
             id: 1,
             name: 'Anteil-Gut',
             scope,
             is_nutzungseinlage: scope === 'nutzungseinlage',
-            business_share: currentShare,
-            years: [plan({scope, private_use_percent: 100 - currentShare})],
-        });
-        const mutate = vi.fn().mockImplementation(() => {
-            currentShare = after;
-        });
-        vi.mocked(useEaAssets).mockImplementation(() => ({
-            data: {assets: [currentAsset()]},
-            error: undefined,
-            isLoading: false,
-            mutate,
-        } as unknown as ReturnType<typeof useEaAssets>));
-        vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
-            assets: {gwg_limit_cents: 100000},
-        }));
-        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
-        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
-        vi.mocked(updateEaAsset).mockResolvedValue({asset: currentAsset()});
-        confirmMock.mockResolvedValue(true);
+            business_share: before,
+            years: [plan({scope, private_use_percent: 100 - before})],
+        })]);
 
-        const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope={scope}/>);
-        const row = desktopTable().getByText('Anteil-Gut').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        renderPanel(<EaAssetsPanel year={2026} scope={scope}/>);
+        const card = assetCards().getByText('Anteil-Gut').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, String(after));
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
-        const save = screen.getByRole('button', {name: 'Änderungen speichern'});
-        expect(save).toBeEnabled();
-        expect(save).toHaveClass('btn-primary');
 
-        await user.click(screen.getByTestId('ea-share-simulation-run'));
-        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: after}]);
-        expect(updateEaAsset).not.toHaveBeenCalled();
-        await screen.findByTestId('ea-share-simulation-preview');
-        await user.click(screen.getByTestId('ea-share-simulation-apply'));
-
-        await waitFor(() => expect(updateEaAsset)
-            .toHaveBeenCalledWith(1, expect.objectContaining({business_share: after})));
-        await waitFor(() => expect(mutate).toHaveBeenCalled());
-        rerender(<EaAssetsPanel year={2026} scope={scope}/>);
-        await waitFor(() => expect(within(desktopTable().getByText('Anteil-Gut').closest('tr') as HTMLElement)
-            .getByTestId('ea-asset-share-input')).toHaveValue(after));
+        // Intermediate keystrokes on the way to `after` (e.g. '4' towards
+        // '40') are invalid or superseded: exactly one PUT, for the final
+        // valid value, after the debounce.
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: after,
+            is_nutzungseinlage: after <= 50,
+        }));
+        await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'), {timeout: 3000});
+        expect(input).toHaveValue(after);
+        expect(confirmMock).not.toHaveBeenCalled();
     }
 
-    it('speichert 40 % im Nutzungsverzeichnis nach Vorschau und Bestätigung (#385, Owner 2026-12-10)', async () => {
+    it('speichert 40 % im Nutzungsverzeichnis während der Eingabe (#385, Owner 2026-12-10)', async () => {
         await expectSharePersisted('nutzungseinlage', 0, 40);
     });
 
-    it('speichert eine Anteilsänderung im Anlagenverzeichnis nach Vorschau und Bestätigung (#385, Owner 2026-12-10)', async () => {
+    it('speichert eine Anteilsänderung im Anlagenverzeichnis während der Eingabe (#385, Owner 2026-12-10)', async () => {
         await expectSharePersisted('business', 60, 70);
     });
 
-    it('blockt 40 % im Anlagenverzeichnis nach D-131/#289 ohne Speichermöglichkeit (#385, Owner 2026-12-10)', async () => {
+    it('blockt 40 % im Anlagenverzeichnis nach D-131/#289 ohne Speicherung während der Eingabe (#385, Owner 2026-12-10)', async () => {
         const user = userEvent.setup();
         setAssets(asset({
             id: 1,
@@ -2417,15 +2729,18 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = desktopTable().getByText('Betriebs-Gut').closest('tr') as HTMLElement;
-        const input = within(row).getByTestId('ea-asset-share-input');
+        const card = assetCards().getByText('Betriebs-Gut').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
         expect(input).toHaveAttribute('min', '50');
         await user.clear(input);
         await user.type(input, '40');
 
         expect(input).toHaveAttribute('aria-invalid', 'true');
-        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
-        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
+        expect(within(card).getByTestId('ea-asset-share-error')).toHaveTextContent('50–100 % in 5-%-Schritten');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        // Weder Debounce noch Verlassen des Feldes speichern den ungültigen Wert.
+        await user.tab();
         expect(updateEaAsset).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('ea-share-simulation-run')).not.toBeInTheDocument();
     });
 });

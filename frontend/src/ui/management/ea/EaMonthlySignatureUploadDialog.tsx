@@ -14,6 +14,7 @@ import {useUI} from '../../components/UIContext';
 import {
     eaDocumentDownloadUrl,
     eaPdfMonthUrl,
+    prepareEaClosing,
     revalidateEa,
     uploadSignedEaDocument,
     uploadSignedMonthlyEaDocument,
@@ -97,6 +98,10 @@ export default function EaMonthlySignatureUploadDialog({
         setDownloadFailure(null);
         setMessage(null);
         try {
+            // #384: die Nummern des Monats stehen vor dem Download in der PDF.
+            // Bei der Berichtigung hat der Auftakt die Vorbereitung schon
+            // serverseitig erledigt; hier darf nichts nachträglich vergeben werden.
+            if (!isCorrection) await prepareEaClosing(year, month);
             const {blob, filename} = await apiDownload(url);
             saveDownloadedFile(blob, filename, fallbackFilename);
             setMessage(isCorrection

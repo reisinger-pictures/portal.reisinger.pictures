@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Ea\Support\EaAssetPositionKey;
 use App\Models\EaAsset;
 use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroup;
@@ -85,6 +86,11 @@ final class EnsureEaMonthWritable
         'api.management.ea.asset-groups.update',
         // OCR liefert nur beratende Hinweise und ändert den Beleg nicht.
         'api.management.ea.documents.ocr',
+        // #384: die Abschlussvorbereitung trägt ihre eigene Sperrlogik
+        // (409 nur mit anstehender Arbeit, sonst 200 mit Null-Zählern) und
+        // darf einen abgeschlossenen Monat nicht als dirty markieren —
+        // sonst wäre der Dezember nach dem No-Op-200 wieder offen.
+        'api.management.ea.closing-preparation.store',
     ];
 
     public function __construct(private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService) {}
@@ -398,16 +404,13 @@ final class EnsureEaMonthWritable
             $months[] = [(int) $asset->purchase_date->format('Y'), (int) $asset->purchase_date->format('n')];
         }
 
-        // Automatische Entnahme: gleiche Belegnummer, Art „Entnahme“.
-        if ($asset->invoice_no !== null && $asset->invoice_no !== '') {
-            $entries = EaEntry::forCurrentBrand()
-                ->where('receipt_no', $asset->invoice_no)
-                ->where('kind_type', EaEntnahmeService::KIND)
-                ->get(['year', 'month']);
+        // Automatische Entnahme (Art „Entnahme“): über ihren stabilen
+        // `external_id`, Altzeilen über die Belegnummer des Guts (#384).
+        $entries = EaEntnahmeService::entriesForAsset($asset, EaAssetPositionKey::forAsset($asset))
+            ->get(['year', 'month']);
 
-            foreach ($entries as $entry) {
-                $months[] = [(int) $entry->year, (int) $entry->month];
-            }
+        foreach ($entries as $entry) {
+            $months[] = [(int) $entry->year, (int) $entry->month];
         }
 
         // Gebuchte AfA-Zeilen (Monat 12 des Buchungsjahres).

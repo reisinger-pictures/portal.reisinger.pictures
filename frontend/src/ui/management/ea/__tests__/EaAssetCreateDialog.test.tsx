@@ -123,7 +123,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         expect(within(dialog).getByTestId('ea-asset-number-hint'))
-            .toHaveTextContent('Die Belegnummer wird beim Speichern automatisch vergeben');
+            .toHaveTextContent('Die Belegnummer wird mit der Abschlussvorbereitung vergeben');
         expect(within(dialog).queryByLabelText('Belegnummer')).not.toBeInTheDocument();
 
         await fillIdentity(user);
@@ -802,6 +802,32 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(attachEaAssetDocument).not.toHaveBeenCalled();
         // Even a failed attachment consumes the file: it must never reappear
         // in the next, unrelated create dialog.
+        expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
+    });
+
+    // #384: ein neues Gut hat noch keine Nummer — der harte Intake-Attach
+    // wird übersprungen, die Datei bleibt unzugeordnet, und der Hinweis
+    // nennt die Abschlussvorbereitung statt einer leeren Nummer.
+    it('überspringt den Intake-Attach ohne Belegnummer und sagt, dass die Nummer folgt', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 77, invoice_no: null}} as never);
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        const onIntakeConsumed = vi.fn();
+        renderDialog({intakeFile: file, onIntakeConsumed});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        expect(await within(dialog).findByRole('alert'))
+            .toHaveTextContent('Die Belegnummer folgt mit der Abschlussvorbereitung');
+        expect(createEaAsset).toHaveBeenCalledTimes(1);
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        // Nicht still verbraucht: die Meldung oben sagt der Nutzerin/dem
+        // Nutzer, dass die Datei unzugeordnet blieb und später hochgeladen
+        // werden kann; der Draft wird danach wie bisher geleert.
         expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
     });
 

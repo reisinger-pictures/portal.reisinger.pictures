@@ -403,13 +403,21 @@ final class EaAssetShareSimulationController extends Controller
 
         $entry = EaEntry::forCurrentBrand()->find($plan->ea_entry_id);
         $belegNo = trim((string) $plan->nutzungseinlage_beleg_no);
+        $receiptNo = trim((string) $entry?->receipt_no);
+
+        // #384: vor der Abschlussvorbereitung tragen Beleg und Buchung noch
+        // keine Nummer — leer auf beiden Seiten ist dann die Entsprechung
+        // der automatischen Buchung, sofern der Betrag zum Beleg passt.
+        $numberMatches = $belegNo !== ''
+            ? $belegNo === $receiptNo
+            : $receiptNo === ''
+                && (int) $entry?->amount_cents === (int) $plan->nutzungseinlage_beleg_cents;
 
         return $entry instanceof EaEntry
             && $entry->direction === 'expense'
             && (int) $entry->month === 12
             && (int) $entry->day === 31
-            && $belegNo !== ''
-            && $belegNo === trim((string) $entry->receipt_no);
+            && $numberMatches;
     }
 
     /**

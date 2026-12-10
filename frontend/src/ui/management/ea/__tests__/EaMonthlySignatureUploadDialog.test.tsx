@@ -3,9 +3,11 @@ import {fireEvent, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {apiDownload} from '../../../../api';
 import {
+    prepareEaClosing,
     revalidateEa,
     uploadSignedEaDocument,
     uploadSignedMonthlyEaDocument,
+    type EaClosingPreparationResponse,
 } from '../../../../logic/useEa';
 import {monthPdfFailure, type MonthPdfFailure} from '../../../../logic/eaMonthlySignatureUpload';
 import UIProvider from '../../../components/UIProvider';
@@ -24,8 +26,15 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         revalidateEa: vi.fn(),
         uploadSignedMonthlyEaDocument: vi.fn(),
         uploadSignedEaDocument: vi.fn(),
+        prepareEaClosing: vi.fn(),
     };
 });
+
+const preparationResponse: EaClosingPreparationResponse = {
+    prepared: {ang: 1, ne: 1, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 1},
+    year: 2026,
+    month: 5,
+};
 
 function renderDialog() {
     const onClose = vi.fn();
@@ -70,6 +79,7 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         vi.mocked(revalidateEa).mockReset().mockResolvedValue(undefined);
         vi.mocked(uploadSignedMonthlyEaDocument).mockReset();
         vi.mocked(uploadSignedEaDocument).mockReset();
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue(preparationResponse);
     });
 
     afterEach(() => {
@@ -108,6 +118,8 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         await waitFor(() => expect(apiDownload).toHaveBeenCalledWith(
             '/api/management/ea/pdf/month?year=2026&month=5',
         ));
+        expect(prepareEaClosing).toHaveBeenCalledOnce();
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 5);
         expect(createObjectURL).toHaveBeenCalledWith(blob);
         expect(click).toHaveBeenCalledTimes(1);
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:monthly');
@@ -118,6 +130,49 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         expect(revalidateEa).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
         expect(globalAlert()).toBeEmptyDOMElement();
+    });
+
+    it('prepares the closing exactly once before requesting the monthly PDF', async () => {
+        const blob = new Blob(['%PDF-1.4'], {type: 'application/pdf'});
+        vi.mocked(apiDownload).mockResolvedValue({blob, filename: null});
+        vi.stubGlobal('URL', Object.assign(URL, {
+            createObjectURL: vi.fn(() => 'blob:monthly'),
+            revokeObjectURL: vi.fn(),
+        }));
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.click(screen.getByTestId('ea-monthly-signature-download'));
+
+        await waitFor(() => expect(apiDownload).toHaveBeenCalledOnce());
+        expect(prepareEaClosing).toHaveBeenCalledOnce();
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 5);
+        expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(apiDownload).mock.invocationCallOrder[0]);
+    });
+
+    it('does not download when the closing preparation is locked and shows the German reason', async () => {
+        vi.mocked(prepareEaClosing).mockRejectedValue(Object.assign(
+            new Error('Der Monat ist gesperrt.'),
+            {
+                status: 409,
+                info: {
+                    error: 'Der Monat 05/2026 ist signiert. Die Abschlussvorbereitung ist nicht mehr möglich.',
+                },
+            },
+        ));
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.click(screen.getByTestId('ea-monthly-signature-download'));
+
+        const alert = await screen.findByTestId('ea-monthly-signature-download-error');
+        expect(alert).toHaveTextContent(
+            'Der Monat 05/2026 ist signiert. Die Abschlussvorbereitung ist nicht mehr möglich.',
+        );
+        expect(apiDownload).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('ea-monthly-signature-success')).not.toBeInTheDocument();
     });
 
     it('shows every missing receipt of a 422 month report download in the dialog', async () => {
@@ -340,6 +395,8 @@ describe('EaMonthlySignatureUploadDialog — Berichtigung mode (D-136)', () => {
 
         expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/documents/42/download');
         expect(apiDownload).not.toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
+        // D-136: die Berichtigung wurde beim Öffnen serverseitig vorbereitet.
+        expect(prepareEaClosing).not.toHaveBeenCalled();
         expect(click).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent(
             'Die Berichtigung wurde heruntergeladen.',

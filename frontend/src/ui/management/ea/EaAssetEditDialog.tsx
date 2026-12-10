@@ -309,7 +309,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     <label className="form-control">
                         <span className="label-text"><Trans>Belegnummer</Trans></span>
                         <input type="text" className="input input-bordered bg-base-200 text-base-content/60 cursor-not-allowed"
-                            value={asset.invoice_no} readOnly aria-readonly="true"
+                            value={asset.invoice_no ?? ''} placeholder={t`noch keine Belegnummer`} readOnly aria-readonly="true"
                             aria-label={t`Belegnummer`} data-testid="ea-asset-belegnummer" />
                         <span className="text-xs opacity-70 mt-1">
                             <Trans>Die Belegnummer wird vom Server vergeben und kann nicht geändert werden.</Trans>

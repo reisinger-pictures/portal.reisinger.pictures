@@ -92,7 +92,8 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $this->assertSame(79999, (int) $row->depreciation_cents);
         $this->assertSame(1, (int) $row->book_value_cents);
         $this->assertSame(0, (int) $row->nutzungseinlage_beleg_cents);
-        $this->assertNotNull($row->nutzungseinlage_beleg_no);
+        // #383/#384: genau 0 % bleibt auch nach Carry-over und Vorbereitung ohne Nummer.
+        $this->assertNull($row->nutzungseinlage_beleg_no);
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])

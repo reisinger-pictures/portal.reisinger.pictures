@@ -13,8 +13,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * the tab switch records whether the empty-state copy ever entered the DOM
  * during the real navigation. Added nodes are inspected, so even a state
  * that is removed again in the same React commit sequence is caught. All
- * Playwright assertions stay scoped to <main> and the private panel (D-10)
- * and follow the viewport's markup (table from md, cards below).
+ * Playwright assertions stay scoped to <main> and the private panel (D-10);
+ * since #387 the card is the only markup at every viewport.
  */
 declare global {
     interface Window {
@@ -113,7 +113,7 @@ test.describe('EAR Nutzungseinlagen — kein leerer Zwischenzustand (#202)', () 
 
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
             for (const name of names) {
-                const asset = panel.locator('article:visible, tr:visible')
+                const asset = panel.locator('article:visible')
                     .filter({hasText: name}).first();
                 await expect(asset).toBeVisible({timeout: 20_000});
             }

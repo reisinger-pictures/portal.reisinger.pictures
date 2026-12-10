@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
-use App\Http\Controllers\Ea\EaInterneAusgabeController;
+use App\Enums\Brand;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaNutzungseinlageBelegService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
+use App\Values\BrandConfig;
 use Illuminate\Support\Facades\Storage;
-use ReflectionMethod;
 
 /**
  * Portal #31 — Interne Ausgabe als Ausgabe mit Journal-Fallback 9230.
@@ -176,9 +177,11 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
     }
 
     /**
-     * F10: der Interne Ausgabe ist ein echter, verschlüsselter Beleg. Die
-     * Buchung trägt die generierte Belegnummer, der Beleg dieselbe Nummer im
-     * selben Brand/Jahr/Monat — und der #91-Gate gibt Signatur und PDF frei.
+     * F10/#384: der Interne Ausgabe ist ein echter, verschlüsselter Beleg,
+     * entsteht aber ohne Nummer; erst die Abschlussvorbereitung vergibt
+     * `IA-2026-001`, setzt beide `receipt_no` und verschiebt die Datei auf
+     * den nummernbasierten Pfad. Der Download danach liefert die PDF
+     * (der Chiffre-Kontext hängt nicht am Pfad).
      */
     public function test_store_persists_an_encrypted_document_that_unlocks_the_month(): void
     {
@@ -190,20 +193,34 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
         $response->assertCreated();
 
         $entryId = (int) $response->json('entry.id');
-        $receiptNo = $response->json('entry.receipt_no');
-        $this->assertIsString($receiptNo);
-        $this->assertSame('IA-2026-001', $receiptNo);
+        $this->assertNull($response->json('entry.receipt_no'));
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026,
+        ]);
 
         $document = $response->json('document');
         $this->assertIsArray($document);
         $this->assertArrayNotHasKey('storage_path', $document);
         $this->assertArrayNotHasKey('path', $document);
-        $this->assertSame($receiptNo, $document['receipt_no']);
+        $this->assertNull($document['receipt_no']);
         $this->assertSame(2026, $document['year']);
         $this->assertSame(5, $document['month']);
         $this->assertSame('application/pdf', $document['mime_type']);
         $this->assertSame('uploaded', $document['status']);
 
+        // Vor der Vorbereitung: ID-Pfad, verschlüsselter Envelope.
+        $stored = EaDocument::forCurrentBrand()->findOrFail($document['id']);
+        $this->assertSame('ea/'.BrandRegistry::currentId().'/eigenbeleg/ia-'.$entryId.'.pdf', $stored->storage_path);
+        Storage::disk('local')->assertExists($stored->storage_path);
+        $raw = Storage::disk('local')->get($stored->storage_path);
+        $this->assertIsString($raw);
+        $this->assertStringNotContainsString('%PDF', $raw);
+
+        $prepared = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5]);
+        $prepared->assertOk()->assertJsonPath('prepared.ia', 1);
+
+        $receiptNo = 'IA-2026-001';
         $this->assertDatabaseHas('ea_entries', [
             'id' => $entryId,
             'brand' => BrandRegistry::currentId(),
@@ -215,21 +232,25 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
             'year' => 2026,
             'month' => 5,
             'receipt_no' => $receiptNo,
+            'storage_path' => 'ea/'.BrandRegistry::currentId().'/eigenbeleg/'.$receiptNo.'.pdf',
         ]);
 
-        // Die Datei liegt als gebundener Chiffre-Envelope, nicht als PDF.
-        $stored = EaDocument::forCurrentBrand()->findOrFail($document['id']);
-        Storage::disk('local')->assertExists($stored->storage_path);
-        $raw = Storage::disk('local')->get($stored->storage_path);
-        $this->assertIsString($raw);
-        $this->assertStringNotContainsString('%PDF', $raw);
-
+        // Die Datei wurde verschoben, nicht kopiert, und bleibt lesbar.
+        $moved = EaDocument::forCurrentBrand()->findOrFail($document['id']);
+        Storage::disk('local')->assertMissing($stored->storage_path);
+        Storage::disk('local')->assertExists($moved->storage_path);
         $plain = app(BoundFileEncryption::class)->read(
-            $stored->storage_path,
+            $moved->storage_path,
             BrandRegistry::currentId(),
-            (string) $stored->id,
+            (string) $moved->id,
         );
         $this->assertStringStartsWith('%PDF', $plain);
+
+        // Beleg-Download nach der Vorbereitung liefert die PDF.
+        $download = $this->withHeaders($this->bearer($token))
+            ->get('/api/management/ea/documents/'.$document['id'].'/download');
+        $download->assertOk();
+        $this->assertStringStartsWith('%PDF', $download->streamedContent());
 
         $this->assertDatabaseHas('ea_audit_logs', [
             'action' => 'created', 'subject_type' => 'ea_entry', 'subject_id' => $entryId,
@@ -238,6 +259,18 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
             'action' => 'interne_ausgabe_created',
             'subject_type' => 'ea_document',
             'subject_id' => $document['id'],
+        ]);
+        $this->assertDatabaseHas('ea_audit_logs', [
+            'action' => 'receipt_number_assigned', 'subject_type' => 'ea_entry', 'subject_id' => $entryId,
+        ]);
+
+        // Zweite Vorbereitung vor der Signatur: idempotent, kein
+        // Zählerverbrauch (nach der Signatur würde der Sperr-Guard ablehnen).
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5])
+            ->assertOk()->assertJsonPath('prepared.ia', 0);
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026, 'current_value' => 1,
         ]);
 
         // #91: Signatur und Monatsbericht sind jetzt möglich.
@@ -293,21 +326,30 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
         ])->assertCreated();
 
         $assetNumber = EaAssetYear::forCurrentBrand()->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no;
-        $this->assertSame('NE-2026-001', $assetNumber);
+        // #384: das Anlagegut entsteht ohne Nummer; die Vorbereitung vergibt sie.
+        $this->assertNull($assetNumber);
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepare(2026)['ne']);
+        $this->assertSame('NE-2026-001', EaAssetYear::forCurrentBrand()->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no);
 
-        $month = $this->withHeaders($this->bearer($token))
+        $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/interne-ausgaben', $this->monthPayload())
             ->assertCreated()
-            ->json('entry.receipt_no');
+            ->assertJsonPath('entry.receipt_no', null);
 
-        $this->assertSame('IA-2026-001', $month);
-        $this->assertSame($month, EaDocument::forCurrentBrand()->where('year', 2026)->firstOrFail()->receipt_no);
+        // #384: beide Serien vergibt erst die Abschlussvorbereitung.
+        $prepared = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026]);
+        $prepared->assertOk()
+            ->assertJsonPath('prepared.ne', 0)
+            ->assertJsonPath('prepared.ia', 1);
+
+        $this->assertSame('IA-2026-001', EaDocument::forCurrentBrand()->where('year', 2026)->firstOrFail()->receipt_no);
         $this->assertDatabaseHas('ea_number_sequences', [
             'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026, 'current_value' => 1,
         ]);
     }
 
-    /** #267: mit dem Jahr beginnt ein neuer Zähler bei 001. */
+    /** #267/#384: mit dem Jahr beginnt ein neuer Zähler bei 001 — in der Vorbereitung. */
     public function test_a_new_year_starts_again_at_one(): void
     {
         $token = $this->tokenFor();
@@ -316,8 +358,17 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
             $this->withHeaders($this->bearer($token))
                 ->postJson('/api/management/ea/interne-ausgaben', array_merge($this->monthPayload(), ['year' => $year]))
                 ->assertCreated()
-                ->assertJsonPath('entry.receipt_no', $expected);
+                ->assertJsonPath('entry.receipt_no', null);
+            $this->assertDatabaseMissing('ea_number_sequences', [
+                'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => $year,
+            ]);
 
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/closing-preparation', ['year' => $year, 'month' => 5])
+                ->assertOk()->assertJsonPath('prepared.ia', 1);
+
+            $this->assertSame($expected, EaEntry::forCurrentBrand()
+                ->where('year', $year)->firstOrFail()->receipt_no);
             $this->assertDatabaseHas('ea_number_sequences', [
                 'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => $year, 'current_value' => 1,
             ]);
@@ -354,14 +405,27 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
                 'private_use_percent' => 70,
             ]);
 
-            $this->assertSame('NE-2026-001', $service->createForYear($asset, $year)['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
+            // #384: createForYear schreibt nur den Beleg; die Nummer vergibt
+            // ausschließlich der Allokator — je Marke isoliert in ihrem Kontext.
+            $this->assertNull($service->createForYear($asset, $year)['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
+            $this->assertDatabaseMissing('ea_number_sequences', [
+                'brand' => $brand, 'circle' => 'ne', 'year' => 2026,
+            ]);
+            BrandRegistry::set($brand === 'srp'
+                ? new BrandConfig('srp', 'SRP', 'rp', 'SRP', null, null)
+                : Brand::B2B);
+            try {
+                $this->assertSame('NE-2026-001', $service->allocateForYear($asset, $year));
+            } finally {
+                BrandRegistry::set(Brand::B2B);
+            }
             $this->assertDatabaseHas('ea_number_sequences', [
                 'brand' => $brand, 'circle' => 'ne', 'year' => 2026, 'current_value' => 1,
             ]);
         }
     }
 
-    /** #267: eine vorhandene Nummer wird übernommen, ohne einen Zähler zu verbrauchen. */
+    /** #267/#384: eine vorhandene Nummer bleibt byte-identisch und verbraucht keinen Zähler. */
     public function test_an_existing_receipt_number_is_reused_without_consuming_a_number(): void
     {
         $this->tokenFor();
@@ -371,18 +435,32 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
             'month' => 5,
             'day' => 12,
             'direction' => 'expense',
-            'kind_type' => 'Software',
-            'category' => 'Software',
+            'kind_type' => 'Interne Ausgabe',
+            'category' => 'Interne Ausgabe',
             'description' => 'Software-Abo',
             'business_share' => 100,
             'amount_cents' => 1990,
             'business_amount_cents' => 1990,
             'receipt_no' => 'EB-2026-05-17',
         ]);
+        $document = EaDocument::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'EB-2026-05-17',
+            'original_name' => 'Eigenbeleg-05-2026.pdf',
+            'storage_path' => 'ea/'.BrandRegistry::currentId().'/eigenbeleg/EB-2026-05-17.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 10,
+            'sha256' => hash('sha256', 'alt'),
+            'status' => 'uploaded',
+        ]);
 
-        $receiptNumber = new ReflectionMethod(EaInterneAusgabeController::class, 'receiptNumber');
+        $this->assertSame(0, app(EaClosingPreparationService::class)->prepare(2026, 5)['ia']);
 
-        $this->assertSame('EB-2026-05-17', $receiptNumber->invoke(app(EaInterneAusgabeController::class), $entry));
+        $this->assertSame('EB-2026-05-17', $entry->fresh()->receipt_no);
+        $this->assertSame('EB-2026-05-17', $document->fresh()->receipt_no);
+        $this->assertSame('ea/'.BrandRegistry::currentId().'/eigenbeleg/EB-2026-05-17.pdf', $document->fresh()->storage_path);
         $this->assertDatabaseMissing('ea_number_sequences', [
             'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026,
         ]);

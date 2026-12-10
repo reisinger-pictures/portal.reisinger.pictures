@@ -10,10 +10,13 @@ use App\Models\EaInvoicePreparation;
 use App\Services\Ea\EaInvoicePreparationService;
 use App\Support\BrandRegistry;
 use App\Values\BrandConfig;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
-/** Portal #87: vorbereitete Rechnungen sind sichtbar, aber erst mit Zahlung gebucht. */
+/**
+ * Portal #87/#384: vorbereitete Rechnungen sind sichtbar, aber erst mit
+ * Zahlung gebucht. Sie entstehen ohne Nummer (`R-…` vergibt die
+ * Abschlussvorbereitung); ein mitgelieferter Wert wird verworfen.
+ */
 class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
 {
     private const URL = '/api/management/ea/invoice-preparations';
@@ -56,18 +59,23 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->postJson(self::URL, $this->payload())
             ->assertCreated();
 
-        $response->assertJsonPath('preparation.invoice_number', self::INVOICE)
+        // #384: die mitgelieferte Nummer wird verworfen; die Vorbereitung
+        // entsteht ohne Nummer und ohne Zählerverbrauch.
+        $response->assertJsonPath('preparation.invoice_number', null)
             ->assertJsonPath('preparation.amount_cents', 11900)
             ->assertJsonPath('preparation.paid_at', null);
 
         $this->assertDatabaseHas('ea_invoice_preparations', [
             'brand' => 'rp',
-            'invoice_number' => self::INVOICE,
             'year' => 2026,
             'month' => 5,
             'day' => 4,
             'amount_cents' => 11900,
             'paid_at' => null,
+        ]);
+        $this->assertNull(EaInvoicePreparation::forCurrentBrand()->firstOrFail()->invoice_number);
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
         ]);
     }
 
@@ -79,17 +87,32 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         app(EaInvoicePreparationService::class)->create($this->payload(['amount_cents' => 0]));
     }
 
-    public function test_duplicate_invoice_number_in_the_same_brand_is_rejected_with_422(): void
+    public function test_two_preparations_with_the_same_supplied_number_coexist_without_a_number(): void
     {
         $token = $this->tokenFor();
-        $this->createPreparation($token);
+        $first = $this->createPreparation($token);
+        $second = $this->createPreparation($token);
+
+        // #384: beide entstehen ohne Nummer (mehrere NULL im Unique-Index);
+        // die Vorbereitung vergibt unterscheidbare Seriennummern.
+        $this->assertNull(EaInvoicePreparation::findOrFail($first)->invoice_number);
+        $this->assertNull(EaInvoicePreparation::findOrFail($second)->invoice_number);
+        $this->assertDatabaseCount('ea_invoice_preparations', 2);
 
         $this->withHeaders($this->bearer($token))
-            ->postJson(self::URL, $this->payload())
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Für diese Rechnungsnummer existiert bereits eine Rechnungsvorbereitung.');
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 2);
 
-        $this->assertDatabaseCount('ea_invoice_preparations', 1);
+        $this->assertSame('R-2026-001', EaInvoicePreparation::findOrFail($first)->invoice_number);
+        $this->assertSame('R-2026-002', EaInvoicePreparation::findOrFail($second)->invoice_number);
+
+        // Zweite Vorbereitung: idempotent, kein Zählerverbrauch.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 0);
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 2,
+        ]);
     }
 
     public function test_mark_paid_creates_exactly_one_income_entry_with_the_invoice_number_as_receipt(): void
@@ -101,14 +124,15 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
             ->assertOk();
 
-        $response->assertJsonPath('entry.receipt_no', self::INVOICE)
+        // #384: Buchung ohne Nummer, stabiler Schlüssel aus der Vorbereitungs-ID.
+        $response->assertJsonPath('entry.receipt_no', null)
             ->assertJsonPath('entry.direction', 'income')
             ->assertJsonPath('entry.amount_cents', 11900)
-            ->assertJsonPath('entry.external_id', 'invoice:'.self::INVOICE);
+            ->assertJsonPath('entry.external_id', 'invoice-preparation:'.$id);
         $this->assertNotNull($response->json('preparation.paid_at'));
         $this->assertDatabaseCount('ea_entries', 1);
-        // #118: die übernommene Rechnung trägt eine Beschreibung aus der Nr.
-        $this->assertSame('Rechnung '.self::INVOICE, EaEntry::findOrFail($response->json('entry.id'))->description);
+        $entryId = (int) $response->json('entry.id');
+        $this->assertSame('Rechnung', EaEntry::findOrFail($entryId)->description);
 
         $this->assertDatabaseHas('ea_entries', [
             'brand' => 'rp',
@@ -118,36 +142,45 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             'direction' => 'income',
             'amount_cents' => 11900,
             'business_amount_cents' => 11900,
-            'receipt_no' => self::INVOICE,
-            'external_id' => 'invoice:'.self::INVOICE,
+            'external_id' => 'invoice-preparation:'.$id,
         ]);
-        $this->assertDatabaseHas('ea_invoice_preparations', [
-            'id' => $id,
-            'invoice_number' => self::INVOICE,
-        ]);
+        $this->assertNull(EaInvoicePreparation::findOrFail($id)->invoice_number);
+
+        // Die Abschlussvorbereitung zieht die `R-`Nummer an beiden Zeilen nach.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+
+        $this->assertSame('R-2026-001', EaInvoicePreparation::findOrFail($id)->invoice_number);
+        $entry = EaEntry::findOrFail($entryId);
+        $this->assertSame('R-2026-001', $entry->receipt_no);
+        $this->assertSame('invoice-preparation:'.$id, $entry->external_id);
     }
 
-    public function test_mark_paid_books_a_manual_invoice_number_without_the_p_prefix(): void
+    public function test_mark_paid_books_a_manual_invoice_without_a_number(): void
     {
-        // Portal #87: die vorbereitete Rechnung trägt die Nummer des Menschen.
-        // Das P-Präfix unterscheidet nur bei Snapshot-Quellen Rechnung,
-        // Lieferschein und Angebot; ein anderes Präfix darf die Zahlung nicht
-        // stillschweigend ungebucht lassen.
+        // Portal #87/#384: eine manuell vorbereitete Rechnung wird auch ohne
+        // Nummer gebucht — ein mitgeliefertes Fremdpräfix (`RE-…`) wird beim
+        // Anlegen verworfen und die Zahlung nie stillschweigend ungebucht
+        // gelassen. Die `R-`Nummer zieht die Vorbereitung nach.
         $token = $this->tokenFor();
-        $invoice = 'RE-2026-0815';
-        $id = $this->createPreparation($token, ['invoice_number' => $invoice]);
+        $id = $this->createPreparation($token, ['invoice_number' => 'RE-2026-0815']);
 
         $this->withHeaders($this->bearer($token))
             ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
             ->assertOk()
-            ->assertJsonPath('entry.receipt_no', $invoice)
-            ->assertJsonPath('entry.external_id', 'invoice:'.$invoice)
+            ->assertJsonPath('entry.receipt_no', null)
+            ->assertJsonPath('entry.external_id', 'invoice-preparation:'.$id)
             ->assertJsonPath('entry.amount_cents', 11900);
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
 
         $this->assertDatabaseHas('ea_entries', [
             'brand' => 'rp',
-            'receipt_no' => $invoice,
-            'external_id' => 'invoice:'.$invoice,
+            'receipt_no' => 'R-2026-001',
+            'external_id' => 'invoice-preparation:'.$id,
             'direction' => 'income',
         ]);
     }
@@ -227,7 +260,8 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->bearer($token))
             ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
             ->assertOk()
-            ->assertJsonPath('entry.receipt_no', self::INVOICE);
+            ->assertJsonPath('entry.receipt_no', null)
+            ->assertJsonPath('entry.external_id', 'invoice-preparation:'.$id);
 
         $this->assertSame(1, EaEntry::query()->count());
         $this->assertNotNull(EaInvoicePreparation::findOrFail($id)->paid_at);
@@ -248,9 +282,12 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->assertOk()
             ->json('entries');
 
-        $entry = collect($entries)->firstWhere('receipt_no', self::INVOICE);
+        $entry = collect($entries)->firstWhere('external_id', 'invoice-preparation:'.$id);
         $this->assertNotNull($entry);
-        $this->assertSame('Rechnung '.self::INVOICE, $entry['description']);
+        // #384: die Buchung entsteht ohne Nummer; die Beschreibung ist die
+        // neutrale Form, die Nummer zieht die Vorbereitung an `receipt_no`.
+        $this->assertNull($entry['receipt_no']);
+        $this->assertSame('Rechnung', $entry['description']);
         $this->assertSame('Rechnung', $entry['category']);
 
         $failed = array_column(array_filter(
@@ -261,39 +298,31 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         $this->assertNotContains('CATEGORY', $failed);
     }
 
-    public function test_a_duplicate_that_bypasses_the_lookup_is_answered_with_the_same_422_instead_of_a_500(): void
+    public function test_an_existing_number_stays_byte_identical_and_raises_the_floor(): void
     {
         $token = $this->tokenFor();
-        $dispatcher = EaInvoicePreparation::getEventDispatcher();
+        // Altbestand (vor #384 angelegt): die Nummer bleibt unverändert und
+        // hebt den Zähler über `raiseTo`, statt selbst eine neue zu erhalten.
+        $legacy = EaInvoicePreparation::create([
+            'brand' => 'rp',
+            'invoice_number' => 'R-2026-347',
+            'year' => 2026,
+            'month' => 5,
+            'day' => 1,
+            'amount_cents' => 5000,
+        ]);
+        $id = $this->createPreparation($token);
+        $this->assertNull(EaInvoicePreparation::findOrFail($id)->invoice_number);
 
-        // Der Vorab-Check ist bestanden; erst unmittelbar vor dem INSERT legt
-        // ein konkurrierender Request dieselbe Nummer an. Den Wettlauf stellt
-        // der `creating`-Listener deterministisch nach — der Unique-Index
-        // entscheidet, nicht die Abfrage.
-        $dispatcher->listen(
-            'eloquent.creating: '.EaInvoicePreparation::class,
-            static function (): void {
-                DB::table('ea_invoice_preparations')->insert([
-                    'brand' => 'rp',
-                    'invoice_number' => self::INVOICE,
-                    'year' => 2026,
-                    'month' => 5,
-                    'day' => 4,
-                    'amount_cents' => 9900,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            },
-        );
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
 
-        try {
-            $this->withHeaders($this->bearer($token))
-                ->postJson(self::URL, $this->payload())
-                ->assertUnprocessable()
-                ->assertJsonPath('message', EaInvoicePreparationService::DUPLICATE_MESSAGE);
-        } finally {
-            $dispatcher->forget('eloquent.creating: '.EaInvoicePreparation::class);
-        }
+        $this->assertSame('R-2026-347', $legacy->fresh()->invoice_number);
+        $this->assertSame('R-2026-348', EaInvoicePreparation::findOrFail($id)->invoice_number);
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 348,
+        ]);
     }
 
     public function test_foreign_brand_preparation_is_not_visible_and_not_addressable(): void
@@ -362,7 +391,20 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             $saved = $this->withHeaders($this->bearer($token))
                 ->postJson(self::URL, $this->payload(['invoice_number' => null]))
                 ->assertCreated();
-            $this->assertSame('R-2026-001', $saved->json('preparation.invoice_number'));
+            // #384: Vorschau bleibt `R-2026-001`, die Zeile entsteht ohne
+            // Nummer; erst die Vorbereitung vergibt sie im `rp`-Kreis.
+            $this->assertNull($saved->json('preparation.invoice_number'));
+            $this->assertDatabaseMissing('ea_number_sequences', [
+                'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+            ]);
+            $this->assertDatabaseMissing('ea_number_sequences', [
+                'brand' => self::OTHER_BRAND, 'circle' => 'r', 'year' => 2026,
+            ]);
+
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+                ->assertOk()->assertJsonPath('prepared.r', 1);
+            $this->assertSame('R-2026-001', EaInvoicePreparation::findOrFail((int) $saved->json('preparation.id'))->invoice_number);
             $this->assertDatabaseHas('ea_number_sequences', [
                 'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 1,
             ]);
@@ -392,26 +434,33 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
     public function test_next_number_skips_a_number_held_by_a_trashed_preparation(): void
     {
         $token = $this->tokenFor();
+        // Altbestand mit Nummer, dann gelöscht: die Nummer hält den
+        // Unique-Index bis zum Purge, Vorschau und Vorbereitung überspringen sie.
+        $legacy = EaInvoicePreparation::create([
+            'brand' => 'rp',
+            'invoice_number' => 'R-2026-001',
+            'year' => 2026,
+            'month' => 5,
+            'day' => 4,
+            'amount_cents' => 9900,
+        ]);
+        $legacy->delete();
+        $this->assertSoftDeleted('ea_invoice_preparations', ['id' => $legacy->id]);
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-002');
+
         $created = $this->withHeaders($this->bearer($token))
             ->postJson(self::URL, $this->payload(['invoice_number' => null]))
             ->assertCreated();
-        $id = $created->json('preparation.id');
-        $number = (string) $created->json('preparation.invoice_number');
+        $this->assertNull($created->json('preparation.invoice_number'));
 
         $this->withHeaders($this->bearer($token))
-            ->deleteJson(self::URL."/{$id}")
-            ->assertOk();
-        $this->assertSoftDeleted('ea_invoice_preparations', ['id' => $id]);
-
-        $next = $this->withHeaders($this->bearer($token))
-            ->getJson(self::URL.'/next-number?year=2026')
-            ->assertOk();
-        $this->assertNotSame($number, $next->json('invoice_number'));
-
-        // The assigned number must be saveable despite the trashed row.
-        $this->withHeaders($this->bearer($token))
-            ->postJson(self::URL, $this->payload(['invoice_number' => null]))
-            ->assertCreated();
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+        $this->assertSame('R-2026-002', EaInvoicePreparation::findOrFail((int) $created->json('preparation.id'))->invoice_number);
     }
 
     /** #265: die Vorschau liest nur und setzt beim Altbestand am Maximum an. */
@@ -496,7 +545,7 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         ]);
     }
 
-    public function test_create_without_number_assigns_the_previewed_number_and_advances_the_counter(): void
+    public function test_create_without_number_assigns_no_number_until_the_preparation(): void
     {
         $token = $this->tokenFor();
         $preview = $this->withHeaders($this->bearer($token))
@@ -505,15 +554,23 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->json('invoice_number');
         $this->assertSame('R-2026-001', $preview);
 
+        // #384: Anlegen reserviert und vergibt nichts; die Vorschau bleibt gleich.
         $response = $this->withHeaders($this->bearer($token))
             ->postJson(self::URL, $this->payload(['invoice_number' => null]))
             ->assertCreated();
-        $this->assertSame($preview, $response->json('preparation.invoice_number'));
-        $this->assertDatabaseHas('ea_invoice_preparations', [
-            'id' => $response->json('preparation.id'),
-            'brand' => 'rp',
-            'invoice_number' => 'R-2026-001',
+        $this->assertNull($response->json('preparation.invoice_number'));
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
         ]);
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-001');
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+        $this->assertSame('R-2026-001', EaInvoicePreparation::findOrFail((int) $response->json('preparation.id'))->invoice_number);
         $this->assertDatabaseHas('ea_number_sequences', [
             'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 1,
         ]);
@@ -526,10 +583,15 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         $second = $this->withHeaders($this->bearer($token))
             ->postJson(self::URL, $this->payload(['invoice_number' => '']))
             ->assertCreated();
-        $this->assertSame('R-2026-002', $second->json('preparation.invoice_number'));
+        $this->assertNull($second->json('preparation.invoice_number'));
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+        $this->assertSame('R-2026-002', EaInvoicePreparation::findOrFail((int) $second->json('preparation.id'))->invoice_number);
     }
 
-    public function test_a_previewed_number_sent_on_save_is_kept_and_raises_the_counter(): void
+    public function test_a_previewed_number_sent_on_save_is_discarded_until_the_preparation(): void
     {
         EaInvoicePreparation::create([
             'brand' => 'rp',
@@ -546,10 +608,20 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->json('invoice_number');
         $this->assertSame('R-2026-348', $preview);
 
+        // #384: auch die mitgesendete Vorschau-Nummer wird beim Anlegen
+        // verworfen; die Vorbereitung vergibt sie (mit Floor 347) neu.
         $response = $this->withHeaders($this->bearer($token))
             ->postJson(self::URL, $this->payload(['invoice_number' => $preview]))
             ->assertCreated();
-        $this->assertSame('R-2026-348', $response->json('preparation.invoice_number'));
+        $this->assertNull($response->json('preparation.invoice_number'));
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+        $this->assertSame('R-2026-348', EaInvoicePreparation::findOrFail((int) $response->json('preparation.id'))->invoice_number);
         $this->assertDatabaseHas('ea_number_sequences', [
             'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 348,
         ]);
@@ -559,15 +631,16 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->assertOk()
             ->assertJsonPath('invoice_number', 'R-2026-349');
 
-        // Ein fremdes Präfix bleibt eine gültige Bestandsnummer, zählt aber
-        // nicht in den `r`-Kreis (Bestandsschutz, kein Backfill).
-        $this->withHeaders($this->bearer($token))
+        // Ein fremdes Präfix zählt nicht in den `r`-Kreis: die Zeile entsteht
+        // ohne Nummer und erhält in der Vorbereitung die nächste Seriennummer.
+        $foreign = $this->withHeaders($this->bearer($token))
             ->postJson(self::URL, $this->payload(['invoice_number' => 'RE-2026-0815']))
             ->assertCreated();
+        $this->assertNull($foreign->json('preparation.invoice_number'));
         $this->withHeaders($this->bearer($token))
-            ->getJson(self::URL.'/next-number?year=2026')
-            ->assertOk()
-            ->assertJsonPath('invoice_number', 'R-2026-349');
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+        $this->assertSame('R-2026-349', EaInvoicePreparation::findOrFail((int) $foreign->json('preparation.id'))->invoice_number);
     }
 
     public function test_the_number_year_follows_the_invoice_date_and_not_the_panel_year(): void
@@ -582,7 +655,19 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
                 'day' => 2,
             ]))
             ->assertCreated();
-        $this->assertSame('R-2027-001', $response->json('preparation.invoice_number'));
+        $this->assertNull($response->json('preparation.invoice_number'));
+
+        // Die Vorschau folgt weiter dem Rechnungsjahr; die Vergabe von
+        // `R-2027-001` erfolgt erst in der Vorbereitung dieses Jahrs.
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2027')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2027-001');
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2027])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+        $this->assertSame('R-2027-001', EaInvoicePreparation::findOrFail((int) $response->json('preparation.id'))->invoice_number);
 
         $this->withHeaders($this->bearer($token))
             ->getJson(self::URL.'/next-number?year=2027')
@@ -594,27 +679,26 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('invoice_number', 'R-2026-001');
     }
 
-    public function test_a_duplicate_previewed_number_keeps_answering_422_without_consuming_a_number(): void
+    public function test_the_same_previewed_number_sent_twice_gets_distinct_series_numbers(): void
     {
         $token = $this->tokenFor();
         $preview = $this->withHeaders($this->bearer($token))
             ->getJson(self::URL.'/next-number?year=2026')
             ->assertOk()
             ->json('invoice_number');
-        $this->createPreparation($token, ['invoice_number' => $preview]);
+        $first = $this->createPreparation($token, ['invoice_number' => $preview]);
+        $second = $this->createPreparation($token, ['invoice_number' => $preview]);
 
+        // #384: kein 422 mehr — beide Zeilen entstehen ohne Nummer und die
+        // Vorbereitung vergibt unterscheidbare Nummern.
+        $this->assertDatabaseCount('ea_invoice_preparations', 2);
         $this->withHeaders($this->bearer($token))
-            ->postJson(self::URL, $this->payload(['invoice_number' => $preview]))
-            ->assertUnprocessable()
-            ->assertJsonPath('message', EaInvoicePreparationService::DUPLICATE_MESSAGE);
-
-        $this->withHeaders($this->bearer($token))
-            ->getJson(self::URL.'/next-number?year=2026')
-            ->assertOk()
-            ->assertJsonPath('invoice_number', 'R-2026-002');
-        $this->assertDatabaseCount('ea_invoice_preparations', 1);
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 2);
+        $this->assertSame('R-2026-001', EaInvoicePreparation::findOrFail($first)->invoice_number);
+        $this->assertSame('R-2026-002', EaInvoicePreparation::findOrFail($second)->invoice_number);
         $this->assertDatabaseHas('ea_number_sequences', [
-            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 1,
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 2,
         ]);
     }
 
@@ -623,14 +707,32 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
         $overLong = 'R-2026-'.str_repeat('9', 50);
 
-        // Die Nummer ist als Freitext zulässig (max. 64 Zeichen), darf aber
-        // weder den Zähler noch den Startwert der Reihe verschieben.
+        // Altbestand mit einer absurd langen Ziffernkette: die Nummer ist
+        // als Freitext zulässig (max. 64 Zeichen), darf aber weder den
+        // Zähler noch den Startwert der Reihe verschieben.
+        EaInvoicePreparation::create([
+            'brand' => 'rp',
+            'invoice_number' => $overLong,
+            'year' => 2026,
+            'month' => 5,
+            'day' => 4,
+            'amount_cents' => 5000,
+        ]);
         $this->createPreparation($token, ['invoice_number' => $overLong]);
 
         $this->withHeaders($this->bearer($token))
             ->getJson(self::URL.'/next-number?year=2026')
             ->assertOk()
             ->assertJsonPath('invoice_number', 'R-2026-001');
+
+        // Auch die Vorbereitung überspringt die überlange Kette nicht als
+        // Serienglied: die neue Zeile erhält die erste echte Nummer.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()->assertJsonPath('prepared.r', 1);
+        $numbers = EaInvoicePreparation::forCurrentBrand()->orderBy('id')
+            ->pluck('invoice_number')->all();
+        $this->assertSame([$overLong, 'R-2026-001'], $numbers);
     }
 
     public function test_a_failed_save_does_not_reserve_the_previewed_number(): void

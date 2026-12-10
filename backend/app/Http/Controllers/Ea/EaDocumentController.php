@@ -12,6 +12,7 @@ use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaCorrectionAuditService;
 use App\Services\Ea\EaDocumentOcrService;
 use App\Services\Ea\EaDocumentPositionService;
@@ -104,6 +105,7 @@ class EaDocumentController extends Controller
         private readonly EaCorrectionAuditService $correctionAudit = new EaCorrectionAuditService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
         private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
+        private readonly EaClosingPreparationService $closingPreparation = new EaClosingPreparationService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -450,6 +452,12 @@ class EaDocumentController extends Controller
                 ], 422);
             }
         }
+
+        // #384-B2: dieses POST vergibt vor dem Rendern die fehlenden
+        // `NEÄ`-Nummern über den gesonderten Berichtigungs-Haken (nicht über
+        // `prepare()` — dessen Sperr-Guard den signierten Zielmonat zu Recht
+        // ablehnt, den die Berichtigung aber gerade behandelt).
+        $this->closingPreparation->prepareForCorrection($year);
 
         $pdfBytes = $this->correctionPdf($kind, $year, $month, $report, $changes);
         $brand = BrandRegistry::currentId();

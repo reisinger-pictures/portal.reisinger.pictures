@@ -1,11 +1,15 @@
-import type { ReactNode } from 'react';
+import {useState, type ReactNode} from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { formatEuro } from '../../../logic/formatCurrency';
+import {apiDownload} from '../../../api';
+import {monthPdfFailure} from '../../../logic/eaMonthlySignatureUpload';
+import {formatEuro} from '../../../logic/formatCurrency';
+import {saveDownloadedFile} from '../../../logic/saveDownloadedFile';
 import {
     EUR_MONTHS as MONTHS,
     eaExportYearUrl,
     eaPdfAnnualUrl,
+    prepareEaClosing,
     useEaAnalytics,
     type EaAnalyticsRow,
 } from '../../../logic/useEa';
@@ -64,6 +68,8 @@ function MarginTable({heading, rows}: TableProps) {
 
 export default function EaAnalyticsPanel({year}: Props) {
     const analytics = useEaAnalytics(year);
+    const [isPreparingAnnual, setIsPreparingAnnual] = useState(false);
+    const [annualError, setAnnualError] = useState<string | null>(null);
 
     if (analytics.isLoading) {
         return (
@@ -99,6 +105,25 @@ export default function EaAnalyticsPanel({year}: Props) {
         (month) => month.income_cents !== 0 || month.expense_cents !== 0 || month.profit_cents !== 0,
     );
 
+    /** #384: Vorbereitung und Download laufen nur aus diesem Klick, nie beim Rendern. */
+    const downloadAnnual = async () => {
+        if (isPreparingAnnual) return;
+        setIsPreparingAnnual(true);
+        setAnnualError(null);
+        try {
+            await prepareEaClosing(year);
+            const {blob, filename} = await apiDownload(eaPdfAnnualUrl(year));
+            saveDownloadedFile(blob, filename, `Jahresbericht-${year}.pdf`);
+        } catch (cause) {
+            setAnnualError(monthPdfFailure(
+                cause,
+                t`Die Jahresübersicht konnte nicht heruntergeladen werden.`,
+            ).message);
+        } finally {
+            setIsPreparingAnnual(false);
+        }
+    };
+
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
             <div className="card-body p-6">
@@ -107,9 +132,13 @@ export default function EaAnalyticsPanel({year}: Props) {
                     <Trans>Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet.</Trans>
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <a href={eaPdfAnnualUrl(year)} className="btn btn-outline btn-sm">
+                    <button type="button" className="btn btn-outline btn-sm"
+                            data-testid="ea-pdf-annual"
+                            aria-busy={isPreparingAnnual}
+                            disabled={isPreparingAnnual}
+                            onClick={() => void downloadAnnual()}>
                         <Trans>Jahresübersicht als PDF</Trans>
-                    </a>
+                    </button>
                     <a href={eaExportYearUrl(year, 'signed')}
                        className="btn btn-outline btn-sm"
                        data-testid="ea-export-year-signed"
@@ -123,6 +152,17 @@ export default function EaAnalyticsPanel({year}: Props) {
                         <Trans>Alles als ZIP herunterladen</Trans>
                     </a>
                 </div>
+                {isPreparingAnnual && (
+                    <p className="alert alert-info text-sm" role="status" data-testid="ea-pdf-annual-working">
+                        <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
+                        <Trans>Die Jahresübersicht wird vorbereitet …</Trans>
+                    </p>
+                )}
+                {annualError && (
+                    <p className="alert alert-warning text-sm" role="alert" data-testid="ea-pdf-annual-error">
+                        {annualError}
+                    </p>
+                )}
 
                 <MarginTable heading={<Trans>Kunden</Trans>} rows={data.by_customer}/>
                 <MarginTable heading={<Trans>Projekte</Trans>} rows={data.by_project}/>

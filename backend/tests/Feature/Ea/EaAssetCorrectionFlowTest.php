@@ -10,6 +10,7 @@ use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
+use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaNutzungseinlageBelegService;
 use App\Support\BrandRegistry;
 
@@ -60,8 +61,9 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             $this->assertSame(100, (int) $year->private_use_percent);
             $this->assertSame(0, (int) $year->nutzungseinlage_beleg_cents);
             $this->assertSame(Share::apply((int) $year->depreciation_cents, 0), (int) $year->nutzungseinlage_beleg_cents);
-            $this->assertSame(sprintf('NE-%d-001', $year->year), $year->nutzungseinlage_beleg_no);
-            $this->assertNotNull($year->nutzungseinlage_beleg_created_at);
+            // #383: genau 0 % erhält keinen Beleg und keine Nummer.
+            $this->assertNull($year->nutzungseinlage_beleg_no);
+            $this->assertNull($year->nutzungseinlage_beleg_created_at);
         }
     }
 
@@ -81,7 +83,13 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         // beträgt 45 % der 240000 ct (= 108000 ct).
         $response->assertJsonPath('asset.entnahme.amount_cents', 108000);
 
-        $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'CORR-MIX-1')->firstOrFail();
+        // #384: die Entnahme entsteht ohne Nummer am stabilen Schlüssel aus
+        // Anlagegut-ID und Kaufjahr; die mitgelieferte `CORR-MIX-1` wird
+        // beim Anlegen verworfen.
+        $entry = EaEntry::forCurrentBrand()
+            ->where('external_id', EaEntnahmeService::externalIdFor((int) $response->json('asset.id'), null, 2026))
+            ->firstOrFail();
+        $this->assertNull($entry->receipt_no);
         $this->assertSame('Entnahme', $entry->kind_type);
         $this->assertSame('9040', $entry->e1a_code);
         $this->assertSame(108000, (int) $entry->amount_cents);
@@ -190,7 +198,8 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             ->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
         foreach ($asset->years()->orderBy('year')->get() as $row) {
             $this->assertSame(0, (int) $row->nutzungseinlage_beleg_cents);
-            $this->assertNotNull($row->nutzungseinlage_beleg_created_at);
+            $this->assertNull($row->nutzungseinlage_beleg_no);
+            $this->assertNull($row->nutzungseinlage_beleg_created_at);
         }
 
         $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
@@ -357,7 +366,9 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $this->assertSame('business', $payload['scope']);
         $this->assertSame(2026, (int) $payload['change_year']);
         $this->assertSame(5, (int) $payload['change_month']);
-        $this->assertSame('CORR-SHARE-1', $payload['receipt_no']);
+        // #384/Vertrag §7: das Audit trägt bis zur Abschlussvorbereitung
+        // keine Nummer — das Gut wurde ohne `ANG-`Nummer angelegt.
+        $this->assertNull($payload['receipt_no']);
         $this->assertIsInt($payload['amount_delta_cents']);
         $this->assertStringContainsString('70 % auf 80 %', (string) $payload['description']);
         $this->assertContains(['year' => 2027, 'month' => 1], $payload['affected_months']);

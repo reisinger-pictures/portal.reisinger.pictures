@@ -46,7 +46,10 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
         $this->assertSame(62500, (int) $row->book_value_cents);
         $this->assertSame('nutzungseinlage', $row->scope);
         $this->assertSame('linear', $row->method);
-        $this->assertSame(sprintf('NE-%d-001', $row->year), $row->nutzungseinlage_beleg_no);
+        // #384: 2022 ist kein Buchungsjahr und die Folgezeile entsteht
+        // ohnehin ohne Nummer; der Beleg (Betrag/Zeitpunkt) wird geschrieben.
+        $this->assertNull($row->nutzungseinlage_beleg_no);
+        $this->assertNotNull($row->nutzungseinlage_beleg_created_at);
 
         $last = $rows->last();
         $this->assertSame(8332, (int) $last->depreciation_cents);

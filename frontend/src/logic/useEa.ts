@@ -241,8 +241,8 @@ export type EaAssetKind = 'movable' | 'building' | 'land';
 export interface EaAsset {
     id: number;
     name: string;
-    /** #211: serverseitig vergebene, schreibgeschützte Belegnummer `ANG-<Jahr>-<NNNN>`. */
-    invoice_no: string;
+    /** #211/#384: schreibgeschützte Belegnummer `ANG-<Jahr>-<NNNN>`; `null` bis zur Abschlussvorbereitung des Kaufjahrs. */
+    invoice_no: string | null;
     /** #211: optionale Rechnungsnummer des Lieferanten (Freitext). */
     supplier_invoice_no?: string | null;
     supplier: string;
@@ -308,7 +308,7 @@ export interface EaAssetGroup {
     business_share: number;
     scope: 'business' | 'nutzungseinlage';
     asset_ids: number[];
-    assets: Array<{id: number; name: string; invoice_no: string; cost_cents: number}>;
+    assets: Array<{id: number; name: string; invoice_no: string | null; cost_cents: number}>;
     years: Array<{
         year: number;
         nutzungseinlage_beleg_no: string | null;
@@ -1269,6 +1269,42 @@ export async function createEaInterneAusgabe(payload: EaInterneAusgabePayload): 
     return apiMutate<EaInterneAusgabeResponse>('/api/management/ea/interne-ausgaben', 'POST', payload);
 }
 
+/**
+ * #384: Abschlussvorbereitung vor dem PDF-Download. Alle Zähler sind die
+ * Anzahl der in diesem Lauf neu vergebenen Nummern je Serie; bereits
+ * vorhandene Nummern zählen nicht mit, ein zweiter Aufruf liefert daher
+ * überall 0 und vergibt nichts neu.
+ */
+export interface EaClosingPreparation {
+    ang: number;
+    ne: number;
+    ne_group: number;
+    ia: number;
+    wechsel: number;
+    nea: number;
+    r: number;
+    afa: number;
+}
+
+export interface EaClosingPreparationResponse {
+    prepared: EaClosingPreparation;
+    year: number;
+    month: number | null;
+}
+
+/**
+ * #384: eine Nummernvergabe gehört an einen POST, nie an den GET des PDFs.
+ * Ohne Monat werden die jahresweiten Serien vorbereitet; mit Monat zusätzlich
+ * die des Buchungsmonats.
+ */
+export function prepareEaClosing(year: number, month?: number): Promise<EaClosingPreparationResponse> {
+    return apiMutate<EaClosingPreparationResponse>(
+        '/api/management/ea/closing-preparation',
+        'POST',
+        month === undefined ? {year} : {year, month},
+    );
+}
+
 /** PDF endpoints are plain authenticated links; no fetch+blob detour needed. */
 export function eaPdfMonthUrl(year: number, month: number): string {
     return `/api/management/ea/pdf/month?year=${year}&month=${month}`;
@@ -1481,13 +1517,31 @@ export function switchEaAssetToLinear(id: number, year: number, reason: string):
     return apiMutate(`/api/management/ea/assets/${id}/switch-to-linear`, 'POST', {year, reason});
 }
 
+/** #384/V104: the structural directory-switch record; number and document are created by the closing preparation. */
+export interface EaAssetDirectorySwitch {
+    id: number;
+    /** #384-Fix: asset name snapshot at switch time, used by the later Beleg. */
+    name: string;
+    ea_asset_id: number;
+    old_scope: string;
+    new_scope: string;
+    business_share: number;
+    reason: string;
+    switched_at: string | null;
+    ea_document_id: number | null;
+    receipt_no: string | null;
+}
+
 /**
- * D-131/#289: explicit directory switch with a mandatory German reason. The
- * documentation-only Verzeichniswechsel-Beleg is returned with the asset.
+ * D-131/#289: explicit directory switch with a mandatory German reason.
+ * #384: the response carries `document: null` and the switch record — the
+ * documentation-only Verzeichniswechsel-Beleg is created by the closing
+ * preparation.
  */
 export interface EaAssetDirectorySwitchResult {
     asset: EaAsset;
-    document: EaAssetDocument;
+    document: EaAssetDocument | null;
+    switch: EaAssetDirectorySwitch;
 }
 
 export function switchEaAssetDirectory(id: number, reason: string): Promise<EaAssetDirectorySwitchResult> {

@@ -60,7 +60,9 @@ const monthOf = (isoDate: string): number => Number(isoDate.slice(5, 7));
 /**
  * #304: the intake file is uploaded and attached ONLY after the user has
  * confirmed the asset. The receipt number is the one the server assigned to
- * the new asset — never an OCR number. Module-level and effect-free: the
+ * the new asset — never an OCR number. #384: a new asset has no number yet
+ * (the closing preparation assigns it), so the null case skips the upload
+ * entirely and asks for a later upload once the number exists. Module-level and effect-free: the
  * try/catch stays outside the component so the React Compiler keeps the dialog
  * compilable. Returns null on success or the German error to show; the asset
  * itself stays created when the attachment fails.
@@ -70,10 +72,10 @@ async function attachIntakeReceipt(
     year: number,
     month: number,
     assetId: number,
-    invoiceNo: string,
+    invoiceNo: string | null,
 ): Promise<string | null> {
-    if (invoiceNo.trim() === '') {
-        return t`Das Anlagegut wurde angelegt, erhielt aber keine Belegnummer. Bitte laden Sie die Datei später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut.`;
+    if (invoiceNo === null || invoiceNo.trim() === '') {
+        return t`Das Anlagegut wurde angelegt. Die Belegnummer folgt mit der Abschlussvorbereitung; die Datei wurde nicht zugeordnet. Bitte laden Sie sie später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut.`;
     }
     try {
         const uploaded = await uploadEaDocument({file, year, month, receipt_no: invoiceNo});
@@ -413,6 +415,8 @@ export default function EaAssetCreateDialog({
                 );
             // The file is consumed either way: no later manual create may reuse
             // it, even when the attachment failed and the asset still exists.
+            // The no-number case is not silent: its message above tells the
+            // user the file stayed unassigned and can be uploaded later.
             if (intakeFile !== undefined) onIntakeConsumed?.();
             if (intakeError !== null) {
                 setCreateError(intakeError);
@@ -492,7 +496,7 @@ export default function EaAssetCreateDialog({
                     <div className="form-control" data-testid="ea-asset-number-hint">
                         <span className="label-text"><Trans>Belegnummer</Trans></span>
                         <span className="text-sm opacity-70 mt-1">
-                            <Trans>Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Nummer).</Trans>
+                            <Trans>Die Belegnummer wird mit der Abschlussvorbereitung vergeben (ANG-Jahr-Nummer).</Trans>
                         </span>
                     </div>
                     <label className="form-control">

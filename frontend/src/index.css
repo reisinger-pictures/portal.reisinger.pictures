@@ -410,13 +410,4 @@
         border-color: var(--ea-disabled-primary-border);
         color: var(--ea-disabled-primary-text);
     }
-
-    /* #101: daisyUI's `table-xs` gives every cell 8 px inline padding. Shrinking
-       only one column just moves the overflow to the next auto-sized column
-       (measured in CI: Anteil → Status → Belege → Aktion → Anlagegut). Capping
-       every cell of this one table at 4 px removes the width from the whole
-       table instead of shifting it around; other tables keep daisyUI's default. */
-    [data-testid='ea-assets-table'] :where(th, td) {
-        padding-inline: 0.25rem;
-    }
 }

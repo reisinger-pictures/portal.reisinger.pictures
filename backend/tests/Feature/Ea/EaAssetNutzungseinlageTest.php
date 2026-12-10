@@ -11,6 +11,7 @@ use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Services\Ea\EaAssetCreationService;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Support\BrandRegistry;
 
 /** #34: Anzeige statt Rechner, Kategorievorschlag, Einmal-Wechsel, Privat-AV, Jahresbuchung. */
@@ -252,8 +253,12 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             $this->assertSame($expected, (int) $privateYear->theoretical_depreciation_cents);
             $this->assertSame(30, (int) $privateYear->usage_percent);
             $this->assertSame($nutzungseinlageBelege[$index], (int) $privateYear->nutzungseinlage_beleg_cents);
-            $this->assertSame(sprintf('NE-%d-001', $year), $privateYear->nutzungseinlage_beleg_no);
+            // #384: auch die Folgejahre bleiben bis zur Vorbereitung unnummeriert.
+            $this->assertNull($privateYear->nutzungseinlage_beleg_no);
         }
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepare(2026)['ne']);
+        $this->assertSame('NE-2026-001', EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $private->id)->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no);
         $this->assertSame(11, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $private->id)->count());
         $this->assertSame(0, (int) EaAssetYear::forCurrentBrand()
             ->where('ea_asset_id', $private->id)->where('year', 2036)->firstOrFail()->book_value_cents);

@@ -5,18 +5,20 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * #113: der Betriebsanteil ist je Anlagegut einzeln änderbar. Die Simulation
- * ist read-only, die Vorschau zeigt AfA- und Gewinnwirkung, und erst die
- * ausdrückliche Bestätigung speichert die geänderten Anteile.
+ * #113, Owner 2026-12-10: der Betriebsanteil ist je Anlagegut einzeln
+ * änderbar und wird während der Eingabe gespeichert — kurz nach der letzten
+ * Änderung (Debounce), sofort beim Verlassen des Feldes (Blur-Flush), ohne
+ * Vorschau, Bestätigung oder Speicherknopf außerhalb der Karte. Der
+ * Speicherzustand („Nicht gespeichert" / „Wird gespeichert …" / „Gespeichert"
+ * bzw. die Fehlermeldung) steht in der Karte am Eingabefeld.
  *
  * #377/D-136: nach der ersten Anteilsänderung bucht der Backend den NE-Beleg
  * automatisch; eine zweite reine Anteilsänderung muss trotzdem möglich sein.
  *
- * Navigation ist SPA-only; alle Locators sind auf <main> und die Zeile des
- * Anlageguts begrenzt (D-10 in features/e2e-test-strategy.md). Der globale
- * Bestätigungsdialog liegt bewusst außerhalb von <main>. Playwright läuft auf
- * dem Entwicklungsrechner nicht (RAM-Policy); die CI ist das Gate für diese
- * Spec.
+ * Navigation ist SPA-only; alle Locators sind auf <main> und die Karte des
+ * Anlageguts begrenzt (D-10 in features/e2e-test-strategy.md). Seit #387
+ * gibt es nur die Karte — keine Tabelle mehr. Playwright läuft auf dem
+ * Entwicklungsrechner nicht (RAM-Policy); die CI ist das Gate für diese Spec.
  */
 test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
     let helper: E2ESessionHelper;
@@ -47,12 +49,9 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         return main;
     }
 
-    /**
-     * #154/#113: ab `md` steht das Gut in der Tabelle, darunter in der Karte;
-     * beide Markups bleiben im DOM, der Viewport wählt seine Liste.
-     */
+    /** #387: cards only at every width — the asset's card is its `<article>`. */
     function visibleAsset(panel: Locator, name: string): Locator {
-        return panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+        return panel.locator('article:visible').filter({ hasText: name }).first();
     }
 
     async function createAsset(
@@ -89,7 +88,13 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         return row?.business_use_cents ?? -1;
     }
 
-    test('simuliert, zeigt die Vorschau und speichert erst nach Bestätigung', { tag: ['@feature:ea-asset-share'] }, async ({ page }) => {
+    function assetUpdate(page: Page, assetId: number) {
+        return page.waitForResponse((response) =>
+            response.request().method() === 'PUT'
+            && response.url().endsWith(`/api/management/ea/assets/${assetId}`));
+    }
+
+    test('speichert während der Eingabe nach kurzer Verzögerung und zeigt „Gespeichert" in der Karte', { tag: ['@feature:ea-asset-share'] }, async ({ page }) => {
         const headers = await login(page);
         const name = `V113-Anteil-${Date.now()}`;
         const asset = await createAsset(page, headers, name, 100);
@@ -100,7 +105,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         const row = visibleAsset(panel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
 
-        // #171: „Jahr übernehmen" sagt vor dem Klick, welche Werte es kopiert.
+        // #171: „Aus Vorjahr übernehmen" sagt vor dem Klick, welche Werte es kopiert.
         await expect(panel.getByTestId('ea-carry-over-hint'))
             .toContainText('AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil');
         await expect(panel.getByTestId('ea-carry-over'))
@@ -111,42 +116,17 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         const input = row.getByTestId('ea-asset-share-input');
         await expect(input).toHaveAttribute('min', '50');
         await expect(input).toHaveAttribute('max', '100');
+
+        // Während der Eingabe gespeichert: kein Knopf außerhalb der Karte,
+        // keine Vorschau, keine Bestätigung.
+        await expect(panel.getByRole('button', { name: 'Änderungen speichern' })).toHaveCount(0);
+        const update = assetUpdate(page, asset.id);
         await input.fill('55');
-        await expect(panel.getByTestId('ea-share-changed-count')).toContainText('1 geändert');
-
-        // Die Vorschau ist read-only: der Plan ist vor der Bestätigung unverändert.
-        expect(await businessUseCents(page, headers, asset.id)).toBe(80000);
-
-        const simulation = page.waitForResponse((response) =>
-            response.request().method() === 'POST'
-            && response.url().endsWith('/api/management/ea/assets/share-simulation')
-            && response.status() === 200);
-        await panel.getByTestId('ea-share-simulation-run').click();
-        expect((await simulation).ok()).toBe(true);
-
-        const preview = panel.getByTestId('ea-share-simulation-preview');
-        await expect(preview).toBeVisible();
-        await expect(preview).toContainText('noch nicht gespeichert');
-        const previewRow = preview.getByTestId(`ea-share-simulation-row-${asset.id}`);
-        await expect(previewRow).toContainText('100 %');
-        await expect(previewRow).toContainText('55 %');
-        // 55 % von 80000 ct Jahres-AfA = 44000 ct = 440,00 €.
-        await expect(previewRow).toContainText('440,00');
-        expect(await businessUseCents(page, headers, asset.id)).toBe(80000);
-
-        // Erst die ausdrückliche Bestätigung schreibt über die bestehende API.
-        await panel.getByTestId('ea-share-simulation-apply').click();
-        const confirmDialog = page.getByRole('dialog').filter({ hasText: 'Betriebsanteil für 1 Anlage übernehmen?' });
-        await expect(confirmDialog).toBeVisible();
-        const update = page.waitForResponse((response) =>
-            response.request().method() === 'PUT'
-            && response.url().endsWith(`/api/management/ea/assets/${asset.id}`)
-            && response.status() === 200);
-        await confirmDialog.getByRole('button', { name: 'Anteil übernehmen' }).click();
+        await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
         expect((await update).ok()).toBe(true);
 
         // Gespeicherte Werte: Anteil 55 %, betriebliche AfA 440,00 €.
-        await expect(panel.getByRole('status').filter({ hasText: /übernommen/ })).toBeVisible();
+        await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
         await expect(row.getByTestId('ea-asset-share-input')).toHaveValue('55');
         await expect(row).toContainText('440,00');
         await expect(panel.getByTestId('ea-share-simulation-preview')).toHaveCount(0);
@@ -161,9 +141,9 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
     });
 
     // #376: eine aktive Nutzungseinlage, deren Plan vor 2026 endet, bekommt
-    // ihre Zeile erst beim Übernehmen — Anteil, Vorschau und Speichern müssen
-    // im laufenden Jahr trotzdem bedienbar sein.
-    test('simuliert und übernimmt eine Nutzungseinlage ohne Zeile im gewählten Jahr',
+    // ihre Zeile erst beim Speichern — Anteil und Speichern müssen im
+    // laufenden Jahr trotzdem während der Eingabe bedienbar sein.
+    test('speichert eine Nutzungseinlage ohne Zeile im gewählten Jahr während der Eingabe',
         { tag: ['@regression'] }, async ({ page }) => {
             const headers = await login(page);
             const name = `V376-NE-${Date.now()}`;
@@ -190,42 +170,29 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             const row = visibleAsset(panel, name);
             await expect(row).toBeVisible({ timeout: 20_000 });
             await expect(row.getByTestId('ea-asset-share-create-hint'))
-                .toContainText('wird die Nutzungseinlage beim Übernehmen angelegt');
+                .toContainText('wird die Nutzungseinlage beim Speichern angelegt');
 
-            const input = row.getByTestId('ea-asset-share-input');
-            await input.fill('50');
-            await expect(panel.getByTestId('ea-share-changed-count')).toContainText('1 geändert');
-
-            const simulation = page.waitForResponse((response) =>
-                response.request().method() === 'POST'
-                && response.url().endsWith('/api/management/ea/assets/share-simulation')
-                && response.status() === 200);
-            await panel.getByTestId('ea-share-simulation-run').click();
-            expect((await simulation).ok()).toBe(true);
-
-            const preview = panel.getByTestId('ea-share-simulation-preview');
-            await expect(preview).toBeVisible();
-            await expect(preview.getByTestId(`ea-share-simulation-row-${asset.id}`))
-                .toContainText('wird die Nutzungseinlage beim Übernehmen angelegt');
-
-            await panel.getByTestId('ea-share-simulation-apply').click();
-            const confirmDialog = page.getByRole('dialog').filter({ hasText: 'Betriebsanteil für 1 Anlage übernehmen?' });
-            await expect(confirmDialog).toBeVisible();
-            const update = page.waitForResponse((response) =>
-                response.request().method() === 'PUT'
-                && response.url().endsWith(`/api/management/ea/assets/${asset.id}`)
-                && response.status() === 200);
-            await confirmDialog.getByRole('button', { name: 'Anteil übernehmen' }).click();
+            const update = assetUpdate(page, asset.id);
+            await row.getByTestId('ea-asset-share-input').fill('50');
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
             expect((await update).ok()).toBe(true);
 
-            await expect(panel.getByRole('status').filter({ hasText: /übernommen/ })).toBeVisible();
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
             expect(await businessUseCents(page, headers, asset.id)).toBeGreaterThan(0);
+
+            const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
+            expect(assetsResponse.ok()).toBe(true);
+            const assetsBody = await assetsResponse.json() as { assets: Array<{ id: number; business_share: number; scope: string }> };
+            const persisted = assetsBody.assets.find((candidate) => candidate.id === asset.id);
+            expect(persisted?.business_share).toBe(50);
+            expect(persisted?.scope).toBe('nutzungseinlage');
         });
 
     // #377/D-136: die erste Anteilsänderung erzeugt und bucht den NE-Beleg des
     // laufenden Jahres automatisch. Danach darf die reine Anteilsänderung nicht
     // an einer gebuchten Zeile scheitern — sonst gibt es keinen Weg mehr zur
     // offenen Dezember-Aktualisierung bzw. zum Änderungsbeleg nach Abschluss.
+    // Der Blur-Flush (Tab) speichert hier sofort, ohne das Debounce abzuwarten.
     test('erlaubt zwei aufeinanderfolgende Anteilsänderungen einer Nutzungseinlage ohne manuelle Buchung',
         { tag: ['@regression', '@feature:ea-asset-share'] }, async ({ page }) => {
             const headers = await login(page);
@@ -240,30 +207,18 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             await expect(row).toBeVisible({ timeout: 20_000 });
 
             async function changeShare(next: string): Promise<{status: number; body: string}> {
-                await row.getByTestId('ea-asset-share-input').fill(next);
-                await expect(panel.getByTestId('ea-share-changed-count')).toContainText('1 geändert');
-
-                const simulation = page.waitForResponse((response) =>
-                    response.request().method() === 'POST'
-                    && response.url().endsWith('/api/management/ea/assets/share-simulation'));
-                await panel.getByTestId('ea-share-simulation-run').click();
-                const previewResponse = await simulation;
-                expect(previewResponse.status(), await previewResponse.text()).toBe(200);
-                await expect(panel.getByTestId('ea-share-simulation-preview')).toBeVisible();
-
-                await panel.getByTestId('ea-share-simulation-apply').click();
-                const confirmDialog = page.getByRole('dialog').filter({ hasText: 'Betriebsanteil für 1 Anlage übernehmen?' });
-                await expect(confirmDialog).toBeVisible();
-                const update = page.waitForResponse((response) =>
-                    response.request().method() === 'PUT'
-                    && response.url().endsWith(`/api/management/ea/assets/${asset.id}`));
-                await confirmDialog.getByRole('button', { name: 'Anteil übernehmen' }).click();
+                const update = assetUpdate(page, asset.id);
+                const input = row.getByTestId('ea-asset-share-input');
+                await input.fill(next);
+                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
+                await input.press('Tab');
                 const response = await update;
                 return {status: response.status(), body: await response.text()};
             }
 
             const first = await changeShare('50');
             expect(first.status, first.body).toBe(200);
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
 
             // Der erste Write bucht den NE-Beleg des laufenden Jahres. Die UI
             // darf daraufhin die Anteilseingabe nicht sperren.
@@ -287,15 +242,15 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             const input = row.getByTestId('ea-asset-share-input');
             await expect(input).toBeVisible();
             await expect(input).toBeEnabled();
-            await expect(row.getByText('nicht simulierbar')).toHaveCount(0);
+            await expect(row.getByTestId('ea-asset-share-unavailable')).toHaveCount(0);
             await expect(row.getByRole('button', { name: 'Bearbeiten' })).toBeEnabled();
 
             // Keine manuelle Buchung dazwischen: die zweite Änderung muss
             // ebenfalls mit 200 durchgehen, nicht mit 422.
             const second = await changeShare('45');
             expect(second.status, second.body).toBe(200);
-            await expect(panel.getByRole('status').filter({ hasText: /übernommen/ })).toBeVisible();
-            await expect(row.getByTestId('ea-asset-share-input')).toHaveValue('45');
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
+            await expect(input).toHaveValue('45');
 
             const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
             expect(assetsResponse.ok()).toBe(true);
@@ -305,12 +260,13 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         });
 
     /**
-     * Owner 2026-12-10: der Speicherweg muss in BEIDEN Verzeichnissen sichtbar
-     * und wirksam sein. 40 % sind nur im Nutzungsverzeichnis zulässig (D-131);
-     * im Anlagenverzeichnis wird deshalb ein gültiger betrieblicher Anteil
-     * gespeichert und die 40-%-Eingabe bleibt ausdrücklich gesperrt.
+     * Owner 2026-12-10: der Anteil wird in BEIDEN Verzeichnissen während der
+     * Eingabe gespeichert, der Zustand steht in der Karte. 40 % sind nur im
+     * Nutzungsverzeichnis zulässig (D-131); im Anlagenverzeichnis wird
+     * deshalb ein gültiger betrieblicher Anteil gespeichert und die
+     * 40-%-Eingabe bleibt ausdrücklich unspeicherbar.
      */
-    test('speichert den Anteil in beiden Verzeichnissen über den sichtbaren Speicherbutton',
+    test('speichert den Anteil in beiden Verzeichnissen während der Eingabe',
         { tag: ['@regression', '@feature:ea-asset-share'] }, async ({ page }) => {
             const headers = await login(page);
             const suffix = Date.now();
@@ -330,23 +286,16 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
                 const row = visibleAsset(panel, name);
                 await expect(row).toBeVisible({ timeout: 20_000 });
 
-                await row.getByTestId('ea-asset-share-input').fill(next);
-                await expect(panel.getByTestId('ea-share-changed-count')).toContainText('1 geändert');
-                // Die Speicheraktion steht jetzt an der Anteilsleiste, nicht erst
-                // nach der langen Liste, und bleibt vor der Bestätigung read-only.
-                await expect(panel.getByRole('button', { name: 'Änderungen speichern' })).toBeEnabled();
-                await panel.getByTestId('ea-share-simulation-run').click();
-                await expect(panel.getByTestId('ea-share-simulation-preview')).toBeVisible();
-                await panel.getByTestId('ea-share-simulation-apply').click();
-                const confirmDialog = page.getByRole('dialog').filter({ hasText: 'Betriebsanteil für 1 Anlage übernehmen?' });
-                await expect(confirmDialog).toBeVisible();
-                const update = page.waitForResponse((response) =>
-                    response.request().method() === 'PUT'
-                    && response.url().endsWith(`/api/management/ea/assets/${id}`));
-                await confirmDialog.getByRole('button', { name: 'Anteil übernehmen' }).click();
+                const update = assetUpdate(page, id);
+                const input = row.getByTestId('ea-asset-share-input');
+                await input.fill(next);
+                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
+                // Verlassen des Feldes spült den ausstehenden Speicher sofort.
+                await input.press('Tab');
                 const updateResponse = await update;
                 expect(updateResponse.status(), await updateResponse.text()).toBe(200);
-                await expect(row.getByTestId('ea-asset-share-input')).toHaveValue(next);
+                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
+                await expect(input).toHaveValue(next);
             }
 
             await persistShare('Nutzungseinlagen', 'nutzungseinlage', privateAsset.id, privateName, '40');
@@ -361,9 +310,20 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             expect(assetsBody.assets.find((candidate) => candidate.id === businessAsset.id)?.business_share).toBe(55);
 
             // D-131/#289: 40 % gehören nicht ins Anlagenverzeichnis; die UI
-            // darf diesen Wert dort nicht zur Speicherung anbieten.
-            const businessRow = visibleAsset(main.locator('[data-testid="ea-assets-panel"][data-scope="business"]'), businessName);
+            // darf diesen Wert dort weder über das Debounce noch über den
+            // Blur-Flush speichern.
+            const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+            const businessRow = visibleAsset(businessPanel, businessName);
             await businessRow.getByTestId('ea-asset-share-input').fill('40');
-            await expect(main.getByRole('button', { name: 'Änderungen speichern' })).toBeDisabled();
+            await expect(businessRow.getByTestId('ea-asset-share-error')).toBeVisible();
+            await businessRow.getByTestId('ea-asset-share-input').press('Tab');
+            await expect(businessRow.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
+            await page.waitForTimeout(800);
+            const afterResponse = await page.request.get('/api/management/ea/assets', { headers });
+            expect(afterResponse.ok()).toBe(true);
+            const afterBody = await afterResponse.json() as {
+                assets: Array<{ id: number; business_share: number }>;
+            };
+            expect(afterBody.assets.find((candidate) => candidate.id === businessAsset.id)?.business_share).toBe(55);
         });
 });

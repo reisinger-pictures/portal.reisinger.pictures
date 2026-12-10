@@ -70,7 +70,7 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
 
             const main = await openBusinessDirectory(page);
             const row = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]')
-                .locator('article:visible, tr:visible').filter({hasText: name}).first();
+                .locator('article:visible').filter({hasText: name}).first();
             await expect(row).toBeVisible({timeout: 20_000});
             await row.getByTestId('ea-asset-dispose-open').click();
 
@@ -118,7 +118,7 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
 
             const main = await openPrivateDirectory(page);
             const row = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
-                .locator('article:visible, tr:visible').filter({hasText: name}).first();
+                .locator('article:visible').filter({hasText: name}).first();
             await expect(row).toBeVisible({timeout: 20_000});
             await row.getByTestId('ea-asset-dispose-open').click();
 

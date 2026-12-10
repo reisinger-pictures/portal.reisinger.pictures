@@ -41,17 +41,27 @@ test.describe('EAR Auswertungen — Link zur Jahresübersicht (#270)', () => {
             const main = await openAnalytics(page);
             const year = await page.getByRole('combobox', {name: 'Jahr', exact: true}).inputValue();
 
-            const link = main.getByRole('link', {name: 'Jahresübersicht als PDF'});
-            await expect(link).toBeVisible();
-            const href = await link.getAttribute('href') ?? '';
-            expect(href).toBe(`/api/management/ea/pdf/annual?year=${year}`);
-            expect(link).toHaveClass('btn btn-outline btn-sm');
+            // #384: die Jahresübersicht ist keine Download-URL mehr, sondern ein
+            // Knopf, der zuerst die Abschlussvorbereitung aufruft und dann die
+            // authentifizierte PDF lädt.
+            const button = main.getByRole('button', {name: 'Jahresübersicht als PDF'});
+            await expect(button).toBeVisible();
+            await expect(button).toHaveClass('btn btn-outline btn-sm');
+
+            const preparation = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && response.url().endsWith('/api/management/ea/closing-preparation'));
+            const download = page.waitForEvent('download');
+            await button.click();
+            expect((await preparation).ok()).toBe(true);
+            expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
 
             const headers = {
                 ...await browserAuthHeadersFromPage(page),
                 'Accept': 'application/pdf',
             };
-            const response = await page.request.get(href, {headers});
+            const response = await page.request.get(
+                `/api/management/ea/pdf/annual?year=${year}`, {headers});
             expect(response.status()).toBe(200);
             expect(response.headers()['content-type'] ?? '').toContain('application/pdf');
         });

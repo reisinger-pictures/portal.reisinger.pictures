@@ -105,9 +105,14 @@ class EaInvoiceTakeoverService
     }
 
     /** #118: die Beschreibung ist aus der Rechnungsnummer ableitbar. */
-    private static function description(string $invoiceNumber): string
+    private static function description(?string $invoiceNumber): string
     {
-        return mb_substr('Rechnung '.$invoiceNumber, 0, 190);
+        // #384: eine manuelle Rechnung kann vor der Abschlussvorbereitung
+        // noch ohne Nummer gebucht werden; die Nummer zieht die
+        // Vorbereitung an `receipt_no` nach, nicht an die Beschreibung.
+        return mb_substr($invoiceNumber === null || $invoiceNumber === ''
+            ? 'Rechnung'
+            : 'Rechnung '.$invoiceNumber, 0, 190);
     }
 
     /**
@@ -157,7 +162,13 @@ class EaInvoiceTakeoverService
         if (trim($data->brand) === '') {
             throw new InvalidArgumentException('Rechnungsübernahme ohne Brand.');
         }
-        if ($data->invoiceNumber === '' || mb_strlen($data->invoiceNumber) > 64) {
+        // #384: nur manuelle Rechnungen dürfen (bis zur Vorbereitung) ohne
+        // Nummer gebucht werden; Snapshot-Quellen tragen immer eine Nummer.
+        if ($data->source !== EaInvoiceTakeoverData::SOURCE_MANUAL_INVOICE
+            && ($data->invoiceNumber === null || $data->invoiceNumber === '')) {
+            throw new InvalidArgumentException('Ungültige Rechnungsnummer der Rechnungsübernahme.');
+        }
+        if ($data->invoiceNumber !== null && mb_strlen($data->invoiceNumber) > 64) {
             throw new InvalidArgumentException('Ungültige Rechnungsnummer der Rechnungsübernahme.');
         }
         if (! in_array($data->source, [

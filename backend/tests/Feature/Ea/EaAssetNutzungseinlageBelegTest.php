@@ -9,6 +9,7 @@ use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Support\BrandRegistry;
 
 /** D-133: der Beleg der Nutzungseinlage bleibt bestehen und zusätzlich wird eine AfA-Ausgabe gebucht. */
@@ -29,7 +30,8 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         $first->assertCreated();
         $first->assertJsonPath('already_created', false);
         $first->assertJsonPath('already_booked', false);
-        $first->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_no', 'NE-2026-001');
+        // #384: Beleg und Buchung entstehen ohne Nummer.
+        $first->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_no', null);
         $first->assertJsonPath('nutzungseinlage_beleg.theoretical_depreciation_cents', $expected);
         $first->assertJsonPath('nutzungseinlage_beleg.usage_percent', 25);
         $first->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_cents', $belegCents);
@@ -37,7 +39,7 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         // D-133: Betrag ist der gekappte Betriebsanteil, nicht business_use_cents (60000 ct).
         $first->assertJsonPath('entry.amount_cents', $belegCents);
         $first->assertJsonPath('entry.business_amount_cents', $belegCents);
-        $first->assertJsonPath('entry.receipt_no', 'NE-2026-001');
+        $first->assertJsonPath('entry.receipt_no', null);
         $entryId = (int) $first->json('entry.id');
 
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
@@ -50,7 +52,7 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         $this->assertSame(12, $belegAudit->payload['month']);
         $this->assertSame([['year' => 2026, 'month' => 12]], $belegAudit->payload['affected_months']);
         $this->assertSame($belegCents, (int) $belegAudit->payload['amount_cents']);
-        $this->assertSame('NE-2026-001', $belegAudit->payload['receipt_no']);
+        $this->assertNull($belegAudit->payload['receipt_no']);
 
         $bookingAudit = EaAuditLog::where('action', 'booked_depreciation')
             ->where('subject_id', $asset->id)->firstOrFail();
@@ -58,13 +60,21 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         $this->assertSame(12, $bookingAudit->payload['month']);
         $this->assertSame([['year' => 2026, 'month' => 12]], $bookingAudit->payload['affected_months']);
         $this->assertSame($belegCents, (int) $bookingAudit->payload['amount_cents']);
-        $this->assertSame('NE-2026-001', $bookingAudit->payload['receipt_no']);
+        $this->assertNull($bookingAudit->payload['receipt_no']);
         $this->assertSame($entryId, $bookingAudit->payload['entry_id']);
-        $this->assertSame('NE-2026-001', $bookingAudit->payload['nutzungseinlage_beleg_no']);
+        $this->assertNull($bookingAudit->payload['nutzungseinlage_beleg_no']);
+
+        // Erst die Abschlussvorbereitung vergibt die Nummer und zieht sie in
+        // Jahreszeile und Buchung nach; die Audit-Historie bleibt unverändert.
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepare(2026)['ne']);
+        $this->assertSame('NE-2026-001', EaAssetYear::where('ea_asset_id', $asset->id)
+            ->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-2026-001', EaEntry::findOrFail($entryId)->receipt_no);
 
         $plan = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets/'.$asset->id.'/plan');
         $plan->assertOk();
         $plan->assertJsonPath('asset.years.0.nutzungseinlage_beleg_no', 'NE-2026-001');
+        // Die erste Buchung selbst bleibt idempotent und nummeriert nicht neu.
         $plan->assertJsonPath('asset.years.0.nutzungseinlage_beleg_cents', $belegCents);
         $plan->assertJsonPath('asset.years.0.ea_entry_id', $entryId);
         $plan->assertJsonPath('asset.years.0.status', 'booked');

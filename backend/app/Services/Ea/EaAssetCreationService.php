@@ -12,7 +12,6 @@ use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
 use App\Models\EaAssetYear;
-use App\Support\BrandRegistry;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -26,14 +25,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class EaAssetCreationService
 {
-    /** #211: eigener Kreis, getrennt von `eb` und `r`. */
-    private const CIRCLE = 'ang';
-
     public function __construct(
         private readonly EaNutzungseinlageBelegService $nutzungseinlageBelegService,
         private readonly EaEntnahmeService $entnahmeService,
         private readonly EaAssetGroupService $groupService,
-        private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
     ) {}
 
     /**
@@ -56,7 +51,10 @@ final class EaAssetCreationService
         }
 
         return DB::transaction(function () use ($data, $calculator, $month, $group, $positionKey): EaAsset {
-            $data = $this->assignInvoiceNumber($data);
+            // #384: das Gut entsteht ohne `ANG-`Nummer — sie vergibt erst die
+            // Abschlussvorbereitung des Kaufjahrs. Ein mitgelieferter Wert
+            // wird verworfen; Bestandsnummern bleiben unberührt.
+            $data['invoice_no'] = null;
 
             $asset = EaAsset::create($data);
             $this->writePlan($asset, $calculator, $month);
@@ -382,56 +380,6 @@ final class EaAssetCreationService
         if ($this->flag($data, 'special_depreciation') && ! $this->flag($data, 'is_electric_vehicle')) {
             abort(422, 'Degressive AfA ist bei gesetzlicher Sonder-AfA nicht zulässig.');
         }
-    }
-
-    /**
-     * #211: ohne Nummer vergibt der Anlagepfad die nächste Nummer des
-     * `ang`-Kreises im Kaufjahr. Ein mitgelieferter Wert bleibt byte-identisch
-     * (Bestandsschutz); nur eine echte `ANG-<Jahr>-<Ziffern>` zieht den Zähler
-     * nach, damit die nächste Vergabe keine belegte Nummer wiederholt.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    private function assignInvoiceNumber(array $data): array
-    {
-        $brand = isset($data['brand']) ? (string) $data['brand'] : BrandRegistry::currentId();
-        $year = (int) Carbon::parse($data['purchase_date'])->format('Y');
-        $supplied = isset($data['invoice_no']) ? trim((string) $data['invoice_no']) : '';
-
-        if ($supplied === '') {
-            $number = $this->sequences->next($brand, self::CIRCLE, $year);
-            $data['invoice_no'] = self::formatInvoiceNumber($year, $number);
-        } else {
-            $suffix = $this->numberSuffix($supplied, $year);
-            if ($suffix !== null) {
-                $this->sequences->raiseTo($brand, self::CIRCLE, $year, $suffix);
-            }
-        }
-
-        return $data;
-    }
-
-    private static function formatInvoiceNumber(int $year, int $number): string
-    {
-        return 'ANG-'.$year.'-'.EaNumberSequenceService::format($number, 4);
-    }
-
-    /** Nur `ANG-<Jahr>-<Ziffern>` zählt; alles andere ist ein Alt-/Fremdwert. */
-    private function numberSuffix(string $invoiceNo, int $year): ?int
-    {
-        $prefix = 'ANG-'.$year.'-';
-        if (! str_starts_with($invoiceNo, $prefix)) {
-            return null;
-        }
-
-        $suffix = substr($invoiceNo, strlen($prefix));
-
-        if ($suffix === '' || ! ctype_digit($suffix) || strlen($suffix) > 9) {
-            return null;
-        }
-
-        return (int) $suffix;
     }
 
     /**

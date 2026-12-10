@@ -93,8 +93,11 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
             await expect(analytics).toBeVisible({timeout: 30_000});
             const year = await selectedYear(page);
 
-            const annual = analytics.getByRole('link', {name: 'Jahresübersicht als PDF'});
-            await expect(annual).toHaveAttribute('href', `/api/management/ea/pdf/annual?year=${year}`);
+            // #384: die Jahresübersicht ist ein Knopf, der zuerst die
+            // Abschlussvorbereitung aufruft; der Download folgt im selben Klick.
+            const annual = analytics.getByRole('button', {name: 'Jahresübersicht als PDF'});
+            await expect(annual).toBeVisible();
+            await expect(annual).toHaveAttribute('type', 'button');
 
             const signed = analytics.getByRole('link', {name: 'Signiertes Jahres-PDF herunterladen'});
             await expect(signed).toHaveAttribute(
