@@ -17,7 +17,6 @@ import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
 import { firstServerValidationError, localTodayIsoDate } from '../../../logic/eaInputGuards';
-import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { createPreviewUrl, revokePreviewUrl } from '../../../logic/useEaDocumentIntake';
 import { suggestReceiptNo } from './receiptSuggestion';
 import EaDialogHeader from './EaDialogHeader';
