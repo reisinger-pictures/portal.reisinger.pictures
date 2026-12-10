@@ -172,6 +172,13 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: guardedClose});
     // MS-03: blind bestätigen war möglich — der Confirm wartet auf die Vorschau.
     const previewReady = preview.data !== undefined && !preview.isLoading && !preview.error;
+    // MS-03: `pending_afa` steht in der Vorschau auf Skip, der Lauf bereitet
+    // das Jahr aber zuerst vor (`prepareEaClosing` in `submit`) und der
+    // Server plant danach neu — der Monat wird dann erfasst. Er zählt daher
+    // in der Vorschau mit und wird als solcher ausgewiesen, statt die Zahl
+    // zu unterschreiten.
+    const pendingAfaCount = preview.data?.months.filter((entry) => entry.reason === 'pending_afa').length ?? 0;
+    const effectivePreviewCount = (preview.data?.count ?? 0) + pendingAfaCount;
     // #99/#123: zeigen erst nach Verlassen des Feldes oder einem Submit-Versuch.
     const showError = (field: keyof BatchFormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
@@ -218,7 +225,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                  aria-labelledby={titleId} ref={dialogRef}
                  data-testid="ea-signature-batch-dialog">
                 <EaDialogHeader
-                    title={<Trans>Alle offenen Monate signieren</Trans>}
+                    title={<Trans>Alle offenen Monate als signiert erfassen</Trans>}
                     titleId={titleId}
                     titleClassName="card-title text-primary"
                     intro={<Trans>Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert.</Trans>}
@@ -248,11 +255,11 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                                             <span>{EUR_MONTHS[entry.month - 1] ?? entry.month} {year}</span>
                                             <span className="opacity-70">
                                                 {entry.action === 'create'
-                                                    ? t`offen – wird signiert`
+                                                    ? t`offen – wird als signiert erfasst`
                                                     : entry.reason === 'already_signed'
                                                         ? t`bereits signiert – bleibt unverändert`
                                                         : entry.reason === 'pending_afa'
-                                                            ? t`Abschlussvorbereitung ausstehend`
+                                                            ? t`Abschlussvorbereitung ausstehend – wird vorbereitet und dann erfasst`
                                                             : t`unvollständig – ${missingCount} Beleg(e) fehlen`}
                                             </span>
                                         </li>
@@ -260,7 +267,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                                 })}
                             </ul>
                             <p className="text-sm font-semibold mt-1" data-testid="ea-signature-batch-preview-count">
-                                <Plural value={preview.data.count} one="# Monat wird signiert." other="# Monate werden signiert."/>
+                                <Plural value={effectivePreviewCount} one="# Monat wird als signiert erfasst." other="# Monate werden als signiert erfasst."/>
                             </p>
                         </>
                     )}
@@ -324,7 +331,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                         </button>
                         <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving || !previewReady}
                                 data-testid="ea-signature-batch-confirm">
-                            <Trans>Alle offenen Monate signieren</Trans>
+                            <Trans>Alle offenen Monate als signiert erfassen</Trans>
                         </button>
                     </div>
                 </form>
@@ -409,7 +416,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                                     setBatchResult(null);
                                     setIsBatchDialogOpen(true);
                                 }}>
-                            <Trans>Alle offenen Monate signieren</Trans>
+                            <Trans>Alle offenen Monate als signiert erfassen</Trans>
                         </button>
                         <button type="button" className="btn btn-primary btn-sm"
                                 data-testid="ea-signature-open"

@@ -293,6 +293,42 @@ describe('EaEntriesPanel', () => {
         expect(correctionButtons()).toHaveLength(2);
     });
 
+    // RE-02: eine bezahlte Vorbereitung ohne Nummer (#384) ist noch nicht
+    // korrigierbar — die Zeile sagt warum (Badge), statt kommentarlos ohne
+    // Korrektur-Knopf dazustehen; eine manuelle Einnahme ohne Nummer bekommt
+    // kein solches Badge.
+    it('zeigt bei einer nummerlosen Vorbereitungs-Buchung das Badge „Nummer folgt“ statt Korrektur (RE-02)', () => {
+        renderIncomePanel({receipt_no: null, external_id: 'invoice-preparation:5'});
+
+        const badges = screen.getAllByTestId('ea-entry-invoice-number-pending');
+        // Mobile Karte und Desktop-Tabelle.
+        expect(badges).toHaveLength(2);
+        for (const badge of badges) {
+            expect(badge).toHaveTextContent('Nummer folgt mit der Abschlussvorbereitung');
+            expect(badge).toHaveAttribute('title', expect.stringContaining('Eine Korrektur ist erst möglich'));
+        }
+        expect(correctionButtons()).toHaveLength(0);
+    });
+
+    it('zeigt kein Nummern-Badge für eine manuelle Einnahme ohne Nummer (RE-02)', () => {
+        renderIncomePanel({receipt_no: null});
+
+        expect(screen.queryAllByTestId('ea-entry-invoice-number-pending')).toHaveLength(0);
+        expect(correctionButtons()).toHaveLength(0);
+    });
+
+    // RE-01 (#312): offene Vorbereitungen haben keine UI-Ansicht — die
+    // Buchhaltung erklärt das selbst, statt eine fehlende Liste zu suchen.
+    it('erklärt in der Buchhaltung, dass offene Vorbereitungen nicht sichtbar sind (RE-01)', () => {
+        renderPanel();
+
+        const note = screen.getByTestId('ea-entries-invoice-preparation-note');
+        expect(note).toBeVisible();
+        expect(note).toHaveTextContent(
+            'Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar; eine vorbereitete Rechnung wird erst mit dem Zahlungsdatum zur Buchung.',
+        );
+    });
+
     it('prefers the server-derived flag over the external id prefix (#88)', () => {
         // A server answer that marks a non-`invoice:` row correctable wins over
         // the fallback heuristic.

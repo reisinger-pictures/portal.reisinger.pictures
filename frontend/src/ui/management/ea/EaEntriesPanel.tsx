@@ -78,6 +78,29 @@ const canCorrect = (entry: EaEntry): boolean => {
         && (entry.external_id.startsWith('invoice:') || entry.external_id.startsWith('invoice-preparation:'));
 };
 
+/**
+ * RE-02: eine übernommene Rechnung vor der Abschlussvorbereitung (#384) trägt
+ * noch keine Nummer und ist daher nicht korrigierbar — anders als eine
+ * manuelle Einnahme, die nie korrigierbar ist. Die Liste zeigt dafür ein
+ * sichtbares Badge statt kommentarlos keinen Korrektur-Knopf (Muster:
+ * „Nummer folgt …" in `EaAssetsPanel`).
+ */
+const invoiceNumberPending = (entry: EaEntry): boolean => {
+    if (entry.direction !== 'income') return false;
+    if (typeof entry.receipt_no === 'string' && entry.receipt_no.trim() !== '') return false;
+    if (entry.correctable === true) return true;
+    return typeof entry.external_id === 'string'
+        && (entry.external_id.startsWith('invoice:') || entry.external_id.startsWith('invoice-preparation:'));
+};
+
+const invoiceNumberPendingBadge = (entry: EaEntry) => invoiceNumberPending(entry) ? (
+    <span className="badge badge-outline badge-warning ml-1 whitespace-normal h-auto"
+        title={t`Eine Korrektur ist erst möglich, wenn die Rechnung eine Nummer trägt — sie folgt mit der Abschlussvorbereitung.`}
+        data-testid="ea-entry-invoice-number-pending">
+        <Trans>Nummer folgt mit der Abschlussvorbereitung</Trans>
+    </span>
+) : null;
+
 /** Compact check pill; the full text stays in `title` (#156). */
 function CheckPill({check}: {check: {code: string; message: string; hint: string}}) {
     return (
@@ -194,6 +217,7 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                                     <Trans>mehrfach ({receiptCount})</Trans>
                                                 </span>
                                             )}
+                                            {invoiceNumberPendingBadge(entry)}
                                         </dd>
                                         {hasOwnReceipt && (
                                             <>
@@ -283,6 +307,7 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                                     <Trans>mehrfach ({receiptCount})</Trans>
                                                 </span>
                                             )}
+                                            {invoiceNumberPendingBadge(entry)}
                                         </td>
                                         {/* #172/#263: the owner's own reference keeps its
                                             own column, but only when a row carries one. */}
@@ -530,6 +555,18 @@ export default function EaEntriesPanel({
                  */}
                 <p className="mt-2 text-xs opacity-70" data-testid="ea-entries-barter-note">
                     <Trans>Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag.</Trans>
+                </p>
+
+                {/*
+                 * RE-01 (#312): vorbereitete Rechnungen haben bewusst keine
+                 * UI-Ansicht — offene Vorbereitungen sind hier unsichtbar und
+                 * werden erst mit dem Zahlungsdatum zur Buchung. Der Hinweis
+                 * sagt das in der Buchhaltung selbst, statt die Anwenderin
+                 * eine fehlende Liste oder einen fehlenden Bezahl-Knopf
+                 * suchen zu lassen.
+                 */}
+                <p className="mt-2 text-xs opacity-70" data-testid="ea-entries-invoice-preparation-note">
+                    <Trans>Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar; eine vorbereitete Rechnung wird erst mit dem Zahlungsdatum zur Buchung. Neue Rechnungen erfassen Sie über „Datei hochladen“ oder „+ Einnahme“.</Trans>
                 </p>
 
                 {/*

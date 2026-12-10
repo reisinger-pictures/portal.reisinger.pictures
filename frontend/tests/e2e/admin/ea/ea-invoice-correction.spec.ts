@@ -97,4 +97,52 @@ test.describe('EAR Rechnungskorrektur', () => {
         expect(body.entry.receipt_no).toBe(invoiceNumber);
         await expect(dialog).toHaveCount(0);
     });
+
+    // RE-02: vor der Abschlussvorbereitung (#384) trägt die gebuchte
+    // Vorbereitung noch keine Nummer — die Zeile zeigt das Badge
+    // „Nummer folgt mit der Abschlussvorbereitung" und keinen
+    // Korrektur-Knopf, statt kommentarlos ohne Aktion dazustehen.
+    test('nummerlose Vorbereitungs-Buchung zeigt das Badge „Nummer folgt“ und keine Korrektur', { tag: ['@regression', '@feature:ea'] }, async ({ page }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+        await auth.login(superAdmin.email, superAdmin.password);
+        const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+
+        const preparation = await page.request.post('/api/management/ea/invoice-preparations', {
+            headers,
+            data: { year: 2026, month: 5, day: 12, amount_cents: 100000 },
+        });
+        expect(preparation.status(), `preparation failed: ${await preparation.text()}`).toBe(201);
+        const preparationId = (await preparation.json() as { preparation: { id: number } }).preparation.id;
+
+        const paid = await page.request.put(`/api/management/ea/invoice-preparations/${preparationId}/mark-paid`, {
+            headers,
+            data: { paid_date: '2026-05-20' },
+        });
+        expect(paid.status(), `mark-paid failed: ${await paid.text()}`).toBe(200);
+
+        // Bewusst KEINE Abschlussvorbereitung: die Nummer folgt erst mit ihr.
+        const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+        expect(entriesResponse.ok()).toBe(true);
+        const entriesBody = await entriesResponse.json() as {
+            entries: Array<{ amount_cents: number; month: number; receipt_no: string | null; external_id?: string | null }>;
+        };
+        const booked = entriesBody.entries.find((entry) =>
+            entry.amount_cents === 100000 && entry.month === 5);
+        expect(booked?.receipt_no ?? null).toBeNull();
+        expect(booked?.external_id ?? '').toMatch(/^invoice-preparation:/);
+
+        await sidebar.navigateTo('EA Rechnung');
+        const main = page.getByRole('main');
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
+
+        const income = main.getByTestId('ea-entries-section-income');
+        await expect(income.locator('[data-testid="ea-entry-invoice-number-pending"]:visible').first())
+            .toContainText('Nummer folgt mit der Abschlussvorbereitung');
+        await expect(income.getByRole('button', { name: 'Korrektur' })).toHaveCount(0);
+        // RE-01: die Buchhaltung erklärt, dass offene Vorbereitungen unsichtbar sind.
+        await expect(main.getByTestId('ea-entries-invoice-preparation-note'))
+            .toContainText('Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar');
+    });
 });

@@ -121,7 +121,8 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         renderPanel();
 
         const open = screen.getByTestId('ea-signature-batch-open');
-        expect(open).toHaveTextContent('Alle offenen Monate signieren');
+        // MS-01: ehrlich als Erfassung labeln, nicht als rechtsverbindliches Signieren.
+        expect(open).toHaveTextContent('Alle offenen Monate als signiert erfassen');
         expect(screen.getByTestId('ea-signature-open')).toBeVisible();
 
         await user.click(open);
@@ -150,11 +151,15 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
 
         const preview = screen.getByTestId('ea-signature-batch-preview');
         expect(preview).toHaveTextContent('Betroffene Monate');
-        expect(screen.getByTestId('ea-signature-batch-month-1')).toHaveTextContent('offen – wird signiert');
+        expect(screen.getByTestId('ea-signature-batch-month-1')).toHaveTextContent('offen – wird als signiert erfasst');
         expect(screen.getByTestId('ea-signature-batch-month-3')).toHaveTextContent('unvollständig – 1 Beleg(e) fehlen');
         expect(screen.getByTestId('ea-signature-batch-month-4')).toHaveTextContent('bereits signiert – bleibt unverändert');
-        expect(screen.getByTestId('ea-signature-batch-month-5')).toHaveTextContent('Abschlussvorbereitung ausstehend');
-        expect(screen.getByTestId('ea-signature-batch-preview-count')).toHaveTextContent('2 Monate werden signiert.');
+        // MS-03: `pending_afa` wird nach der Vorbereitung im Lauf erfasst —
+        // kein Skip in der Zählung, die Anzeige sagt es ausdrücklich.
+        expect(screen.getByTestId('ea-signature-batch-month-5')).toHaveTextContent(
+            'Abschlussvorbereitung ausstehend – wird vorbereitet und dann erfasst',
+        );
+        expect(screen.getByTestId('ea-signature-batch-preview-count')).toHaveTextContent('3 Monate werden als signiert erfasst.');
         // The preview is read-only: only the confirmation posts.
         expect(signAllEaSignatures).not.toHaveBeenCalled();
     });
@@ -285,9 +290,12 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(explanation).toHaveTextContent('Es wird keine PDF hochgeladen und kein Monat abgeschlossen.');
         expect(explanation).toHaveTextContent('signierte Monats-PDF laden Sie anschließend je Monat');
         // MS-16: aria-labelledby zeigt auf die sichtbare Überschrift.
+        // MS-01: Öffner, Titel und Confirm nennen die Erfassung, nicht das Signieren selbst.
         const dialog = screen.getByTestId('ea-signature-batch-dialog');
-        const heading = within(dialog).getByRole('heading', {name: 'Alle offenen Monate signieren'});
+        const heading = within(dialog).getByRole('heading', {name: 'Alle offenen Monate als signiert erfassen'});
         expect(dialog).toHaveAttribute('aria-labelledby', heading.id);
+        expect(screen.getByTestId('ea-signature-batch-open')).toHaveTextContent('Alle offenen Monate als signiert erfassen');
+        expect(screen.getByTestId('ea-signature-batch-confirm')).toHaveTextContent('Alle offenen Monate als signiert erfassen');
     });
 
     // MS-16: Feldfehler im Batch-Dialog per aria-describedby zugeordnet.

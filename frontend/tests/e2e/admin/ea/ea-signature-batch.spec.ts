@@ -117,7 +117,8 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
 
         const open = main.getByTestId('ea-signature-batch-open');
         await expect(open).toBeVisible();
-        await expect(open).toContainText('Alle offenen Monate signieren');
+        // MS-01: ehrlich als Erfassung labeln, nicht als Signieren selbst.
+        await expect(open).toContainText('Alle offenen Monate als signiert erfassen');
         await expect(main.getByTestId('ea-signature-open')).toBeVisible();
 
         await open.click();
@@ -131,8 +132,8 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
         // must be listed as incomplete while February is ready to sign.
         await expect(dialog.getByTestId('ea-signature-batch-preview')).toContainText('Betroffene Monate');
         await expect(dialog.getByTestId('ea-signature-batch-month-1')).toContainText('unvollständig');
-        await expect(dialog.getByTestId('ea-signature-batch-month-2')).toContainText('offen – wird signiert');
-        await expect(dialog.getByTestId('ea-signature-batch-preview-count')).toContainText('Monate werden signiert.');
+        await expect(dialog.getByTestId('ea-signature-batch-month-2')).toContainText('offen – wird als signiert erfasst');
+        await expect(dialog.getByTestId('ea-signature-batch-preview-count')).toContainText('Monate werden als signiert erfasst.');
         // MS-01: der Dialog selbst sagt, dass der Batch nur erfasst — kein PDF-Upload, kein Abschluss.
         await expect(dialog.getByTestId('ea-signature-batch-explanation')).toContainText('Es wird keine PDF hochgeladen und kein Monat abgeschlossen.');
         await expect(dialog.getByTestId('ea-signature-batch-explanation')).toContainText('signierte Monats-PDF laden Sie anschließend je Monat');
