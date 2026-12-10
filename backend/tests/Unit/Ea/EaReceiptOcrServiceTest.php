@@ -26,6 +26,31 @@ final class EaReceiptOcrServiceTest extends TestCase
         self::assertNull($this->service->externalReceiptNo('keine Nummer im Text'));
     }
 
+    public function test_the_supplier_suggestion_uses_an_explicit_label_first(): void
+    {
+        self::assertSame('Muster GmbH', $this->service->supplier("Lieferant: Muster GmbH\nMusterstraße 1\n12345 Musterstadt"));
+        self::assertSame('Beispiel AG', $this->service->supplier('Verkäufer: Beispiel AG · Weg 2 · 54321 Stadt'));
+        self::assertSame('Solo Handel', $this->service->supplier('Firma - Solo Handel'));
+    }
+
+    public function test_the_supplier_suggestion_falls_back_to_a_legal_form_in_the_header(): void
+    {
+        self::assertSame('Kanzlei Müller GmbH', $this->service->supplier("Kanzlei Müller GmbH\nWeg 2\n54321 Stadt\nRechnung"));
+        self::assertSame('Papierhaus AG', $this->service->supplier("Papierhaus AG · Ring 1 · 10115 Berlin\nRechnung Nr. 7"));
+    }
+
+    public function test_the_supplier_suggestion_never_guesses_from_labels_dates_or_addresses(): void
+    {
+        self::assertNull($this->service->supplier("Rechnung\n15.05.2026\nGesamt 38,85 €"));
+        self::assertNull($this->service->supplier("Musterstraße 1\n12345 Musterstadt\nGesamt 38,85 €"));
+        self::assertNull($this->service->supplier("Ansprechpartner: Adam GmbH\nGesamt 38,85 €"));
+        self::assertNull($this->service->supplier(''));
+        // Die Analyse trägt den Vorschlag additiv neben den Bestandswerten.
+        $analysis = $this->service->analysis("Lieferant: Muster GmbH\nGesamt 38,85 €", 3885, null);
+        self::assertSame('Muster GmbH', $analysis['supplier']);
+        self::assertSame(3885, $analysis['amount_cents']);
+    }
+
     public function test_the_document_date_ignores_an_impossible_day(): void
     {
         self::assertSame('2026-05-15', $this->service->documentDate('Rechnung vom 15.05.2026'));

@@ -268,6 +268,61 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
         ]);
     }
 
+    /**
+     * #391: der Receipt-first-Anlagepfad lädt über `/documents/ocr` mit
+     * `asset_id` hoch — nummerlos (`receipt_no: null`), direkt am neuen Gut
+     * verknüpft; die Nummer folgt erst in der Abschlussvorbereitung (#384).
+     * Zusätzlich wird ein fremdes `asset_id` auch auf diesem Endpunkt mit
+     * deutscher 422 ohne Belegzeile abgewiesen (Brand-Isolation).
+     */
+    public function test_an_asset_bound_ocr_upload_is_stored_numberless_and_linked(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents/ocr', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $asset->id,
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('document.receipt_no', null)
+            ->assertJsonPath('attached', true)
+            ->assertJsonPath('already_linked', false);
+
+        $documentId = (int) $response->json('document.id');
+        $this->assertDatabaseHas('ea_documents', [
+            'id' => $documentId,
+            'receipt_no' => null,
+        ]);
+        $this->assertDatabaseHas('ea_asset_documents', [
+            'ea_asset_id' => $asset->id,
+            'ea_document_id' => $documentId,
+        ]);
+    }
+
+    public function test_a_foreign_asset_id_is_also_rejected_on_the_ocr_upload_without_persisting(): void
+    {
+        $token = $this->tokenFor();
+        $foreign = $this->makeAsset(self::OTHER_BRAND);
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents/ocr', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $foreign->id,
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('message', 'Das ausgewählte Gut wurde nicht gefunden.')
+            ->assertJsonMissingPath('document');
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     public function test_an_asset_bound_upload_without_a_month_is_rejected(): void
     {
         $token = $this->tokenFor();

@@ -590,6 +590,40 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(attachEaAssetDocument).not.toHaveBeenCalled();
     });
 
+    // #391/Q8: der Verzeichniswechsel aus dem Anlage-Dialog behält die
+    // Intake-Datei — sie folgt dem Entwurf in das andere Verzeichnis.
+    it('behält die Intake-Datei beim Verzeichniswechsel aus dem Anlage-Dialog', async () => {
+        const user = userEvent.setup();
+        setAssets(asset());
+        const onSwitchScope = vi.fn();
+        const file = new File(['%PDF-1.4'], 'intake.pdf', {type: 'application/pdf'});
+
+        renderPanel(
+            <EaAssetsPanel
+                year={2026}
+                scope="business"
+                prefill={{
+                    name: 'Intake Gut', supplier: 'Händler', purchase_date: '2026-02-15',
+                    cost_cents: 10000, useful_life_years: 5, business_share: 100, category: 'Kamera',
+                }}
+                intakeFile={file}
+                onSwitchScope={onSwitchScope}
+            />,
+        );
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        await user.clear(share);
+        await user.type(share, '10');
+        await user.click(within(dialog).getByTestId('ea-switch-scope'));
+
+        expect(onSwitchScope).toHaveBeenCalledTimes(1);
+        expect(onSwitchScope.mock.calls[0][0]).toBe('nutzungseinlage');
+        expect(onSwitchScope.mock.calls[0][1]).toMatchObject({business_share: 10, name: 'Intake Gut'});
+        expect(onSwitchScope.mock.calls[0][2]).toBe(file);
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
     // #394/M4: a private asset created at 0 % must not be reported as if a
     // Beleg der Nutzungseinlage were created automatically.
     it('meldet ein neu angelegtes Gut mit 0 % als rein privat statt mit Automatismus (#394/M4)', async () => {

@@ -176,8 +176,12 @@ export interface EaAssetCreateDialogProps {
      * the 0 % case (rein privat – keine Buchung) truthful.
      */
     onCreated: (intakeError: string | null, businessShare: number) => void;
-    /** Hands the entered draft to the other directory when the share does not fit this one. */
-    onSwitchScope?: (scope: EaAssetScope, draft: EaCreateAssetPayload) => void;
+    /**
+     * Hands the entered draft to the other directory when the share does not
+     * fit this one. #391/Q8: the intake receipt file travels with the draft —
+     * a dropped receipt is never discarded by a directory switch.
+     */
+    onSwitchScope?: (scope: EaAssetScope, draft: EaCreateAssetPayload, intakeFile?: File) => void;
 }
 
 /**
@@ -413,9 +417,12 @@ export default function EaAssetCreateDialog({
                 ...(Number(values.businessShare) === 50 ? {scope} : {}),
             };
             const created = await createEaAsset(payload);
+            // #391/Q1: Jahr UND Monat des Belegs folgen dem bestätigten
+            // Kaufdatum — nicht dem Ansichtsjahr des Cockpits.
+            const purchaseYear = Number(values.purchaseDate.slice(0, 4));
             const intakeError = intakeFile === undefined
                 ? null
-                : await attachIntakeReceipt(intakeFile, year, month, created.asset.id);
+                : await attachIntakeReceipt(intakeFile, purchaseYear, month, created.asset.id);
             // The file is consumed either way: no later manual create may reuse
             // it, even when the assignment failed and the asset still exists.
             // #394/M8: the outcome travels with onCreated so the owning panel
@@ -435,7 +442,8 @@ export default function EaAssetCreateDialog({
 
     const switchDirectory = () => {
         if (!onSwitchScope) return;
-        onSwitchScope(scope === 'business' ? 'nutzungseinlage' : 'business', draft());
+        // #391/Q8: die Intake-Datei folgt dem Entwurf in das andere Verzeichnis.
+        onSwitchScope(scope === 'business' ? 'nutzungseinlage' : 'business', draft(), intakeFile);
     };
 
     return (

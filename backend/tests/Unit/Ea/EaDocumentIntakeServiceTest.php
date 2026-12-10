@@ -117,6 +117,29 @@ class EaDocumentIntakeServiceTest extends TestCase
         $this->assertSame(123456, $decision['suggestions']['amount_cents']);
         $this->assertIsInt($decision['suggestions']['amount_cents']);
         $this->assertSame('2026-04-14', $decision['suggestions']['date']);
+        // #391: ohne lesbaren Lieferanten bleibt der Vorschlag ehrlich null.
+        $this->assertArrayHasKey('supplier', $decision['suggestions']);
+        $this->assertNull($decision['suggestions']['supplier']);
+
+        $this->assertNoSideEffects();
+    }
+
+    /** #391: der Lieferanten-Vorschlag reist als reine OCR-Empfehlung in der Vorschau mit. */
+    public function test_a_preview_suggestion_carries_the_supplier_hint_without_side_effects(): void
+    {
+        app()->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            null,
+            null,
+            static fn (string $bytes): string => "Lieferant: Muster GmbH\nBeleg Nr: R-391-1\nSumme 1.234,56 EUR am 14.04.2026",
+        ));
+        $intake = app(EaDocumentIntakeService::class);
+
+        $decision = $intake->classify($this->file(self::PDF));
+
+        $this->assertSame('preview', $decision['kind']);
+        $this->assertSame('Muster GmbH', $decision['suggestions']['supplier']);
+        $this->assertSame('R-391-1', $decision['suggestions']['external_receipt_no']);
+        $this->assertSame(123456, $decision['suggestions']['amount_cents']);
 
         $this->assertNoSideEffects();
     }

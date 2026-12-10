@@ -296,6 +296,83 @@ final class EaReceiptOcrService
         return strtoupper(trim($match[1]));
     }
 
+    /**
+     * #391: Lieferanten-Vorschlag aus dem Belegtext — ausschließlich ein
+     * editierbarer Hinweis für den Anlage-Dialog, nie eine Buchungsquelle.
+     *
+     * Konservativ in zwei Stufen: zuerst eine ausdrücklich beschriftete Zeile
+     * (`Lieferant: …`, `Verkäufer: …`, `Absender: …`, `Firma: …`, `Supplier: …`),
+     * sonst eine Zeile mit Rechtsform (GmbH, AG, KG, …) unter den ersten
+     * sechs nicht-leeren Zeilen. Adress- und Datumszeilen sowie reine
+     * Beleg-Labels („Rechnung …") sind ausgeschlossen; findet sich nichts
+     * Eindeutiges, bleibt der Vorschlag `null` und das Feld wird manuell
+     * ausgefüllt.
+     */
+    public function supplier(string $text): ?string
+    {
+        $lines = array_values(array_filter(
+            array_map('trim', preg_split('/\R/u', $text) ?: []),
+            static fn (string $line): bool => $line !== '',
+        ));
+
+        foreach ($lines as $line) {
+            if (preg_match('/^(?:Lieferant|Verkäufer|Absender|Firma|Supplier|Vendor|Company)\s*[:\-–—]\s*(.+)$/iu', $line, $match) === 1) {
+                $candidate = $this->supplierCandidate($match[1]);
+                if ($candidate !== null) {
+                    return $candidate;
+                }
+            }
+        }
+
+        foreach (array_slice($lines, 0, 6) as $line) {
+            if (preg_match('/\b\d{1,2}\.\d{1,2}\.\d{4}\b/', $line) === 1) {
+                continue;
+            }
+
+            if (preg_match('/^(?:Rechnung|Invoice|Beleg|Gutschrift|Auftrag|Lieferschein|Datum|Date|Ansprechpartner)\b/iu', $line) === 1) {
+                continue;
+            }
+
+            if (preg_match('/\b(GmbH|KGaA|KG|OHG|AG|UG|e\.K\.|Ltd\.|Limited|Inc\.|Corp\.|S\.A\.|B\.V\.|N\.V\.)\.?/u', $line, $match, PREG_OFFSET_CAPTURE) === 1) {
+                $candidate = $this->supplierCandidate(substr($line, 0, $match[0][1] + strlen($match[0][0])));
+
+                if ($candidate !== null) {
+                    return $candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Normalisiert einen Lieferanten-Kandidaten; Adress-/Datumsreste werden verworfen. */
+    private function supplierCandidate(string $raw): ?string
+    {
+        $candidate = trim($raw);
+
+        // „Muster GmbH · Musterstraße 1 · 12345 Musterstadt" → Firmenname.
+        $parts = preg_split('/\s*[·|•]\s*/u', $candidate) ?: [];
+        if (count($parts) > 1) {
+            $candidate = trim($parts[0]);
+        }
+
+        $candidate = rtrim($candidate, " \t,-–—:;");
+
+        if (mb_strlen($candidate) < 2 || mb_strlen($candidate) > 80) {
+            return null;
+        }
+
+        if (preg_match('/\p{L}/u', $candidate) !== 1 || preg_match('/^\d/u', $candidate) === 1) {
+            return null;
+        }
+
+        if (preg_match('/\b\d{1,2}\.\d{1,2}\.\d{4}\b/', $candidate) === 1) {
+            return null;
+        }
+
+        return $candidate;
+    }
+
     /** Erstes deutsches Datum `TT.MM.JJJJ` im Text; `null` bei fehlendem/ungültigem Datum. */
     public function documentDate(string $text): ?string
     {
@@ -396,6 +473,7 @@ final class EaReceiptOcrService
      *     reason: string|null,
      *     date: string|null,
      *     external_receipt_no: string|null,
+     *     supplier: string|null,
      *     amount_cents: int|null,
      *     candidates: list<array{start: int, end: int, cents: int, role: string, matches_draft: bool}>
      * }
@@ -467,6 +545,7 @@ final class EaReceiptOcrService
             'reason' => $reason,
             'date' => $date,
             'external_receipt_no' => $this->externalReceiptNo($text),
+            'supplier' => $this->supplier($text),
             'amount_cents' => $amount,
             'candidates' => $candidates,
         ];

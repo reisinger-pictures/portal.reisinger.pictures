@@ -23,6 +23,7 @@ const payload = (overrides: Partial<EaIntakePreviewPayload> = {}): EaIntakePrevi
         amount_cents: 123456,
         date: '2026-04-14',
         external_receipt_no: 'R-42',
+        supplier: 'Muster GmbH',
     },
     reason: null,
     reasonCode: null,
@@ -159,6 +160,7 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         expect(screen.getByTestId('ea-intake-suggestion-amount')).toHaveTextContent(/1\.234,56/);
         expect(screen.getByTestId('ea-intake-suggestion-date')).toHaveTextContent('2026-04-14');
         expect(screen.getByTestId('ea-intake-suggestion-receipt')).toHaveTextContent('R-42');
+        expect(screen.getByTestId('ea-intake-suggestion-supplier')).toHaveTextContent('Muster GmbH');
     });
 
     it('Ausgabe erfassen schließt nur die Vorschau und liefert einen editierbaren Entwurf', async () => {
@@ -218,12 +220,66 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         await user.click(screen.getByTestId('ea-intake-action-asset'));
 
         expect(onAsset).toHaveBeenCalledTimes(1);
-        expect(onAsset).toHaveBeenCalledWith(value);
+        expect(onAsset).toHaveBeenCalledWith(value, 'business');
         expect(onClose).not.toHaveBeenCalled();
         expect(onTarget).not.toHaveBeenCalled();
         expect(onTravel).not.toHaveBeenCalled();
         expect(onSignature).not.toHaveBeenCalled();
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    });
+
+    // #391 (Owner Q2): die Verzeichniswahl ist eine Aktion im Upload-Bereich —
+    // „Nutzungseinlage anlegen" öffnet denselben Dialog im NE-Verzeichnis.
+    it('Nutzungseinlage anlegen reicht die Datei an das NE-Verzeichnis weiter', async () => {
+        const user = userEvent.setup();
+        const value = payload();
+        const {onClose, onTarget, onTravel, onAsset, onSignature} = renderDialog(value);
+
+        await user.click(screen.getByTestId('ea-intake-action-asset-ne'));
+
+        expect(onAsset).toHaveBeenCalledTimes(1);
+        expect(onAsset).toHaveBeenCalledWith(value, 'nutzungseinlage');
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onTarget).not.toHaveBeenCalled();
+        expect(onTravel).not.toHaveBeenCalled();
+        expect(onSignature).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    });
+
+    // #391/#398: eine signierte Monatsbericht-PDF darf nie zum Anlagegut (oder
+    // zu irgendeiner Buchung) werden — die Vorschau bietet nur Abbrechen an.
+    it('bietet für eine signierte Monatsbericht-PDF keine Zielaktion an', async () => {
+        const user = userEvent.setup();
+        const value = payload({
+            decision: {
+                kind: 'signed_monthly',
+                year: 2026,
+                month: 4,
+                document_name: 'Monatsbericht-2026-04.pdf',
+                similar_documents: [],
+            },
+            suggestions: null,
+            reason: 'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.',
+        });
+        const {onClose, onTarget, onTravel, onAsset, onSignature} = renderDialog(value);
+
+        for (const testid of [
+            'ea-intake-action-travel', 'ea-intake-action-asset', 'ea-intake-action-asset-ne',
+            'ea-intake-action-income', 'ea-intake-action-expense', 'ea-intake-action-signature',
+        ]) {
+            expect(screen.queryByTestId(testid)).not.toBeInTheDocument();
+        }
+        expect(screen.getByTestId('ea-intake-suggestions-signed-monthly'))
+            .toHaveTextContent('signierte Monatsbericht-PDF');
+        expect(screen.getByTestId('ea-intake-suggestions-signed-monthly'))
+            .toHaveTextContent('keinem Anlagegut zugeordnet');
+
+        await user.click(screen.getByRole('button', {name: 'Abbrechen'}));
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(onTarget).not.toHaveBeenCalled();
+        expect(onTravel).not.toHaveBeenCalled();
+        expect(onAsset).not.toHaveBeenCalled();
+        expect(onSignature).not.toHaveBeenCalled();
     });
 
     it('Abbrechen hat keine Zielaktion und keinen Schreibzugriff', async () => {
@@ -277,12 +333,14 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         expect(actions.firstElementChild).toBe(hint);
     });
 
-    it('rendert die Aktionsleiste ohne Signatur als Fünf-Spalten-Raster (#306/D-134)', () => {
+    it('rendert die Aktionsleiste ohne Signatur als Sechs-Aktionen-Raster (#306/D-134, #391)', () => {
         renderDialog(payload());
 
         const actions = screen.getByTestId('ea-intake-actions');
-        expect(actions).toHaveClass('form-actions-5');
-        expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveClass('col-span-2', 'sm:col-span-1');
+        expect(actions).toHaveClass('form-actions-6');
+        expect(screen.getByTestId('ea-intake-action-asset')).toBeVisible();
+        expect(screen.getByTestId('ea-intake-action-asset-ne')).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Abbrechen' })).not.toHaveClass('col-span-2');
     });
 
     it('erklärt eine signierte Datei ohne passenden Beleg und bietet nur Abbrechen an', () => {

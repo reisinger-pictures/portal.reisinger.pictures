@@ -19,6 +19,8 @@ describe('form-actions grid contract', () => {
         ['form-actions', 2],
         ['form-actions-3', 3],
         ['form-actions-5', 5],
+        // #391: sechs Intake-Aktionen; die sechs Spalten greifen erst ab 64rem.
+        ['form-actions-6', 6],
     ] as const)('%s fills its cell and uses %i columns from 40rem', (name, columns) => {
         const rule = utilityBody(name);
 

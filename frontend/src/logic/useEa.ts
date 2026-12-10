@@ -1884,6 +1884,8 @@ export interface EaIntakeSuggestions {
     amount_cents: number | null;
     date: string | null;
     external_receipt_no: string | null;
+    /** #391: conservative supplier hint from the receipt text; null when none was read. */
+    supplier: string | null;
 }
 
 export type EaIntakeDecision =

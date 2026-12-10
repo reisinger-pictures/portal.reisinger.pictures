@@ -110,7 +110,8 @@ export interface EaAssetsPanelProps {
     /** Directory: business => Anlagenverzeichnis, nutzungseinlage => Nutzungseinlagen. */
     scope: EaAssetScope;
     /** Forwards an entered draft to the other directory (tab switch in the view). */
-    onSwitchScope?: (scope: EaAssetScope, draft: EaCreateAssetPayload) => void;
+    /** #391/Q8: the intake file travels with a directory hand-off. */
+    onSwitchScope?: (scope: EaAssetScope, draft: EaCreateAssetPayload, intakeFile?: File) => void;
     /** Draft taken over from the other directory's form. */
     prefill?: Partial<EaCreateAssetPayload>;
     /** #304: intake file attached only after the create dialog is confirmed. */
@@ -2146,10 +2147,12 @@ export default function EaAssetsPanel({
                             onDraftHandled?.();
                         }}
                         onSwitchScope={onSwitchScope
-                            ? (target, draft) => {
+                            ? (target, draft, switchedIntakeFile) => {
                                 setIsCreateOpen(false);
                                 onDraftHandled?.();
-                                onSwitchScope(target, draft);
+                                // #391/Q8: die Intake-Datei reist mit dem Entwurf
+                                // in das andere Verzeichnis — nie verwerfen.
+                                onSwitchScope(target, draft, switchedIntakeFile ?? intakeFile);
                             }
                             : undefined}
                         onCreated={(intakeError, createdShare) => {

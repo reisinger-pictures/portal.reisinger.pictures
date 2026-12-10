@@ -21,8 +21,12 @@ interface Props {
     onSignature: (documentId: number, file: File) => void;
     /** Hands the file to the travel panel; only that panel can save a trip. */
     onTravel: (payload: EaIntakePreviewPayload) => void;
-    /** Opens the asset dialog with an editable prefill; the file is attached only after its save. */
-    onAsset: (payload: EaIntakePreviewPayload) => void;
+    /**
+     * #391: opens the asset/Nutzungseinlage create dialog in the chosen
+     * directory with an editable prefill; the file is attached only after
+     * the user confirms the creation there.
+     */
+    onAsset: (payload: EaIntakePreviewPayload, scope: 'business' | 'nutzungseinlage') => void;
     /** Name of the unsigned document the signature would be uploaded to. */
     signedDocumentName?: string | null;
     /** #403: the user explicitly chose to reuse an existing similar document. */
@@ -86,7 +90,11 @@ export default function EaDocumentIntakePreviewDialog({
     const selectedExisting = similarDocuments.find((similar) => similar.id === selectedExistingId) ?? null;
     const isSigned = decision.kind === 'signed_document';
     // signed_monthly: read-only comparison only — upload the new file anyway, or cancel.
+    // #391/#398: a signed monthly report PDF (duplicate interposition or a
+    // rejected auto-upload fallback) is a month document — it must never
+    // become an asset, a booking or a trip, so it gets no target actions.
     const isSignedMonthly = decision.kind === 'signed_monthly';
+    const hasTargetActions = !isSigned && !isSignedMonthly;
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     const canUploadSignature = isSigned && fingerprint !== null && signedDocumentId !== null;
     const signatureTarget = signedDocumentName ?? t`dem passenden Beleg`;
@@ -133,10 +141,10 @@ export default function EaDocumentIntakePreviewDialog({
         onTravel(payload);
     };
 
-    const chooseAsset = () => {
+    const chooseAsset = (scope: 'business' | 'nutzungseinlage') => {
         revokePreviewUrl(previewUrl);
         if (selectedExistingId !== null) keepNew();
-        onAsset(payload);
+        onAsset(payload, scope);
     };
 
     const chooseSignature = () => {
@@ -204,16 +212,16 @@ export default function EaDocumentIntakePreviewDialog({
                 {/* #304: sticky directly under the preview, so every action stays
                     reachable on a phone without scrolling past metadata and hints. */}
                 <div data-testid="ea-intake-actions"
-                     className={isSigned || isSignedMonthly
-                         ? 'form-actions sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'
-                         : 'form-actions-5 sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'}>
+                     className={hasTargetActions
+                         ? 'form-actions-6 sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'
+                         : 'form-actions sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'}>
                     {canUploadSignature && (
                         <p className="col-span-full text-xs opacity-70" data-testid="ea-intake-signature-confirm">
                             <Trans>Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload.</Trans>
                         </p>
                     )}
                     <button type="button"
-                            className={isSigned || isSignedMonthly ? 'btn btn-ghost btn-sm' : 'btn btn-ghost btn-sm col-span-2 sm:col-span-1'}
+                            className="btn btn-ghost btn-sm"
                             onClick={close}>
                         <Trans>Abbrechen</Trans>
                     </button>
@@ -229,15 +237,21 @@ export default function EaDocumentIntakePreviewDialog({
                             <Trans>Signatur hochladen</Trans>
                         </button>
                     )}
-                    {!isSigned && !isSignedMonthly && (
+                    {hasTargetActions && (
                         <>
                             <button type="button" className="btn btn-outline btn-sm" data-testid="ea-intake-action-travel"
                                     onClick={chooseTravel}>
                                 <Trans>Reisekosten erfassen</Trans>
                             </button>
+                            {/* #391 (Owner Q2): die Verzeichniswahl ist eine Aktion
+                                im Upload-Bereich — kein Automatismus aus dem Anteil. */}
                             <button type="button" className="btn btn-outline btn-sm" data-testid="ea-intake-action-asset"
-                                    onClick={chooseAsset}>
+                                    onClick={() => chooseAsset('business')}>
                                 <Trans>Anlagegut anlegen</Trans>
+                            </button>
+                            <button type="button" className="btn btn-outline btn-sm" data-testid="ea-intake-action-asset-ne"
+                                    onClick={() => chooseAsset('nutzungseinlage')}>
+                                <Trans>Nutzungseinlage anlegen</Trans>
                             </button>
                             <button type="button" className="btn btn-success btn-sm" data-testid="ea-intake-action-income"
                                     onClick={() => chooseTarget('income')}>
@@ -427,9 +441,9 @@ export default function EaDocumentIntakePreviewDialog({
                 )}
 
                 <div className="rounded-box border border-base-300 p-3 mt-4 text-sm" data-testid="ea-intake-suggestions">
-                    {decision.kind === 'signed_monthly' ? (
+                    {isSignedMonthly ? (
                         <p className="opacity-70" data-testid="ea-intake-suggestions-signed-monthly">
-                            <Trans>Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen.</Trans>
+                            <Trans>Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Sie gehört in den Belege-Bereich, wird keinem Anlagegut zugeordnet und nur als Monats-Dokument hochgeladen; eine Buchung entsteht daraus nicht.</Trans>
                         </p>
                     ) : isSigned ? (
                         <p className="opacity-70" data-testid="ea-intake-suggestions-signed">
@@ -443,7 +457,7 @@ export default function EaDocumentIntakePreviewDialog({
                                     <Trans>Aus dieser Datei konnten keine Vorschläge gelesen werden. Sie können alle Felder selbst ausfüllen.</Trans>
                                 </p>
                             ) : (
-                                <dl className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-3">
+                                <dl className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-4">
                                     <div>
                                         <dt className="opacity-70"><Trans>Betrag</Trans></dt>
                                         <dd className="font-semibold" data-testid="ea-intake-suggestion-amount">
@@ -460,6 +474,12 @@ export default function EaDocumentIntakePreviewDialog({
                                         <dt className="opacity-70"><Trans>Belegnummer</Trans></dt>
                                         <dd className="font-semibold" data-testid="ea-intake-suggestion-receipt">
                                             {suggestions.external_receipt_no ?? '—'}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt className="opacity-70"><Trans>Lieferant</Trans></dt>
+                                        <dd className="font-semibold" data-testid="ea-intake-suggestion-supplier">
+                                            {suggestions.supplier ?? '—'}
                                         </dd>
                                     </div>
                                 </dl>

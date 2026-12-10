@@ -3,11 +3,13 @@ import {t} from '@lingui/core/macro';
 import {useUI} from '../ui/components/UIContext';
 import {documentTooLargeMessage, isAcceptedDocumentFile} from './useDocumentDrop';
 import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES, EA_INTAKE_ACCEPT, isEaDocumentTooLarge} from './eaUpload';
+import {isCalendarIsoDate} from './eaInputGuards';
 import {
     classifyEaIntakeFile,
     revalidateEa,
     takeOverEaInvoice,
     uploadSignedMonthlyEaDocument,
+    type EaCreateAssetPayload,
     type EaDocument,
     type EaIntakeDecision,
     type EaIntakeFingerprint,
@@ -92,6 +94,33 @@ export function revokePreviewUrl(url: string): void {
     if (url !== '' && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
         URL.revokeObjectURL(url);
     }
+}
+
+/**
+ * #391: editable prefill for the asset/Nutzungseinlage create dialog, taken
+ * from the intake preview. Every OCR value stays a suggestion the user
+ * confirms or edits in the dialog — nothing is created from this alone, and
+ * the printed supplier number is only ever the (optional) supplier invoice
+ * number, never the asset's own Belegnummer (#384).
+ */
+export function assetPrefillFromIntake(
+    fileName: string,
+    suggestions: EaIntakeSuggestions | null,
+): Partial<EaCreateAssetPayload> {
+    const amountCents = suggestions?.amount_cents ?? 0;
+    const date = suggestions?.date;
+    const supplierInvoiceNo = suggestions?.external_receipt_no?.trim() ?? '';
+    const supplier = suggestions?.supplier?.trim() ?? '';
+
+    return {
+        name: fileName.replace(/\.[^.]+$/, ''),
+        ...(amountCents > 0 ? {cost_cents: amountCents} : {}),
+        ...(date !== null && date !== undefined && isCalendarIsoDate(date)
+            ? {purchase_date: date}
+            : {}),
+        ...(supplierInvoiceNo !== '' ? {supplier_invoice_no: supplierInvoiceNo.slice(0, 64)} : {}),
+        ...(supplier !== '' ? {supplier} : {}),
+    };
 }
 
 export interface EaIntakePreviewPayload {

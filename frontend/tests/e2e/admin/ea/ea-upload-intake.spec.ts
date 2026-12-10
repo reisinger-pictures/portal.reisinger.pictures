@@ -185,6 +185,7 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
 
             await expect(preview.getByTestId('ea-intake-action-travel')).toBeVisible();
             await expect(preview.getByTestId('ea-intake-action-asset')).toBeVisible();
+            await expect(preview.getByTestId('ea-intake-action-asset-ne')).toBeVisible();
             await expect(preview.getByTestId('ea-intake-action-income')).toBeVisible();
             await expect(preview.getByTestId('ea-intake-action-expense')).toBeVisible();
 
@@ -213,6 +214,57 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
             writes.stop();
         });
 
+    // #391: Beleg-zuerst — die Datei wird erst mit der ausdrücklichen
+    // Bestätigung im Anlage-Dialog zum nummerlosen Beleg des neuen Guts;
+    // die Verzeichniswahl (Nutzungseinlage) ist eine Aktion der Vorschau.
+    test('Beleg-zuerst: Nutzungseinlage aus der Vorschau anlegen, Beleg nummerlos zugeordnet',
+        { tag: ['@regression', '@feature:ea-upload-intake'] }, async ({ page }) => {
+            const main = await openBookings(page);
+            await openPreviewViaPicker(page, main);
+            const preview = main.getByTestId('ea-intake-preview-dialog');
+
+            const fileName = (await preview.getByTestId('ea-intake-preview-filename').innerText()).trim();
+            const assetName = fileName.replace(/\.png$/, '');
+
+            const writesBefore = recordWrites(page);
+            await preview.getByTestId('ea-intake-action-asset-ne').click();
+            await expect(preview).toHaveCount(0);
+            const dialog = main.getByTestId('ea-asset-create-dialog');
+            await expect(dialog).toBeVisible();
+            // Die Vorschau-Auswahl allein schreibt nichts; erst der Dialog.
+            expect(writesBefore.urls).toEqual([]);
+            writesBefore.stop();
+
+            await expect(dialog.getByLabel('Bezeichnung')).toHaveValue(assetName);
+            await expect(dialog.getByLabel('Betriebsanteil (%)')).toHaveValue('0');
+            await dialog.getByLabel('Lieferant').fill('E2E Beleglieferant');
+            await dialog.getByTestId('ea-asset-category').selectOption({ index: 1 });
+
+            const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+            await dialog.getByRole('button', { name: 'Linear anlegen' }).click();
+
+            // Dauerhafter Nachweis über die API: das Gut existiert im
+            // NE-Verzeichnis (0 %) und trägt genau diese Datei als Beleg —
+            // mit receipt_no null bis zur Abschlussvorbereitung (#384).
+            await expect.poll(async () => {
+                const list = await page.request.get('/api/management/ea/assets', { headers });
+                if (!list.ok()) return false;
+                const body = await list.json() as {
+                    assets: Array<{
+                        name?: string;
+                        business_share?: number;
+                        documents?: Array<{ original_name: string; receipt_no?: string | null }>;
+                    }>;
+                };
+                const created = body.assets.find((candidate) => candidate.name === assetName);
+                if (!created || created.business_share !== 0) return false;
+                const matches = created.documents?.filter(
+                    (document) => document.original_name === fileName,
+                ) ?? [];
+                return matches.length === 1 && matches[0].receipt_no == null;
+            }, { timeout: 20_000 }).toBe(true);
+        });
+
     test.describe('mobil (390 px)', () => {
         test.use({viewport: {width: 390, height: 844}});
 
@@ -224,7 +276,7 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
                 const preview = main.getByTestId('ea-intake-preview-dialog');
 
                 for (const testid of [
-                    'ea-intake-action-travel', 'ea-intake-action-asset',
+                    'ea-intake-action-travel', 'ea-intake-action-asset', 'ea-intake-action-asset-ne',
                     'ea-intake-action-income', 'ea-intake-action-expense',
                 ]) {
                     const button = preview.getByTestId(testid);

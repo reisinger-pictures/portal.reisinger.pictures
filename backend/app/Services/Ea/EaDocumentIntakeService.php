@@ -488,6 +488,7 @@ final class EaDocumentIntakeService
                     'amount_cents' => null,
                     'date' => null,
                     'external_receipt_no' => null,
+                    'supplier' => null,
                 ],
                 'text' => null,
             ];
@@ -504,6 +505,10 @@ final class EaDocumentIntakeService
                 'date' => is_string($analysis['date'] ?? null) ? $analysis['date'] : null,
                 'external_receipt_no' => is_string($analysis['external_receipt_no'] ?? null)
                     ? $analysis['external_receipt_no']
+                    : null,
+                // #391: nur ein editierbarer Vorschlag für den Anlage-Dialog.
+                'supplier' => is_string($analysis['supplier'] ?? null) && trim($analysis['supplier']) !== ''
+                    ? trim($analysis['supplier'])
                     : null,
             ],
             'text' => $inspection['text'],

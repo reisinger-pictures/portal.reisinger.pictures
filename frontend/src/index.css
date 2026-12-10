@@ -255,6 +255,24 @@
         grid-template-columns: repeat(5, minmax(0, 1fr));
     }
 }
+/* #391: six intake target actions (Abbrechen, Reise, Anlagegut,
+   Nutzungseinlage, Einnahme, Ausgabe) — balanced 2×3 on a phone, 3×2 from
+   40rem and a single row only where the dialog is wide enough for six
+   labelled buttons. */
+@utility form-actions-6 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+    & > * {
+        width: 100%;
+    }
+    @media (min-width: 40rem) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (min-width: 64rem) {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
 @utility bg-checkerboard {
     background-image: radial-gradient(circle, var(--color-base-content) 1px, transparent 1px);
     background-size: 20px 20px;

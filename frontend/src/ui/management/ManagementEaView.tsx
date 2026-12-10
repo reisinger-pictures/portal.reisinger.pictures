@@ -4,7 +4,6 @@ import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
 import {apiDownload} from '../../api';
 import {monthPdfFailure, type MonthPdfFailure} from '../../logic/eaMonthlySignatureUpload';
-import { isCalendarIsoDate } from '../../logic/eaInputGuards';
 import {eaDefaultMonthSelection} from '../../logic/eaDefaultMonth';
 import { formatEuro } from '../../logic/formatCurrency';
 import {saveDownloadedFile} from '../../logic/saveDownloadedFile';
@@ -66,6 +65,7 @@ import EaWarehousePanel from './ea/EaWarehousePanel';
 
 import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES} from '../../logic/eaUpload';
 import {
+    assetPrefillFromIntake,
     findSignedDocumentForFingerprint,
     readIntakeError,
     useEaDocumentIntake,
@@ -391,10 +391,21 @@ export default function ManagementEaView() {
         intakeFile?: File;
         version: number;
     } | null>(null);
-    const switchAssetScope = (scope: 'business' | 'nutzungseinlage', payload: EaCreateAssetPayload) => {
-        // A directory hand-off carries the form values, never the intake file:
-        // the file belongs to the draft the user is actually saving.
-        setAssetDraft((previous) => ({scope, payload, version: (previous?.version ?? 0) + 1}));
+    const switchAssetScope = (
+        scope: 'business' | 'nutzungseinlage',
+        payload: EaCreateAssetPayload,
+        intakeFile?: File,
+    ) => {
+        // #391/Q8: a directory hand-off carries the form values AND the intake
+        // receipt file — the dropped Beleg is never discarded on a switch; it
+        // follows the asset into the other directory (the document itself is
+        // master-bound, D-85).
+        setAssetDraft((previous) => ({
+            scope,
+            payload,
+            ...(intakeFile === undefined ? {} : {intakeFile}),
+            version: (previous?.version ?? 0) + 1,
+        }));
     };
 
     /**
@@ -883,30 +894,23 @@ export default function ManagementEaView() {
     };
 
     /**
-     * #304: hand an editable prefill and the file to the asset dialog. Nothing
-     * is uploaded before the user confirms there; the dialog uses the
-     * server-assigned invoice number as the receipt number of the upload.
+     * #304/#391: hand an editable prefill and the file to the asset dialog in
+     * the directory chosen in the intake preview (Owner Q2). Nothing is
+     * uploaded or created before the user confirms there; on confirm the
+     * dialog uploads the file numberless with the new asset's id (#384).
      */
-    const openIntakeAsset = (payload: EaIntakePreviewPayload) => {
+    const openIntakeAsset = (
+        payload: EaIntakePreviewPayload,
+        scope: 'business' | 'nutzungseinlage',
+    ) => {
         setIntakePreview(null);
-        const suggestions = payload.suggestions;
-        const date = suggestions?.date;
-        const amountCents = suggestions?.amount_cents ?? 0;
-        // The OCR receipt number is a supplier number, not a Belegnummer.
-        const prefill: Partial<EaCreateAssetPayload> = {
-            name: payload.file.name.replace(/\.[^.]+$/, ''),
-            ...(amountCents > 0 ? {cost_cents: amountCents} : {}),
-            ...(date !== null && date !== undefined && isCalendarIsoDate(date)
-                ? {purchase_date: date}
-                : {}),
-        };
         setAssetDraft((previous) => ({
-            scope: 'business',
-            payload: prefill,
+            scope,
+            payload: assetPrefillFromIntake(payload.file.name, payload.suggestions),
             intakeFile: payload.file,
             version: (previous?.version ?? 0) + 1,
         }));
-        selectTab('anlagen');
+        selectTab(scope === 'business' ? 'anlagen' : 'nutzungseinlagen');
     };
 
     /** #403: the monthly duplicate preview uploads the new file anyway; the

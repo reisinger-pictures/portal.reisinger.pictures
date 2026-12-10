@@ -10,7 +10,12 @@ import {
     type EaIntakeDecision,
     type EaSimilarDocument,
 } from '../useEa';
-import {EA_DOCUMENT_MAX_BYTES, readIntakeError, useEaDocumentIntake} from '../useEaDocumentIntake';
+import {
+    assetPrefillFromIntake,
+    EA_DOCUMENT_MAX_BYTES,
+    readIntakeError,
+    useEaDocumentIntake,
+} from '../useEaDocumentIntake';
 import {I18nProvider} from '../I18nProvider';
 import {UIContext, type UIContextType} from '../../ui/components/UIContext';
 
@@ -62,6 +67,7 @@ const preview: EaIntakeDecision = {
         amount_cents: 1234,
         date: '2026-04-14',
         external_receipt_no: 'R-1',
+        supplier: 'Muster GmbH',
     },
 };
 
@@ -276,7 +282,7 @@ describe('useEaDocumentIntake · Routing (D-132)', () => {
         expect(revalidateEa).not.toHaveBeenCalled();
         expect(onPreview).toHaveBeenCalledTimes(1);
         expect(onPreview.mock.calls[0][0]).toMatchObject({
-            suggestions: {amount_cents: 1234, date: '2026-04-14', external_receipt_no: 'R-1'},
+            suggestions: {amount_cents: 1234, date: '2026-04-14', external_receipt_no: 'R-1', supplier: 'Muster GmbH'},
             signedDocumentId: null,
         });
     });
@@ -386,5 +392,48 @@ describe('readIntakeError · deutsche Server-Validierung (#299/#300)', () => {
         expect(readIntakeError({info: {message: 'Der Monat ist abgeschlossen.'}}, 'Fallback'))
             .toBe('Der Monat ist abgeschlossen.');
         expect(readIntakeError({}, 'Fallback')).toBe('Fallback');
+    });
+});
+
+// #391: die Beleg-zuerst-Vorbelegung trägt nur lesbare OCR-Werte als
+// editierbare Vorschläge — nie eine erfundene System-Belegnummer (#384).
+describe('assetPrefillFromIntake · Beleg-zuerst-Vorbelegung (#391)', () => {
+    const suggestions = (overrides: Partial<NonNullable<typeof preview['suggestions']>> = {}) => ({
+        is_suggestion: true as const,
+        status: 'ok',
+        reason: null,
+        amount_cents: 123456,
+        date: '2026-04-14',
+        external_receipt_no: 'R-42',
+        supplier: 'Muster GmbH',
+        ...overrides,
+    });
+
+    it('übernimmt Name, Betrag, Datum, Lieferanten- und Rechnungsnummer als Vorschlag', () => {
+        expect(assetPrefillFromIntake('rechnung-april.pdf', suggestions())).toEqual({
+            name: 'rechnung-april',
+            cost_cents: 123456,
+            purchase_date: '2026-04-14',
+            supplier_invoice_no: 'R-42',
+            supplier: 'Muster GmbH',
+        });
+    });
+
+    it('lässt unlesbare Werte weg statt zu raten', () => {
+        expect(assetPrefillFromIntake('beleg.png', suggestions({
+            amount_cents: null,
+            date: '2026-02-31',
+            external_receipt_no: '   ',
+            supplier: null,
+        }))).toEqual({name: 'beleg'});
+        expect(assetPrefillFromIntake('beleg.png', null)).toEqual({name: 'beleg'});
+        expect(assetPrefillFromIntake('beleg.png', suggestions({amount_cents: 0})))
+            .not.toHaveProperty('cost_cents');
+    });
+
+    it('sendet die gedruckte Nummer niemals als invoice_no des Guts', () => {
+        const prefill = assetPrefillFromIntake('beleg.pdf', suggestions());
+        expect(prefill).not.toHaveProperty('invoice_no');
+        expect(prefill.supplier_invoice_no).toBe('R-42');
     });
 });

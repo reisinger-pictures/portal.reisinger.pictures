@@ -1003,6 +1003,10 @@ signed_monthly | preview`:
 - `preview` — `{kind, filename, mime, size, booking_source: null}` und optional
   `suggestions`, `reason` und `reason_code`. `suggestions` trägt
   `is_suggestion: true` und ist ausschließlich ein Vorschlag, nie Buchungsquelle.
+  Felder: `amount_cents`, `date`, `external_receipt_no` (die gedruckte
+  Nummer — nie unsere `receipt_no`) und `supplier` (#391: konservativer
+  Lieferanten-Hinweis aus dem Belegtext, `null`, wenn nichts Eindeutiges
+  gelesen wurde; ausschließlich editierbare Vorlage für den Anlage-Dialog).
   Zusätzlich trägt jede Vorschau `similar_documents` (Issue #403, brand-scoped,
   nur lesend): vorhandene Belege derselben Marke mit den Signalen als Codes —
   `exact` (gleicher SHA-256), `very_likely` (gleiche Belegnummer + Betrag ±0 +

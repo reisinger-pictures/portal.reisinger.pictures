@@ -471,7 +471,29 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             useful_life_years: 10,
             method: 'linear',
             is_nutzungseinlage: false,
-        }));
+        }), undefined);
+    });
+
+    // #391/Q8: die Intake-Datei folgt dem Entwurf in das andere Verzeichnis —
+    // ein Verzeichniswechsel verwirft den abgelegten Beleg nie.
+    it('reicht die Intake-Datei beim Verzeichniswechsel mit dem Entwurf weiter', async () => {
+        const user = userEvent.setup();
+        const onSwitchScope = vi.fn();
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        renderDialog({onSwitchScope, intakeFile: file});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        await user.clear(share);
+        await user.type(share, '10');
+        await user.click(within(dialog).getByTestId('ea-switch-scope'));
+
+        expect(onSwitchScope).toHaveBeenCalledTimes(1);
+        expect(onSwitchScope.mock.calls[0][0]).toBe('nutzungseinlage');
+        expect(onSwitchScope.mock.calls[0][2]).toBe(file);
+        // Der Wechsel allein schreibt nichts: weder Gut noch Upload.
+        expect(createEaAsset).not.toHaveBeenCalled();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
     });
 
     it('verlangt die Pflichtfelder vor dem Anlegen', async () => {
@@ -838,6 +860,45 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
         expect(onCreated).toHaveBeenCalledWith(null, expect.any(Number));
         expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
+    });
+
+    // #391/Q1: Jahr UND Monat des Beleg-Uploads folgen dem bestätigten
+    // Kaufdatum — nicht dem Ansichtsjahr des Cockpits.
+    it('lädt die Intake-Datei mit Jahr und Monat aus dem Kaufdatum hoch', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 77, invoice_no: null}} as never);
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 123}, attached: true} as never);
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        renderDialog({intakeFile: file, prefill: {purchase_date: '2025-03-14'}});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        expect(uploadEaDocument).toHaveBeenCalledWith({
+            file, year: 2025, month: 3, asset_id: 77,
+        });
+    });
+
+    // #391: Abbrechen im Anlage-Dialog ist ein reiner Abflug — kein Gut, kein
+    // Upload, kein verwaister Beleg; die Datei bleibt nur in der Vorschau.
+    it('schreibt beim Abbrechen weder Gut noch Beleg', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const onCreated = vi.fn();
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        renderDialog({intakeFile: file, onClose, onCreated});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(onCreated).not.toHaveBeenCalled();
+        expect(createEaAsset).not.toHaveBeenCalled();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
     });
 
     it('verbraucht nichts ohne Intake-Datei – eine spätere manuelle Anlage bleibt ohne Datei', async () => {
