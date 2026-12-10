@@ -562,13 +562,13 @@ final class EaDocumentIntakeService
         // #431 (4): spaltenbegrenzte, gechunkte Durchsuchung des gesamten
         // Marken-Korpus in derselben Reihenfolge (id absteigend) wie bisher.
         // Der OCR-Volltext wird nur geladen, wenn neue Token einen
-        // Textanteil überhaupt ergeben können. Die Betragssummen verknüpfter
-        // Buchungen werden vorab in einem gefilterten, gechunkten Durchlauf
-        // gebildet — exakt wie die bisherige Verknüpfung (Buchungsnummer
-        // unverändert, Dokumentnummer getrimmt). Der Abgleich läuft als
-        // Datenbank-Semi-Join, damit keine Belegnummernliste pro Chunk
-        // gebunden wird. Vollständige Buchungsdatensätze werden erst nach
-        // dem Scan für die Treffer-Belegnummern gebündelt nachgeladen.
+        // Textanteil überhaupt ergeben können. Betragsrückfälle über
+        // verknüpfte Buchungen werden erst nach dem Scan für die wenigen
+        // Kandidaten-Belegnummern gebündelt nachberechnet — exakt wie die
+        // bisherige Verknüpfung (Buchungsnummer unverändert, Dokumentnummer
+        // getrimmt), ohne eine korpusweite Summen-Map im Speicher zu halten.
+        // Vollständige Buchungsdatensätze werden danach ebenfalls gebündelt
+        // für die finalen Treffer-Belegnummern nachgeladen.
         $documentColumns = ['id', 'year', 'month', 'receipt_no', 'original_name', 'size_bytes', 'total_cents', 'sha256'];
         $ocrColumns = ['id', 'ea_document_id', 'amount_cents', 'external_receipt_no', 'document_date'];
         if ($newTokens !== []) {
@@ -577,26 +577,6 @@ final class EaDocumentIntakeService
         $entryColumns = ['id', 'year', 'month', 'amount_cents', 'business_amount_cents', 'receipt_no', 'category'];
 
         $hits = [];
-
-        /** @var array<string, int> $linkedBusinessSums */
-        $linkedBusinessSums = [];
-        EaEntry::forCurrentBrand()
-            ->select(['id', 'receipt_no', 'business_amount_cents'])
-            ->whereExists(static function ($query): void {
-                $query->selectRaw('1')
-                    ->from('ea_documents')
-                    ->where('ea_documents.brand', BrandRegistry::currentId())
-                    ->whereRaw('TRIM(ea_documents.receipt_no) = ea_entries.receipt_no');
-            })
-            ->chunkById(
-                self::SIMILARITY_CHUNK_SIZE,
-                static function ($entries) use (&$linkedBusinessSums): void {
-                    foreach ($entries as $entry) {
-                        $receiptNo = (string) $entry->receipt_no;
-                        $linkedBusinessSums[$receiptNo] = ($linkedBusinessSums[$receiptNo] ?? 0) + (int) $entry->business_amount_cents;
-                    }
-                },
-            );
 
         /** @var array<string, bool> $monthLockedByPeriod */
         $monthLockedByPeriod = [];
@@ -608,7 +588,7 @@ final class EaDocumentIntakeService
             }])
             ->chunkByIdDesc(
                 self::SIMILARITY_CHUNK_SIZE,
-                function ($documents) use ($sha256, $filename, $size, $newAmountCents, $newDate, $newReceiptNo, $newTokens, &$hits, $linkedBusinessSums, &$monthLockedByPeriod): void {
+                function ($documents) use ($sha256, $filename, $size, $newAmountCents, $newDate, $newReceiptNo, $newTokens, &$hits, &$monthLockedByPeriod): void {
 
                     foreach ($documents as $document) {
                         $analysis = $document->ocrAnalysis instanceof EaDocumentOcrAnalysis ? $document->ocrAnalysis : null;
@@ -644,17 +624,15 @@ final class EaDocumentIntakeService
                                 - $this->monthIndexFromDate($newDate)) === 1;
 
                         // Der Rückfallbetrag kann nur die Kriterien receipt_amount_date
-                        // und amount_adjacent_month entscheiden; ohne neue Belegnummer/
-                        // Betrag oder ohne deren übrige Voraussetzungen bleibt er
-                        // für die Entscheidung ohne Wirkung.
-                        if ($amountIsLinkedFallback
-                            && $newAmountCents !== null
-                            && (($receiptMatches && $dateWithinThreeDays) || $adjacentMonthPossible)) {
-                            $documentReceiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
-                            $existingAmountCents = $documentReceiptNo === ''
-                                ? null
-                                : ($linkedBusinessSums[$documentReceiptNo] ?? null);
-                        }
+                        // und amount_adjacent_month entscheiden. Er wird nicht im
+                        // Scan geladen, sondern nach dem Scan nur für diese
+                        // Kandidaten-Belegnummern gebündelt nachberechnet.
+                        $fallbackCandidateReceiptAmountDate = $amountIsLinkedFallback
+                            && $receiptMatches && $dateWithinThreeDays;
+                        $fallbackCandidateAdjacentMonth = $amountIsLinkedFallback
+                            && $adjacentMonthPossible;
+                        $fallbackCandidate = $newAmountCents !== null
+                            && ($fallbackCandidateReceiptAmountDate || $fallbackCandidateAdjacentMonth);
 
                         $amountMatches = $newAmountCents !== null
                             && $existingAmountCents !== null
@@ -685,19 +663,12 @@ final class EaDocumentIntakeService
                             $reasons[] = 'amount_adjacent_month';
                         }
 
-                        if ($reasons === []) {
+                        if ($reasons === [] && ! $fallbackCandidate) {
                             continue;
                         }
 
-                        // Treffer-Ausgabe: Rückfallbetrag aus derselben Aggregation
-                        // übernehmen. Die verknüpften Buchungen werden nach dem
-                        // Scan gebündelt für alle Treffer-Belegnummern nachgeladen.
-                        if ($amountIsLinkedFallback) {
-                            $documentReceiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
-                            $existingAmountCents = $documentReceiptNo === ''
-                                ? null
-                                : ($linkedBusinessSums[$documentReceiptNo] ?? $existingAmountCents);
-                        }
+                        // Treffer-Ausgabe: Der Rückfallbetrag und die verknüpften
+                        // Buchungen werden nach dem Scan gebündelt nachgeladen.
 
                         $monthLocked = false;
                         if ($document->month !== null) {
@@ -735,10 +706,94 @@ final class EaDocumentIntakeService
                             // Wird nach dem Scan für alle Treffer gebündelt gefüllt.
                             'linked_entry_ids' => [],
                             'linked_entries' => [],
+                            // Interne Kandidaten-Marker für die Nachberechnung;
+                            // werden vor der Rückgabe wieder entfernt.
+                            '_fallback_candidate' => $fallbackCandidate,
+                            '_candidate_receipt_amount_date' => $fallbackCandidateReceiptAmountDate && $newAmountCents !== null,
+                            '_candidate_adjacent_month' => $fallbackCandidateAdjacentMonth && $newAmountCents !== null,
                         ];
                     }
                 },
             );
+
+        if ($hits !== []) {
+            $candidateReceiptNumbers = [];
+            foreach ($hits as $hit) {
+                if (empty($hit['_fallback_candidate'])) {
+                    continue;
+                }
+                $receiptNo = is_string($hit['receipt_no']) ? trim($hit['receipt_no']) : '';
+                if ($receiptNo !== '') {
+                    $candidateReceiptNumbers[$receiptNo] = true;
+                }
+            }
+
+            /** @var array<string, int> $candidateSums */
+            $candidateSums = [];
+            foreach (array_chunk(array_keys($candidateReceiptNumbers), self::HIT_RECEIPT_GROUP_SIZE) as $receiptGroup) {
+                EaEntry::forCurrentBrand()
+                    ->select(['id', 'receipt_no', 'business_amount_cents'])
+                    ->whereIn('receipt_no', $receiptGroup)
+                    ->chunkById(
+                        self::SIMILARITY_CHUNK_SIZE,
+                        static function ($entries) use (&$candidateSums): void {
+                            foreach ($entries as $entry) {
+                                $receiptNo = (string) $entry->receipt_no;
+                                $candidateSums[$receiptNo] = ($candidateSums[$receiptNo] ?? 0) + (int) $entry->business_amount_cents;
+                            }
+                        },
+                    );
+            }
+
+            foreach ($hits as &$hit) {
+                $isCandidate = ! empty($hit['_fallback_candidate']);
+                $candidateReceiptAmountDate = ! empty($hit['_candidate_receipt_amount_date']);
+                $candidateAdjacentMonth = ! empty($hit['_candidate_adjacent_month']);
+                unset($hit['_fallback_candidate'], $hit['_candidate_receipt_amount_date'], $hit['_candidate_adjacent_month']);
+
+                if (! $isCandidate) {
+                    continue;
+                }
+
+                $receiptNo = is_string($hit['receipt_no']) ? trim($hit['receipt_no']) : '';
+                $sum = $receiptNo === '' ? null : ($candidateSums[$receiptNo] ?? null);
+                $hit['amount_cents'] = $sum;
+
+                if ($newAmountCents !== null && $sum !== null && $newAmountCents === $sum) {
+                    $ordered = [];
+                    if (in_array('sha256', $hit['reasons'], true)) {
+                        $ordered[] = 'sha256';
+                    }
+                    if ($candidateReceiptAmountDate) {
+                        $ordered[] = 'receipt_amount_date';
+                    }
+                    foreach ($hit['reasons'] as $reason) {
+                        if (! in_array($reason, ['sha256', 'receipt_amount_date', 'amount_adjacent_month'], true)) {
+                            $ordered[] = $reason;
+                        }
+                    }
+                    if ($candidateAdjacentMonth) {
+                        $ordered[] = 'amount_adjacent_month';
+                    }
+                    $hit['reasons'] = $ordered;
+                }
+
+                $hit['similarity'] = match (true) {
+                    $hit['sha256_match'] => 'exact',
+                    in_array('receipt_amount_date', $hit['reasons'], true) => 'very_likely',
+                    in_array('text_similarity', $hit['reasons'], true),
+                    in_array('filename_size', $hit['reasons'], true) => 'similar',
+                    default => 'weak',
+                };
+                $hit['requires_choice'] = $hit['similarity'] !== 'weak';
+            }
+            unset($hit);
+
+            $hits = array_values(array_filter(
+                $hits,
+                static fn (array $hit): bool => $hit['reasons'] !== [],
+            ));
+        }
 
         if ($hits !== []) {
             $hitReceiptNumbers = [];
@@ -768,6 +823,12 @@ final class EaDocumentIntakeService
             foreach ($hits as &$hit) {
                 $receiptNo = is_string($hit['receipt_no']) ? trim($hit['receipt_no']) : '';
                 $linkedEntries = $receiptNo === '' ? [] : ($linkedByReceipt[$receiptNo] ?? []);
+                if ($hit['amount_cents'] === null) {
+                    $hit['amount_cents'] = $linkedEntries === [] ? null : array_sum(array_map(
+                        static fn (EaEntry $entry): int => (int) $entry->business_amount_cents,
+                        $linkedEntries,
+                    ));
+                }
                 $hit['linked_entry_ids'] = array_map(
                     static fn (EaEntry $entry): int => (int) $entry->id,
                     $linkedEntries,
