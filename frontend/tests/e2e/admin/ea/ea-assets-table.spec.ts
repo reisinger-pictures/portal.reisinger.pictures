@@ -5,24 +5,25 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * #101: at desktop/tablet width the asset directory must fit its own container.
+ * #101: at desktop width the asset directory must fit its own container.
  * The regression was a private asset whose long status text and stacked
- * actions pushed the table wider than the panel, so the last column ("Belege")
- * was only reachable by scrolling sideways.
+ * actions pushed the table wider than the panel, so its last column was only
+ * reachable by scrolling sideways. Since #373/#377 the receipt assignment lives
+ * in a full-width sub-row below each asset instead of a "Belege" column.
  *
  * jsdom applies no layout, so a Vitest case cannot see this: the table's
  * clientWidth/scrollWidth are both 0 there. This spec measures the rendered
- * box at 864 px in a real browser: the overflow container around the table has
- * no horizontal overflow, and the "Belege" header ends inside that container.
+ * box at 1536 px in a real browser — the smallest `2xl` width at which the
+ * table renders. Below `2xl` the asset cards replace the table, so the table
+ * is deliberately not measured there. The overflow container around the table
+ * has no horizontal overflow, and the receipt sub-row ends inside it.
  * The width budget is a measured property of the built CSS, not a literal
- * asserted here — CI re-measures the geometry on every run. Narrower desktop
- * widths remain a separate, already documented follow-up and are not part of
- * this pin.
+ * asserted here — CI re-measures the geometry on every run.
  *
  * Locators stay scoped to <main> and the asset's own row (D-10).
  */
 test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
-    test.use({ viewport: {width: 864, height: 1024} });
+    test.use({ viewport: {width: 1536, height: 1024} });
 
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
@@ -30,7 +31,7 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
     test.beforeEach(async ({request}) => {
         test.skip(
             test.info().project.name !== 'Desktop Chrome',
-            'Der Viewport ist auf 864×1024 gepinnt; der Mobile-Lauf wäre dasselbe Duplikat.',
+            'Der Viewport ist auf 1536×1024 gepinnt; der Mobile-Lauf wäre dasselbe Duplikat.',
         );
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
@@ -82,7 +83,7 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
         return main;
     }
 
-    test('hält Tabelle und Beleg-Spalte bei 864 px im Container',
+    test('hält Tabelle und Beleg-Zeile bei 1536 px im Container',
         {tag: ['@feature:ea-assets']}, async ({page}) => {
             const headers = await login(page);
             const name = `E2E-Tabelle-${Date.now()}`;
@@ -98,15 +99,27 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
             const table = main.getByTestId('ea-assets-table');
             await expect(table).toBeVisible();
 
-            const geometry = await table.evaluate((element) => {
+            // #373/#377: die Beleg-Zuordnung steht in einer eigenen Zeile direkt
+            // nach der Asset-Zeile, nicht mehr in einer "Belege"-Spalte.
+            const receiptRow = row.locator('xpath=following-sibling::tr[1]');
+            // Die Liste ist ohne angehängten Beleg leer und damit ohne Box —
+            // geprüft wird ihre Präsenz, der Picker ist immer sichtbar.
+            await expect(receiptRow.getByTestId('ea-asset-documents')).toHaveCount(1);
+            await expect(receiptRow.getByRole('combobox')).toBeVisible();
+            const attachButton = receiptRow.getByRole('button', {name: 'Beleg anhängen'});
+            await expect(attachButton).toBeVisible();
+            await expect(main.getByRole('columnheader', {name: 'Belege'})).toHaveCount(0);
+
+            const geometry = await table.evaluate((element, assetName) => {
                 // Die Tabelle sitzt in `.mt-3.md:overflow-x-auto`; im Desktop-
                 // Band ist `overflow-x: auto` aktiv, also ist dieser Container
                 // die Messgrenze für „kein Seitwärts-Scrollen".
                 const container = element.closest('div[class*="overflow-x-auto"]') as HTMLElement | null;
-                const header = Array.from(element.querySelectorAll('th'))
-                    .find((cell) => cell.textContent?.trim() === 'Belege') as HTMLElement | undefined;
+                const assetRow = Array.from(element.querySelectorAll('tbody tr'))
+                    .find((candidate) => candidate.textContent?.includes(assetName)) as HTMLTableRowElement | undefined;
+                const documentsRow = assetRow?.nextElementSibling as HTMLTableRowElement | null;
                 const containerRect = container?.getBoundingClientRect();
-                const headerRect = header?.getBoundingClientRect();
+                const documentsRight = documentsRow?.getBoundingClientRect().right ?? null;
                 // Bei einem erneuten Überlauf nennt die Assertions-Nachricht
                 // die Spalte, die den Haushalt sprengt, statt nur zwei Zahlen.
                 const columns = Array.from(element.querySelectorAll('thead th')).map((cell) => ({
@@ -120,15 +133,15 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
                     containerScrollWidth: container?.scrollWidth ?? 0,
                     tableClientWidth: element.clientWidth,
                     tableScrollWidth: element.scrollWidth,
-                    headerText: header?.textContent?.trim() ?? null,
-                    headerRight: headerRect?.right ?? null,
+                    hasDocumentsRow: documentsRow !== null && documentsRow !== undefined,
+                    documentsRight,
                     containerRight: containerRect?.right ?? null,
                     columns,
                 };
-            });
+            }, name);
 
             expect(geometry.hasContainer, 'overflow container fehlt').toBe(true);
-            expect(geometry.headerText).toBe('Belege');
+            expect(geometry.hasDocumentsRow, 'Beleg-Zeile fehlt in der Tabelle').toBe(true);
             // Die Messung ist nur aussagekräftig, wenn der Container Breite hat.
             expect(geometry.containerClientWidth).toBeGreaterThan(0);
             expect(geometry.tableClientWidth).toBeGreaterThan(0);
@@ -142,21 +155,21 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
                 'Anlagentabelle ist breiter als ihre eigene Box')
                 .toBeLessThanOrEqual(geometry.tableClientWidth + 1);
 
-            // Die letzte Spalte endet innerhalb des sichtbaren Containers.
-            expect(geometry.headerRight).not.toBeNull();
+            // Die Beleg-Zeile endet innerhalb des sichtbaren Containers — der
+            // Nachfolger der alten Prüfung, dass die letzte Spalte im Container
+            // endet.
+            expect(geometry.documentsRight).not.toBeNull();
             expect(geometry.containerRight).not.toBeNull();
-            expect(geometry.headerRight!,
-                'Belege-Spalte liegt rechts außerhalb des sichtbaren Containers')
+            expect(geometry.documentsRight!,
+                'Beleg-Zeile liegt rechts außerhalb des sichtbaren Containers')
                 .toBeLessThanOrEqual(geometry.containerRight! + 1);
 
-            // Zusätzlich: der Header ist im Viewport sichtbar und trägt den
-            // erwarteten Namen. Auf der langen Seite liegt die Tabelle nach dem
-            // Aufbau vertikal außerhalb des Viewports; der Header wird deshalb
-            // selbst in den sichtbaren Bereich gescrollt, damit die Prüfung
-            // seine Sichtbarkeit misst und nicht die Scroll-Position nach dem
-            // Aufbau.
-            const receiptsHeader = main.getByRole('columnheader', {name: 'Belege'});
-            await receiptsHeader.scrollIntoViewIfNeeded();
-            await expect(receiptsHeader).toBeInViewport();
+            // Zusätzlich: die Beleg-Zeile ist im Viewport sichtbar. Auf der
+            // langen Seite liegt die Tabelle nach dem Aufbau vertikal außerhalb
+            // des Viewports; die Zeile wird deshalb selbst in den sichtbaren
+            // Bereich gescrollt, damit die Prüfung ihre Sichtbarkeit misst und
+            // nicht die Scroll-Position nach dem Aufbau.
+            await attachButton.scrollIntoViewIfNeeded();
+            await expect(attachButton).toBeInViewport();
         });
 });

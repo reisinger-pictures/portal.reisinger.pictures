@@ -320,17 +320,28 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const businessPanel = scopePanel(main, 'business');
         const row = visibleAsset(businessPanel, name);
         await expect(row).toBeVisible();
-        await row.getByRole('combobox').selectOption({ label: document.original_name });
+
+        // Seit #373/#377 liegt die Beleg-Zuordnung in der Tabelle in einer
+        // eigenen Zeile direkt nach der Asset-Zeile, in der Kartenansicht
+        // weiterhin in der Karte selbst. `visibleAsset` liefert bewusst nur
+        // die Hauptzeile/Karte; hier wird die Doku-Fläche für beide Layouts
+        // aus ihr abgeleitet.
+        const documentAreaOf = (entry: Locator): Locator =>
+            entry.locator('xpath=following-sibling::tr[1]')
+                .or(entry.locator('xpath=self::article'));
+        const documents = documentAreaOf(row);
+        await expect(documents).toBeVisible();
+        await documents.getByRole('combobox').selectOption({ label: document.original_name });
 
         const attached = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().endsWith(`/api/management/ea/assets/${asset.id}/documents`)
             && [200, 201].includes(response.status()));
-        await row.getByRole('button', { name: 'Beleg anhängen' }).click();
+        await documents.getByRole('button', { name: 'Beleg anhängen' }).click();
         expect((await attached).ok()).toBe(true);
         await expect(businessPanel.getByRole('status').filter({ hasText: document.original_name })).toBeVisible();
 
-        const attachedList = row.getByTestId('ea-asset-documents');
+        const attachedList = documents.getByTestId('ea-asset-documents');
         await expect(attachedList.getByText(document.original_name)).toBeVisible({ timeout: 10_000 });
 
         // UX-A05: der Dateiname öffnet die geteilte Same-Origin-Vorschau,
@@ -346,7 +357,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const detached = page.waitForResponse((response) =>
             response.request().method() === 'DELETE'
             && response.url().endsWith(`/api/management/ea/assets/${asset.id}/documents/${document.id}`));
-        await row.getByRole('button', { name: 'Lösen' }).click();
+        await documents.getByRole('button', { name: 'Lösen' }).click();
         expect((await detached).ok()).toBe(true);
         await expect(businessPanel.getByRole('status').filter({ hasText: /gelöst/ })).toBeVisible();
     });
