@@ -40,6 +40,13 @@ one serial entry. The groups are disjoint and exhaustive — each test belongs t
 exactly one of them by its file path, so a new spec needs no matrix change and
 cannot silently drop out of the suite.
 
+2026-12-10: each of the eight project groups additionally splits via
+`--shard=1/2|2/2` *within* the group (17 matrix entries including serial), halving
+the slowest jobs for faster feedback now that the suite has grown well past the
+counts below. Union completeness was measured per group via `playwright --list`
+(185=93+92, 105=53+52, 83=42+41, 41=21+20 per device project). The serial entry
+stays unsharded — its suites must run exactly once at `--workers=1`.
+
 | Matrix entry | Project | Test count | Workers |
 |---|---|---:|---:|
 | Desktop (EA/Public) | Desktop Chrome | 50 | 2 |

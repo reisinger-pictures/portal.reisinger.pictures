@@ -692,7 +692,7 @@ jobs:
     # des PRs von Dependabot stammt; bei einem Dependabot-PR gegen main greift
     # das nicht (`automerge.yml` mergt dort mit `secrets.GITHUB_TOKEN`). Der
     # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-    # sondern bewusst: die neunteilige E2E-Matrix soll pro Dependabot-PR einmal
+    # sondern bewusst: die siebzehnteilige E2E-Matrix soll pro Dependabot-PR einmal
     # statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
     # Autoritativ ist der Push-Lauf auf dem Dependabot-Branch (dort greifen die
     # Dependabot-Secrets) — `automerge.yml` wartet exakt auf `CI gate (push)`.
@@ -748,14 +748,27 @@ jobs:
           # erzeugten verteilte 5-s-Locator-Timeouts, mit 2 Workern liefen EA und
           # Smoke grün. Die 120s/Test- und 1500s/Global-Budgets bleiben getrennte,
           # begrenzte Limits, damit echte Hänger weiterhin fehlschlagen.
-          - {name: 'Desktop (EA/Public)', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
-          - {name: 'Desktop (Admin)', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
-          - {name: 'Desktop (Client)', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
-          - {name: 'Desktop (Photographer/Workspace)', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
-          - {name: 'Mobile (EA/Public)', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
-          - {name: 'Mobile (Admin)', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
-          - {name: 'Mobile (Client)', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
-          - {name: 'Mobile (Photographer/Workspace)', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2'}
+          # Each path group additionally splits via --shard=1/2|2/2 WITHIN the
+          # group (project+grep already applied): union completeness measured
+          # locally via --list for all 8 groups (185=93+92, 105=53+52,
+          # 83=42+41, 41=21+20 per device). The serial entry stays unsharded:
+          # its suites must run exactly once (workers=1, see above).
+          - {name: 'Desktop (EA/Public) 1/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Desktop (EA/Public) 2/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Desktop (Admin) 1/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Desktop (Admin) 2/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Desktop (Client) 1/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
+          - {name: 'Desktop (Client) 2/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=2/2'}
+          - {name: 'Desktop (Photographer/Workspace) 1/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Desktop (Photographer/Workspace) 2/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Mobile (EA/Public) 1/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Mobile (EA/Public) 2/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Mobile (Admin) 1/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Mobile (Admin) 2/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
+          - {name: 'Mobile (Client) 1/2', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
+          - {name: 'Mobile (Client) 2/2', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=2/2'}
+          - {name: 'Mobile (Photographer/Workspace) 1/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
+          - {name: 'Mobile (Photographer/Workspace) 2/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
           - {name: 'serial (isolated suites)', args: '--grep "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
     env:
       # Zuordnung spiegelt backend/.env (lokales, funktionierendes E2E-Setup).
