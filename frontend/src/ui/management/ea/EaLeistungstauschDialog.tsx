@@ -12,6 +12,7 @@ import {
     type EaLeistungstauschPayload,
     type EaReference,
 } from '../../../logic/useEa';
+import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
@@ -46,10 +47,9 @@ const SHARED_RECEIPT_DIRECTION = 'income' as const;
 /** Mirrors the amount parsing of `EaEntryDialog`; whole cents only. */
 const amountCentsOrNull = (value: string): number | null => {
     if (value.trim() === '') return null;
-    const amount = Number(value.replace(',', '.'));
-    if (!Number.isFinite(amount)) return null;
-    const cents = Math.round(amount * 100);
-    return Number.isFinite(cents) ? cents : null;
+    // #402/Item 11: derselbe deutsche Parser wie überall — „1.234,56“ wird
+    // zu 123456 Cent statt an der Tausendergruppe zu scheitern.
+    return parseGermanEuroCents(value);
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

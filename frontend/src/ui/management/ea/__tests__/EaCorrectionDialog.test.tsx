@@ -238,7 +238,7 @@ describe('EaCorrectionDialog', () => {
         })));
     });
 
-    it.each(['70,005', '0,00', '1e3', '-70,00'])(
+    it.each(['70,005', '0,00', '1e3', '-70,00', '-5,00'])(
         'lehnt den Rückzahlungsbetrag %s auf Deutsch ab (RE-04)',
         async (input) => {
             const user = userEvent.setup();

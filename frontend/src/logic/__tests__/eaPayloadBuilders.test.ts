@@ -150,6 +150,24 @@ describe('uploadEaDocument (#240)', () => {
         expect(body.has('expected_date')).toBe(false);
         expect(body.has('draft_kind')).toBe(false);
     });
+
+    // #402/Item 8: der Karten-Drop sendet `asset_id` statt einer Belegnummer —
+    // der Server speichert `receipt_no: null` und ordnet das Gut im selben
+    // Request zu. Der Verdrahtungstest pinnt genau dieses Multipart-Paar.
+    it('sends asset_id and no receipt_no when attaching to an asset (#391)', async () => {
+        await uploadEaDocument({
+            file: new File(['%PDF-1.4'], 'karte.pdf', {type: 'application/pdf'}),
+            year: 2026,
+            month: 5,
+            asset_id: 77,
+        });
+
+        expect(vi.mocked(apiUpload).mock.calls[0][0]).toBe('/api/management/ea/documents/ocr');
+        const body = vi.mocked(apiUpload).mock.calls[0][1] as FormData;
+        expect(body.get('asset_id')).toBe('77');
+        expect(body.has('receipt_no')).toBe(false);
+        expect((body.get('file') as File).name).toBe('karte.pdf');
+    });
 });
 
 describe('importEaEntries (#240)', () => {

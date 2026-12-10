@@ -950,6 +950,11 @@ describe('EaEntryDialog', () => {
         expect(screen.getByTestId('ea-entry-receipt-preview').querySelector('img'))
             .toHaveAttribute('src', 'blob:ea-preview');
 
+        // #402/Item 12: der Entwurf startet ohne Kategorie (`kindType: ''`) —
+        // trotz vollständigem Betrag/Datum/Belegnummer bleibt Speichern zu.
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+
         await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.clear(screen.getByLabelText('Betrag (€)'));
         await user.type(screen.getByLabelText('Betrag (€)'), '99,99');

@@ -37,7 +37,10 @@ const jsonHeaders = async (page: Page) => ({
  * dem Fälligkeitstext. Der ehemalige Vorbereitungsdialog ist nicht mehr
  * erreichbar; die zwei von ihm gedeckten Serververträge (verbindliche
  * R-Nummer, Buchung erst mit Zahlungsdatum) bleiben unten über dieselben
- * Endpunkte geprüft.
+ * Endpunkte geprüft. Vorbereitung und Mark-paid sind damit API-only
+ * (kein UI-Einstieg mehr, D-132) und werden hier bzw. in
+ * `ea-invoice-correction.spec.ts` über die Endpunkte geprüft; der manuelle
+ * Rechnungs-Download (#402/Item 13) läuft dagegen über das echte Formular.
  */
 test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', {lock: ['ea-month-2026-06', 'ea-number-series-2026']}, () => {
     // Serial: beide Fälle lesen den shared non-reserving next-number-Zähler;
@@ -230,5 +233,40 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', {lock: ['ea-mon
             const afterBooked = afterBody.entries.filter((entry) => entry.external_id === `invoice-preparation:${id}`);
             expect(afterBooked).toHaveLength(1);
             expect(afterBooked[0]!.receipt_no).toMatch(new RegExp(`^R-${year}-\\d{3,}$`));
+        });
+
+    // #402/Item 13: der manuelle Rechnungs-Download über das echte Formular —
+    // die Server-Vorschau steht im Request-Body, der Dateiname trägt die
+    // reservierte Nummer (`Rechnung-R-<Jahr>-….pdf`).
+    test('Manuelle Rechnung generiert die PDF mit der Vorschau-Nummer aus dem Formular',
+        { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
+            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await page.goto('/admin-manual-invoice');
+            const main = page.getByRole('main');
+            await expect(main.getByRole('heading', { name: 'Rechnungsdetails' })).toBeVisible({ timeout: 20_000 });
+
+            const belegnummer = main.locator('.form-control').filter({ hasText: 'Belegnummer' }).locator('input');
+            await expect(belegnummer).toHaveValue(/^R-\d{4}-\d{3,}$/);
+            const previewNumber = await belegnummer.inputValue();
+
+            await main.locator('.form-control').filter({ hasText: 'Name / Ansprechpartner' }).locator('input')
+                .fill(`E2E Download ${Date.now()}`);
+            await main.locator('.form-control').filter({ hasText: 'Titel / Name' }).locator('input').first()
+                .fill('E2E Download-Leistung');
+            await main.locator('.form-control').filter({ hasText: 'Preis / Stück' }).locator('input').first()
+                .fill('149,00');
+
+            const downloadPromise = page.waitForEvent('download');
+            const requestPromise = page.waitForRequest((request) =>
+                request.method() === 'POST'
+                && new URL(request.url()).pathname === '/api/management/invoices/manual');
+            const generate = main.getByRole('button', { name: 'PDF Generieren' });
+            await expect(generate).toBeEnabled();
+            await generate.click();
+
+            const [download, request] = await Promise.all([downloadPromise, requestPromise]);
+            expect(download.suggestedFilename()).toMatch(/^Rechnung-R-\d{4}-\d{3,}\.pdf$/);
+            const body = JSON.parse(request.postData() ?? '{}') as {invoice_number?: string};
+            expect(body.invoice_number).toBe(previewNumber);
         });
 });

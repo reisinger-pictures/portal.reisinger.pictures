@@ -349,6 +349,31 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         expect(month).toBeEnabled();
         expect(screen.queryByText('Jahresdokumente haben keinen Monat.')).not.toBeInTheDocument();
     });
+
+    // #402/Item 10: schlägt die Vorbereitung vor dem Korrektur-PDF fehl
+    // (#392-F4), entsteht kein Dokument und die deutsche Servermeldung
+    // steht am Formular statt eines Download-Links.
+    it('erstellt kein Korrektur-PDF, wenn die Vorbereitung fehlschlägt (#402)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(prepareEaClosing).mockRejectedValue(Object.assign(
+            new Error('Request failed'),
+            {
+                status: 409,
+                info: {error: 'Der Monat ist bereits signiert und kann nicht vorbereitet werden.'},
+            },
+        ));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
+
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 3);
+        expect(await screen.findByText('Der Monat ist bereits signiert und kann nicht vorbereitet werden.'))
+            .toBeVisible();
+        expect(createEaCorrectionDocument).not.toHaveBeenCalled();
+        expect(screen.queryByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'}))
+            .not.toBeInTheDocument();
+    });
 });
 
 describe('EaDocumentsPanel signed upload', () => {

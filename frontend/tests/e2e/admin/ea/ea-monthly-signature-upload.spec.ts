@@ -24,6 +24,10 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * Berichtigung); für die Initial-Fassung gibt es kein gespeichertes
  * Dokument, das die Testroute signieren könnte — sie bleibt beim Backend-
  * Feature-Test mit echter PAdES-Signatur (`EaMonthlySignedPdfUploadApiTest`).
+ * #402/Item 14 ergänzt den echten Persistenz-Beweis für die Initial-Fassung:
+ * der Bericht wird eigens als Dokument gespeichert, damit dieselbe Testroute
+ * ihn signieren kann, und real über den Dialog hochgeladen — danach belegt
+ * `GET /month` die signierte Fassung auch nach Reload.
  * #398 adds the intake wiring case: a `signed_monthly` classify verdict
  * auto-uploads without opening the preview dialog (both endpoints mocked;
  * detection and signature verification stay covered by the backend tests).
@@ -291,6 +295,70 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             await expect(globalToast.locator('.alert-success')).toContainText(success);
             await expect(globalToast).toContainText(success);
             await expect(dialog).toHaveCount(0);
+        });
+
+    // #402/Item 14: echter Upload statt Mock — der Bericht wird als Dokument
+    // gespeichert, von der Testroute signiert und über den Dialog real
+    // hochgeladen. Danach steht er in GET /month und nach Reload in der UI.
+    test('echte signierte Monats-PDF persistiert (GET /month + Reload)',
+        {tag: ['@feature:ea-signature-upload', '@regression'], lock: 'ea-month-2026-01'}, async ({page}) => {
+            const headers = await login(page);
+            const year = 2026;
+            const month = 1;
+            await completeMonth(page, headers, year, month);
+
+            const report = await page.request.get(
+                `/api/management/ea/pdf/month?year=${year}&month=${month}`, {headers},
+            );
+            expect(report.status()).toBe(200);
+            const reportBytes = await report.body();
+
+            const stored = await page.request.post('/api/management/ea/documents', {
+                headers,
+                multipart: {
+                    file: {name: 'monatsbericht-2026-01.pdf', mimeType: 'application/pdf', buffer: reportBytes},
+                    year: String(year),
+                    month: String(month),
+                    receipt_no: `E2E-SIGSRC-${Date.now()}`,
+                },
+            });
+            expect([200, 201]).toContain(stored.status());
+            const documentId = (await stored.json() as {document: {id: number}}).document.id;
+
+            const signed = await page.request.post(`/api/test/ea/sign-document/${documentId}`, {headers});
+            expect(signed.status()).toBe(200);
+            const signedBytes = await signed.body();
+
+            const main = await openMonth(page, year, month);
+            await main.getByTestId('ea-month-sign').click();
+            const dialog = openDialog(main);
+            await expect(dialog).toBeVisible();
+
+            await dialog.getByTestId('ea-monthly-signature-file').setInputFiles({
+                name: 'signiert.pdf',
+                mimeType: 'application/pdf',
+                buffer: signedBytes,
+            });
+
+            const success = 'Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.';
+            await expect(page.locator('[role="alert"].toast-global')).toContainText(success);
+            await expect(dialog).toHaveCount(0);
+
+            const stateResponse = await page.request.get(
+                `/api/management/ea/month?year=${year}&month=${month}`, {headers});
+            expect(stateResponse.ok()).toBe(true);
+            const state = await stateResponse.json() as {
+                report: {status: string};
+                signature: {signed_pdf: boolean};
+            };
+            expect(state.signature.signed_pdf).toBe(true);
+            expect(state.report.status).toBe('closed');
+
+            await page.reload();
+            const reopened = await openMonth(page, year, month);
+            await expect(reopened.getByRole('link', {name: 'Signiertes PDF herunterladen'}))
+                .toBeVisible({timeout: 20_000});
+            await expect(reopened.getByTestId('ea-month-sign')).toHaveCount(0);
         });
 
     test('Intake lädt die erkannte signierte Monats-PDF ohne Vorschau automatisch hoch (#398)',

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     createEaLeistungstausch, uploadEaDocument, type EaDocument, type EaEntry, type EaReference,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
+import type { ConfirmOptions } from '../../../components/UIContext';
 import EaLeistungstauschDialog from '../EaLeistungstauschDialog';
 import {stubPreviewUrls} from './previewUrlStub';
 
@@ -33,8 +35,12 @@ const resultEntry = (direction: 'income' | 'expense'): EaEntry => ({
     note: null, checks: [],
 });
 
-function renderDialog(onClose = vi.fn(), onCreated = vi.fn()) {
-    return renderWithProviders(
+function renderDialog(
+    onClose = vi.fn(),
+    onCreated = vi.fn(),
+    confirm?: (options: ConfirmOptions) => Promise<boolean>,
+) {
+    const dialog = (
         <EaLeistungstauschDialog
             year={2026}
             month={5}
@@ -42,7 +48,12 @@ function renderDialog(onClose = vi.fn(), onCreated = vi.fn()) {
             reference={reference}
             onClose={onClose}
             onCreated={onCreated}
-        />,
+        />
+    );
+    return renderWithProviders(
+        confirm === undefined ? dialog : (
+            <ModalConfirmContext.Provider value={{confirm}}>{dialog}</ModalConfirmContext.Provider>
+        ),
     );
 }
 
@@ -123,6 +134,59 @@ describe('EaLeistungstauschDialog', () => {
         const [payload] = vi.mocked(createEaLeistungstausch).mock.calls[0]!;
         expect(payload.income.amount_cents).toBe(10000);
         expect(payload.expense.amount_cents).toBe(10000);
+    });
+
+    // #402/Item 11: deutscher Tausenderbetrag im gemeinsamen Feld.
+    it('liest „1.234,56“ als 123456 Cent auf beiden Seiten (#402)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await fillComplete(user, '1.234,56');
+        await user.click(saveButton());
+
+        const [payload] = vi.mocked(createEaLeistungstausch).mock.calls[0]!;
+        expect(payload.income.amount_cents).toBe(123456);
+        expect(payload.expense.amount_cents).toBe(123456);
+    });
+
+    // #402/Item 11: Null und negativ sind kein Tauschbetrag.
+    it('blockiert „0,00“ und „-5,00“ als Betrag (#402)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.type(screen.getByLabelText('Beschreibung'), 'Tausch Fotoshooting');
+        const amount = screen.getByLabelText('Betrag (€)');
+        await user.type(amount, '0,00');
+
+        expect(screen.getByText('Bitte einen positiven Betrag angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+
+        await user.clear(amount);
+        await user.type(amount, '-5,00');
+        expect(saveButton()).toBeDisabled();
+        expect(createEaLeistungstausch).not.toHaveBeenCalled();
+    });
+
+    // #393-LOW5/#402/Item 3: Escape verwirft Getipptes nicht still.
+    it('fragt vor Escape, wenn Eingaben geändert wurden (#393-LOW5)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderDialog(onClose, vi.fn(), confirm);
+
+        await user.type(screen.getByLabelText('Beschreibung'), 'Tausch Fotoshooting');
+        await user.keyboard('{Escape}');
+
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ungespeicherte Änderungen',
+            confirmText: 'Verwerfen',
+        }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('Tausch Fotoshooting');
+
+        confirm.mockResolvedValue(true);
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     });
 
     it('zeigt nach dem Abwählen von „Beträge gleich" ein eigenes Ausgabefeld', async () => {

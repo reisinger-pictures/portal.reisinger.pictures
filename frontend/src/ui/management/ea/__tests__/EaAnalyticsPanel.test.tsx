@@ -116,6 +116,30 @@ describe('EaAnalyticsPanel months empty state', () => {
         expect(apiDownload).not.toHaveBeenCalled();
     });
 
+    // #402/Item 10: derselbe Fail-closed-Vertrag für das Jahres-ZIP — die
+    // Vorbereitung scheitert, also kein Download und die deutsche Meldung
+    // am ZIP-Knopf (`ea-export-year-all-error`), nicht am Jahres-PDF.
+    it('does not download the year ZIP when the closing preparation is rejected (#402)', async () => {
+        vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
+        vi.mocked(prepareEaClosing).mockRejectedValue(Object.assign(
+            new Error('Jahr nicht buchbar.'),
+            {
+                status: 422,
+                info: {message: 'Das Jahr 2027 ist nicht als Buchungsjahr verfügbar.'},
+            },
+        ));
+
+        renderWithProviders(<EaAnalyticsPanel year={2027}/>);
+        await userEvent.click(screen.getByRole('button', {name: 'Alles als ZIP herunterladen'}));
+
+        expect(prepareEaClosing).toHaveBeenCalledWith(2027);
+        expect(await screen.findByTestId('ea-export-year-all-error')).toHaveTextContent(
+            'Das Jahr 2027 ist nicht als Buchungsjahr verfügbar.',
+        );
+        expect(apiDownload).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('ea-pdf-annual-error')).not.toBeInTheDocument();
+    });
+
     it('links the signed year export and prepares before the ZIP download (#317/#392-F1)', async () => {
         vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
         const click = stubFileSave();

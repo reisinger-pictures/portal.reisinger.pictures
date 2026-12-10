@@ -9,8 +9,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Die EA-Dialoge tragen ihren eigenen Fokus-Trap statt `ModalShell`; der
  * Dirty-Check kommt deshalb aus `useGuardedClose` (derselbe Schutz wie
  * `ModalShell`) und fragt den globalen Bestätigungsdialog
- * „Ungespeicherte Änderungen“. Geprüft werden die beiden Anlage-Dialoge (Ausgabe,
- * Anlagegut): Eingabe tippen, Escape, „Abbrechen" erhält den Wert, „Verwerfen"
+ * „Ungespeicherte Änderungen“. Geprüft werden die Anlage-Dialoge (Ausgabe,
+ * Anlagegut) und der Leistungstausch-Dialog (#393-LOW5): Eingabe tippen, Escape, „Abbrechen" erhält den Wert, „Verwerfen"
  * schließt. Der Reise-Tab ist kein Dialog (inline-Formular ohne
  * Verwerfen-Pfad); sein Löschdialog ist in `ea-travel.spec.ts` abgedeckt.
  *
@@ -95,5 +95,33 @@ test.describe('EAR Dialoge — Dirty-Check beim Verwerfen (#221)', () => {
             await discard(confirm);
             await expect(dialog).toHaveCount(0);
             await expect(main.getByText(name)).toHaveCount(0);
+        });
+
+    // #393-LOW5/#402: der Leistungstausch-Dialog fragt vor Escape — Getipptes
+    // bleibt nach „Abbrechen" stehen und geht erst nach „Verwerfen" verloren.
+    test('Leistungstausch-Dialog behält Eingaben nach Abbrechen und verwirft erst nach Bestätigung',
+        {tag: ['@regression', '@feature:ea-dialogs']}, async ({page}) => {
+            const main = await openEa(page);
+            await page.getByRole('tab', {name: 'Buchungen', exact: true}).click();
+            await main.getByRole('button', {name: '+ Leistungstausch'}).click();
+            const dialog = main.getByRole('dialog', {name: 'Neuer Leistungstausch'});
+            await expect(dialog).toBeVisible();
+
+            await dialog.getByLabel('Beschreibung').fill('Angefangener Tausch');
+            await page.keyboard.press('Escape');
+
+            const confirm = page.getByRole('dialog', {name: 'Ungespeicherte Änderungen'});
+            await expect(confirm).toBeVisible();
+            await confirm.getByRole('button', {name: 'Abbrechen'}).click();
+            await expect(confirm).toHaveCount(0);
+            await expect(dialog).toBeVisible();
+            await expect(dialog.getByLabel('Beschreibung')).toHaveValue('Angefangener Tausch');
+
+            await page.keyboard.press('Escape');
+            await expect(confirm).toBeVisible();
+            await discard(confirm);
+            await expect(dialog).toHaveCount(0);
+
+            await expect(main.getByText('Angefangener Tausch')).toHaveCount(0);
         });
 });

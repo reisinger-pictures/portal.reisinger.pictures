@@ -464,6 +464,26 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         expect(createEaDocumentPositions).not.toHaveBeenCalled();
     });
 
+    // #402/Item 11: ein Tausenderbetrag wird als ganze Cent gesendet.
+    it('sendet einen Betrag mit Tausenderpunkt als ganze Cent (#402)', async () => {
+        setData([document({positions: [], total_cents: 200000})], [], [asset()]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        await user.selectOptions(within(dialog).getByRole('combobox', {name: 'Bestehendes Anlagegut'}), '7');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '1.234,56');
+        expect(within(dialog).getByTestId('ea-document-positions-remainder'))
+            .toHaveTextContent('Offen: 765,44');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
+
+        expect(createEaDocumentPositions).toHaveBeenCalledWith(42, {
+            total_cents: null,
+            positions: [{asset_id: 7, amount_cents: 123456, label: null}],
+        });
+    });
+
     // #397: split + new group in one save; the group name comes prefilled as
     // an editable suggestion from the printed receipt and period.
     it('legt alle Positionen als neue Gruppe mit editierbarem Namensvorschlag an', async () => {

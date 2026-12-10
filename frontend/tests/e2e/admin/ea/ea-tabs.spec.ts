@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -191,6 +192,76 @@ test.describe('EAR cockpit navigation', () => {
         await expect(main.getByRole('status').filter({ hasText: 'Import abgeschlossen' }))
             .toContainText('Import abgeschlossen: 0 angelegt, 0 übersprungen, davon 0 Duplikate.');
     });
+
+    // #402/Item 5: der befüllte Import — 2 gültige Zeilen, dieselbe
+    // Ausgabezeile als Duplikat in derselben Datei, eine Zeile ohne Betrag.
+    // Bestand und Ergebnis werden per GET und nach Reload belegt; der
+    // Kopfzeilen-Fall oben bleibt der schnelle Label-Test ohne Buchungen.
+    test('CSV-Import mit Zeilen legt zwei Buchungen an und meldet Duplikat plus Fehler',
+        { tag: ['@feature:ea'], lock: 'ea-month-2026-05' }, async ({ page }) => {
+            const auth = new AuthHelper(page);
+            const sidebar = new SidebarHelper(page);
+
+            await auth.login(superAdmin.email, superAdmin.password);
+            const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+            await sidebar.navigateTo('EA Rechnung');
+
+            const main = page.getByRole('main');
+            await page.getByRole('tab', { name: 'Belege', exact: true }).click();
+            await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({timeout: 20_000});
+
+            const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const expenseReceipt = `E2E-CSV-A-${suffix}`;
+            const incomeReceipt = `E2E-CSV-E-${suffix}`;
+            const invalidReceipt = `E2E-CSV-X-${suffix}`;
+            const expenseRow = `15.05.2026;Ausgabe;Software;E2E CSV Ausgabe;100,00;100;${expenseReceipt}`;
+            const csv = [
+                'Datum;Richtung;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
+                expenseRow,
+                `16.05.2026;Einnahme;Vermietung Einnahmen;E2E CSV Einnahme;200,00;100;${incomeReceipt}`,
+                expenseRow,
+                `17.05.2026;Ausgabe;Software;E2E CSV kaputt;kein-betrag;100;${invalidReceipt}`,
+                '',
+            ].join('\n');
+
+            await main.getByLabel('CSV-Datei auswählen').setInputFiles({
+                name: 'e2e-import-zeilen.csv',
+                mimeType: 'text/csv',
+                buffer: Buffer.from(csv, 'utf-8'),
+            });
+            await main.getByRole('button', { name: 'CSV importieren' }).click();
+            await expect(main.getByRole('status').filter({ hasText: 'Import abgeschlossen' }))
+                .toContainText('Import abgeschlossen: 2 angelegt, 2 übersprungen, davon 1 Duplikat.');
+
+            const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+            expect(entriesResponse.ok()).toBe(true);
+            const entries = (await entriesResponse.json() as {
+                entries: Array<{
+                    receipt_no: string | null;
+                    direction: string;
+                    amount_cents: number;
+                    business_share: number;
+                }>;
+            }).entries;
+            const storedExpense = entries.filter((entry) => entry.receipt_no === expenseReceipt);
+            expect(storedExpense).toHaveLength(1);
+            expect(storedExpense[0]?.direction).toBe('expense');
+            expect(storedExpense[0]?.amount_cents).toBe(10000);
+            expect(storedExpense[0]?.business_share).toBe(100);
+            const storedIncome = entries.find((entry) => entry.receipt_no === incomeReceipt);
+            expect(storedIncome?.direction).toBe('income');
+            expect(storedIncome?.amount_cents).toBe(20000);
+            expect(entries.some((entry) => entry.receipt_no === invalidReceipt)).toBe(false);
+
+            await page.reload();
+            await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+            await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
+            for (const receipt of [expenseReceipt, incomeReceipt]) {
+                const row = main.locator('#ea-buchungen').locator('article:visible, tr:visible')
+                    .filter({ hasText: receipt }).first();
+                await expect(row).toBeVisible({ timeout: 20_000 });
+            }
+        });
 
     test('Monat zeigt den 💡-Kopfhinweis (EUE-116)', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);

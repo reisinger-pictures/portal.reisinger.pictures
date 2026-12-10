@@ -207,6 +207,20 @@ describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
         expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({amount_cents: 123456}));
     });
 
+    // #402/Item 11: auch zweistellige Tausendergruppen werden mit Punkt
+    // vorbelegt (`1234567` ct → „12.345,67“) und überstehen das Speichern
+    // ohne Editierung als ganze Cent.
+    it('belegt Beträge ab 10.000 € mit zwei Tausenderpunkten vor und speichert sie unverändert (#402)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, amount_cents: 1234567, business_amount_cents: 1234567});
+        const amount = within(dialog).getByLabelText('Betrag (€)');
+        expect(amount).toHaveValue('12.345,67');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({amount_cents: 1234567}));
+    });
+
     it('liest einen manuell getippten Betrag mit Tausenderpunkt als ganze Cent (BE-01)', async () => {
         const user = userEvent.setup();
         const dialog = renderEdit();

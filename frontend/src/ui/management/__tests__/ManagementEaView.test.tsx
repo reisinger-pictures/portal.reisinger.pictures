@@ -1822,6 +1822,32 @@ describe('Signierte Monats-PDF mit Duplikat-Treffer aus dem Intake (#403)', () =
         await waitFor(() => expect(screen.queryByTestId('ea-intake-preview-dialog')).not.toBeInTheDocument());
         expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
     });
+
+    // #402/Item 14: der Auto-Zweig ohne ähnlichen Treffer — die Erkennung
+    // allein lädt hoch, ganz ohne Vorschau-Dialog und Auswahl-Klick.
+    it('lädt ohne ähnlichen Treffer automatisch hoch, ganz ohne Vorschau (#402)', async () => {
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'signed_monthly',
+            year: 2026,
+            month: 11,
+            document_name: 'Monatsbericht-2026-11.pdf',
+            similar_documents: [],
+        });
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset().mockResolvedValue({document: {id: 99}} as never);
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const file = new File(['%PDF-1.4'], 'Monatsbericht-2026-11.pdf', {type: 'application/pdf'});
+        fireEvent.change(screen.getByTestId('ea-header-file-input'), {target: {files: [file]}});
+
+        await waitFor(() => expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledTimes(1));
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledWith({year: 2026, month: 11, file});
+        expect(screen.queryByTestId('ea-intake-preview-dialog')).not.toBeInTheDocument();
+        expect(await screen.findByText(
+            'Die signierte Monatsbericht-PDF Monatsbericht-2026-11.pdf für 11/2026 wurde hochgeladen.',
+        )).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByTestId('ea-intake-preview-dialog')).not.toBeInTheDocument());
+    });
 });
 
 describe('ManagementEaView Steuer-Tab und Rechnungskorrektur (AW-01/RE-05)', () => {

@@ -253,7 +253,39 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             await save.click();
 
             // Nach dem Speichern bleibt der Dialog mit dem PDF-Nachweis offen.
-            await expect(dialog.getByRole('button', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
+            const pdfButton = dialog.getByRole('button', {name: 'PDF der internen Ausgabe herunterladen'});
+            await expect(pdfButton).toBeVisible();
+
+            // #402/Item 9: ein zweites Speichern ist gesperrt — der Knopf ist
+            // nach dem Anlegen deaktiviert (die Buchung existiert genau einmal,
+            // unten per GET gezählt).
+            await expect(save).toBeDisabled();
+
+            // #402/Item 9: der PDF-Klick bereitet zuerst vor (POST), dann lädt
+            // er die interne Ausgabe (GET) — die Reihenfolge ist der Nachweis.
+            const order: string[] = [];
+            const watch = (request: {method: () => string; url: () => string}) => {
+                const path = new URL(request.url()).pathname;
+                if (request.method() === 'POST' && path === '/api/management/ea/closing-preparation') {
+                    order.push('prepare');
+                }
+                if (request.method() === 'GET' && path === '/api/management/ea/pdf/interne-ausgabe') {
+                    order.push('pdf');
+                }
+            };
+            page.on('request', watch);
+            const preparedResponse = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && new URL(response.url()).pathname === '/api/management/ea/closing-preparation');
+            const pdfResponse = page.waitForResponse((response) =>
+                response.request().method() === 'GET'
+                && new URL(response.url()).pathname === '/api/management/ea/pdf/interne-ausgabe');
+            await pdfButton.click();
+            expect((await preparedResponse).status()).toBe(200);
+            expect((await pdfResponse).status()).toBe(200);
+            page.off('request', watch);
+            expect(order).toEqual(['prepare', 'pdf']);
+
             await dialog.getByRole('button', {name: 'Schließen'}).click();
             await expect(dialog).toHaveCount(0);
 
@@ -262,12 +294,13 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             const body = await response.json() as {
                 entries: Array<{description: string | null; amount_cents: number; receipt_no: string | null}>;
             };
-            const stored = body.entries.find((entry) => entry.description === description);
-            if (!stored) throw new Error(`interne ausgabe ${description} is missing from GET /api/management/ea/entries`);
-            expect(stored.amount_cents).toBe(4250);
-            // #384: die IA-Nummer entsteht erst in der Abschlussvorbereitung —
-            // unmittelbar nach dem Speichern trägt die Buchung noch keine Nummer.
-            expect(stored.receipt_no).toBeNull();
+            // #402/Item 9: genau eine Buchung trotz des gesperrten Zweit-Saves.
+            const storedEntries = body.entries.filter((entry) => entry.description === description);
+            expect(storedEntries).toHaveLength(1);
+            expect(storedEntries[0]?.amount_cents).toBe(4250);
+            // Der PDF-Klick oben hat die Abschlussvorbereitung bereits
+            // ausgelöst: die IA-Nummer steht auf der Buchung (#384/#267).
+            expect(storedEntries[0]?.receipt_no).toMatch(/^IA-2026-\d{3,}$/);
 
             const prepared = await page.request.post('/api/management/ea/closing-preparation', {
                 headers,

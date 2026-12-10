@@ -89,23 +89,47 @@ test.describe('EA booking dialogs', () => {
         await expect(dismissals).toHaveText(/Schließen/);
         await expect(dismissals).toHaveClass(/shrink-0/);
 
-        // BE-16: die Einnahmen-Seite wird auch gespeichert und per GET belegt
-        // (vorher wurde der Dialog nur geschlossen).
+        // BE-16/#402: die Einnahmen-Seite wird auch gespeichert — der
+        // POST selbst (201), der GET-Zustand (Betrag, Anteil, Nummer) und
+        // der Reload danach belegen die Persistenz (vorher wurde der
+        // Dialog nur geschlossen).
         const incomeReceipt = `E2E-DLG-EIN-${Date.now()}`;
         await income.locator('select[name="kindType"]').selectOption({ label: 'Vermietung Einnahmen' });
+        await income.getByLabel('Betriebsanteil').fill('80');
         await income.getByLabel('Betrag (€)').fill('500');
         await income.getByLabel('Belegnummer').fill(incomeReceipt);
         await income.getByLabel('Beschreibung').fill('E2E Mieteinnahme');
+        const incomeCreated = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && new URL(response.url()).pathname === '/api/management/ea/entries');
         await income.getByRole('button', { name: 'Buchung speichern' }).click();
+        expect((await incomeCreated).status()).toBe(201);
         await expect(income).toHaveCount(0);
 
         const incomeResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
         expect(incomeResponse.ok()).toBe(true);
         const storedIncome = ((await incomeResponse.json()) as {
-            entries: Array<{ receipt_no: string | null; direction: string; amount_cents: number }>;
+            entries: Array<{
+                receipt_no: string | null;
+                direction: string;
+                amount_cents: number;
+                business_share: number;
+            }>;
         }).entries.find((entry) => entry.receipt_no === incomeReceipt);
         expect(storedIncome?.direction).toBe('income');
         expect(storedIncome?.amount_cents).toBe(50000);
+        expect(storedIncome?.business_share).toBe(80);
+
+        // Persistenz nach hartem Reload (der Mobile-Lauf desselben Falls
+        // ist der mobil ausgeführte Geld-Persistenz-Beweis, #402-Aufräumen).
+        await page.reload();
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        const reloadedRow = main.locator('#ea-buchungen')
+            .locator('article:visible, tr:visible')
+            .filter({ hasText: incomeReceipt })
+            .first();
+        await expect(reloadedRow).toBeVisible({ timeout: 20_000 });
+        await expect(reloadedRow).toContainText('500,00 €');
     });
 
     test('#174: 2026 behält den bisherigen Belegnummern-Vorschlag (D-122-Ausnahme)', { tag: ['@feature:ea-booking-dialogs'] }, async ({ page }) => {

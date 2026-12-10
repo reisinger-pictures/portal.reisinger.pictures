@@ -365,4 +365,158 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', {lock: 'ea-month-20
             await expect(editDialog).toHaveCount(0);
             await expect(visibleEntry(main, receipt)).toBeVisible();
         });
+
+    /**
+     * #393-HIGH1/#402: eine gebuchte Vorbereitung trägt vor der
+     * Abschlussvorbereitung keine Nummer (`receipt_no: null`) — der
+     * Bearbeiten-Dialog öffnet sie nummerlos, das Feld ist kein
+     * Pflichtfeld, und eine reine Beschreibungsänderung lässt sie null.
+     */
+    test('bearbeitet eine nummerlose mark-paid-Buchung nur über die Beschreibung',
+        {tag: ['@feature:ea-entry-edit', '@regression'], lock: ['ea-month-2026-05', 'ea-number-series-2026']},
+        async ({page}) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const description = `E2E-NULLNR-${suffix}`;
+            // Die fremde Abschlussvorbereitung eines Nachbar-Specs kann die
+            // R-Nummer jahresweit vergeben (Muster wie RE-02 in
+            // ea-invoice-correction.spec.ts) — der Versuch startet dann
+            // mit einer frischen Vorbereitung und eigenem Betrag neu.
+            let entryId: number | null = null;
+            let amountText = '';
+            let main: Locator | null = null;
+
+            for (let attempt = 0; attempt < 3 && entryId === null; attempt++) {
+                const amountCents = 140000 + Number(String(Date.now()).slice(-4)) + attempt * 11;
+                amountText = `${(amountCents / 100).toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €`;
+                const preparation = await page.request.post('/api/management/ea/invoice-preparations', {
+                    headers,
+                    data: {year: 2026, month: 5, day: 12, amount_cents: amountCents},
+                });
+                expect(preparation.status(), await preparation.text()).toBe(201);
+                const preparationId = (await preparation.json() as {preparation: {id: number}}).preparation.id;
+
+                const paid = await page.request.put(`/api/management/ea/invoice-preparations/${preparationId}/mark-paid`, {
+                    headers,
+                    data: {paid_date: '2026-05-20'},
+                });
+                expect(paid.status(), await paid.text()).toBe(200);
+                const paidBody = await paid.json() as {entry: {id: number; receipt_no: string | null} | null};
+                if (paidBody.entry === null || paidBody.entry.receipt_no !== null) continue;
+
+                if (attempt > 0) await page.reload();
+                const candidateMain = await openBuchungen(page);
+                const row = candidateMain.locator('#ea-buchungen')
+                    .locator('article:visible, tr:visible')
+                    .filter({hasText: amountText})
+                    .first();
+                await expect(row).toBeVisible({timeout: 20_000});
+                if (await row.getByTestId('ea-entry-invoice-number-pending').count() === 1) {
+                    entryId = paidBody.entry.id;
+                    main = candidateMain;
+                }
+            }
+
+            if (entryId === null || main === null) {
+                throw new Error('keine nummerlose mark-paid-Buchung herstellbar');
+            }
+            const targetId = entryId;
+            const readyMain = main;
+
+            const row = readyMain.locator('#ea-buchungen')
+                .locator('article:visible, tr:visible')
+                .filter({hasText: amountText})
+                .first();
+            await row.getByRole('button', {name: 'Bearbeiten'}).click();
+            const editDialog = readyMain.getByRole('dialog', {name: 'Einnahme bearbeiten'});
+            await expect(editDialog).toBeVisible();
+
+            const receiptField = editDialog.getByLabel('Belegnummer', {exact: true});
+            await expect(receiptField).toHaveValue('');
+            expect(await receiptField.evaluate((element: HTMLInputElement) => element.required)).toBe(false);
+
+            await editDialog.getByLabel('Beschreibung').fill(description);
+            await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
+            await expect(editDialog).toHaveCount(0);
+
+            const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            expect(entriesResponse.ok()).toBe(true);
+            const entries = (await entriesResponse.json() as {
+                entries: Array<{id: number; receipt_no: string | null; description: string | null}>;
+            }).entries;
+            const updated = entries.find((entry) => entry.id === targetId);
+            expect(updated?.receipt_no).toBeNull();
+            expect(updated?.description).toBe(description);
+        });
+
+    /**
+     * #402/Item 2 (Teil-Save): der neue Beleg wird hochgeladen, bevor die
+     * Buchung gespeichert wird. Scheitert der PUT mit 422 (hier per Route
+     * ersetzt — die ehrliche Frontend-Meldung ist der Gegenstand, die
+     * serverseitige 422-Semantik pinnen die Backend-Tests), bleibt das
+     * Original erhalten, die Buchung unverändert, und die Meldung sagt
+     * ausdrücklich, dass der neue Beleg bereits im Speicher liegt.
+     */
+    test('meldet ehrlich, wenn der Beleg liegt, der Buchungs-Save aber scheitert (Teil-Save)',
+        {tag: ['@feature:ea-entry-edit', '@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const receipt = `E2E-TEIL-${suffix}`;
+            const newName = `teil-beleg-${suffix}.pdf`;
+            await createEntry(page, headers, receipt);
+            const oldId = await uploadReceipt(page, headers, receipt, `alt-${suffix}.pdf`);
+
+            const beforeResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            const before = (await beforeResponse.json() as {
+                entries: Array<{id: number; receipt_no: string | null; description: string | null}>;
+            }).entries.find((entry) => entry.receipt_no === receipt);
+            if (!before) throw new Error(`entry ${receipt} is missing from GET /api/management/ea/entries`);
+
+            await page.route(`**/api/management/ea/entries/${before.id}`, async (route) => {
+                if (route.request().method() !== 'PUT') {
+                    await route.continue();
+                    return;
+                }
+                await route.fulfill({
+                    status: 422,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        message: 'Die Verarbeitung ist fehlgeschlagen.',
+                        errors: {date: ['Das Buchungsdatum darf nicht in der Zukunft liegen.']},
+                    }),
+                });
+            });
+
+            const main = await openBuchungen(page);
+            await visibleEntry(main, receipt).getByRole('button', {name: 'Bearbeiten'}).click();
+            const editDialog = main.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
+            await expect(editDialog).toBeVisible();
+            await editDialog.getByLabel('Beleg auswählen').setInputFiles({
+                name: newName,
+                mimeType: 'application/pdf',
+                buffer: Buffer.from(`%PDF-1.4\n% teil ${suffix}\n`),
+            });
+            await editDialog.getByLabel('Beschreibung').fill('E2E Teil-Save darf nicht speichern');
+            await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
+
+            const alert = editDialog.getByRole('alert');
+            await expect(alert).toBeVisible({timeout: 20_000});
+            await expect(alert).toContainText('Das Buchungsdatum darf nicht in der Zukunft liegen.');
+            await expect(alert).toContainText(
+                'wurde bereits hochgeladen; die Buchung wurde nicht gespeichert und der bisherige Beleg bleibt erhalten.');
+            await expect(editDialog).toBeVisible();
+
+            // Der neue Beleg liegt im Dokumentenspeicher, das Original bleibt.
+            const stored = await documents(page, headers);
+            expect(stored.some((document) => document.id === oldId)).toBe(true);
+            const uploaded = stored.find((document) => document.original_name === newName);
+            if (!uploaded) throw new Error(`neuer Beleg ${newName} fehlt in GET /api/management/ea/documents`);
+            await expect(alert).toContainText(`Der neue Beleg (Dokument ${uploaded.id}) wurde bereits hochgeladen`);
+
+            const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            const entries = (await entriesResponse.json() as {
+                entries: Array<{id: number; description: string | null}>;
+            }).entries;
+            expect(entries.find((entry) => entry.id === before.id)?.description).toBe('E2E Ausgangsbuchung');
+        });
 });

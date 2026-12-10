@@ -226,4 +226,29 @@ describe('EaOverviewPanel settings labels', () => {
         expect(screen.getByTestId('ea-sv-missing')).toHaveTextContent('fehlt');
         expect(screen.queryByRole('button', {name: 'SV-Buchung vorbereiten'})).not.toBeInTheDocument();
     });
+
+    // #402/Item 12: eine Teilbuchung, die die berechnete Quartals-SV bereits
+    // deckt, lässt den Server keinen Entwurf mehr bauen (Rest 0 ct →
+    // `prepared_booking: null`) — die Mahnung bleibt, aber kein
+    // Doppelbuchungs-Knopf mit 0,00 €.
+    it('bietet nach einer deckenden Teilbuchung keinen Entwurf mit 0,00 € an (#402)', () => {
+        renderPanel(settings(), {
+            sv_reminder: {
+                target_per_quarter_cents: 3885,
+                quarters: [
+                    {quarter: 1, booked_cents: 3885, done: true, status: 'missing'},
+                    {quarter: 2, booked_cents: 2000, done: false, status: 'missing'},
+                    {quarter: 3, booked_cents: 3885, done: true, status: 'missing'},
+                    {quarter: 4, booked_cents: 3885, done: true, status: 'missing'},
+                ],
+                open_quarters: [2],
+                message: '⚠ Sozialversicherung: noch keine ausreichende 9225-Buchung für Q2 2026.',
+                prepared_booking: null,
+            },
+        }, vi.fn());
+
+        expect(screen.getByRole('status')).toHaveTextContent('Q2 2026');
+        expect(screen.getByTestId('ea-sv-missing')).toHaveTextContent('Sozialversicherung Q2 2026');
+        expect(screen.queryByRole('button', {name: 'SV-Buchung vorbereiten'})).not.toBeInTheDocument();
+    });
 });

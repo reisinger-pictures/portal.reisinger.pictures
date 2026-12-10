@@ -455,6 +455,132 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await expect(row.getByTestId('ea-asset-documents').getByText('drop-notiz.txt')).toHaveCount(0);
         });
 
+    // #402/Item 7: eine markierte Einnahmen-Rechnung auf der Karte wird
+    // serverseitig als Einnahme übernommen (kein Beleg!), nicht dem Gut
+    // zugeordnet — der Mock-Beleg dafür steht in EaAssetsPanel.test.tsx.
+    test('markierte Rechnung per Karten-Drop bucht eine Einnahme ohne Beleg',
+        { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `DROP-EIN-${Date.now()}`;
+            const asset = await createAsset(page, headers, name, 100, year);
+
+            // Echtes markiertes Rechnungs-PDF wie im Intake-Spec erzeugen.
+            const now = new Date();
+            const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+            const invoiceNumber = `R-E2E-${Date.now()}`;
+            const generated = await page.request.post('/api/management/invoices/manual', {
+                data: {
+                    type: 'invoice',
+                    invoice_number: invoiceNumber,
+                    date,
+                    due_date: date,
+                    customer_name: 'Karten-Drop E2E',
+                    items: [{ type: 'item', description: 'Karten-Drop Rechnung', price: 14900, qty: 1 }],
+                },
+                headers: {...headers, 'Accept': 'application/pdf'},
+            });
+            expect(generated.status(), await generated.text()).toBe(200);
+            const pdfBase64 = (await generated.body()).toString('base64');
+
+            const main = await openAssets(page);
+            const businessPanel = scopePanel(main, 'business');
+            const row = visibleAsset(businessPanel, name);
+            await expect(row).toBeVisible({ timeout: 20_000 });
+
+            await row.evaluate((element: HTMLElement, payload: {encoded: string; name: string}) => {
+                const bytes = Uint8Array.from(atob(payload.encoded), (char) => char.charCodeAt(0));
+                const file = new File([bytes], payload.name, {type: 'application/pdf'});
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                const target = element.querySelector('.card-body') ?? element;
+                for (const type of ['dragenter', 'dragover', 'drop']) {
+                    target.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer}));
+                }
+            }, {encoded: pdfBase64, name: `${invoiceNumber}.pdf`});
+
+            await expect(row.getByTestId('ea-asset-drop-feedback'))
+                .toContainText(`Die markierte Rechnung ${invoiceNumber} über 149,00 € wurde als Einnahme gebucht und nicht diesem Gut zugeordnet.`, { timeout: 20_000 });
+
+            // Die Einnahme steht im Journal; ein Beleg wurde nicht erzeugt
+            // und am Gut hängt weiterhin nichts.
+            await expect.poll(async () => {
+                const list = await page.request.get(`/api/management/ea/entries?year=${year}`, {headers});
+                if (!list.ok()) return false;
+                const body = await list.json() as {
+                    entries: Array<{receipt_no: string | null; direction: string; amount_cents: number}>;
+                };
+                return body.entries.some((entry) => entry.receipt_no === invoiceNumber
+                    && entry.direction === 'income' && entry.amount_cents === 14900);
+            }, { timeout: 20_000 }).toBe(true);
+
+            const documentsResponse = await page.request.get(`/api/management/ea/documents?year=${year}`, {headers});
+            expect(documentsResponse.ok()).toBe(true);
+            const documentsBody = await documentsResponse.json() as {
+                documents: Array<{receipt_no: string | null}>;
+            };
+            expect(documentsBody.documents.some((document) => document.receipt_no === invoiceNumber)).toBe(false);
+
+            const assetsResponse = await page.request.get('/api/management/ea/assets', {headers});
+            expect(assetsResponse.ok()).toBe(true);
+            const assetsBody = await assetsResponse.json() as {
+                assets: Array<{id: number; documents?: Array<{original_name: string}>}>;
+            };
+            const persisted = assetsBody.assets.find((candidate) => candidate.id === asset.id);
+            expect(persisted?.documents ?? []).toHaveLength(0);
+        });
+
+    // #402/Item 7: ein ausgeschiedenes Gut nimmt keine Belege an — die
+    // Karte lehnt sichtbar ab, bevor klassifiziert oder geladen wird, und
+    // der Dokumentenbestand bleibt unverändert.
+    test('lehnt einen Beleg auf einem ausgeschiedenen Gut sichtbar ab',
+        { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `DROP-AUS-${Date.now()}`;
+            const asset = await createAsset(page, headers, name, 100, year);
+
+            const disposed = await page.request.post(`/api/management/ea/assets/${asset.id}/dispose`, {
+                headers,
+                data: {disposed_on: '2026-06-30'},
+            });
+            expect([200, 201]).toContain(disposed.status());
+
+            const main = await openAssets(page);
+            const businessPanel = scopePanel(main, 'business');
+            const row = visibleAsset(businessPanel, name);
+            await expect(row).toBeVisible({ timeout: 20_000 });
+            await expect(row.getByTestId('ea-asset-disposed-badge')).toBeVisible();
+
+            await row.evaluate((element: HTMLElement) => {
+                const file = new File(['%PDF-1.4'], 'drop-ausgeschieden.pdf', {type: 'application/pdf'});
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                const target = element.querySelector('.card-body') ?? element;
+                for (const type of ['dragenter', 'dragover', 'drop']) {
+                    target.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer}));
+                }
+            });
+
+            await expect(row.getByTestId('ea-asset-drop-feedback'))
+                .toContainText('Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.', { timeout: 20_000 });
+
+            // Kein Dokument mit diesem Namen im Jahr, am Gut hängt nichts —
+            // eine globale Zählung wäre im parallelen Shard kein Beweis.
+            const documentsResponse = await page.request.get(`/api/management/ea/documents?year=${year}`, {headers});
+            expect(documentsResponse.ok()).toBe(true);
+            const documentsBody = await documentsResponse.json() as {
+                documents: Array<{original_name: string}>;
+            };
+            expect(documentsBody.documents.some((document) => document.original_name === 'drop-ausgeschieden.pdf')).toBe(false);
+
+            const assetsResponse = await page.request.get('/api/management/ea/assets', {headers});
+            expect(assetsResponse.ok()).toBe(true);
+            const assetsBody = await assetsResponse.json() as {
+                assets: Array<{id: number; documents?: Array<{original_name: string}>}>;
+            };
+            const persisted = assetsBody.assets.find((candidate) => candidate.id === asset.id);
+            expect(persisted?.documents ?? []).toHaveLength(0);
+        });
+
     /**
      * #162/UX-08: the reason field had only an sr-only label, and `Bestätigen`
      * stayed disabled below five characters without an explanation. The row

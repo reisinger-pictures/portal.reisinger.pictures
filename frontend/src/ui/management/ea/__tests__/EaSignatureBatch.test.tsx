@@ -264,6 +264,36 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(mutate).not.toHaveBeenCalled();
     });
 
+    // #402/Item 4: scheitert die Jahresvorbereitung vor dem Sammellauf
+    // (#392-F3 — sonst bliebe der Dezember mit offener AfA stehen), wird
+    // gar nichts erfasst: kein `signAll`, keine Listen-Neuladung, der
+    // Dialog bleibt mit der deutschen Servermeldung offen.
+    it('erfasst nichts, wenn die Jahresvorbereitung vor dem Sammellauf scheitert (#402)', async () => {
+        const user = userEvent.setup();
+        const mutate = vi.fn();
+        vi.mocked(prepareEaClosing).mockRejectedValue(Object.assign(
+            new Error('Jahr nicht buchbar.'),
+            {
+                status: 422,
+                info: {message: 'Das Jahr 2026 ist nicht als Buchungsjahr verfügbar.'},
+            },
+        ));
+        renderPanel(mutate);
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+        await user.click(screen.getByTestId('ea-signature-batch-confirm'));
+
+        await waitFor(() => expect(prepareEaClosing).toHaveBeenCalledWith(2026));
+        expect(await screen.findByTestId('ea-signature-batch-error')).toHaveTextContent(
+            'Das Jahr 2026 ist nicht als Buchungsjahr verfügbar.',
+        );
+        expect(signAllEaSignatures).not.toHaveBeenCalled();
+        expect(screen.getByTestId('ea-signature-batch-dialog')).toBeVisible();
+        expect(screen.queryByTestId('ea-signature-batch-result')).not.toBeInTheDocument();
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
     it('aktiviert die Sammelsignatur erst bei gültigem Formular (#123)', async () => {
         const user = userEvent.setup();
         renderPanel();
