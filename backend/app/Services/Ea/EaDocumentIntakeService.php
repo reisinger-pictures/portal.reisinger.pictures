@@ -555,9 +555,8 @@ final class EaDocumentIntakeService
         // #431 (4): spaltenbegrenzte, gechunkte Durchsuchung des gesamten
         // Marken-Korpus in derselben Reihenfolge (id absteigend) wie bisher.
         // Der OCR-Volltext wird nur geladen, wenn neue Token einen
-        // Textanteil überhaupt ergeben können; verknüpfte Buchungen lädt
-        // $linkedEntriesFor erst bei Bedarf je Belegnummer (Betragsrückfall
-        // oder Treffer-Ausgabe) statt pauschal für alle Belege.
+        // Textanteil überhaupt ergeben können; verknüpfte Buchungen werden
+        // je Dokument-Chunk gebündelt statt für den gesamten Korpus geladen.
         $documentColumns = ['id', 'year', 'month', 'receipt_no', 'original_name', 'size_bytes', 'total_cents', 'sha256'];
         $ocrColumns = ['id', 'ea_document_id', 'amount_cents', 'external_receipt_no', 'document_date'];
         if ($newTokens !== []) {
@@ -577,24 +576,28 @@ final class EaDocumentIntakeService
                 function ($documents) use ($sha256, $filename, $size, $newAmountCents, $newDate, $newReceiptNo, $newTokens, &$hits, $entryColumns): void {
                     /** @var array<string, list<EaEntry>> $entriesByReceipt */
                     $entriesByReceipt = [];
-                    $linkedEntriesFor = static function (EaDocument $document) use (&$entriesByReceipt, $entryColumns): array {
+                    $receiptNumbers = [];
+                    foreach ($documents as $document) {
                         $receiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
-                        if ($receiptNo === '') {
-                            return [];
+                        if ($receiptNo !== '') {
+                            $receiptNumbers[$receiptNo] = true;
                         }
-                        if (array_key_exists($receiptNo, $entriesByReceipt)) {
-                            return $entriesByReceipt[$receiptNo];
-                        }
-
-                        $entries = EaEntry::forCurrentBrand()
+                    }
+                    if ($receiptNumbers !== []) {
+                        $placeholders = implode(', ', array_fill(0, count($receiptNumbers), '?'));
+                        foreach (EaEntry::forCurrentBrand()
                             ->select($entryColumns)
-                            ->whereRaw('TRIM(receipt_no) = ?', [$receiptNo])
+                            ->whereRaw("TRIM(receipt_no) IN ({$placeholders})", array_keys($receiptNumbers))
                             ->orderBy('id')
-                            ->get()
-                            ->all();
-                        $entriesByReceipt[$receiptNo] = $entries;
+                            ->get() as $entry) {
+                            $entriesByReceipt[trim((string) $entry->receipt_no)][] = $entry;
+                        }
+                    }
 
-                        return $entries;
+                    $linkedEntriesFor = static function (EaDocument $document) use ($entriesByReceipt): array {
+                        $receiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
+
+                        return $receiptNo === '' ? [] : ($entriesByReceipt[$receiptNo] ?? []);
                     };
 
                     foreach ($documents as $document) {
