@@ -12,12 +12,42 @@ import {
  * documented fallback. D-131 keeps this kind-A endpoint distinct from the monthly
  * interneAusgabe PDF used for kind B.
  */
+/** NE-09: Vergleich ohne Groß-/Kleinschreibung und ohne Ränder. */
+const normalize = (value: string): string => value.trim().toLowerCase();
+
+/**
+ * NE-09: ein Dateiname trifft die Nummer nur als geschlossenes Vorkommen
+ * (umgeben von Nicht-Buchstaben/-Ziffern oder den Stringrändern), damit
+ * `NE-2026-001` nicht einen Namen wie `NE-2026-0010.pdf` kapert.
+ */
+const filenameMatchesNumber = (originalName: string, normalizedNumber: string): boolean => {
+    const name = normalize(originalName);
+    let index = name.indexOf(normalizedNumber);
+    while (index !== -1) {
+        const before = index === 0 ? undefined : name[index - 1];
+        const afterIndex = index + normalizedNumber.length;
+        const after = afterIndex >= name.length ? undefined : name[afterIndex];
+        const isWordChar = (character: string | undefined): boolean =>
+            character !== undefined && /[a-z0-9]/.test(character);
+        if (!isWordChar(before) && !isWordChar(after)) return true;
+        index = name.indexOf(normalizedNumber, index + 1);
+    }
+    return false;
+};
+
 export function nutzungseinlageBelegPreviewUrl(asset: EaAsset, plan: EaPlanYear): string {
     const number = plan.nutzungseinlage_beleg_no;
-    const attached = number === null || number === undefined
+    const normalizedNumber = number === null || number === undefined ? '' : normalize(number);
+    const documents = asset.documents ?? [];
+    // NE-09: ein exakter `receipt_no`-Treffer (normalisierte Gleichheit)
+    // gewinnt immer vor einem Dateinamen-Treffer — unabhängig von der
+    // Listenreihenfolge; der Dateiname ist nur die Fallback-Erkennung.
+    const attached = normalizedNumber === ''
         ? undefined
-        : (asset.documents ?? []).find((document) =>
-            document.receipt_no === number || document.original_name.includes(number));
+        : documents.find((document) =>
+            document.receipt_no != null
+            && normalize(document.receipt_no) === normalizedNumber)
+            ?? documents.find((document) => filenameMatchesNumber(document.original_name, normalizedNumber));
     if (attached) return eaDocumentPreviewUrl(attached.id);
 
     const month = Number(asset.purchase_date.slice(5, 7));

@@ -3,6 +3,7 @@ import { Trans } from '@lingui/react/macro';
 import { formatEuro } from '../../../logic/formatCurrency';
 import type { EaAsset, EaPlanYear } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { formatGermanDate } from '../components/germanDateInput';
 import { nutzungseinlageBelegPreviewUrl } from './nutzungseinlageBelegPreview';
 import EaDialogHeader from './EaDialogHeader';
 
@@ -33,7 +34,11 @@ export default function EaNutzungseinlageBelegDetailDialog({
 }: EaNutzungseinlageBelegDetailDialogProps) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const previewUrl = nutzungseinlageBelegPreviewUrl(asset, plan);
-    const createdAt = plan.nutzungseinlage_beleg_created_at?.slice(0, 10) ?? '—';
+    const createdAt = formatGermanDate(plan.nutzungseinlage_beleg_created_at?.slice(0, 10) ?? '');
+    const createdAtDisplay = createdAt === '' ? '—' : createdAt;
+    // NE-14: die Zeitform folgt dem Buchungsstand — ein bereits gebuchter
+    // (oder historischer) Beleg wird nicht im Futur beschrieben.
+    const isBooked = plan.ea_entry_id != null || plan.booked_at != null || plan.status === 'booked';
     const assetName = asset.name;
     const planYear = plan.year;
     const nutzungseinlageBelegNo = plan.nutzungseinlage_beleg_no ?? '';
@@ -46,13 +51,20 @@ export default function EaNutzungseinlageBelegDetailDialog({
                  data-testid="ea-nutzungseinlage-beleg-detail-dialog">
                 <EaDialogHeader
                     titleId="ea-nutzungseinlage-beleg-detail-title"
-                    title={<Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>}
+                    // #394/L6: an open number must not leave a blank in the title.
+                    title={nutzungseinlageBelegNo !== ''
+                        ? <Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>
+                        : <Trans>Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung</Trans>}
                     intro={<Trans>{assetName} · Jahr {planYear}</Trans>}
                     onClose={onClose}
                 />
 
                 <p className="text-sm mt-4">
-                    <Trans>Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wird automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn.</Trans>
+                    {isBooked ? (
+                        <Trans>Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wurde automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn.</Trans>
+                    ) : (
+                        <Trans>Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wird automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn.</Trans>
+                    )}
                 </p>
 
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-sm" data-testid="ea-nutzungseinlage-beleg-detail-values">
@@ -72,7 +84,7 @@ export default function EaNutzungseinlageBelegDetailDialog({
                     </div>
                     <div>
                         <dt className="opacity-70"><Trans>Erstellt am</Trans></dt>
-                        <dd className="font-medium">{createdAt}</dd>
+                        <dd className="font-medium">{createdAtDisplay}</dd>
                     </div>
                 </dl>
 

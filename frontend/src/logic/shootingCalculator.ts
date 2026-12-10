@@ -19,10 +19,15 @@ export const DEFAULT_HOURLY_RATE = 8000;
 export const DEFAULT_IMAGES_PER_HOUR = 6;
 export const DEFAULT_OUTDOOR_IMAGES_PER_HOUR = '8';
 export const DEFAULT_FLATRATE_MULTIPLIER = '1.2';
-export const DEFAULT_SRP_BASE_PRICE = 149;
-export const DEFAULT_SRP_SETUP_FEE = 50;
-export const DEFAULT_SRP_PRIVACY_FEE = 200;
-export const DEFAULT_SRP_EXTRA_IMAGE_FEE = 15;
+// SRP defaults are cents like calc_* (ES-01); the euro-facing flex calculator divides them by CENTS_PER_EURO.
+/** Fallback when `srp_base_price` is absent. Cents, like every money value. */
+export const DEFAULT_SRP_BASE_PRICE = 14900;
+/** Fallback when `srp_setup_fee` is absent. Cents, like every money value. */
+export const DEFAULT_SRP_SETUP_FEE = 5000;
+/** Fallback when `srp_privacy_fee` is absent. Cents, like every money value. */
+export const DEFAULT_SRP_PRIVACY_FEE = 20000;
+/** Fallback when `srp_extra_image_fee` is absent. Cents, like every money value. */
+export const DEFAULT_SRP_EXTRA_IMAGE_FEE = 1500;
 
 export function safeParseInt(value: string | undefined | null, fallback: number): number {
     const parsed = parseInt(value ?? '', 10);
@@ -210,10 +215,10 @@ export interface B2CFlexInput {
 }
 
 export function calculateB2CFlexPrice(input: B2CFlexInput): ShootingPriceResult {
-    const basePrice = safeParseFloat(input.srp_base_price, DEFAULT_SRP_BASE_PRICE);
-    const setupCost = safeParseFloat(input.srp_setup_fee, DEFAULT_SRP_SETUP_FEE);
-    const extraImageCost = safeParseFloat(input.srp_extra_image_fee, DEFAULT_SRP_EXTRA_IMAGE_FEE);
-    const privacyBase = safeParseFloat(input.srp_privacy_fee, DEFAULT_SRP_PRIVACY_FEE);
+    const basePrice = safeParseFloat(input.srp_base_price, DEFAULT_SRP_BASE_PRICE / CENTS_PER_EURO);
+    const setupCost = safeParseFloat(input.srp_setup_fee, DEFAULT_SRP_SETUP_FEE / CENTS_PER_EURO);
+    const extraImageCost = safeParseFloat(input.srp_extra_image_fee, DEFAULT_SRP_EXTRA_IMAGE_FEE / CENTS_PER_EURO);
+    const privacyBase = safeParseFloat(input.srp_privacy_fee, DEFAULT_SRP_PRIVACY_FEE / CENTS_PER_EURO);
 
     let setupFee = 0;
     if (input.setup === 'outdoor_flash' || input.setup === 'indoor') {

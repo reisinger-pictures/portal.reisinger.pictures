@@ -187,4 +187,77 @@ describe('EaHoursPanel (#119/D-116, #145, D-104)', () => {
             vi.useRealTimers();
         }
     });
+
+    // #404: Datumsfeld mit `max`=heute; die deutsche 422-Feldmeldung wird
+    // unverändert gezeigt statt des allgemeinen Fallbacks.
+    it('begrenzt das Datum auf heute (#404)', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 6, 15, 10, 0));
+        try {
+            renderPanel();
+
+            expect(screen.getByLabelText('Datum')).toHaveAttribute('max', '2026-07-15');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('zeigt die deutsche 422-Feldmeldung unverändert (#404)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaHour).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {date: ['Das Datum darf nicht in der Zukunft liegen.']}}},
+        ));
+        renderPanel();
+
+        fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2026-03-12'}});
+        await user.type(screen.getByLabelText('Stunden'), '1,5');
+        await user.click(screen.getByRole('button', {name: 'Stunden speichern'}));
+
+        expect(await screen.findByRole('alert'))
+            .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
+    });
+
+    // SB-15 (option a): a date outside the displayed month switches the
+    // visible list to that month with a persistent notice, instead of the
+    // row silently vanishing from the shown month.
+    it('warnt vor dem Speichern und wechselt nach dem Speichern in den Zielmonat (SB-15)', async () => {
+        const user = userEvent.setup();
+        const mayHour = hour({id: 99, date: '2026-05-12', month: 5, day: 12});
+        vi.mocked(useEaHours).mockImplementation((_year, month) => swrResult<ReturnType<typeof useEaHours>>(
+            month === 5
+                ? {hours: [mayHour], total_minutes: mayHour.minutes}
+                : {hours: [], total_minutes: 0},
+        ));
+        vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>(reference));
+        renderWithProviders(<EaHoursPanel year={2026} month={3}/>);
+
+        expect(screen.getByTestId('ea-hours-displayed-month')).toHaveTextContent(/März 2026/);
+
+        fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2026-05-12'}});
+        expect(screen.getByTestId('ea-hours-cross-month-hint')).toHaveTextContent(/Mai 2026/);
+        expect(createEaHour).not.toHaveBeenCalled();
+
+        await user.type(screen.getByLabelText('Stunden'), '1,5');
+        await user.click(screen.getByRole('button', {name: 'Stunden speichern'}));
+
+        expect(createEaHour).toHaveBeenCalledWith(expect.objectContaining({date: '2026-05-12', minutes: 90}));
+        expect(await screen.findByTestId('ea-hours-saved-notice'))
+            .toHaveTextContent('Die Stunde wurde im Monat Mai 2026 gespeichert.');
+        expect(screen.getByTestId('ea-hours-displayed-month')).toHaveTextContent(/Mai 2026/);
+        // The saved row is present in the now-visible target month.
+        expect(screen.getByText('12.05.2026')).toBeVisible();
+        expect(useEaHours).toHaveBeenCalledWith(2026, 5);
+    });
+
+    it('zeigt nach einem Speichern im angezeigten Monat eine sichtbare Erfolgsmeldung (SB-15/SB-16)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.type(screen.getByLabelText('Stunden'), '2');
+        await user.click(screen.getByRole('button', {name: 'Stunden speichern'}));
+
+        expect(await screen.findByTestId('ea-hours-saved-notice'))
+            .toHaveTextContent('Die Stunde wurde gespeichert.');
+    });
 });

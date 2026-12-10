@@ -5,10 +5,44 @@ import {UIContext} from '../ui/components/UIContext';
 export interface DocumentDropOptions {
     /** MIME types and/or extensions, e.g. `['application/pdf', '.pdf']`. */
     accept: readonly string[];
-    onFile: (file: File) => void;
+    /** Single-file flows (intake, identity documents, …): the one taken file. */
+    onFile?: (file: File) => void;
+    /**
+     * Multi-file flows (gallery, EA documents form): receives every dropped
+     * file; the caller validates per file and processes them sequentially
+     * with a per-file result list (see `uploadFilesSequentially`).
+     */
+    onFiles?: (files: File[]) => void;
     maxBytes?: number;
     disabled?: boolean;
     rejectMessage?: string;
+    /**
+     * BV-01: receives every dropped file beyond the first on a single-file
+     * surface. Dropping several receipts must never discard files 2..n
+     * silently: callers that provide this callback show the ignored names
+     * durably inline instead of the toast; callers without it get the toast.
+     */
+    onIgnoredFiles?: (ignored: File[]) => void;
+}
+
+/** BV-01 (accepted first file): names the taken file and every ignored one. */
+function multiFileIgnoredMessage(acceptedName: string, ignored: File[]): string {
+    const ignoredNames = ignored.map((file) => file.name).join(', ');
+    const ignoredCount = ignored.length;
+    if (ignored.length === 1) {
+        return t`Es wurde nur „${acceptedName}“ übernommen. Die Datei „${ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab.`;
+    }
+    return t`Es wurde nur „${acceptedName}“ übernommen. ${ignoredCount} weitere Dateien wurden nicht verarbeitet: ${ignoredNames}. Bitte legen Sie jede Datei einzeln ab.`;
+}
+
+/** BV-01 (rejected first file): the remaining files were not processed either. */
+function rejectedMultiFileMessage(ignored: File[]): string {
+    const ignoredNames = ignored.map((file) => file.name).join(', ');
+    const ignoredCount = ignored.length;
+    if (ignored.length === 1) {
+        return t`Die Datei „${ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab.`;
+    }
+    return t`${ignoredCount} weitere Dateien wurden nicht verarbeitet: ${ignoredNames}. Bitte legen Sie jede Datei einzeln ab.`;
 }
 
 /**
@@ -40,18 +74,165 @@ export function documentTooLargeMessage(maxBytes: number): string {
     return t`Die Datei ist zu groß. Maximal ${maxLabel} erlaubt.`;
 }
 
+export interface SelectedFileGuardOptions {
+    /** MIME types and/or extensions, e.g. `['application/pdf', '.pdf']`. */
+    accept: readonly string[];
+    maxBytes?: number;
+    /** German message for a wrong type; the size message is derived from `maxBytes`. */
+    rejectMessage?: string;
+}
+
+/**
+ * #399/R7: the one pre-request check shared by native pickers and drops —
+ * accept first, then size. Returns the German rejection to show the user, or
+ * `null` when the file may proceed. The server stays authoritative; this
+ * only spares a doomed request (and, for identity/offer uploads, a preview
+ * or extraction attempt on a file that can never be accepted).
+ */
+export function selectedFileRejection(
+    file: File,
+    {accept, maxBytes, rejectMessage}: SelectedFileGuardOptions,
+): string | null {
+    if (!isAcceptedDocumentFile(file, accept)) {
+        return rejectMessage ?? t`Bitte laden Sie eine gültige Datei hoch.`;
+    }
+    if (maxBytes !== undefined && file.size > maxBytes) {
+        return documentTooLargeMessage(maxBytes);
+    }
+    return null;
+}
+
+export interface FileSelectionGuardOptions extends SelectedFileGuardOptions {
+    onFile: (file: File) => void;
+    /** Multi-file selection: receives every accepted file from `selectFiles`. */
+    onFiles?: (files: File[]) => void;
+    /** Receives the German rejection, or `null` when a file is accepted. */
+    onReject?: (message: string | null) => void;
+    /** Per-file rejections from `selectFiles` (file + German reason). */
+    onRejectedFiles?: (rejected: {file: File; message: string}[]) => void;
+    /** Toast rejections via the UI context (default); inline-only surfaces pass `false`. */
+    notify?: boolean;
+}
+
+export type SequentialUploadResult<T> =
+    | {file: File; ok: true; value: T}
+    | {file: File; ok: false; error: string};
+
+export interface SequentialUploadOptions {
+    /** Per-file pre-check; a returned German message fails only that file. */
+    validate?: (file: File) => string | null;
+    /** Maps a thrown upload error to the German text shown for that file. */
+    errorText?: (cause: unknown) => string;
+}
+
+/**
+ * Owner decision 2026-12-10 („Alle nacheinander, mit Ergebnisliste“): the one
+ * sequential multi-file pipeline shared by the gallery and the EA documents
+ * form — validate per file, upload one after another, collect one result per
+ * file and continue on error. A failure is attributed to its file, never
+ * silently skipped and never aborting the remaining files. Single-file
+ * flows do not use this helper.
+ */
+export async function uploadFilesSequentially<T>(
+    files: readonly File[],
+    process: (file: File) => Promise<T>,
+    options: SequentialUploadOptions = {},
+): Promise<SequentialUploadResult<T>[]> {
+    const results: SequentialUploadResult<T>[] = [];
+    for (const file of files) {
+        const rejection = options.validate?.(file) ?? null;
+        if (rejection !== null) {
+            results.push({file, ok: false, error: rejection});
+            continue;
+        }
+        try {
+            const value = await process(file);
+            results.push({file, ok: true, value});
+        } catch (cause) {
+            const error = options.errorText?.(cause)
+                ?? (cause instanceof Error && cause.message.trim() !== ''
+                    ? cause.message
+                    : t`Die Datei konnte nicht hochgeladen werden.`);
+            results.push({file, ok: false, error});
+        }
+    }
+    return results;
+}
+
+/**
+ * #399/R7: `selectFile` for a native picker (and, where useful, its drop
+ * zone): rejects through the guard above and only hands accepted files to
+ * `onFile`, so picker and drop run the exact same pipeline.
+ */
+export function useFileSelectionGuard({
+    accept, maxBytes, rejectMessage, onFile, onFiles, onReject, onRejectedFiles, notify = true,
+}: FileSelectionGuardOptions) {
+    const showToast = useContext(UIContext)?.showToast ?? (() => undefined);
+
+    const selectFile = (file: File | null | undefined) => {
+        if (!file) return;
+        const rejection = selectedFileRejection(file, {accept, maxBytes, rejectMessage});
+        if (rejection !== null) {
+            if (notify) showToast('error', rejection);
+            onReject?.(rejection);
+            return;
+        }
+        onReject?.(null);
+        onFile(file);
+    };
+
+    /** Multi-file twin of `selectFile`: validates each file, hands the accepted ones on as a batch and reports every rejection per file. */
+    const selectFiles = (files: readonly File[]) => {
+        const accepted: File[] = [];
+        const rejected: {file: File; message: string}[] = [];
+        for (const file of files) {
+            const rejection = selectedFileRejection(file, {accept, maxBytes, rejectMessage});
+            if (rejection !== null) {
+                rejected.push({file, message: rejection});
+            } else {
+                accepted.push(file);
+            }
+        }
+        if (onRejectedFiles !== undefined) {
+            onRejectedFiles(rejected);
+        } else if (rejected.length > 0) {
+            if (notify) showToast('error', rejected[0].message);
+            onReject?.(rejected[0].message);
+        } else {
+            onReject?.(null);
+        }
+        if (accepted.length === 0) return;
+        if (onFiles !== undefined) {
+            onFiles(accepted);
+        } else {
+            for (const file of accepted) onFile(file);
+        }
+    };
+
+    return {selectFile, selectFiles};
+}
+
 /**
  * Shared drag & drop for document/file uploads. The native picker next to the
  * drop zone stays the keyboard-accessible equivalent; this hook only accepts
  * the first dropped file, applies the flow's own accept/size rules and reports
  * a rejection through the UI toast.
+ *
+ * BV-01 / owner decision 2026-12-10: single-file surfaces (an intake
+ * preview, one identity document) keep one-file-at-a-time — but files 2..n
+ * are named in an explicit notice (toast, or `onIgnoredFiles` for a durable
+ * inline message) instead of being discarded silently. Surfaces that pass
+ * `onFiles` instead receive every dropped file and process them all
+ * sequentially with a per-file result list; they own validation/reporting.
  */
 export function useDocumentDrop({
     accept,
     onFile,
+    onFiles,
     maxBytes,
     disabled = false,
     rejectMessage,
+    onIgnoredFiles,
 }: DocumentDropOptions) {
     // `useUI()` throws without a provider. The app always has one; unit tests
     // of the surrounding flows render with I18nProvider only, so read the same
@@ -74,17 +255,34 @@ export function useDocumentDrop({
         setIsDragging(false);
         if (disabled) return;
 
-        const file = event.dataTransfer.files?.[0];
+        const files = Array.from(event.dataTransfer.files ?? []);
+        if (onFiles !== undefined) {
+            if (files.length > 0) onFiles(files);
+            return;
+        }
+        const file = files[0];
         if (!file) return;
-        if (!isAcceptedDocumentFile(file, accept)) {
-            showToast('error', rejectMessage ?? t`Bitte laden Sie eine gültige Datei hoch.`);
+        const ignored = files.slice(1);
+        const rejection = selectedFileRejection(file, {accept, maxBytes, rejectMessage});
+        if (rejection !== null) {
+            if (ignored.length > 0 && onIgnoredFiles !== undefined) {
+                onIgnoredFiles(ignored);
+                showToast('error', rejection);
+            } else if (ignored.length > 0) {
+                showToast('error', `${rejection} ${rejectedMultiFileMessage(ignored)}`);
+            } else {
+                showToast('error', rejection);
+            }
             return;
         }
-        if (maxBytes !== undefined && file.size > maxBytes) {
-            showToast('error', documentTooLargeMessage(maxBytes));
-            return;
+        onFile?.(file);
+        if (ignored.length > 0) {
+            if (onIgnoredFiles !== undefined) {
+                onIgnoredFiles(ignored);
+            } else {
+                showToast('info', multiFileIgnoredMessage(file.name, ignored));
+            }
         }
-        onFile(file);
     };
 
     return {isDragging, handleDragOver, handleDragLeave, handleDrop};

@@ -192,7 +192,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(panel).getByRole('status')).toHaveTextContent(/einzeln abgerechnet/);
     });
 
-    it('ändert den Betriebsanteil einer Gruppe per PUT', async () => {
+    it('ändert den Betriebsanteil einer Gruppe erst nach bestätigter Wirkung per PUT (AN-04)', async () => {
         const user = userEvent.setup();
         setData([group()]);
         vi.mocked(updateEaAssetGroup).mockResolvedValue({group: group({business_share: 75})});
@@ -202,9 +202,70 @@ describe('EaAssetGroupsPanel (#57)', () => {
 
         await user.selectOptions(within(panel).getByRole('combobox', {name: 'Betriebsanteil ändern'}), '75');
 
+        // Die Bestätigung nennt Mitgliederzahl, Alt→Neu und die Wirkung.
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Betriebsanteil der Gruppe ändern?',
+            message: expect.stringContaining('1 Anlagegüter'),
+            confirmText: 'Betriebsanteil ändern',
+        }));
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('von 100 % auf 75 %'),
+        }));
         expect(updateEaAssetGroup).toHaveBeenCalledWith(1, {name: 'Kamera-Set', business_share: 75});
         expect(revalidateEa).toHaveBeenCalled();
         expect(within(panel).getByRole('status')).toHaveTextContent(/75 %/);
+    });
+
+    // AN-04: Abbruch schreibt nichts und das Select zeigt den alten Wert.
+    it('bricht den Gruppenanteilswechsel ohne PUT ab und stellt den alten Wert wieder her (AN-04)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        setData([group({
+            name: 'Privatset',
+            business_share: 100,
+            scope: 'nutzungseinlage',
+            asset_ids: [1, 2],
+            assets: [
+                {id: 1, name: 'Kamera', invoice_no: 'R-1', cost_cents: 200000},
+                {id: 2, name: 'Objektiv', invoice_no: 'R-2', cost_cents: 100000},
+            ],
+        })]);
+        vi.mocked(updateEaAssetGroup).mockResolvedValue({group: group({business_share: 0})});
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+        const select = within(panel).getByRole('combobox', {name: 'Betriebsanteil ändern'});
+
+        await user.selectOptions(select, '0');
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('2 Anlagegüter'),
+        }));
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('von 100 % auf 0 %'),
+        }));
+        // Die 0-%-Wirkung steht in der Bestätigung, bevor geschrieben wird.
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('rein privat'),
+        }));
+        expect(updateEaAssetGroup).not.toHaveBeenCalled();
+        expect(revalidateEa).not.toHaveBeenCalled();
+        expect(select).toHaveValue('100');
+    });
+
+    it('meldet einen bestätigten Wechsel auf 0 % als rein privat (AN-04)', async () => {
+        const user = userEvent.setup();
+        setData([group({business_share: 30, scope: 'nutzungseinlage'})]);
+        vi.mocked(updateEaAssetGroup).mockResolvedValue({group: group({business_share: 0})});
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+
+        await user.selectOptions(within(panel).getByRole('combobox', {name: 'Betriebsanteil ändern'}), '0');
+
+        expect(updateEaAssetGroup).toHaveBeenCalledWith(1, {name: 'Kamera-Set', business_share: 0});
+        expect(within(panel).getByRole('status')).toHaveTextContent(/auf 0 % gesetzt/);
+        expect(within(panel).getByRole('status')).toHaveTextContent(/Rein privat/);
     });
 
     it('löscht eine Gruppe erst nach Bestätigung und nennt Namen und Mitgliederzahl (#218)', async () => {
@@ -299,6 +360,93 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(receipts).getByText('beleg-4.pdf')).toBeVisible();
         expect(within(receipts).getByText(/eine Abrechnungseinheit/)).toBeVisible();
         expect(within(card).getByText('1 Anlagegüter')).toBeVisible();
+    });
+
+    // #394/M5: a 0 % group's years are rein privat, not Belege.
+    it('weist Jahre einer 0-%-Gruppe als rein privat aus statt als Belege (#394/M5)', () => {
+        setData([group({
+            id: 3,
+            name: 'Privatgruppe Null',
+            business_share: 0,
+            scope: 'nutzungseinlage',
+            asset_ids: [3],
+            assets: [{id: 3, name: 'Privatgut', invoice_no: 'R-3', cost_cents: 100000}],
+            years: [{
+                year: 2026,
+                nutzungseinlage_beleg_no: null,
+                nutzungseinlage_beleg_cents: 0,
+                usage_percent: 0,
+            }],
+        })]);
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const card = screen.getByTestId('ea-asset-group-3');
+        const years = within(card).getByTestId('ea-asset-group-years-3');
+
+        expect(years).toHaveTextContent(/Jahr 2026: rein privat – keine Buchung/);
+        expect(years).not.toHaveTextContent(/Beleg der Nutzungseinlage EB-/);
+        expect(within(card).getByText('Nutzungseinlage der Gruppe')).toBeVisible();
+    });
+
+    // NE-13: bei 0 % verspricht auch der Leertext keine künftigen Belege.
+    it('verspricht bei 0 % ohne Jahreszeilen keine künftigen Belege (NE-13)', () => {
+        setData([group({
+            id: 4,
+            name: 'Privatgruppe Null leer',
+            business_share: 0,
+            scope: 'nutzungseinlage',
+            years: [],
+        })]);
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const years = within(screen.getByTestId('ea-asset-group-4'))
+            .getByTestId('ea-asset-group-years-4');
+
+        expect(years).toHaveTextContent(/Rein privat – keine Buchung/);
+        expect(years).not.toHaveTextContent(/Noch keine Belege/);
+    });
+
+    // NE-13: ein nummerloser Gruppenbeleg nennt den Folgezeitpunkt statt „—".
+    it('nennt bei nummerlosem Gruppenbeleg den Folgezeitpunkt statt eines Gedankenstrichs (NE-13)', () => {
+        setData([group({
+            id: 5,
+            name: 'Privatgruppe offen',
+            business_share: 30,
+            scope: 'nutzungseinlage',
+            asset_ids: [5],
+            assets: [{id: 5, name: 'Privatgut', invoice_no: 'R-5', cost_cents: 100000}],
+            years: [{
+                year: 2026,
+                nutzungseinlage_beleg_no: null,
+                nutzungseinlage_beleg_cents: 3000,
+                usage_percent: 30,
+            }],
+        })]);
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const years = within(screen.getByTestId('ea-asset-group-5'))
+            .getByTestId('ea-asset-group-years-5');
+
+        expect(years).toHaveTextContent(/Nummer folgt mit der Abschlussvorbereitung/);
+        expect(years).not.toHaveTextContent(/Beleg der Nutzungseinlage —/);
+    });
+
+    // #394/M6: a failure renders as an error, never as an info/status success.
+    it('zeigt einen Fehler beim Anlegen als Fehler statt als Erfolg (#394/M6)', async () => {
+        const user = userEvent.setup();
+        setData([]);
+        vi.mocked(createEaAssetGroup).mockRejectedValue(new Error('kaputt'));
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+
+        await user.type(within(panel).getByRole('textbox', {name: 'Name der Gruppe'}), 'Kamera-Set');
+        await user.click(within(panel).getByRole('button', {name: 'Gruppe anlegen'}));
+
+        const error = await within(panel).findByRole('alert');
+        expect(error).toHaveClass('alert-error');
+        expect(error).toHaveTextContent(/konnte nicht angelegt werden/);
+        expect(within(panel).queryByRole('status')).not.toBeInTheDocument();
     });
 
     it('zeigt bei älteren Gruppen ohne Belegfeld null Belege an', () => {

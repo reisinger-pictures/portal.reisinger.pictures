@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import PageLayout from './components/PageLayout';
 import ResponsiveImage from './components/ResponsiveImage';
 import ErrorMessage from './components/ErrorMessage';
-import {Link, useNavigate, useSearchParams} from 'react-router-dom';
+import {Link, useSearchParams} from 'react-router-dom';
 import {useSearch} from '../logic/useSearch';
 import HighlightText from './components/HighlightText';
 
@@ -11,7 +11,6 @@ export default function SearchView() {
     const [searchParams] = useSearchParams();
     const query = searchParams.get('q') || '';
     const {results, isLoading, isError} = useSearch(query);
-    const navigate = useNavigate();
 
     return (
         <PageLayout currentView="search">
@@ -35,16 +34,15 @@ export default function SearchView() {
                             {results.galleries.length > 0 ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                     {results.galleries.map(g => (
-                                        <div key={g.id}
-                                             className="card bg-base-100 shadow-xl cursor-pointer hover:shadow-2xl border border-base-300 transition-shadow transition-transform hover:-translate-y-1"
-                                             onClick={() => navigate('/' + g.full_path)}>
+                                        <Link key={g.id} to={'/' + g.full_path}
+                                              className="card block bg-base-100 shadow-xl hover:shadow-2xl border border-base-300 transition-shadow transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                                             <div className="card-body p-4 flex flex-row items-center">
                                                 <div className="text-2xl mr-2"></div>
                                                 <h3 className="card-title text-base text-primary truncate flex-1"><HighlightText text={g.name} highlight={query} /></h3>
                                                 <span
                                                     className="iconify mdi--chevron-right text-xl opacity-50"></span>
                                             </div>
-                                        </div>
+                                        </Link>
                                     ))}
                                 </div>
                             ) : <p className="opacity-50"><Trans>Keine passenden Galerien gefunden.</Trans></p>}

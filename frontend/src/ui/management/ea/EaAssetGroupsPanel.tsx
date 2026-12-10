@@ -59,10 +59,23 @@ export default function EaAssetGroupsPanel() {
     const groups = useEaAssetGroups();
     const assets = useEaAssets();
     const { confirm } = useUI();
-    const [message, setMessage] = useState<string | null>(null);
+    // #394/M6: one message line, two tones (like the assets panel) — a
+    // rejected action must not render as success (alert-info/role=status).
+    const [message, setMessageState] = useState<{text: string; tone: 'info' | 'error'} | null>(null);
+    const setMessage = (text: string | null) => setMessageState(text === null ? null : {text, tone: 'info'});
+    const setErrorMessage = (text: string | null) => setMessageState(text === null ? null : {text, tone: 'error'});
     const [creating, setCreating] = useState(false);
     const [busyId, setBusyId] = useState<number | null>(null);
     const [assignments, setAssignments] = useState<Record<number, string>>({});
+    // AN-04: ein abgebrochener Anteilswechsel muss das gesteuerte Select
+    // sichtbar auf den alten Wert zurücksetzen — die Revision remountet es.
+    const [shareSelectRevisions, setShareSelectRevisions] = useState<Record<number, number>>({});
+    const revertShareSelect = (groupId: number) => {
+        setShareSelectRevisions((previous) => ({
+            ...previous,
+            [groupId]: (previous[groupId] ?? 0) + 1,
+        }));
+    };
     const {register, handleSubmit, reset, formState: {errors, isValid}} = useForm<GroupFormValues>({
         resolver: zodResolver(createGroupSchema()),
         defaultValues: INITIAL,
@@ -93,24 +106,46 @@ export default function EaAssetGroupsPanel() {
             reset(INITIAL);
             setMessage(t`Gruppe ${name} wurde angelegt.`);
         } catch {
-            setMessage(t`Die Gruppe konnte nicht angelegt werden. Bitte erneut versuchen.`);
+            setErrorMessage(t`Die Gruppe konnte nicht angelegt werden. Bitte erneut versuchen.`);
         } finally {
             setCreating(false);
         }
     };
 
-    const changeShare = async (group: {id: number; name: string; business_share: number}, value: string) => {
+    const changeShare = async (group: {id: number; name: string; business_share: number; asset_ids: number[]}, value: string) => {
         const share = Number(value);
         if (!Number.isInteger(share) || share < 0 || share > 100 || share % 5 !== 0) return;
+        const oldShare = group.business_share;
+        if (share === oldShare) return;
+        const memberCount = group.asset_ids.length;
+        const name = group.name;
+        // AN-04: wie der Batch braucht auch der Gruppenwechsel eine
+        // Bestätigung, die Mitgliederzahl, Alt→Neu und die Wirkung nennt —
+        // bei 0 % entstehen weder Beleg noch Buchung (rein privat).
+        const effectText = share === 0
+            ? t`Bei 0 % ist die Gruppe rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung.`
+            : t`Der neue Anteil gilt für alle ${memberCount} Anlagegüter der Gruppe.`;
         setBusyId(group.id);
         setMessage(null);
         try {
+            const confirmed = await confirm({
+                title: t`Betriebsanteil der Gruppe ändern?`,
+                message: t`Der Betriebsanteil von ${name} wird für ${memberCount} Anlagegüter von ${oldShare} % auf ${share} % geändert. ${effectText}`,
+                confirmText: t`Betriebsanteil ändern`,
+                confirmColor: 'primary',
+            });
+            if (!confirmed) {
+                revertShareSelect(group.id);
+                return;
+            }
             await updateEaAssetGroup(group.id, {name: group.name, business_share: share});
             await revalidateEa();
-            const name = group.name;
-            setMessage(t`Der Betriebsanteil von ${name} wurde auf ${share} % gesetzt.`);
+            setMessage(share === 0
+                ? t`Der Betriebsanteil von ${name} wurde auf 0 % gesetzt. Rein privat – keine Buchung.`
+                : t`Der Betriebsanteil von ${name} wurde auf ${share} % gesetzt.`);
         } catch {
-            setMessage(t`Der Betriebsanteil konnte nicht geändert werden.`);
+            revertShareSelect(group.id);
+            setErrorMessage(t`Der Betriebsanteil konnte nicht geändert werden.`);
         } finally {
             setBusyId(null);
         }
@@ -128,7 +163,7 @@ export default function EaAssetGroupsPanel() {
             setAssignments((previous) => ({...previous, [group.id]: ''}));
             setMessage(t`Das Anlagegut wurde der Gruppe zugeordnet.`);
         } catch {
-            setMessage(t`Das Anlagegut konnte nicht zugeordnet werden.`);
+            setErrorMessage(t`Das Anlagegut konnte nicht zugeordnet werden.`);
         } finally {
             setBusyId(null);
         }
@@ -142,7 +177,7 @@ export default function EaAssetGroupsPanel() {
             await revalidateEa();
             setMessage(t`Das Anlagegut wurde aus der Gruppe gelöst und wird einzeln abgerechnet.`);
         } catch {
-            setMessage(t`Das Anlagegut konnte nicht gelöst werden.`);
+            setErrorMessage(t`Das Anlagegut konnte nicht gelöst werden.`);
         } finally {
             setBusyId(null);
         }
@@ -167,7 +202,7 @@ export default function EaAssetGroupsPanel() {
             await revalidateEa();
             setMessage(t`Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet.`);
         } catch {
-            setMessage(t`Die Gruppe konnte nicht gelöscht werden.`);
+            setErrorMessage(t`Die Gruppe konnte nicht gelöscht werden.`);
         } finally {
             setBusyId(null);
         }
@@ -178,28 +213,40 @@ export default function EaAssetGroupsPanel() {
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Anlagegruppen</Trans></h2>
                 <p className="text-sm opacity-70">
-                    <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern.</Trans>
+                    <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. – bei 0 % Betriebsanteil entsteht weder ein Beleg noch eine Buchung (rein privat – keine Buchung). Belege bleiben an den einzelnen Anlagegütern.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-2">
                     <Trans>Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich.</Trans>
                 </p>
 
-                {message && <p className="alert alert-info mt-3" role="status">{message}</p>}
+                {message && (
+                    <p className={`alert mt-3 ${message.tone === 'error' ? 'alert-error' : 'alert-info'}`}
+                        role={message.tone === 'error' ? 'alert' : 'status'}
+                        data-testid={message.tone === 'error' ? 'ea-asset-groups-error' : 'ea-asset-groups-message'}>
+                        {message.text}
+                    </p>
+                )}
 
                 <form className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mt-3" onSubmit={handleSubmit(create)}>
                     <label className="form-control">
                         <span className="label-text"><Trans>Name der Gruppe</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('name')} required />
-                        {errors.name && <span className="text-error-strong text-xs mt-1">{errors.name.message}</span>}
+                        <input type="text" className="input input-bordered" {...register('name')} required
+                            id="ea-asset-group-name"
+                            aria-invalid={errors.name ? true : undefined}
+                            aria-describedby={errors.name ? 'ea-asset-group-name-error' : undefined} />
+                        {errors.name && <span id="ea-asset-group-name-error" className="text-error-strong text-xs mt-1">{errors.name.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil</Trans></span>
-                        <select className="select select-bordered" {...register('businessShare')} required>
+                        <select className="select select-bordered" {...register('businessShare')} required
+                            id="ea-asset-group-share"
+                            aria-invalid={errors.businessShare ? true : undefined}
+                            aria-describedby={errors.businessShare ? 'ea-asset-group-share-error' : undefined}>
                             {BUSINESS_SHARES.map((share) => (
                                 <option key={share} value={share}>{share} %</option>
                             ))}
                         </select>
-                        {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
+                        {errors.businessShare && <span id="ea-asset-group-share-error" className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
                     <button type="submit" className="btn btn-primary w-full" disabled={creating || !isValid}>
                         <Trans>Gruppe anlegen</Trans>
@@ -248,7 +295,7 @@ export default function EaAssetGroupsPanel() {
                                     <div className="form-actions-3 mt-3">
                                         <label className="form-control">
                                             <span className="label-text"><Trans>Betriebsanteil ändern</Trans></span>
-                                            <select className="select select-bordered select-sm"
+                                            <select key={shareSelectRevisions[group.id] ?? 0} className="select select-bordered select-sm"
                                                 value={group.business_share}
                                                 disabled={busyId === group.id}
                                                 onChange={(event) => void changeShare(group, event.target.value)}>
@@ -282,7 +329,7 @@ export default function EaAssetGroupsPanel() {
                                         {group.assets.map((member) => (
                                             <li key={member.id} className="flex flex-wrap items-center justify-between gap-2">
                                                 <span>{member.name}</span>
-                                                <button type="button" className="btn btn-ghost btn-xs"
+                                                <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
                                                     disabled={busyId === group.id}
                                                     onClick={() => void unassign(group, member.id)}>
                                                     <Trans>Entfernen</Trans>
@@ -312,14 +359,31 @@ export default function EaAssetGroupsPanel() {
 
                                     {group.scope === 'nutzungseinlage' && (
                                         <div className="mt-3" data-testid={`ea-asset-group-years-${group.id}`}>
-                                            <h3 className="font-medium"><Trans>Belege der Nutzungseinlage der Gruppe</Trans></h3>
+                                            {/* #394/M5: at 0 % group share there is no Beleg — the years read as rein privat, like the card. */}
+                                            <h3 className="font-medium">{businessShare === 0
+                                                ? <Trans>Nutzungseinlage der Gruppe</Trans>
+                                                : <Trans>Belege der Nutzungseinlage der Gruppe</Trans>}
+                                            </h3>
                                             {group.years.length === 0 ? (
-                                                <p className="text-sm opacity-70"><Trans>Noch keine Belege der Nutzungseinlage erfasst.</Trans></p>
+                                                // NE-13: bei 0 % entstehen nie Belege — der
+                                                // Leertext darf keine künftigen Belege versprechen.
+                                                businessShare === 0 ? (
+                                                    <p className="text-sm opacity-70"><Trans>Rein privat – keine Buchung: Es entstehen keine Belege der Nutzungseinlage.</Trans></p>
+                                                ) : (
+                                                    <p className="text-sm opacity-70"><Trans>Noch keine Belege der Nutzungseinlage erfasst.</Trans></p>
+                                                )
                                             ) : (
                                                 <ul className="text-sm">
                                                     {group.years.map((year) => {
                                                         const yearValue = year.year;
-                                                        const nutzungseinlageBelegNo = year.nutzungseinlage_beleg_no ?? '—';
+                                                        if (businessShare === 0) {
+                                                            return (
+                                                                <li key={year.year}>
+                                                                    <Trans>Jahr {yearValue}: rein privat – keine Buchung</Trans>
+                                                                </li>
+                                                            );
+                                                        }
+                                                        const nutzungseinlageBelegNo = year.nutzungseinlage_beleg_no ?? '';
                                                         const amount = year.nutzungseinlage_beleg_cents === null
                                                             ? '—' : cents(year.nutzungseinlage_beleg_cents);
                                                         const usage = year.usage_percent === null
@@ -327,7 +391,13 @@ export default function EaAssetGroupsPanel() {
                                                         const entryId = bookedEntryId(year);
                                                         return (
                                                             <li key={year.year}>
-                                                                <Trans>Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung</Trans>
+                                                                {nutzungseinlageBelegNo !== '' ? (
+                                                                    <Trans>Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung</Trans>
+                                                                ) : (
+                                                                    // NE-13: nummerlos heißt hier wie auf der
+                                                                    // Karte „Nummer folgt …", nicht ein leeres „—".
+                                                                    <Trans>Jahr {yearValue}: Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung · {amount} bei {usage} Nutzung</Trans>
+                                                                )}
                                                                 {entryId !== null && (
                                                                     <span className="badge badge-success badge-xs ml-1"
                                                                         data-testid={`ea-asset-group-year-booked-${yearValue}`}>

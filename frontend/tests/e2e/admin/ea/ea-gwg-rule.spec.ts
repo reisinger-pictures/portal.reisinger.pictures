@@ -26,7 +26,9 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
     });
 
     const year = 2026;
-    const hint = '• Unter GWG-Grenze (1000€) - evtl. sofort im A-Blatt erfassen';
+    // AN-16: die Karte nennt dieselbe dynamisch formatierte Grenze wie der
+    // GWG-Bereich (de-DE mit NO-BREAK SPACE vor dem €), keinen Festwert.
+    const hint = '• Unter GWG-Grenze (1.000,00 €) - evtl. sofort im A-Blatt erfassen';
 
     async function login(page: Page): Promise<Record<string, string>> {
         await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
@@ -77,7 +79,7 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
             .filter({ hasText: businessName }).first();
         await expect(businessRow).toBeVisible();
 
-        // Betriebsgut im Erwerbsjahr unter der Grenze: gepinnter Hinweis wörtlich.
+        // Betriebsgut im Erwerbsjahr unter der Grenze: Hinweis mit der dynamisch formatierten Grenze.
         await expect(businessRow.getByText('GWG', { exact: true })).toBeVisible();
         await expect(businessRow.getByTestId('ea-gwg-hint')).toHaveText(hint);
 

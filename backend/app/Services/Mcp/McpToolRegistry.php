@@ -1119,7 +1119,7 @@ final class McpToolRegistry
             [
                 'name' => 'ea.asset.book_depreciation',
                 'capability' => 'accounting',
-                'description' => 'Bucht die Abschreibung eines Jahres, ohne Monatsabschluss oder Versand.',
+                'description' => 'Bucht die Abschreibung einer Nutzungseinlage eines Jahres, ohne Monatsabschluss oder Versand. Die betriebliche AfA entsteht ausschließlich in der Abschlussvorbereitung (#396).',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'int', 'year' => 'int'],
                 'required' => ['id', 'year'],
@@ -1304,13 +1304,15 @@ final class McpToolRegistry
                 'capability' => 'accounting',
                 'description' => 'Legt eine vorbereitete Rechnung ohne Buchung an.',
                 'annotations' => self::WRITE,
+                // #393-LOW2: keine `invoice_number` im Schema — die Nummer
+                // vergibt ausschließlich die Abschlussvorbereitung (#384).
                 'schema' => [
                     'year' => 'int', 'month' => 'int', 'day' => 'int', 'amount_cents' => 'int',
-                    'invoice_number' => 'string', 'document_id' => 'int', 'note' => 'string',
+                    'document_id' => 'int', 'note' => 'string',
                 ],
                 'required' => ['year', 'month', 'day', 'amount_cents'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/invoice-preparations', 'route' => [], 'query' => [],
-                    'body' => ['year', 'month', 'day', 'amount_cents', 'invoice_number', 'document_id', 'note']],
+                    'body' => ['year', 'month', 'day', 'amount_cents', 'document_id', 'note']],
             ],
         ],
         'ea.invoice_preparation.mark_paid' => [
@@ -1385,7 +1387,7 @@ final class McpToolRegistry
                     'invoice_number' => 'string', 'refund_cents' => 'int', 'reason' => 'string',
                     'year' => 'int', 'month' => 'int', 'day' => 'int',
                 ],
-                'required' => ['invoice_number', 'refund_cents', 'reason', 'month', 'day'],
+                'required' => ['invoice_number', 'refund_cents', 'reason', 'year', 'month', 'day'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/entries/invoice-corrections', 'route' => [], 'query' => [],
                     'body' => ['invoice_number', 'refund_cents', 'reason', 'year', 'month', 'day']],
             ],
@@ -1398,7 +1400,7 @@ final class McpToolRegistry
                     'year' => 'int', 'month' => 'int', 'day' => 'int', 'description' => 'string',
                     'receipt_no' => 'string', 'income' => 'json', 'expense' => 'json',
                 ],
-                'required' => ['month', 'day', 'description', 'receipt_no', 'income', 'expense'],
+                'required' => ['year', 'month', 'day', 'description', 'receipt_no', 'income', 'expense'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/leistungstausch', 'route' => [], 'query' => [],
                     'body' => ['year', 'month', 'day', 'description', 'receipt_no', 'income', 'expense']],
             ],
@@ -1413,7 +1415,7 @@ final class McpToolRegistry
                     'category' => 'string', 'e1a_code' => 'string', 'vat_kind' => 'string',
                     'payment_method' => 'string', 'note' => 'string', 'own_receipt_no' => 'string',
                 ],
-                'required' => ['month', 'day', 'description', 'amount_cents'],
+                'required' => ['year', 'month', 'day', 'description', 'amount_cents'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/interne-ausgaben', 'route' => [], 'query' => [],
                     'body' => ['year', 'month', 'day', 'description', 'amount_cents', 'business_share', 'kind_type',
                         'category', 'e1a_code', 'vat_kind', 'payment_method', 'note', 'own_receipt_no']],

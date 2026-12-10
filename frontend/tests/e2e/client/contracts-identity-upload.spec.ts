@@ -103,7 +103,9 @@ test.describe('Contract identity upload gate', () => {
 
         const main = page.locator('main');
         await expect(main.getByTestId('identity-upload')).toBeVisible();
-        await expect(main.getByText('OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen.')).toBeVisible();
+        await expect(main.getByText('Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio.')).toBeVisible();
+        await expect(main.getByTestId('contract-identity-required-explainer')).toContainText('verschlüsselt und privat gespeichert');
+        await expect(main.getByRole('link', { name: 'Widerrufsbelehrung' })).toHaveAttribute('href', '/widerruf');
         const signButton = main.getByRole('button', { name: /Vertrag verbindlich abschließen/ });
         await expect(signButton).toBeDisabled();
 

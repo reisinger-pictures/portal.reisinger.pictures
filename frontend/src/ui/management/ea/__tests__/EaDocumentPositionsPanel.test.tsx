@@ -337,7 +337,9 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
             .toHaveTextContent('Die Positionen übersteigen den Belegbetrag.');
     });
 
-    it('entfernt eine Position, ohne den Beleg selbst zu löschen', async () => {
+    // BV-05: no one-click removal — a confirmation names the position and
+    // states that the generated asset itself remains.
+    it('entfernt eine Position erst nach Rückfrage und meldet, dass das Anlagegut bleibt', async () => {
         setData([document({positions: [position()]})]);
         vi.mocked(deleteEaDocumentPosition).mockResolvedValue(undefined);
 
@@ -346,8 +348,22 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
 
         await user.click(within(dialog).getByRole('button', {name: 'Position entfernen'}));
 
+        const confirmation = within(dialog).getByTestId('ea-document-position-remove-confirmation');
+        expect(confirmation).toHaveTextContent('Position „KameraBody“ vom Beleg entfernen?');
+        expect(confirmation).toHaveTextContent('Das Anlagegut „Kamera“ bleibt bestehen');
+        expect(deleteEaDocumentPosition).not.toHaveBeenCalled();
+
+        await user.click(within(confirmation).getByRole('button', {name: 'Abbrechen'}));
+        expect(within(dialog).queryByTestId('ea-document-position-remove-confirmation')).not.toBeInTheDocument();
+        expect(deleteEaDocumentPosition).not.toHaveBeenCalled();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Position entfernen'}));
+        await user.click(within(dialog).getByRole('button', {name: 'Endgültig entfernen'}));
+
         expect(deleteEaDocumentPosition).toHaveBeenCalledWith(11);
-        expect(within(dialog).getByRole('status')).toHaveTextContent(/Kamera/);
+        const status = within(dialog).getByRole('status');
+        expect(status).toHaveTextContent('Die Position Kamera wurde vom Beleg entfernt.');
+        expect(status).toHaveTextContent('Das Anlagegut Kamera bleibt bestehen.');
     });
 
     it('ordnet einen Beleg einer Gruppe zu und löst ihn wieder', async () => {

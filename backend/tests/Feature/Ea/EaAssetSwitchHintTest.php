@@ -32,7 +32,7 @@ class EaAssetSwitchHintTest extends EaBookkeepingTestCase
         $this->assertNull($linear['switch_hint']);
     }
 
-    public function test_the_hint_never_blocks_a_booking_and_disappears_after_the_switch(): void
+    public function test_the_hint_never_blocks_a_booked_year_and_disappears_after_the_switch(): void
     {
         $token = $this->tokenFor();
         $asset = $this->createAsset('Degressiv', 'degressive');
@@ -40,9 +40,11 @@ class EaAssetSwitchHintTest extends EaBookkeepingTestCase
         $before = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');
         $this->assertNotNull(collect($before->json('assets'))->firstWhere('id', $asset->id)['switch_hint']);
 
+        // #396: gebucht wird das erste Jahr über die Abschlussvorbereitung.
         $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => 2026])
-            ->assertCreated();
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
 
         $switch = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/switch-to-linear',

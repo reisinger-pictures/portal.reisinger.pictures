@@ -36,8 +36,10 @@ const SHARE_FORMATTER = new Intl.NumberFormat('de-DE', {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
 });
+// AW-16: a share of an empty total is not 0 % (and the footer is not a
+// hard-wired 100,0 %) — there is no basis, so the cell stays empty ('—').
 const share = (part: number, total: number): string => total === 0
-    ? '0,0 %'
+    ? '—'
     : `${SHARE_FORMATTER.format((part / total) * 100)} %`;
 
 const isRestRow = (row: EaPaymentFlowRow): boolean => row.method.trim().toLowerCase() === 'ohne zahlart';
@@ -133,11 +135,11 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                     <table className="table table-sm">
                         <thead>
                             <tr>
-                                <th><Trans>Art</Trans></th>
-                                {MONTHS.map((month) => <th key={month} className="text-right">{month.slice(0, 3)}</th>)}
-                                <th className="text-right"><Trans>Summe</Trans></th>
-                                <th className="text-right"><Trans>Anteil</Trans></th>
-                                {withSources && <th className="text-right"><Trans>Herkunft A/AV/WEB/FR</Trans></th>}
+                                <th scope="col"><Trans>Art</Trans></th>
+                                {MONTHS.map((month) => <th key={month} scope="col" className="text-right">{month.slice(0, 3)}</th>)}
+                                <th scope="col" className="text-right"><Trans>Summe</Trans></th>
+                                <th scope="col" className="text-right"><Trans>Anteil an der Summe</Trans></th>
+                                {withSources && <th scope="col" className="text-right"><Trans>Herkunft A/AV/WEB/FR</Trans></th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -166,7 +168,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                                     <td key={index} className="text-right">{cents(matrix.month_totals[String(index + 1)] ?? 0)}</td>
                                 ))}
                                 <td className="text-right">{cents(matrix.total_cents)}</td>
-                                <td className="text-right">100,0 %</td>
+                                <td className="text-right">{share(matrix.total_cents, matrix.total_cents)}</td>
                                 {withSources && <td/>}
                             </tr>
                             {checks.length > 0 && (
@@ -249,17 +251,17 @@ function PaymentTable({data}: PaymentTableProps) {
                 <table className="table table-sm">
                     <thead>
                         <tr>
-                            <th rowSpan={2}><Trans>Zahlungsart</Trans></th>
-                            <th rowSpan={2} className="text-right"><Trans>Startsaldo</Trans></th>
-                            {MONTHS.map((month) => <th key={month} className="text-center">{month.slice(0, 3)}</th>)}
-                            <th rowSpan={2} className="text-right"><Trans>SOLL E/A</Trans></th>
-                            <th rowSpan={2} className="text-right"><Trans>Korrektur</Trans></th>
-                            <th rowSpan={2} className="text-right"><Trans>Endsaldo</Trans></th>
-                            <th rowSpan={2} className="text-right"><Trans>Abgleich</Trans></th>
+                            <th scope="col" rowSpan={2}><Trans>Zahlungsart</Trans></th>
+                            <th scope="col" rowSpan={2} className="text-right"><Trans>Startsaldo</Trans></th>
+                            {MONTHS.map((month) => <th key={month} scope="col" className="text-center">{month.slice(0, 3)}</th>)}
+                            <th scope="col" rowSpan={2} className="text-right"><Trans>SOLL E/A</Trans></th>
+                            <th scope="col" rowSpan={2} className="text-right"><Trans>Korrektur</Trans></th>
+                            <th scope="col" rowSpan={2} className="text-right"><Trans>Endsaldo</Trans></th>
+                            <th scope="col" rowSpan={2} className="text-right"><Trans>Abgleich</Trans></th>
                         </tr>
                         <tr>
                             {MONTHS.map((month) => (
-                                <th key={month} className="text-center text-xs opacity-70"><Trans>Z / A · SE / SA / K</Trans></th>
+                                <th key={month} scope="col" className="text-center text-xs opacity-70"><Trans>Z / A · SE / SA / K</Trans></th>
                             ))}
                         </tr>
                     </thead>
@@ -374,7 +376,7 @@ export default function EaAnalyticsMatricesPanel({year}: Props) {
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Auswertungsmatrizen (BE-ART / BA-ART / ZA)</Trans></h2>
                 <p className="text-sm opacity-70">
-                    <Trans>Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet.</Trans>
+                    <Trans>Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet. BE-ART ist die Einnahmenmatrix nach Art, BA-ART die Ausgabenmatrix nach Art und ZA die Übersicht je Zahlungsart. In der BA-ART-Spalte „Herkunft“ bedeuten A Ausgabenjournal, AV Anlagenverzeichnis, WEB Wareneingang und FR Reisekosten. Die Zahlungsflüsse sind Bruttoflüsse.</Trans>
                 </p>
 
                 <TypeMatrixTable
@@ -394,6 +396,9 @@ export default function EaAnalyticsMatricesPanel({year}: Props) {
 
                 <div className="mt-6">
                     <h3 className="font-semibold"><Trans>Zahlungsart (ZA)</Trans></h3>
+                    <p className="text-sm opacity-70 mt-1">
+                        <Trans>Monatszelle: oben Zahlungseingänge (Z), darunter Zahlungsausgänge (A) und SE/SA/K = Soll-Einnahmen / Soll-Ausgaben / Korrektur; ΔE und ΔA sind die Abweichungen der Einnahmen- beziehungsweise Ausgabenseite zum Journal.</Trans>
+                    </p>
                     {payment.isLoading ? (
                         <span className="loading loading-spinner loading-sm mt-2" aria-hidden="true"/>
                     ) : payment.error || !data ? (

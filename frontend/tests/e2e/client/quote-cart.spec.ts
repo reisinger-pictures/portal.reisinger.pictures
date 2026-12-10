@@ -82,7 +82,13 @@ test.describe('Custom Quotes Full Workflow', () => {
             await expect(page.locator('.toast')).toContainText('Angebot zum Warenkorb hinzugefügt');
 
             await sidebar.navigateTo('Warenkorb');
-            await expect(page.locator('.text-3xl.font-mono.text-primary')).toHaveText('--- €');
+            // KK-04: a quote cart must say plainly that the whole order becomes
+            // an unverbindliche Angebotsanfrage with no payment — no '--- €'.
+            const main = page.getByRole('main');
+            await expect(main.getByTestId('cart-quote-notice')).toContainText('unverbindliche Angebotsanfrage');
+            await expect(main.getByTestId('cart-quote-notice')).toContainText('keine Zahlung abgebucht');
+            await expect(main.getByTestId('cart-total')).toHaveText('Keine Zahlung fällig');
+            await expect(main.getByText('--- €')).toHaveCount(0);
         
             await form.fillCheckoutForm({
                 name: 'Client Quote Tester',
@@ -138,7 +144,7 @@ test.describe('Custom Quotes Full Workflow', () => {
 
         await expect(async () => {
             await expect(page.locator('.toast')).toContainText('Angebot aus Link wiederhergestellt.', { timeout: 1000 });
-            await expect(page.locator('.text-3xl.font-mono.text-primary')).toHaveText('1.500,00 €', { timeout: 1000 });
+            await expect(page.getByRole('main').getByTestId('cart-total')).toHaveText('1.500,00 €', { timeout: 1000 });
             await expect(page.getByRole('button', { name: 'Zahlungspflichtig bestellen' })).toBeVisible({ timeout: 1000 });
         }).toPass({ timeout: 15000 });
     });

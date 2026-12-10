@@ -93,6 +93,9 @@ describe('ManagementContractView identity document switch', () => {
         renderAt('/admin-contracts');
 
         await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        // VT-01: a contract can only be saved with at least one role.
+        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
+        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
         const checkbox = screen.getByTestId('identity-document-required');
         expect(checkbox).not.toBeChecked();
         await user.click(checkbox);
@@ -100,7 +103,7 @@ describe('ManagementContractView identity document switch', () => {
 
         await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
         await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(
-            expect.objectContaining({identity_document_required: true}),
+            expect.objectContaining({identity_document_required: true, available_roles: ['Model']}),
         ));
     });
 
@@ -121,6 +124,9 @@ describe('ManagementContractView identity document switch', () => {
         renderAt('/admin-contracts');
 
         await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        // VT-01: a contract can only be saved with at least one role.
+        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
+        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
         await user.click(screen.getByTestId('identity-document-required'));
 
         await user.click(screen.getByRole('button', {name: 'Kunde oder Modell suchen'}));
@@ -134,6 +140,7 @@ describe('ManagementContractView identity document switch', () => {
             expect.objectContaining({
                 identity_document_required: true,
                 identity_document_source_customer_id: 'customer-anna',
+                available_roles: ['Model'],
             }),
         ));
     });
@@ -195,5 +202,26 @@ describe('ManagementContractView identity document switch', () => {
             CONTRACT_ID,
             expect.objectContaining({identity_document_required: true}),
         );
+    });
+
+    // VT-13: the period must not start without a contract text (draft saving
+    // stays free), and the editor says so at the terms field.
+    it('blocks starting the period without a contract text before confirmation (VT-13)', async () => {
+        const user = userEvent.setup();
+        mocks.contracts = [{...draftContract, terms_html: ''}];
+        mocks.confirm.mockResolvedValue(true);
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getByTestId('contract-terms-hint')).toHaveTextContent('Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden.');
+        expect(screen.getByTestId('contract-terms-missing-hint')).toHaveTextContent('Noch kein Vertragstext hinterlegt.');
+
+        await user.click(screen.getByRole('button', {name: /Vertragsperiode starten/}));
+
+        await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(
+            'error',
+            'Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest.',
+        ));
+        expect(mocks.confirm).not.toHaveBeenCalled();
     });
 });

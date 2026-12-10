@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
@@ -7,18 +7,22 @@ import { z } from 'zod';
 import { formatLocaleDate } from '../../../logic/utils';
 import {
     EUR_MONTHS,
+    prepareEaClosing,
     useEaDocuments,
     useEaMonth,
     useEaSignatures,
     type EaDocument,
     type EaMonthLine,
 } from '../../../logic/useEa';
+import {monthPdfFailure} from '../../../logic/eaMonthlySignatureUpload';
 import {
     signAllEaSignatures,
     useEaSignatureBatchPreview,
     type EaSignatureBatchResult,
+    type EaSignatureBatchSkipped,
 } from '../../../logic/eaSignatureBatchApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import EaSignatureDialog from './EaSignatureDialog';
 import EaDialogHeader from './EaDialogHeader';
 
@@ -51,6 +55,34 @@ function signedAtLabel(value: string | null): string {
 }
 
 const monthName = (month: number): string => EUR_MONTHS[month - 1] ?? String(month);
+
+/** German label for a stored provider code; unknown providers keep their name. */
+function signatureProviderLabel(provider: string): string {
+    switch (provider) {
+        case 'signaturdienst': return t`Signaturdienst`;
+        case 'test-signaturdienst': return t`Test-Signaturdienst`;
+        default: return provider;
+    }
+}
+
+/**
+ * MS-02: the API answers `sign-all` skips with English reason codes
+ * (`EaSignatureController::plan`); the German UI never shows a bare code —
+ * only the unknown-code fallback names it, so a new backend code stays visible.
+ */
+function batchSkippedReasonLabel(entry: EaSignatureBatchSkipped): string {
+    const count = entry.count;
+    const reason = entry.reason;
+    switch (reason) {
+        case 'missing_receipts':
+            return count !== undefined
+                ? t`unvollständig – ${count} Beleg(e) fehlen`
+                : t`unvollständig – Belege fehlen`;
+        case 'pending_afa': return t`Abschlussvorbereitung ausstehend`;
+        case 'already_signed': return t`bereits signiert`;
+        default: return t`Unbekannter Grund (${reason})`;
+    }
+}
 
 /**
  * D-100: AfA (`AV-…`) and group withdrawals (`GR-…`) are system bookings; their
@@ -121,12 +153,25 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
     const preview = useEaSignatureBatchPreview(year);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
-    const {register, handleSubmit, control, formState: {errors, isValid, touchedFields, isSubmitted}} = useForm<BatchFormValues>({
+    const titleId = useId();
+    const providerErrorId = `${titleId}-provider-error`;
+    const noteErrorId = `${titleId}-note-error`;
+    const {register, handleSubmit, control, formState: {errors, isValid, isDirty, touchedFields, isSubmitted}} = useForm<BatchFormValues>({
         resolver: zodResolver(batchSchema),
         defaultValues: {provider: '', note: ''},
         mode: 'onTouched',
     });
+    // MS-04/MS-11: Escape, ✕ und „Abbrechen" schließen weder während der
+    // Speicherung noch ohne Rückfrage bei getippter Eingabe; nach erfolgreicher
+    // Speicherung ruft `submit` `onClose` direkt.
+    const requestClose = useGuardedClose(onClose, isDirty);
+    const guardedClose = () => {
+        if (isSaving) return;
+        requestClose();
+    };
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: guardedClose});
+    // MS-03: blind bestätigen war möglich — der Confirm wartet auf die Vorschau.
+    const previewReady = preview.data !== undefined && !preview.isLoading && !preview.error;
     // #99/#123: zeigen erst nach Verlassen des Feldes oder einem Submit-Versuch.
     const showError = (field: keyof BatchFormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
@@ -138,6 +183,18 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
         setError(null);
 
         try {
+            // #392-F3: die Jahresvorbereitung läuft vor dem Sammellauf —
+            // sonst bliebe der Dezember mit offener AfA unsignierbar stehen.
+            try {
+                await prepareEaClosing(year);
+            } catch (cause) {
+                setError(monthPdfFailure(
+                    cause,
+                    t`Die Abschlussvorbereitung konnte vor der Sammelsignatur nicht abgeschlossen werden. Die Sammelsignatur wurde nicht erfasst.`,
+                ).message);
+                return;
+            }
+
             const result = await signAllEaSignatures({
                 year,
                 provider: values.provider,
@@ -158,13 +215,14 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
     return (
         <div className="modal modal-open" role="presentation">
             <div className="modal-box max-w-xl" role="dialog" aria-modal="true"
-                 aria-label={t`Alle offenen Monate signieren`} ref={dialogRef}
+                 aria-labelledby={titleId} ref={dialogRef}
                  data-testid="ea-signature-batch-dialog">
                 <EaDialogHeader
                     title={<Trans>Alle offenen Monate signieren</Trans>}
+                    titleId={titleId}
                     titleClassName="card-title text-primary"
                     intro={<Trans>Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert.</Trans>}
-                    onClose={onClose}
+                    onClose={guardedClose}
                     closeDisabled={isSaving}
                 />
 
@@ -176,7 +234,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                     )}
                     {preview.error && (
                         <p className="text-sm text-error-strong" role="alert">
-                            <Trans>Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln.</Trans>
+                            <Trans>Die Monatsliste konnte nicht geladen werden. Bitte schließen Sie den Dialog und öffnen Sie ihn erneut.</Trans>
                         </p>
                     )}
                     {preview.data && (
@@ -193,7 +251,9 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                                                     ? t`offen – wird signiert`
                                                     : entry.reason === 'already_signed'
                                                         ? t`bereits signiert – bleibt unverändert`
-                                                        : t`unvollständig – ${missingCount} Beleg(e) fehlen`}
+                                                        : entry.reason === 'pending_afa'
+                                                            ? t`Abschlussvorbereitung ausstehend`
+                                                            : t`unvollständig – ${missingCount} Beleg(e) fehlen`}
                                             </span>
                                         </li>
                                     );
@@ -206,25 +266,34 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                     )}
                 </div>
 
+                {/* MS-01: der Batch erfasst nur Metadaten — kein PDF, kein Abschluss. */}
+                <p className="text-sm mt-3" data-testid="ea-signature-batch-explanation">
+                    <Trans>Es wird nur die bereits erfolgte Signatur erfasst (Anbieter, Status und Notiz). Es wird keine PDF hochgeladen und kein Monat abgeschlossen. Die signierte Monats-PDF laden Sie anschließend je Monat über „Monat signieren“ in der Monatsübersicht hoch.</Trans>
+                </p>
+
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
                     <div className="grid grid-cols-1 gap-4">
                         <label className="form-control">
                             <span className="label-text"><Trans>Anbieter</Trans></span>
-                            <select className="select select-bordered" {...register('provider')} required>
+                            <select className="select select-bordered" {...register('provider')} required
+                                    aria-invalid={showError('provider') && errors.provider ? true : undefined}
+                                    aria-describedby={showError('provider') && errors.provider ? providerErrorId : undefined}>
                                 <option value=""><Trans>Bitte wählen</Trans></option>
                                 <option value="signaturdienst"><Trans>Signaturdienst</Trans></option>
                                 <option value="test-signaturdienst"><Trans>Test-Signaturdienst</Trans></option>
                             </select>
                             {showError('provider') && errors.provider && (
-                                <span className="text-error-strong text-xs mt-1">{errors.provider.message}</span>
+                                <span className="text-error-strong text-xs mt-1" id={providerErrorId}>{errors.provider.message}</span>
                             )}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Notiz</Trans></span>
                             <input type="text" className="input input-bordered" maxLength={2000}
+                                   aria-invalid={showError('note') && errors.note ? true : undefined}
+                                   aria-describedby={showError('note') && errors.note ? noteErrorId : undefined}
                                    {...register('note')}/>
                             {showError('note') && errors.note && (
-                                <span className="text-error-strong text-xs mt-1">{errors.note.message}</span>
+                                <span className="text-error-strong text-xs mt-1" id={noteErrorId}>{errors.note.message}</span>
                             )}
                         </label>
                     </div>
@@ -241,11 +310,19 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                         </div>
                     )}
 
+                    {!previewReady && (
+                        <p className="text-sm text-warning mt-4" role="status" data-testid="ea-signature-batch-preview-hint">
+                            {preview.error
+                                ? <Trans>Die Monatsliste konnte nicht geladen werden. Bestätigen ist erst nach erfolgreichem Laden möglich.</Trans>
+                                : <Trans>Die Monatsliste wird geladen. Bestätigen ist erst nach dem Laden möglich.</Trans>}
+                        </p>
+                    )}
+
                     <div className="form-actions mt-6">
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isSaving}>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={guardedClose} disabled={isSaving}>
                             <Trans>Abbrechen</Trans>
                         </button>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving}
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving || !previewReady}
                                 data-testid="ea-signature-batch-confirm">
                             <Trans>Alle offenen Monate signieren</Trans>
                         </button>
@@ -367,7 +444,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                                     <ul className="text-sm list-disc list-inside">
                                         {batchResult.result.skipped.map((entry) => (
                                             <li key={`${entry.month}-${entry.reason}`}>
-                                                {monthName(entry.month)}: {entry.reason}
+                                                {monthName(entry.month)}: {batchSkippedReasonLabel(entry)}
                                             </li>
                                         ))}
                                     </ul>
@@ -402,9 +479,9 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                             <tbody>
                                 {items.map((signature) => (
                                     <tr key={signature.id}>
-                                        <td>{signature.month}</td>
+                                        <td>{monthName(signature.month)}</td>
                                         <td>
-                                            {signature.provider}
+                                            {signatureProviderLabel(signature.provider)}
                                             {isTestProvider(signature.provider) && (
                                                 <span className="badge badge-warning ml-2"><Trans>Test</Trans></span>
                                             )}

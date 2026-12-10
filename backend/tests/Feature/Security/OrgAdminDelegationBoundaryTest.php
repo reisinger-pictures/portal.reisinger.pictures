@@ -931,6 +931,37 @@ class OrgAdminDelegationBoundaryTest extends TestCase
         $this->assertNull($response->json('org_scope'));
     }
 
+    // #429: every member gets their own org context for display; the
+    // delegation scope itself stays org-admin-only and unchanged.
+    public function test_me_exposes_own_org_context_to_members_while_scope_stays_org_admin_only(): void
+    {
+        $org = $this->org();
+        $member = $this->userIn($org, [UserRole::CLIENT]);
+
+        $response = $this->as($member)->getJson('/api/auth/me');
+
+        $response->assertOk();
+        $this->assertSame((string) $org->id, $response->json('org_id'));
+        $this->assertSame($org->name, $response->json('org_name'));
+        $this->assertNull($response->json('org_scope'));
+
+        $outsider = $this->userIn(null, [UserRole::CLIENT]);
+        $response = $this->as($outsider)->getJson('/api/auth/me');
+
+        $response->assertOk();
+        $this->assertNull($response->json('org_id'));
+        $this->assertNull($response->json('org_name'));
+        $this->assertNull($response->json('org_scope'));
+
+        $orgAdmin = $this->orgAdmin($org);
+        $response = $this->as($orgAdmin)->getJson('/api/auth/me');
+
+        $response->assertOk();
+        $this->assertSame((string) $org->id, $response->json('org_id'));
+        $this->assertSame($org->name, $response->json('org_name'));
+        $this->assertSame((string) $org->id, $response->json('org_scope.org_id'));
+    }
+
     public function test_admin_can_still_assign_the_photographer_role(): void
     {
         $admin = $this->userIn(null, [UserRole::ADMIN]);

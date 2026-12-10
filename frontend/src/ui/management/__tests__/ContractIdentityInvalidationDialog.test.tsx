@@ -26,11 +26,11 @@ const signer: ContractSigner = {
 
 const mocks = vi.hoisted(() => ({onInvalidated: vi.fn()}));
 
-function renderDialog() {
+function renderDialog(signerOverride: ContractSigner = signer) {
     return renderWithProviders(
         <ContractIdentityInvalidationDialog
             contractId="contract-1"
-            signer={signer}
+            signer={signerOverride}
             onInvalidated={mocks.onInvalidated}
         />,
     );
@@ -86,6 +86,49 @@ describe('ContractIdentityInvalidationDialog', () => {
         }));
         await waitFor(() => expect(mocks.onInvalidated).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    // VT-09: ModalShell owns the focus trap — first field is focused,
+    // Escape closes, and focus returns to the trigger.
+    it('focuses the first field, shows the length hint/counter and closes on Escape (VT-09)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const trigger = screen.getByTestId('identity-invalidate-button');
+        expect(trigger).toHaveClass('min-h-11');
+
+        await user.click(trigger);
+
+        const dialog = screen.getByRole('dialog', {name: 'Ausweis für ungültig erklären'});
+        expect(dialog).toBeInTheDocument();
+        expect(screen.getByTestId('identity-invalidation-reason')).toHaveFocus();
+        expect(screen.getByTestId('identity-invalidation-reason-count')).toHaveTextContent('Mindestens 10 Zeichen');
+
+        await user.type(screen.getByTestId('identity-invalidation-text'), '  Der Name stimmt nicht.  ');
+        expect(screen.getByTestId('identity-invalidation-reason-count')).toHaveTextContent('Der Name stimmt nicht.'.length + ' / 10 Zeichen');
+
+        await user.click(screen.getByTestId('identity-invalidation-restart'));
+        expect(screen.getByText(/Die Frist von 48 Stunden beginnt mit dieser Aktion neu/)).toBeInTheDocument();
+
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(trigger).toHaveFocus();
+        expect(invalidateContractIdentity).not.toHaveBeenCalled();
+    });
+
+    // VT-10: without a currently valid document there is nothing to offer —
+    // an honest explanation replaces the button (no guaranteed 422 round trip).
+    it('offers no invalidation without a valid document and explains why (VT-10)', () => {
+        renderDialog({...signer, identity_document_valid: false, identity_document_status: 'none'});
+
+        expect(screen.queryByTestId('identity-invalidate-button')).not.toBeInTheDocument();
+        expect(screen.getByTestId('identity-invalidate-unavailable')).toHaveTextContent('Kein gültiges Ausweisdokument vorhanden');
+    });
+
+    it('offers no repeated invalidation for an already invalidated document (VT-10)', () => {
+        renderDialog({...signer, identity_document_valid: false, identity_document_invalidated_at: '2026-12-08T11:00:00+00:00'});
+
+        expect(screen.queryByTestId('identity-invalidate-button')).not.toBeInTheDocument();
+        expect(screen.getByTestId('identity-invalidate-unavailable')).toHaveTextContent('Bereits für ungültig erklärt');
     });
 
     it('shows the server error verbatim and does not refresh on failure', async () => {

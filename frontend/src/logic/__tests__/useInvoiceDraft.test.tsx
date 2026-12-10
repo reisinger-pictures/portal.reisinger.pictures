@@ -6,6 +6,7 @@ import {StrictMode, type FormEvent, type ReactNode} from 'react';
 import type {UIContextType} from '../../ui/components/UIContext';
 import {apiDownload, type InvoiceItem, type InvoiceDiscount} from '../../api';
 import {useEaNextInvoiceNumber} from '../useEa';
+import {localTodayIsoDate} from '../eaInputGuards';
 
 vi.mock('../../api', async importOriginal => {
     const actual = await importOriginal<typeof import('../../api')>();
@@ -360,13 +361,18 @@ describe('invoice number preview (#292)', () => {
     });
 
     it('does not apply a preview that failed to load', () => {
+        // RE-10: kein Zufalls-Fallback und keine falsche Server-Nummer —
+        // das Feld bleibt leer, bis eine eigene Nummer getippt wird.
         vi.mocked(useEaNextInvoiceNumber).mockReturnValue(
             nextNumberResult(`R-${currentYear}-004`, new Error('preview failed')),
         );
         const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
 
-        expect(result.current.formData.invoice_number).toMatch(/^R-\d{4}-\d{3}$/);
-        expect(result.current.formData.invoice_number).not.toBe(`R-${currentYear}-004`);
+        expect(result.current.formData.invoice_number).toBe('');
+        expect(result.current.invoiceNumberPreviewFailed).toBe(true);
+
+        act(() => { result.current.handleUpdateField('invoice_number', 'EIGENE-001'); });
+        expect(result.current.formData.invoice_number).toBe('EIGENE-001');
     });
 
     it('ignores the server preview for offers and keeps the A- suggestion', () => {
@@ -380,5 +386,150 @@ describe('invoice number preview (#292)', () => {
         rerender();
 
         expect(result.current.formData.invoice_number).toBe(offerNumber);
+    });
+});
+
+// #404: ein Zukunfts-Rechnungsdatum blockiert das Formular; die deutsche
+// 422-Feldmeldung des Servers wird unverändert als Toast gezeigt.
+describe('future invoice date (#404)', () => {
+    const isoLocal = (date: Date): string => {
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${date.getFullYear()}-${month}-${day}`;
+    };
+
+    it('blocks a future date and allows today', () => {
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        act(() => {
+            result.current.loadExtractedData({items: [filledRow], discounts: []});
+        });
+        expect(result.current.isFormValid).toBe(true);
+
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        act(() => { result.current.handleUpdateField('date', isoLocal(tomorrow)); });
+        expect(result.current.isFormValid).toBe(false);
+
+        act(() => { result.current.handleUpdateField('date', localTodayIsoDate()); });
+        expect(result.current.isFormValid).toBe(true);
+    });
+
+    it('shows the German 422 field message unchanged', async () => {
+        const showToast = vi.fn();
+        const value: UIContextType = {...noopToast, showToast};
+        const wrapper = ({children}: {children: ReactNode}) => (
+            <UIContext.Provider value={value}>{children}</UIContext.Provider>
+        );
+        vi.mocked(apiDownload).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {date: ['Das Datum darf nicht in der Zukunft liegen.']}}},
+        ));
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper});
+        act(() => {
+            result.current.loadExtractedData({items: [filledRow], discounts: []});
+        });
+
+        const event = {preventDefault: vi.fn()} as unknown as FormEvent;
+        await act(async () => {
+            await result.current.handleDownload(event);
+        });
+
+        expect(showToast).toHaveBeenCalledWith('error', 'Das Datum darf nicht in der Zukunft liegen.');
+    });
+});
+
+// RE-10: Reservierung erst beim Generieren. Die Vorschau bleibt ein
+// unverbindlicher Vorschlag; nach dem Download ist die gedruckte
+// Nummer fest und das Feld gesperrt. Markiert der Server die Vorschau
+// als vergeben (zweite Sitzung), druckt er die nächste freie Nummer —
+// der Hook übernimmt sie aus dem Dateinamen und meldet sie sichtbar.
+describe('invoice number reservation (RE-10)', () => {
+    const currentYear = new Date().getFullYear();
+
+    function stubDownload(filename: string) {
+        vi.mocked(apiDownload).mockResolvedValue({
+            blob: new Blob(['invoice'], {type: 'application/pdf'}),
+            filename,
+        });
+        vi.stubGlobal('URL', {createObjectURL: vi.fn(() => 'blob:invoice')});
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    }
+
+    it('marks the suggested number as reserved after generation and locks the field', async () => {
+        stubDownload(`R-${currentYear}-004.pdf`);
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        act(() => {
+            result.current.loadExtractedData({items: [filledRow], discounts: []});
+        });
+        expect(result.current.isInvoiceNumberReserved).toBe(false);
+
+        const event = {preventDefault: vi.fn()} as unknown as FormEvent;
+        await act(async () => {
+            await result.current.handleDownload(event);
+        });
+
+        // Die Anfrage war als Vorschau markiert.
+        const request = vi.mocked(apiDownload).mock.calls[0]?.[1];
+        if (!request || typeof request.body !== 'string') {
+            throw new Error('Manual invoice request body was not captured.');
+        }
+        expect(JSON.parse(request.body) as {invoice_number_is_suggestion?: boolean})
+            .toEqual(expect.objectContaining({invoice_number_is_suggestion: true}));
+
+        expect(result.current.reservedInvoiceNumber).toBe(`R-${currentYear}-004`);
+        expect(result.current.isInvoiceNumberReserved).toBe(true);
+        expect(result.current.formData.invoice_number).toBe(`R-${currentYear}-004`);
+
+        act(() => { result.current.handleUpdateField('invoice_number', 'UMSCHREIBEN'); });
+        expect(result.current.formData.invoice_number).toBe(`R-${currentYear}-004`);
+    });
+
+    it('shows the German notice when the server renumbered a taken suggestion', async () => {
+        stubDownload(`R-${currentYear}-005.pdf`);
+        const showToast = vi.fn();
+        const value: UIContextType = {...noopToast, showToast};
+        const wrapper = ({children}: {children: ReactNode}) => (
+            <UIContext.Provider value={value}>{children}</UIContext.Provider>
+        );
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper});
+        act(() => {
+            result.current.loadExtractedData({items: [filledRow], discounts: []});
+        });
+
+        const event = {preventDefault: vi.fn()} as unknown as FormEvent;
+        await act(async () => {
+            await result.current.handleDownload(event);
+        });
+
+        expect(result.current.reservedInvoiceNumber).toBe(`R-${currentYear}-005`);
+        expect(result.current.formData.invoice_number).toBe(`R-${currentYear}-005`);
+        expect(showToast).toHaveBeenCalledWith(
+            'info',
+            `Die Nummer R-${currentYear}-004 war bereits vergeben; die Rechnung wurde mit R-${currentYear}-005 erstellt.`,
+        );
+    });
+
+    it('does not flag a manually typed number as a suggestion', async () => {
+        stubDownload('EIGENE-001.pdf');
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        act(() => {
+            result.current.loadExtractedData({items: [filledRow], discounts: []});
+        });
+        act(() => { result.current.handleUpdateField('invoice_number', 'EIGENE-001'); });
+
+        const event = {preventDefault: vi.fn()} as unknown as FormEvent;
+        await act(async () => {
+            await result.current.handleDownload(event);
+        });
+
+        const request = vi.mocked(apiDownload).mock.calls[0]?.[1];
+        if (!request || typeof request.body !== 'string') {
+            throw new Error('Manual invoice request body was not captured.');
+        }
+        expect(JSON.parse(request.body) as {invoice_number_is_suggestion?: boolean})
+            .toEqual(expect.objectContaining({invoice_number: 'EIGENE-001'}));
+        expect((JSON.parse(request.body) as {invoice_number_is_suggestion?: boolean}).invoice_number_is_suggestion)
+            .toBeUndefined();
+        expect(result.current.reservedInvoiceNumber).toBe('EIGENE-001');
     });
 });

@@ -56,11 +56,8 @@ class ImageController extends Controller
 
         // Originalnamen merken für IPTC Title Fallback
         $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-        $extension = match ($imageInfo['mime_type']) {
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-        };
+        // JPEG-only policy: validation and the mime check above reject PNG/WebP, so the extension is always jpg.
+        $extension = 'jpg';
 
         $targetDir = (string) $gallery->id;
         $thumbsDir = $targetDir.'/_thumbs';

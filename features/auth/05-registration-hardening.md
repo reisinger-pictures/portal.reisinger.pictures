@@ -130,6 +130,93 @@ it is documented as a security incident, but no host-side result is asserted
 from here. The portal response is the code hardening described above; it does
 not replace the host checks.
 
+## Password-reset request (`POST /api/auth/forgot-password`) and login lockout
+
+### Forgot-password request
+
+`POST /api/auth/forgot-password` with body `{email}` sits in the same auth
+throttle group as login/register/reset (`backend/routes/api.php`). It is a
+**no-enumeration endpoint**: every well-formed request answers the identical
+200 body, whatever the address turns out to be —
+
+```json
+{"success":true,"message":"Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."}
+```
+
+— whether the account exists, belongs to another brand, is the reserved
+null-brand actor, or is the system admin (`config('admin.email')`, whose reset
+stays disabled). A mail is sent only for an eligible account, where
+eligibility mirrors `AuthController::resetPassword()` exactly (account exists,
+not the system admin, not the reserved null-brand actor, brand matches the
+current portal), so every mailed token is redeemable and no token is mailed
+for an account that could not use it.
+
+For an eligible account the endpoint issues a token via
+`ActivationTokenService::issueReplacement()` into the existing
+`password_reset_tokens` machinery and sends the German `ResetPasswordMail`
+(Blade `emails.reset-password`, same layout and brand sender as the activation
+mail) with the link `{brand frontend_url}/reset-password?token=…&email=…`. Two
+token rules differ from registration's claim semantics on purpose: a **newer
+request invalidates the earlier token** (the person explicitly asked for a new
+link, and a superseded — possibly leaked — link must stop working), and the
+token is **consumed on successful reset** (`resetPassword()` deletes the row).
+Lifetime remains `config('auth.passwords.users.expire')` (60 minutes).
+
+On top of the route throttle, a stricter budget counts **every** well-formed
+request per `(normalised e-mail, IP)` before any account lookup —
+`config('auth.password_reset_request.max_per_window')` (default **3** per
+`window_seconds`, default **900**). Over-budget requests answer with the same
+generic 200 and send no mail. A 429 would also not reveal existence (the
+counter runs identically for addresses that exist and ones that do not), but
+the silent generic answer was chosen so that every response of this endpoint
+stays byte-identical; a legitimate user has already received up to three mails
+in the window, the newest of which is the live token.
+
+Logging: one `auth.password_reset_requested` event with `email_hash`
+(SHA-256 of the normalised address), `ip`, `outcome`
+(`mail_sent | no_eligible_account | rate_limited`) and, only when mail was
+sent, `token_id` (truncated SHA-256 of the token). The token and the plain
+address are never logged.
+
+### Login failure lockout
+
+Failed logins are counted in the cache (no schema change) per
+**(normalised e-mail, IP)**, keyed by a hash of the pair, over
+`config('auth.login_lockout.window_seconds')` (default **900**, fixed by the
+first failure in the window via `App\Support\AtomicRateCounter`). On the Nth
+failure — `config('auth.login_lockout.max_attempts')`, default **5** — the
+endpoint answers **423** instead of 401:
+
+```json
+{"error":"Zu viele fehlgeschlagene Anmeldeversuche. Bitte in {n} Minuten erneut versuchen."}
+```
+
+with a `Retry-After` header in seconds and `{n}` the remaining window in
+whole minutes (rounded up). While the pair is locked, **every** attempt for
+it gets the same 423 — including one with the correct password and one for an
+address that does not exist — checked before the credential test, so the lock
+is not an existence oracle either. Locked attempts are not counted, so they
+never extend the window. A verified credential clears the counter (including
+when the deliberate brand 403 below still refuses the login); a successful
+login after the window therefore starts clean. The existing distinct answers
+are unchanged: 401 `Ungültige Zugangsdaten.` for a wrong credential and 403
+`Dieser Account ist für ein anderes Portal registriert.` for the other-portal
+cases; there is no „Konto existiert nicht" message.
+
+**Why the IP is part of the key.** An e-mail-only key would let anyone lock
+any victim out of their account — and probe lock state — by submitting the
+victim's address five times from anywhere. With the pair key, an attacker can
+only ever lock the pair *(victim e-mail, attacker's IP)*, which the victim
+never uses; the victim logging in from their own IP is unaffected. The only
+shared case is a genuinely shared source IP (same NAT/network), i.e. an
+attacker already on the victim's network — the same trust boundary the
+per-IP route throttle already draws. `$request->ip()` resolves the real
+client IP through the proxy trust rule described above.
+
+Audit: every counted failure logs `auth.login_failed` and every lockout
+transition/blocked attempt logs `auth.login_locked_out`, each with
+`email_hash`, `ip`, `reason` and `attempts` — never the password.
+
 ## Related
 
 - [Owner decision D-92](05-registration-hardening.md#d-92-the-25112026-registration-wave-is-an-incident-not-an-authorized-pentest)

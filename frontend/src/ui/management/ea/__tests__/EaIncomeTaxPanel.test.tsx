@@ -339,6 +339,53 @@ describe('EaIncomeTaxPanel Formulargliederung und Ergebnis-Invalidierung (#219)'
     });
 });
 
+/** AW-02: German euro text parses to whole cents; invalid is a visible error. */
+describe('EaIncomeTaxPanel German euro input (AW-02)', () => {
+    it('prefills the profit with formatGermanEuroInput and parses 1.234,56 / 1.000 / 0,00 to cents', async () => {
+        vi.mocked(calculateEaIncomeTax).mockClear();
+        vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
+        const user = userEvent.setup();
+        renderPanel(undefined, 123456);
+
+        const profit = screen.getByRole('textbox', {name: /Gewinn \(€\)/});
+        expect(profit).toHaveValue('1.234,56');
+
+        await user.clear(profit);
+        await user.type(profit, '1.234,56');
+        await user.type(screen.getByRole('textbox', {name: 'Bruttolohn/des Einkommens (KZ 245)'}), '1.000');
+        await user.type(screen.getByRole('textbox', {name: 'Bezahlte Lohnsteuer (KZ 260)'}), '0,00');
+        await user.click(screen.getByRole('button', {name: 'Steuer berechnen'}));
+
+        expect(calculateEaIncomeTax).toHaveBeenCalledWith(123456, expect.objectContaining({
+            employment_income_cents: 100000,
+            wage_tax_cents: 0,
+        }));
+        expect(profit).toHaveValue('1.234,56');
+        expect(screen.getByRole('textbox', {name: 'Bezahlte Lohnsteuer (KZ 260)'})).toHaveValue('0,00');
+    });
+
+    it('shows a German inline error on other money fields and sends nothing when invalid (AW-11)', async () => {
+        vi.mocked(calculateEaIncomeTax).mockClear();
+        vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
+        const user = userEvent.setup();
+        renderPanel();
+
+        const employment = screen.getByRole('textbox', {name: 'Bruttolohn/des Einkommens (KZ 245)'});
+        await user.type(employment, 'abc');
+
+        expect(screen.getByText('Bitte einen gültigen Betrag eingeben.')).toBeVisible();
+        expect(employment).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('button', {name: 'Steuer berechnen'})).toBeDisabled();
+        await user.click(screen.getByRole('button', {name: 'Steuer berechnen'}));
+        expect(calculateEaIncomeTax).not.toHaveBeenCalled();
+
+        await user.clear(employment);
+        await user.type(employment, '-5,00');
+        expect(screen.getByText('Bitte einen gültigen Betrag eingeben.')).toBeVisible();
+        expect(calculateEaIncomeTax).not.toHaveBeenCalled();
+    });
+});
+
 /** #178 (UX-14): the two-part KZ badge must not break out of its pill. */
 describe('EaIncomeTaxPanel KZ-Badge (#178)', () => {
     it('hält die mehrteilige Kennzahl im nicht schrumpfenden Badge und lässt das Label umbrechen', () => {

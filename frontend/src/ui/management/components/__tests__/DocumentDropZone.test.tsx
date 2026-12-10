@@ -37,6 +37,7 @@ function renderZone(onFile: (file: File) => void, options: ZoneOptions = {}) {
 const zone = () => screen.getByTestId('document-dropzone');
 
 const drop = (file: File) => fireEvent.drop(zone(), {dataTransfer: {files: [file]}});
+const dropFiles = (files: File[]) => fireEvent.drop(zone(), {dataTransfer: {files}});
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -108,6 +109,45 @@ describe('DocumentDropZone · gemeinsamer Upload-Drop (#297)', () => {
         drop(new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'}));
 
         expect(onFile).not.toHaveBeenCalled();
+        expect(showToast).not.toHaveBeenCalled();
+    });
+
+    // BV-01 (single-file surface): files 2..n are named, never silently dropped.
+    it('benennt die ignorierten Dateien eines Mehrfach-Drops ausdrücklich', () => {
+        const onFile = vi.fn();
+        renderZone(onFile);
+        const first = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+        const second = new File(['%PDF-1.4'], 'zweite.pdf', {type: 'application/pdf'});
+        const third = new File(['%PDF-1.4'], 'dritte.pdf', {type: 'application/pdf'});
+
+        dropFiles([first, second, third]);
+
+        expect(onFile).toHaveBeenCalledTimes(1);
+        expect(onFile).toHaveBeenCalledWith(first);
+        expect(showToast).toHaveBeenCalledWith(
+            'info',
+            'Es wurde nur „rechnung.pdf“ übernommen. 2 weitere Dateien wurden nicht verarbeitet: zweite.pdf, dritte.pdf. Bitte legen Sie jede Datei einzeln ab.',
+        );
+    });
+
+    // Owner decision 2026-12-10: multi-file surfaces receive every file.
+    it('übergibt bei onFiles alle abgelegten Dateien an den Aufrufer', () => {
+        const onFiles = vi.fn();
+        renderWithProviders(
+            <UIContext.Provider value={uiValue}>
+                <DocumentDropZone
+                    testId="document-dropzone"
+                    accept={['application/pdf', '.pdf']}
+                    onFiles={onFiles}
+                />
+            </UIContext.Provider>,
+        );
+        const first = new File(['%PDF-1.4'], 'eins.pdf', {type: 'application/pdf'});
+        const second = new File(['%PDF-1.4'], 'zwei.pdf', {type: 'application/pdf'});
+
+        dropFiles([first, second]);
+
+        expect(onFiles).toHaveBeenCalledWith([first, second]);
         expect(showToast).not.toHaveBeenCalled();
     });
 });

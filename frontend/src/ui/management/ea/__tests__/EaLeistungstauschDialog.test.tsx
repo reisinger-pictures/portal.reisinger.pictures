@@ -279,3 +279,47 @@ describe('EaLeistungstauschDialog · Schließen-Konvention (#176)', () => {
         expect(within(dialog).getAllByRole('button', {name: 'Abbrechen'})).toHaveLength(1);
     });
 });
+
+// #404: Datumsfeld mit `max`=heute; die deutsche 422-Feldmeldung wird
+// unverändert gezeigt statt des allgemeinen Fallbacks.
+describe('EaLeistungstauschDialog · Zukunftsdatum (#404)', () => {
+    const localTodayIso = (): string => {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${now.getFullYear()}-${month}-${day}`;
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaLeistungstausch).mockResolvedValue({
+            income: resultEntry('income'),
+            expense: resultEntry('expense'),
+        });
+    });
+
+    it('setzt max auf das lokale Heute', () => {
+        renderDialog();
+
+        expect(screen.getByLabelText('Datum')).toHaveAttribute('max', localTodayIso());
+    });
+
+    it('zeigt die deutsche 422-Feldmeldung unverändert', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const onCreated = vi.fn();
+        vi.mocked(createEaLeistungstausch).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {day: ['Das Datum darf nicht in der Zukunft liegen.']}}},
+        ));
+        renderDialog(onClose, onCreated);
+
+        await fillComplete(user);
+        await user.click(saveButton());
+
+        expect(await screen.findByRole('alert'))
+            .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
+        expect(onCreated).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+});

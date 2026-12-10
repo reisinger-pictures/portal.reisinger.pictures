@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\NotFutureDate;
 use App\Services\AuthorizationService;
 use App\Services\ContractPricingService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,8 +20,19 @@ class GenerateManualInvoiceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'invoice_number' => 'required|string',
-            'date' => 'required|date',
+            // RE-10: max. 64 wie die Reservierung (unique je Marke);
+            // Format und Kollision prüft der Controller mit deutscher
+            // Meldung, die Bindung entsteht erst beim Erzeugen.
+            'invoice_number' => 'required|string|max:64',
+            // RE-10: `true` nur, wenn die Nummer unverändert der
+            // Server-Vorschau (`peek`) entspricht. Der Controller
+            // nummeriert eine solche Vorschau-Kollision auf die nächste
+            // freie Nummer um; eine manuell getippte Nummer wird bei
+            // Kollision mit 422 abgelehnt.
+            'invoice_number_is_suggestion' => 'nullable|boolean',
+            // #404: das Rechnungsdatum (Angebotsdatum gleichermaßen) darf
+            // nicht in der Zukunft liegen; das Zahlungsziel bleibt frei.
+            'date' => ['required', 'date', new NotFutureDate],
             'due_date' => 'required|string',
             'type' => 'nullable|string|in:invoice,offer',
             'service_date' => 'nullable|string',

@@ -97,19 +97,31 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         $this->assertSame(1, EaAuditLog::where('action', 'booked_depreciation')->count());
     }
 
-    public function test_a_business_asset_still_creates_a_deductible_journal_entry(): void
+    /** #396: ein Betriebsgut bucht nur in der Abschlussvorbereitung. */
+    public function test_a_business_asset_books_only_in_the_closing_preparation(): void
     {
         $token = $this->tokenFor();
         $asset = $this->asset('Betriebliches Gut', 100);
 
-        $response = $this->withHeaders($this->bearer($token))->postJson(
+        $rejected = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
             ['year' => 2026],
         );
-        $response->assertCreated();
-        $this->assertNotNull($response->json('entry.id'));
-        $this->assertArrayNotHasKey('nutzungseinlage_beleg', $response->json());
-        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $rejected->assertUnprocessable();
+        $this->assertStringContainsString('Abschlussvorbereitung', (string) $rejected->json('error'));
+        $this->assertArrayNotHasKey('nutzungseinlage_beleg', $rejected->json());
+        $this->assertSame(0, EaEntry::count());
+
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
+            ['year' => 2026],
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
+
+        $entry = EaEntry::forCurrentBrand()->findOrFail(
+            EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail()->ea_entry_id,
+        );
+        $this->assertSame(1, EaEntry::count());
+        $this->assertSame('AfA', $entry->kind_type);
 
         $row = EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
         $this->assertNull($row->nutzungseinlage_beleg_no);

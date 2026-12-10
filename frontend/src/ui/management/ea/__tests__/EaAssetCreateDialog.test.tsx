@@ -264,6 +264,9 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(share).toHaveAttribute('min', '0');
         expect(share).toHaveAttribute('step', '5');
         expect(share).toHaveValue(0);
+        // #394/M4: at 0 % the intro must not promise an automatic Beleg.
+        expect(within(dialog).getByText(/Rein privat – keine Buchung/)).toBeVisible();
+        expect(within(dialog).queryByText(/erzeugt das System automatisch im Hintergrund/)).not.toBeInTheDocument();
         // Nutzungseinlagen: kein degressiver Weg.
         expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
         expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
@@ -748,15 +751,13 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(vi.mocked(createEaAsset).mock.calls[0][0]).not.toHaveProperty('scope');
     });
 
-    // #304: drei Schreibvorgänge erst nach dem einen ausdrücklichen Speichern,
-    // und als Belegnummer ausschließlich die vom Server vergebene Nummer.
-    it('lädt die Intake-Datei erst nach dem Speichern mit der vergebenen Belegnummer hoch', async () => {
+    // #304/#391: erst nach dem einen ausdrücklichen Speichern, dann EIN Upload
+    // mit asset_id (Server ordnet zu, receipt_no bleibt null) — nie eine
+    // clientseitige Nummer, nie ein separates Attach.
+    it('lädt die Intake-Datei erst nach dem Speichern mit asset_id hoch — ohne receipt_no und ohne Attach', async () => {
         const user = userEvent.setup();
-        vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 77, invoice_no: 'ANG-2026-7'}} as never);
-        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 123}} as never);
-        vi.mocked(attachEaAssetDocument).mockResolvedValue({
-            document: {id: 123}, already_linked: false,
-        } as never);
+        vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 77, invoice_no: null}} as never);
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 123}, attached: true} as never);
         const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
         const order: string[] = [];
         const onIntakeConsumed = vi.fn(() => order.push('consumed'));
@@ -772,12 +773,14 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
         await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
 
-        await waitFor(() => expect(attachEaAssetDocument).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
         expect(createEaAsset).toHaveBeenCalledTimes(1);
         expect(uploadEaDocument).toHaveBeenCalledWith({
-            file, year: 2026, month: 1, receipt_no: 'ANG-2026-7',
+            file, year: 2026, month: 1, asset_id: 77,
         });
-        expect(attachEaAssetDocument).toHaveBeenCalledWith(77, 123);
+        expect(vi.mocked(uploadEaDocument).mock.calls[0][0]).not.toHaveProperty('receipt_no');
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        expect(onCreated).toHaveBeenCalledWith(null, expect.any(Number));
         expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
         expect(order).toEqual(['consumed', 'created']);
     });
@@ -788,7 +791,8 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         vi.mocked(uploadEaDocument).mockRejectedValue(new Error('Upload fehlgeschlagen'));
         const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
         const onIntakeConsumed = vi.fn();
-        renderDialog({intakeFile: file, onIntakeConsumed});
+        const onCreated = vi.fn();
+        renderDialog({intakeFile: file, onIntakeConsumed, onCreated});
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         await fillIdentity(user);
@@ -800,34 +804,39 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(createEaAsset).toHaveBeenCalledTimes(1);
         expect(uploadEaDocument).toHaveBeenCalledTimes(1);
         expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        // #394/M8: das Ergebnis reist über onCreated mit, damit das Panel den
+        // Fehler zeigen kann statt einer Erfolgsmeldung.
+        expect(onCreated).toHaveBeenCalledTimes(1);
+        expect(onCreated.mock.calls[0][0]).toContain('Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden');
         // Even a failed attachment consumes the file: it must never reappear
         // in the next, unrelated create dialog.
         expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
     });
 
-    // #384: ein neues Gut hat noch keine Nummer — der harte Intake-Attach
-    // wird übersprungen, die Datei bleibt unzugeordnet, und der Hinweis
-    // nennt die Abschlussvorbereitung statt einer leeren Nummer.
-    it('überspringt den Intake-Attach ohne Belegnummer und sagt, dass die Nummer folgt', async () => {
+    // #384/#391 (Owner-Korrektur): ein neues Gut hat noch keine Nummer und
+    // bekommt auch keine vom Client — der Upload läuft mit asset_id, der
+    // Server speichert receipt_no null und ordnet zu; die Nummer folgt mit
+    // der Abschlussvorbereitung.
+    it('ordnet die Intake-Datei auch ohne Belegnummer per asset_id zu und erfindet keine Nummer', async () => {
         const user = userEvent.setup();
         vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 77, invoice_no: null}} as never);
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 123}, attached: true} as never);
         const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
         const onIntakeConsumed = vi.fn();
-        renderDialog({intakeFile: file, onIntakeConsumed});
+        const onCreated = vi.fn();
+        renderDialog({intakeFile: file, onIntakeConsumed, onCreated});
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         await fillIdentity(user);
         await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
         await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
 
-        expect(await within(dialog).findByRole('alert'))
-            .toHaveTextContent('Die Belegnummer folgt mit der Abschlussvorbereitung');
-        expect(createEaAsset).toHaveBeenCalledTimes(1);
-        expect(uploadEaDocument).not.toHaveBeenCalled();
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        expect(uploadEaDocument).toHaveBeenCalledWith({file, year: 2026, month: 1, asset_id: 77});
+        expect(vi.mocked(uploadEaDocument).mock.calls[0][0]).not.toHaveProperty('receipt_no');
         expect(attachEaAssetDocument).not.toHaveBeenCalled();
-        // Nicht still verbraucht: die Meldung oben sagt der Nutzerin/dem
-        // Nutzer, dass die Datei unzugeordnet blieb und später hochgeladen
-        // werden kann; der Draft wird danach wie bisher geleert.
+        expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+        expect(onCreated).toHaveBeenCalledWith(null, expect.any(Number));
         expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
     });
 

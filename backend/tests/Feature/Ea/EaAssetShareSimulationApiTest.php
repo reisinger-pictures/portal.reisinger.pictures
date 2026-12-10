@@ -654,8 +654,10 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $name = 'AV mit gebuchtem Jahr';
         $asset = $this->createAssetViaApi($headers, 70, $name);
 
-        $this->withHeaders($headers)->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => $year])
-            ->assertCreated();
+        // #396: das gebuchte AfA-Jahr entsteht über die Abschlussvorbereitung.
+        $this->withHeaders($headers)->postJson('/api/management/ea/closing-preparation', ['year' => $year])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
         $this->updateAssetViaApi($headers, $asset, 80, $name)->assertOk();
 
         $response = $this->withHeaders($headers)->postJson(self::URL, [

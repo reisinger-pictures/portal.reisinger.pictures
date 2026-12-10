@@ -255,6 +255,8 @@ export interface EaAsset {
     /** D-128: 250 = 2,5 %, 150 = 1,5 % pro Jahr; nur bei Gebäuden. */
     building_rate_per_10000?: 150 | 250 | null;
     business_share: number;
+    /** #394/M1: effektiver Anteil (Gruppenanteil bei Mitgliedern); fehlt in Alt-Payloads. */
+    effective_business_share?: number;
     /** Wire format of `DepreciationCalculator::METHOD_*`; the UI renders German labels. */
     method: 'linear' | 'degressive';
     degressive_rate: number | null;
@@ -727,6 +729,9 @@ export interface EaOcrAnalysis {
 export interface EaDocumentOcrResponse {
     document: EaDocument;
     ocr: EaOcrAnalysis;
+    /** Q1/#391: true when the upload also attached the document to `asset_id`. */
+    attached?: boolean;
+    already_linked?: boolean;
 }
 
 export interface EaDocumentsResponse {
@@ -1790,6 +1795,10 @@ export async function uploadEaDocument(payload: {
     year: number;
     month?: number;
     receipt_no?: string;
+    /** Q1/#391: with `asset_id` the server stores `receipt_no: null` and
+     * attaches the document to that asset in the same request; the asset's
+     * number follows with the closing preparation of the booking month. */
+    asset_id?: number;
     expected_amount_cents?: number | null;
     expected_date?: string | null;
     draft_kind?: string | null;
@@ -1799,6 +1808,7 @@ export async function uploadEaDocument(payload: {
     body.append('year', String(payload.year));
     if (payload.month !== undefined) body.append('month', String(payload.month));
     if (payload.receipt_no !== undefined) body.append('receipt_no', payload.receipt_no);
+    if (payload.asset_id !== undefined) body.append('asset_id', String(payload.asset_id));
     if (payload.expected_amount_cents !== undefined && payload.expected_amount_cents !== null) {
         body.append('expected_amount_cents', String(payload.expected_amount_cents));
     }

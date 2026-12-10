@@ -122,6 +122,149 @@ describe('OrgInviteView invite lookup', () => {
         expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/refresh', expect.anything());
     });
 
+    it('warns a logged-in user about the organization switch and sends no redeem request on cancel (OR-01)', async () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: {
+                id: 'u-logged-in',
+                guest_id: null,
+                name: 'Eingeloggt',
+                email: 'eingeloggt@example.com',
+                billing_name: null,
+                billing_company: null,
+                billing_street: null,
+                billing_zip: null,
+                billing_city: null,
+                brand: 'rp',
+                ftp_slug: null,
+                metadata_copyright: null,
+                is_cross_brand: false,
+                is_super_admin: false,
+                is_admin: false,
+                is_photographer: false,
+                is_org_admin: true,
+                is_power_user: false,
+                is_pending: false,
+                can_edit_metadata: false,
+                can_purchase_upgrades: false,
+                roles: ['org_admin'],
+                transient_galleries: [],
+                transient_meta_galleries: [],
+                photographer_gallery_groups: [],
+                org_scope: { org_id: 'org-alt', gallery_ids: [], gallery_group_ids: [] },
+            },
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+        const fetchMock = vi.fn((input: RequestInfo | URL) => {
+            const url = input.toString();
+            if (url.includes('/api/management/orgs/')) {
+                return Promise.resolve(new Response(JSON.stringify({ name: 'Alte Organisation' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            }
+            return Promise.resolve(new Response(JSON.stringify({
+                org_name: 'Neue Organisation',
+                email: 'eingeladen@example.com',
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderOrgInvite();
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Beitreten & Fortfahren' })).toBeInTheDocument());
+        expect(screen.getByTestId('org-invite-logged-in-account')).toHaveTextContent('eingeloggt@example.com');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Beitreten & Fortfahren' }));
+
+        const confirmation = await screen.findByTestId('org-switch-confirmation');
+        await waitFor(() => expect(confirmation).toHaveTextContent('Alte Organisation'));
+        expect(confirmation).toHaveTextContent('Neue Organisation');
+        expect(confirmation).toHaveTextContent('eingeloggt@example.com');
+        expect(confirmation).toHaveTextContent('verlässt du Alte Organisation');
+        expect(vi.mocked(apiMutate)).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+
+        expect(screen.queryByTestId('org-switch-confirmation')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Beitreten & Fortfahren' })).toBeInTheDocument();
+        expect(vi.mocked(apiMutate)).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Beitreten & Fortfahren' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Organisation wechseln und beitreten' }));
+
+        await waitFor(() => expect(vi.mocked(apiMutate)).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(apiMutate)).toHaveBeenCalledWith('/api/org-invites/redeem', 'POST', {
+            token: 'org-token',
+            accept_privacy: true,
+        });
+    });
+
+    // #429: a plain member (no org_scope) still gets their current org named
+    // in the switch warning, from the session's own org context alone.
+    it('names the current organization for a non-admin member from the session (#429)', async () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: {
+                id: 'u-member',
+                guest_id: null,
+                name: 'Mitglied',
+                email: 'mitglied@example.com',
+                billing_name: null,
+                billing_company: null,
+                billing_street: null,
+                billing_zip: null,
+                billing_city: null,
+                brand: 'rp',
+                ftp_slug: null,
+                metadata_copyright: null,
+                is_cross_brand: false,
+                is_super_admin: false,
+                is_admin: false,
+                is_photographer: false,
+                is_org_admin: false,
+                org_id: 'org-alt',
+                org_name: 'Alte Organisation',
+                is_power_user: false,
+                is_pending: false,
+                can_edit_metadata: false,
+                can_purchase_upgrades: false,
+                roles: ['client'],
+                transient_galleries: [],
+                transient_meta_galleries: [],
+                photographer_gallery_groups: [],
+            },
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+        const fetchMock = vi.fn((input: RequestInfo | URL) => {
+            const url = input.toString();
+            if (url.includes('/api/management/orgs/')) {
+                return Promise.resolve(new Response(JSON.stringify({ name: 'Alte Organisation' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            }
+            return Promise.resolve(new Response(JSON.stringify({
+                org_name: 'Neue Organisation',
+                email: 'eingeladen@example.com',
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderOrgInvite();
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Beitreten & Fortfahren' })).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: 'Beitreten & Fortfahren' }));
+
+        const confirmation = await screen.findByTestId('org-switch-confirmation');
+        expect(confirmation).toHaveTextContent('verlässt du Alte Organisation');
+        expect(confirmation).toHaveTextContent('Neue Organisation');
+        expect(fetchMock).not.toHaveBeenCalledWith('/api/management/orgs/org-alt', expect.anything());
+        expect(vi.mocked(apiMutate)).not.toHaveBeenCalled();
+    });
+
     it('opens the privacy policy with opener isolation', async () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
             org_name: 'Sicherheitsorganisation',

@@ -107,19 +107,45 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $this->assertSame($createdAt, $fresh->nutzungseinlage_beleg_created_at?->toIso8601String());
     }
 
-    public function test_a_business_asset_keeps_its_existing_afa_booking(): void
+    /**
+     * #396 (Option (b)): die betriebliche 31.12.-AfA entsteht ausschließlich
+     * in der Abschlussvorbereitung; der manuelle Endpunkt lehnt sie mit
+     * deutscher 422 ab — diese Ablehnung ist in
+     * EaAssetDepreciationBookingTest::test_a_manual_business_booking_is_rejected_before_and_after_the_preparation
+     * vollständig abgedeckt, hier nur für dieses 50-%-Betriebsgut als
+     * Vorbedingung der Vorbereitung festgehalten.
+     */
+    public function test_a_business_asset_books_its_afa_only_via_the_closing_preparation(): void
     {
         $token = $this->tokenFor();
         $asset = $this->createAsset($token, 'Betriebsgut-Regression', 50, 100000, '2026-01-01', 'business');
 
-        $response = $this->withHeaders($this->bearer($token))->postJson($this->bookUrl($asset), ['year' => 2026]);
-        $response->assertCreated()
-            ->assertJsonPath('entry.amount_cents', 10000)
-            ->assertJsonPath('entry.receipt_no', 'AV-'.$asset->id.'-2026')
-            ->assertJsonMissingPath('nutzungseinlage_beleg');
+        $this->withHeaders($this->bearer($token))->postJson($this->bookUrl($asset), ['year' => 2026])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Die betriebliche AfA wird ausschließlich in der Abschlussvorbereitung gebucht. Ein manueller Buchungsweg besteht nicht.');
+        $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->count());
 
+        $this->assertSame(1, $this->prepare(2026)['afa']);
+
+        $entry = EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->firstOrFail();
+        $this->assertSame(10000, (int) $entry->amount_cents);
+        $this->assertSame(10000, (int) $entry->business_amount_cents);
+        $this->assertSame('AV-'.$asset->id.'-2026', $entry->receipt_no);
+        $this->assertSame(2026, (int) $entry->year);
+        $this->assertSame(12, (int) $entry->month);
+        $this->assertSame(31, (int) $entry->day);
+
+        $plan = $this->planRow($asset, 2026);
+        $this->assertSame((int) $entry->id, (int) $plan->ea_entry_id);
+        $this->assertSame('booked', $plan->status);
+        $this->assertNull($plan->nutzungseinlage_beleg_no);
+        $this->assertSame(1, EaAuditLog::where('action', 'booked_depreciation')->count());
+
+        // Zweite Vorbereitung: kein Duplikat, kein zweiter Audit-Eintrag.
+        $this->assertSame(0, $this->prepare(2026)['afa']);
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->count());
-        $this->assertNull($this->planRow($asset, 2026)->nutzungseinlage_beleg_no);
+        $this->assertSame(1, EaAuditLog::where('action', 'booked_depreciation')->count());
+        $this->assertSame((int) $entry->id, (int) $this->planRow($asset, 2026)->ea_entry_id);
     }
 
     public function test_a_group_member_books_exactly_one_group_entry_and_locks_the_group(): void

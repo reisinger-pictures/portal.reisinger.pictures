@@ -9,6 +9,7 @@ use App\Services\ModelFileStore;
 use App\Services\ModelProfileContactService;
 use App\Services\ModelProfileEraser;
 use App\Support\BrandRegistry;
+use App\Support\IdentityDocumentRules;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +69,7 @@ class CustomerController extends Controller
     public function uploadIdentityDocument(Request $request, $id, ModelFileStore $fileStore)
     {
         $request->validate([
-            'document' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:10240',
+            'document' => 'required|file|mimes:'.IdentityDocumentRules::MIMES.'|max:'.IdentityDocumentRules::MAX_KILOBYTES,
         ]);
 
         // Brand isolation: the row must belong to the active brand.

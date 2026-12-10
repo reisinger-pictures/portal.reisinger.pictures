@@ -4,13 +4,15 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { browserAuthHeaders, browserAuthHeadersFromRequest } from '../../helpers/BrowserAuthHeaders';
 
 /**
- * Issue #345: the staff dialog for invalidating a signer's identity document.
+ * Issue #345 / VT-10: the staff dialog for invalidating a signer's identity
+ * document.
  *
- * The backend gate is covered by `ContractIdentityInvalidationTest`; this spec
- * pins the German UI contract without OCR: a signer without a verified
- * document makes the server answer with its verbatim 422, and the dialog must
- * show that error instead of a success state. It runs in CI only (the portal
- * E2E suites do not run on this host).
+ * The backend gate and the dialog's mandatory-reason validation are covered
+ * by `ContractIdentityInvalidationTest` and the Vitest dialog suite; this
+ * spec pins the VT-10 UI prevention: a signer without a verified document
+ * gets an honest explanation instead of a button that could only fail with
+ * the server's 422. It runs in CI only (the portal E2E suites do not run on
+ * this host).
  */
 test.describe('Contract identity invalidation dialog', () => {
     let helper: E2ESessionHelper;
@@ -27,7 +29,7 @@ test.describe('Contract identity invalidation dialog', () => {
         if (helper) await helper.teardown();
     });
 
-    test('mandatory reason and German server error are shown verbatim', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
+    test('without a valid document the UI explains instead of offering invalidation (VT-10)', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
         await auth.login(testUser.email, testUser.password);
 
@@ -70,29 +72,12 @@ test.describe('Contract identity invalidation dialog', () => {
         await expect(main.getByText('Anna Model')).toBeVisible({ timeout: 20000 });
         await expect(main.getByTestId('identity-status')).toHaveText('Kein gültiger Nachweis');
 
-        await main.getByTestId('identity-invalidate-button').click();
-        const dialog = main.getByRole('dialog', { name: 'Ausweis für ungültig erklären' });
-        await expect(dialog).toBeVisible();
-        await expect(dialog).toContainText('denselben persönlichen Link');
-        await expect(dialog).toContainText('48 Stunden');
-
-        // Mandatory reason is enforced before any request.
-        await dialog.getByTestId('identity-invalidation-confirm').click();
-        await expect(dialog.getByTestId('identity-invalidation-error')).toHaveText('Bitte wählen Sie einen Grund aus.');
-
-        await dialog.getByTestId('identity-invalidation-reason').selectOption('document_incorrect');
-        await dialog.getByTestId('identity-invalidation-text').fill('kurz');
-        await dialog.getByTestId('identity-invalidation-confirm').click();
-        await expect(dialog.getByTestId('identity-invalidation-error')).toHaveText('Die Begründung muss mindestens 10 Zeichen lang sein.');
-
-        // The server remains authoritative: without a verified document the
-        // invalidation is refused with its German 422, shown verbatim.
-        await dialog.getByTestId('identity-invalidation-text').fill('Der Name auf dem Ausweis ist nicht lesbar.');
-        await dialog.getByTestId('identity-invalidation-confirm').click();
-        await expect(dialog.getByTestId('identity-invalidation-error')).toHaveText('Für diesen Unterzeichner liegt kein gültiges Ausweisdokument vor.');
-
-        await dialog.getByRole('button', { name: 'Abbrechen' }).click();
-        await expect(dialog).not.toBeVisible();
+        // VT-10: no verified document → no offer. The explanation replaces
+        // the button; the server stays authoritative for race cases (Vitest
+        // pins the dialog, its validation and the verbatim server error).
+        await expect(main.getByTestId('identity-invalidate-unavailable')).toHaveText('Kein gültiges Ausweisdokument vorhanden');
+        await expect(main.getByTestId('identity-invalidate-button')).toHaveCount(0);
+        await expect(main.getByRole('dialog')).toHaveCount(0);
         await expect(main.getByTestId('identity-status')).toHaveText('Kein gültiger Nachweis');
     });
 });

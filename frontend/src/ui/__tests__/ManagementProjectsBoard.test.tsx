@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import userEvent from '@testing-library/user-event';
 import ManagementProjectsBoard from '../management/ManagementProjectsBoard';
@@ -16,8 +16,17 @@ vi.mock('../components/UIContext', () => ({
     useUI: vi.fn(),
 }));
 
+const { projectPdfFileUploadMock } = vi.hoisted(() => ({ projectPdfFileUploadMock: vi.fn() }));
+
 vi.mock('../../logic/useProjectPdfDrop', () => ({
-    useProjectPdfDrop: () => ({ isDragging: false, isExtracting: false, handleDragOver: vi.fn(), handleDragLeave: vi.fn(), handleDrop: vi.fn() }),
+    useProjectPdfDrop: () => ({
+        isDragging: false,
+        isExtracting: false,
+        handleDragOver: vi.fn(),
+        handleDragLeave: vi.fn(),
+        handleDrop: vi.fn(),
+        handleFileUpload: projectPdfFileUploadMock,
+    }),
 }));
 
 vi.mock('../components/KanbanBoard', () => ({
@@ -117,6 +126,22 @@ describe('ManagementProjectsBoard', () => {
     it('renders a handoff button for super admins when the project is not linked', () => {
         renderWithProviders(<ManagementProjectsBoard />);
         expect(screen.getByText('In Bildbearbeitung übernehmen')).toBeInTheDocument();
+    });
+
+    // #400: der Angebots-Drop braucht einen sichtbaren, beschrifteten
+    // Einstieg (44 px) — er füttert dieselbe Extraktion wie der Drop.
+    it('offers a visible 44px offer-PDF button that feeds the picker handler into the extraction', () => {
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        const button = screen.getByTestId('projects-board-offer-upload');
+        expect(button).toBeVisible();
+        expect(button).toHaveTextContent('Angebot importieren (.pdf)');
+        expect(button.className).toContain('min-h-11');
+
+        const file = new File(['%PDF-1.4'], 'angebot.pdf', {type: 'application/pdf'});
+        fireEvent.change(screen.getByTestId('projects-board-offer-file'), {target: {files: [file]}});
+
+        expect(projectPdfFileUploadMock).toHaveBeenCalledTimes(1);
     });
 
     it('renders the Übernommen badge when other_track_status is set', () => {

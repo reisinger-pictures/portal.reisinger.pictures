@@ -89,6 +89,48 @@ final class EaNumberSequenceService
         });
     }
 
+    /**
+     * RE-10: kanonische manuelle Rechnungsnummer `R-<Jahr>-<Ziffern>` zerlegen.
+     *
+     * Nur diese Form gehört zum `r`-Kreis; jede andere (z. B. eine freie
+     * eigene Nummer) liefert `null` und wird nicht über den Zähler geführt.
+     * Die Ziffernfolge ist auf 9 Stellen begrenzt (vgl. den Floor in
+     * `EaInvoicePreparationService`), damit ein Cast nie überläuft.
+     *
+     * @return array{year: int, value: int}|null
+     */
+    public static function parseManualInvoiceNumber(string $invoiceNumber): ?array
+    {
+        if (! preg_match('/\AR-(\d{4})-(\d{1,9})\z/', $invoiceNumber, $matches)) {
+            return null;
+        }
+
+        return ['year' => (int) $matches[1], 'value' => (int) $matches[2]];
+    }
+
+    /**
+     * RE-10: eine gedruckte `R-`-Nummer verbindlich machen.
+     *
+     * Hebt den Kreis `r` auf den Zahlenwert der Nummer an (`raiseTo`) und
+     * sperrt dabei die Zählerzeile: Aufrufer, die diese Reservierung in
+     * ihrer eigenen Transaktion ausführen, serialisieren damit gegen die
+     * Abschlussvorbereitung (`next()` desselben Kreises) und gegen jede
+     * zweite Erzeugung derselben Nummer. Danach kann `peek()` die
+     * gedruckte Nummer nie wieder vorschlagen. Freie Nummern außerhalb
+     * des `R-`-Formats sind hier ein No-Op — ihre Eindeutigkeit trägt
+     * allein die Reservierungszeile des Aufrufers.
+     */
+    public function reserveManualInvoiceNumber(string $brand, string $invoiceNumber): void
+    {
+        $parsed = self::parseManualInvoiceNumber($invoiceNumber);
+
+        if ($parsed === null) {
+            return;
+        }
+
+        $this->raiseTo($brand, 'r', $parsed['year'], $parsed['value']);
+    }
+
     /** Nullgefüllte Nummer; größere Werte wachsen über die Stellenzahl hinaus. */
     public static function format(int $number, int $digits = 3): string
     {

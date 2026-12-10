@@ -280,6 +280,41 @@ describe('EaAnalyticsMatricesPanel', () => {
         expect(saveEaPaymentOpeningBalances).not.toHaveBeenCalled();
     });
 
+    // AW-10: the matrix abbreviations are explained in German next to the tables.
+    it('explains BE-ART/BA-ART/ZA, the Herkunft codes and the ZA cell in German (AW-10)', () => {
+        renderPanel();
+
+        expect(screen.getByText(/BE-ART ist die Einnahmenmatrix nach Art/)).toBeVisible();
+        expect(screen.getByText(/A Ausgabenjournal, AV Anlagenverzeichnis, WEB Wareneingang und FR Reisekosten/)).toBeVisible();
+        expect(screen.getByText(/SE\/SA\/K = Soll-Einnahmen/)).toBeVisible();
+        expect(screen.getAllByRole('columnheader', {name: 'Anteil an der Summe'})).toHaveLength(2);
+    });
+
+    // AW-16: with an empty total there is no basis for a share — dash, not 0 %/100 %.
+    it('shows a dash instead of 0,0 %/100,0 % when the matrix total is empty (AW-16)', () => {
+        const zeroIncome: EaTypeMatrixExtended = {
+            ...incomeMatrix,
+            types: [{type: 'Leerart', months: {}, total_cents: 0}],
+            month_totals: {},
+            total_cents: 0,
+        };
+        const zeroExpense: EaTypeMatrixExtended = {
+            ...expenseMatrix,
+            types: [{type: 'Leerart A', months: {}, total_cents: 0}],
+            month_totals: {},
+            total_cents: 0,
+        };
+        vi.mocked(useEaIncomeTypeAnalytics).mockReturnValue(swrResult(zeroIncome));
+        vi.mocked(useEaExpenseTypeAnalytics).mockReturnValue(swrResult(zeroExpense));
+        vi.mocked(useEaPaymentReconciliation).mockReturnValue(swrResult(paymentData));
+        vi.mocked(usePermissions).mockReturnValue(permissions(true));
+        renderWithProviders(<EaAnalyticsMatricesPanel year={2026}/>);
+
+        expect(screen.getByText('Leerart')).toBeVisible();
+        expect(screen.queryByText('0,0 %')).not.toBeInTheDocument();
+        expect(screen.queryByText('100,0 %')).not.toBeInTheDocument();
+    });
+
     it('shows a save error when the write fails', async () => {
         const user = userEvent.setup();
         vi.mocked(saveEaPaymentOpeningBalances).mockRejectedValueOnce(new Error('netzwerk'));

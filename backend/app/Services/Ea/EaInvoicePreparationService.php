@@ -7,6 +7,7 @@ namespace App\Services\Ea;
 use App\Ea\Reference\EaYear;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
+use App\Models\ManualInvoiceNumberReservation;
 use App\Models\User;
 use App\Support\BrandRegistry;
 use App\Support\PersistedMoney;
@@ -52,7 +53,11 @@ class EaInvoicePreparationService
     {
         $brand = BrandRegistry::currentId();
         $floor = $this->invoiceNumberFloor($brand, $year);
-        $number = $this->sequences->peek($brand, self::CIRCLE, $year, $floor);
+        // `peek()` nutzt den Floor nur ohne Zählerzeile; ein höherer
+        // Altbestand darf die Vorschau nie auf eine belegte Nummer
+        // zurückfallen lassen (RE-10: gedruckte manuelle Nummern haben
+        // die Zeile bereits angehoben, Vorbereitungen ggf. noch nicht).
+        $number = max($this->sequences->peek($brand, self::CIRCLE, $year, $floor), $floor + 1);
 
         return $this->formatNumber($year, $number);
     }
@@ -118,6 +123,14 @@ class EaInvoicePreparationService
             ->where('brand', $brand)
             ->where('invoice_number', 'like', 'R-'.$year.'-%')
             ->pluck('invoice_number');
+
+        // RE-10: gedruckte manuelle Rechnungen haben den Zähler bereits
+        // angehoben; ihre Nummern gehören trotzdem in den Floor, damit
+        // die Vorschau eine reservierte Nummer nie erneut anbietet.
+        $reserved = ManualInvoiceNumberReservation::where('brand', $brand)
+            ->where('invoice_number', 'like', 'R-'.$year.'-%')
+            ->pluck('invoice_number');
+        $numbers = $numbers->concat($reserved);
 
         $floor = 0;
         foreach ($numbers as $number) {

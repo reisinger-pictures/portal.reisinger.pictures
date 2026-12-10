@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaSignature;
+use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaMonthCompletenessService;
 use App\Support\BrandRegistry;
 use Closure;
@@ -25,7 +26,10 @@ use InvalidArgumentException;
  */
 class EaSignatureController extends Controller
 {
-    public function __construct(private readonly EaMonthCompletenessService $completeness) {}
+    public function __construct(
+        private readonly EaMonthCompletenessService $completeness,
+        private readonly EaClosingPreparationService $closingPreparation,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -81,6 +85,21 @@ class EaSignatureController extends Controller
                 'error' => sprintf('Unvollständige Beleglage: %d Beleg(e) ohne Dokument.', $count),
                 'missing_receipts' => $missing,
                 'count' => $count,
+            ], 422);
+        }
+
+        // #392-F3: ein signierter Dezember sperrt die Abschlussvorbereitung
+        // für immer — eine noch ungebuchte betriebliche AfA muss vorher
+        // über die Vorbereitung gebucht sein, nicht still fehlen.
+        if ($month === 12 && $this->closingPreparation->hasPendingBusinessDepreciation($year)) {
+            return response()->json([
+                'message' => sprintf(
+                    'Der Monat %02d/%d ist unvollständig: Die betriebliche AfA ist noch nicht gebucht. Bitte bereiten Sie den Abschluss vor, bevor Sie den Dezember signieren.',
+                    $month,
+                    $year,
+                ),
+                'error' => 'Unvollständige AfA-Buchung: Die betriebliche AfA des Jahres ist noch nicht gebucht.',
+                'pending_afa' => true,
             ], 422);
         }
 
@@ -295,6 +314,14 @@ class EaSignatureController extends Controller
                     'missing_receipts' => $missing,
                     'count' => count($missing),
                 ];
+
+                continue;
+            }
+
+            // #392-F3: wie im Einzel-Gate — ohne gebuchte Dezember-AfA wird
+            // der Dezember nicht still mit-signiert.
+            if ($month === 12 && $this->closingPreparation->hasPendingBusinessDepreciation($year)) {
+                $rows[] = ['month' => $month, 'action' => 'skip', 'reason' => 'pending_afa'];
 
                 continue;
             }

@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePdfExtraction } from '../usePdfExtraction';
 
+const {showToastMock} = vi.hoisted(() => ({showToastMock: vi.fn()}));
+
 vi.mock('../../ui/components/UIContext', () => ({
     useUI: vi.fn(() => ({
-        showToast: vi.fn(),
+        showToast: showToastMock,
     })),
 }));
 
@@ -267,6 +269,60 @@ describe('usePdfExtraction', () => {
         });
 
         expect(changeEvent.target.value).toBe('');
+    });
+
+    // #399/R6: `summary` is the explicit mapping for surfaces that only use
+    // the customer fields — items/discounts are empty by contract there.
+    it('summary mapping returns empty items/discounts explicitly', async () => {
+        const onDataExtracted = vi.fn();
+        mockFetch(mockApiResponse);
+
+        const {result} = renderHook(() => usePdfExtraction(onDataExtracted, {mapping: 'summary'}));
+        await act(async () => {
+            await result.current.processPdfFile(createMockFile());
+        });
+
+        expect(onDataExtracted).toHaveBeenCalledWith(expect.objectContaining({
+            customer_name: 'Max Mustermann',
+            items: [],
+            discounts: [],
+        }));
+    });
+
+    // #399/R7: the picker path is guarded before any request.
+    it('rejects a non-pdf picker file without fetching', async () => {
+        const onDataExtracted = vi.fn();
+        const mockFetch = vi.fn();
+        vi.stubGlobal('fetch', mockFetch);
+        showToastMock.mockClear();
+
+        const {result} = renderHook(() => usePdfExtraction(onDataExtracted));
+        const file = new File(['txt'], 'note.txt', {type: 'text/plain'});
+        await act(async () => {
+            await result.current.handleFileUpload(createMockChangeEvent(file));
+        });
+
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(onDataExtracted).not.toHaveBeenCalled();
+        expect(showToastMock).toHaveBeenCalledWith('error', 'Bitte lade eine gültige PDF-Datei hoch.');
+    });
+
+    it('rejects an oversized pdf without fetching', async () => {
+        const onDataExtracted = vi.fn();
+        const mockFetch = vi.fn();
+        vi.stubGlobal('fetch', mockFetch);
+        showToastMock.mockClear();
+
+        const {result} = renderHook(() => usePdfExtraction(onDataExtracted));
+        const file = createMockFile();
+        Object.defineProperty(file, 'size', {value: 10 * 1024 * 1024 + 1});
+        await act(async () => {
+            await result.current.processPdfFile(file);
+        });
+
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(onDataExtracted).not.toHaveBeenCalled();
+        expect(showToastMock).toHaveBeenCalledWith('error', 'Die Datei ist zu groß. Maximal 10 MB erlaubt.');
     });
 
     it('processPdfFile throws error with data.message when res.ok is false', async () => {

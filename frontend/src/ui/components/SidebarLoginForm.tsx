@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../logic/useAuth';
 import PasswordInput from './PasswordInput';
 
@@ -26,10 +27,17 @@ export default function SidebarLoginForm() {
         setAuthError('');
         try {
             await login(data.email, data.password);
-        } catch {
-            setAuthError(t`Login fehlgeschlagen.`);
+        } catch (err: unknown) {
+            // useAuth already maps the backend message (401/403/throttle) onto
+            // `err.message`; keep that distinction instead of collapsing every
+            // failure into one generic sentence.
+            setAuthError(err instanceof Error && err.message ? err.message : t`Login fehlgeschlagen.`);
         }
     };
+
+    const emailErrorId = 'sidebar-login-email-error';
+    const passwordErrorId = 'sidebar-login-password-error';
+    const authErrorId = 'sidebar-login-auth-error';
 
     return (
         <div className="p-6 border-b border-base-300 bg-base-100">
@@ -39,16 +47,20 @@ export default function SidebarLoginForm() {
                     <label className="label py-1" htmlFor="sidebar-login-email">
                         <span className="label-text text-sm font-bold"><Trans>E-Mail Adresse</Trans></span>
                     </label>
-                    <input id="sidebar-login-email" type="email" required placeholder={t`E-Mail Adresse`} {...register('email')} className={`input input-bordered w-full ${errors.email ? 'input-error' : ''}`}/>
-                    {errors.email && <p className="text-sm text-error mt-1">{errors.email.message}</p>}
+                    <input id="sidebar-login-email" type="email" required autoComplete="username" placeholder={t`E-Mail Adresse`} {...register('email')} aria-invalid={errors.email ? true : undefined} aria-describedby={errors.email ? emailErrorId : undefined} className={`input input-bordered w-full ${errors.email ? 'input-error' : ''}`}/>
+                    {errors.email && <p id={emailErrorId} role="alert" className="text-sm text-error mt-1">{errors.email.message}</p>}
                 </div>
                 <div className="form-control">
-                    <label className="label py-1" htmlFor="sidebar-login-password">
-                        <span className="label-text text-sm font-bold"><Trans>Passwort</Trans></span>
-                    </label>
-                    <PasswordInput id="sidebar-login-password" required placeholder={t`Passwort`} resetKey={submitCount} {...register('password')} className={`w-full ${errors.password ? 'input-error' : ''}`}/>
+                    <div className="flex items-center justify-between gap-2">
+                        <label className="label py-1" htmlFor="sidebar-login-password">
+                            <span className="label-text text-sm font-bold"><Trans>Passwort</Trans></span>
+                        </label>
+                        <Link to="/passwort-vergessen" className="link link-primary inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold"><Trans>Passwort vergessen?</Trans></Link>
+                    </div>
+                    <PasswordInput id="sidebar-login-password" required autoComplete="current-password" placeholder={t`Passwort`} resetKey={submitCount} {...register('password')} aria-invalid={errors.password ? true : undefined} aria-describedby={errors.password ? passwordErrorId : authError ? authErrorId : undefined} className={`w-full ${errors.password ? 'input-error' : ''}`}/>
+                    {errors.password && <p id={passwordErrorId} role="alert" className="text-sm text-error mt-1">{errors.password.message}</p>}
                 </div>
-                {authError && <p className="text-sm text-error font-semibold leading-tight">{authError}</p>}
+                {authError && <p id={authErrorId} role="alert" className="text-sm text-error font-semibold leading-tight">{authError}</p>}
                 <button type="submit" className="btn btn-primary w-full mt-2" disabled={isSubmitting}>
                     {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Login</Trans>}
                 </button>

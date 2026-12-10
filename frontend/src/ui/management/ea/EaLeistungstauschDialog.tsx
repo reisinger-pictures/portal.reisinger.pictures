@@ -13,7 +13,9 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
+import { firstServerValidationError, localTodayIsoDate } from '../../../logic/eaInputGuards';
 import { createPreviewUrl, revokePreviewUrl } from '../../../logic/useEaDocumentIntake';
 import { suggestReceiptNo } from './receiptSuggestion';
 import EaDialogHeader from './EaDialogHeader';
@@ -48,6 +50,19 @@ const amountCentsOrNull = (value: string): number | null => {
     if (!Number.isFinite(amount)) return null;
     const cents = Math.round(amount * 100);
     return Number.isFinite(cents) ? cents : null;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** #404: die deutsche Servermeldung (422) unverändert zeigen, Feldmeldung zuerst. */
+const readServerError = (cause: unknown, fallback: string): string => {
+    const fieldError = firstServerValidationError(cause);
+    if (fieldError !== null) return fieldError;
+    const info = isRecord(cause) && 'info' in cause ? cause.info : null;
+    if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
+    if (isRecord(info) && typeof info.message === 'string' && info.message.length > 0) return info.message;
+    return fallback;
 };
 
 const isBusinessShare = (value: string): boolean => {
@@ -148,7 +163,6 @@ export default function EaLeistungstauschDialog({
         if (receiptSelection !== null) revokePreviewUrl(receiptSelection.previewUrl);
         onClose();
     };
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: close});
     const leistungstauschSchema = createEaLeistungstauschSchema();
     const incomeKinds = reference?.income_kinds ?? [];
     const expenseKinds = reference?.expense_kinds ?? [];
@@ -161,7 +175,7 @@ export default function EaLeistungstauschDialog({
         ? selectedMonth
         : DEFAULT_MONTH;
 
-    const {register, control, setValue, getValues, handleSubmit, formState: {errors, isValid}} =
+    const {register, control, setValue, getValues, handleSubmit, formState: {errors, isValid, isDirty}} =
         useForm<EaLeistungstauschFormValues>({
             resolver: zodResolver(leistungstauschSchema),
             defaultValues: {
@@ -180,6 +194,11 @@ export default function EaLeistungstauschDialog({
             },
             mode: 'onChange',
         });
+
+    // #393-LOW5: Schließen über den bestehenden `close`-Wrapper, aber erst
+    // nach Rückfrage bei ungespeicherten Eingaben (Formular oder Beleg).
+    const requestClose = useGuardedClose(close, isDirty || receiptSelection !== null);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
 
     const sameAmounts = useWatch({control, name: 'sameAmounts'}) !== false;
     const incomeTypeValue = useWatch({control, name: 'incomeType'}) ?? '';
@@ -277,8 +296,11 @@ export default function EaLeistungstauschDialog({
             await createEaLeistungstausch(payload);
             onCreated();
             onClose();
-        } catch {
-            setSaveError(t`Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten.`);
+        } catch (cause) {
+            setSaveError(readServerError(
+                cause,
+                t`Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten.`,
+            ));
         } finally {
             setIsSaving(false);
         }
@@ -293,7 +315,7 @@ export default function EaLeistungstauschDialog({
                     titleId="ea-leistungstausch-dialog-title"
                     title={<Trans>Neuer Leistungstausch</Trans>}
                     intro={<Trans>Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer.</Trans>}
-                    onClose={close}
+                    onClose={requestClose}
                 />
 
                 {/* Error texts sit outside the <label> so the accessible name of
@@ -315,7 +337,7 @@ export default function EaLeistungstauschDialog({
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Datum</Trans></span>
-                            <input type="date" className="input input-bordered" {...dateField}
+                            <input type="date" className="input input-bordered" max={localTodayIsoDate()} {...dateField}
                                 onChange={(event) => {
                                     void dateField.onChange(event);
                                     changeDate(event.target.value);
@@ -466,7 +488,7 @@ export default function EaLeistungstauschDialog({
                 )}
 
                 <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-outline" onClick={close}><Trans>Abbrechen</Trans></button>
+                    <button type="button" className="btn btn-outline" onClick={requestClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={!isValid || isSaving}>
                         <Trans>Leistungstausch speichern</Trans>

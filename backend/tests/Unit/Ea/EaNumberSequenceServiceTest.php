@@ -125,6 +125,37 @@ final class EaNumberSequenceServiceTest extends TestCase
         ]);
     }
 
+    public function test_parse_manual_invoice_number_only_accepts_the_r_format(): void
+    {
+        $this->assertSame(['year' => 2026, 'value' => 7], EaNumberSequenceService::parseManualInvoiceNumber('R-2026-0007'));
+        $this->assertSame(['year' => 2026, 'value' => 347], EaNumberSequenceService::parseManualInvoiceNumber('R-2026-347'));
+
+        $this->assertNull(EaNumberSequenceService::parseManualInvoiceNumber('RE-4711'));
+        $this->assertNull(EaNumberSequenceService::parseManualInvoiceNumber('R-2026-'));
+        $this->assertNull(EaNumberSequenceService::parseManualInvoiceNumber('R-2026-abc'));
+        $this->assertNull(EaNumberSequenceService::parseManualInvoiceNumber('R-26-0007'));
+        $this->assertNull(EaNumberSequenceService::parseManualInvoiceNumber('r-2026-0007'));
+        $this->assertNull(EaNumberSequenceService::parseManualInvoiceNumber('R-2026-'.str_repeat('9', 10)));
+    }
+
+    public function test_reserve_manual_invoice_number_raises_the_r_circle_only(): void
+    {
+        // RE-10: die gedruckte Nummer hebt den Kreis an, damit `peek`
+        // sie nie wieder vorschlägt; die Vorschau selbst bleibt lesend.
+        $this->service->reserveManualInvoiceNumber(self::BRAND, 'R-2026-0007');
+
+        $this->assertSame(8, $this->service->peek(self::BRAND, 'r', self::YEAR));
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => self::BRAND, 'circle' => 'r', 'year' => self::YEAR, 'current_value' => 7,
+        ]);
+
+        // Freie Nummer außerhalb des `R-`Formats: kein Zählerkontakt.
+        $this->service->reserveManualInvoiceNumber(self::BRAND, 'RE-4711');
+        $this->assertSame(1, $this->service->peek(self::BRAND, 'eb', self::YEAR));
+        $this->assertSame(1, EaNumberSequence::where('brand', self::BRAND)
+            ->where('circle', 'r')->where('year', self::YEAR)->count());
+    }
+
     public function test_floor_does_not_affect_other_circles_years_or_brands(): void
     {
         $this->assertSame(348, $this->service->next(self::BRAND, 'r', self::YEAR, 347));

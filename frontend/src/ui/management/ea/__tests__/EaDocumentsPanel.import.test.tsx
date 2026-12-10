@@ -119,6 +119,37 @@ describe('EaDocumentsPanel CSV import', () => {
         expect(screen.getByRole('alert')).toHaveTextContent(/Der CSV-Import ist fehlgeschlagen/);
     });
 
+    // BV-15: the server's German reason (Laravel `info.errors`) must reach
+    // the user instead of the generic fallback sentence.
+    it('zeigt die deutschen Feldfehler des Servers aus info.errors', async () => {
+        vi.mocked(importEaEntries).mockRejectedValue(Object.assign(new Error('422'), {
+            status: 422,
+            info: {errors: {file: ['Die CSV-Datei enthält keine gültigen Buchungszeilen.']}},
+        }));
+        renderPanel();
+
+        await importFile();
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Die CSV-Datei enthält keine gültigen Buchungszeilen.');
+        expect(screen.getByRole('alert')).not.toHaveTextContent('Der CSV-Import ist fehlgeschlagen');
+    });
+
+    // BV-01: the CSV import stays single-file — extra dropped files are named.
+    it('benennt bei einem Mehrfach-Drop die nicht verarbeitete CSV-Datei', () => {
+        renderPanel();
+
+        fireEvent.drop(screen.getByTestId('ea-csv-upload-dropzone'), {
+            dataTransfer: {files: [
+                new File(['a'], 'erste.csv', {type: 'text/csv'}),
+                new File(['b'], 'zweite.csv', {type: 'text/csv'}),
+            ]},
+        });
+
+        expect(screen.getByText('erste.csv')).toBeVisible();
+        expect(screen.getByTestId('ea-csv-upload-ignored-files'))
+            .toHaveTextContent('Nicht verarbeitet: zweite.csv');
+    });
+
     it('lists row-level errors returned by the import', async () => {
         vi.mocked(importEaEntries).mockResolvedValue({
             created: 0,

@@ -1,12 +1,10 @@
 import {useRef, useState, type DragEvent} from 'react';
 import {t} from '@lingui/core/macro';
 import {useDocumentDrop} from './useDocumentDrop';
-import {EA_DOCUMENT_MAX_BYTES} from './useEaDocumentIntake';
+import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES} from './eaUpload';
 
-/** #308: exactly the types the native picker and the inner drop zones accept. */
-export const EA_FULLPAGE_DROP_ACCEPT = [
-    'application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg',
-] as const;
+/** #308/#399-R3: exactly the types the native picker and the inner drop zones accept. */
+export const EA_FULLPAGE_DROP_ACCEPT = EA_DOCUMENT_ACCEPT;
 
 export const isDropInsideDialog = (target: EventTarget | null): boolean =>
     target instanceof Element && target.closest('[role="dialog"]') !== null;

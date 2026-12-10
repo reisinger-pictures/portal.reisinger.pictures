@@ -340,6 +340,46 @@ describe('ManagementEaView', () => {
         expect(screen.getByRole('link', {name: 'Zurück zum Portal'})).toHaveAttribute('href', '/');
     });
 
+    // #400: der ganzseitige Drop braucht einen sichtbaren Einstieg im Kopf —
+    // beschriftet, 44 px, und startet über denselben Intake wie der Drop.
+    it('bietet im Kopf einen 44-px-Button, der über den Picker denselben Intake startet (#400)', async () => {
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview',
+            filename: 'beleg.png',
+            mime: 'image/png',
+            size: 4,
+            booking_source: null,
+            suggestions: null,
+        } as never);
+        renderView('/steuern?bereich=steuer');
+
+        const button = screen.getByTestId('ea-header-upload-button');
+        expect(button).toBeVisible();
+        expect(button).toHaveTextContent('Beleg hochladen');
+        expect(button.className).toContain('min-h-11');
+        // Der Kopf-Einstieg liegt außerhalb von <main>; die Datei wird auch
+        // auf einem fremden Tab eingestuft (gleicher Pfad wie der Fullpage-Drop).
+        expect(main().queryByTestId('ea-header-upload-button')).not.toBeInTheDocument();
+
+        const file = new File(['png'], 'kopf-beleg.png', {type: 'image/png'});
+        fireEvent.change(screen.getByTestId('ea-header-file-input'), {target: {files: [file]}});
+
+        await waitFor(() => expect(classifyEaIntakeFile).toHaveBeenCalledWith(file));
+    });
+
+    it('weist eine unzulässige Datei am Kopf-Picker ohne Klassifikation ab (#400)', async () => {
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockClear();
+        renderView('/steuern?bereich=steuer');
+
+        const file = new File(['txt'], 'notizen.txt', {type: 'text/plain'});
+        fireEvent.change(screen.getByTestId('ea-header-file-input'), {target: {files: [file]}});
+
+        expect(await screen.findByText('Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.')).toBeInTheDocument();
+        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
+    });
+
     it('does not render a year-warning banner while the selected year has pinned rules (EUE-002/003)', () => {
         mockHooks();
 
@@ -1352,10 +1392,9 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () =>
         expect(sign).toHaveTextContent('Monat signieren');
         expect(view.queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
 
-        const all = view.getByRole('link', {name: 'Alles als ZIP herunterladen'});
-        expect(all).toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=5&scope=all');
+        // #392-F1: das Monats-ZIP ist ein Button (Vorbereitung vor Download).
+        const all = view.getByRole('button', {name: 'Alles als ZIP herunterladen'});
         expect(all).toHaveAttribute('title', expect.stringContaining('ZIP-Archiv'));
-        expect(all).not.toHaveAttribute('target');
     });
 
     it('bietet nach dem Abschluss mit signierter Fassung nur den Download-Link', () => {
@@ -1374,16 +1413,56 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () =>
         expect(view.getByTestId('ea-export-month-all')).toBeVisible();
     });
 
-    it('nimmt den gerade gewählten Monat in beide Export-URLs auf', () => {
+    it('nimmt den gerade gewählten Monat in beide Export-URLs auf', async () => {
         mockHooks();
         mockMonthState('closed', true);
+        vi.mocked(prepareEaClosing).mockResolvedValue({
+            prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0},
+            year: 2026, month: 11,
+        });
+        vi.mocked(apiDownload).mockResolvedValue({
+            blob: new Blob(['zip'], {type: 'application/zip'}),
+            filename: 'EA-Monat-2026-11.zip',
+        });
 
         renderView('/steuern?bereich=buchungen&jahr=2026&monat=11');
 
         expect(main().getByRole('link', {name: 'Signiertes PDF herunterladen'}))
             .toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=11&scope=signed');
-        expect(main().getByRole('link', {name: 'Alles als ZIP herunterladen'}))
-            .toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=11&scope=all');
+
+        // #392-F1: erst die Monatsvorbereitung, dann der ZIP-Download.
+        await userEvent.click(main().getByRole('button', {name: 'Alles als ZIP herunterladen'}));
+        await waitFor(() => expect(apiDownload).toHaveBeenCalledWith(
+            '/api/management/ea/export/month?year=2026&month=11&scope=all',
+            {accept: 'application/zip, application/octet-stream'},
+        ));
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 11);
+        expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(apiDownload).mock.invocationCallOrder[0]);
+    });
+
+    // #392-F1: schlägt die Monatsvorbereitung fehl, erscheint die deutsche
+    // Servermeldung am ZIP-Knopf und der Download unterbleibt (Spiegel zum
+    // Jahres-PDF-Fehlerfall in EaAnalyticsPanel.test.tsx).
+    it('zeigt die deutsche Sperre der Monatsvorbereitung am ZIP-Knopf und lädt nicht herunter', async () => {
+        mockHooks();
+        mockMonthState('open', false, false, 'initial');
+        vi.mocked(prepareEaClosing).mockRejectedValue(Object.assign(
+            new Error('Monat gesperrt.'),
+            {
+                status: 409,
+                info: {message: 'Der Monat 11/2026 ist signiert und kann nicht vorbereitet werden.'},
+            },
+        ));
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=11');
+        await userEvent.click(main().getByRole('button', {name: 'Alles als ZIP herunterladen'}));
+
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 11);
+        expect(await main().findByTestId('ea-export-month-all-error')).toHaveTextContent(
+            'Der Monat 11/2026 ist signiert und kann nicht vorbereitet werden.',
+        );
+        expect(apiDownload).not.toHaveBeenCalled();
     });
 
     it('bietet bei einem dirty Monat sowohl die historisch signierte PDF als auch die Berichtigung an (D-136)', () => {
@@ -1593,5 +1672,63 @@ describe('Reisekosten-Ziel aus dem Upload-Intake (#305)', () => {
         expect(main().getByTestId('ea-travel-intake-file')).toHaveTextContent('direkt-reisen.pdf');
         expect(uploadEaDocument).not.toHaveBeenCalled();
         expect(createEaEntry).not.toHaveBeenCalled();
+    });
+});
+
+describe('ManagementEaView Steuer-Tab und Rechnungskorrektur (AW-01/RE-05)', () => {
+    beforeEach(() => {
+        locationKeys.length = 0;
+    });
+
+    // AW-01: der Gewinn-Vorbehalt des ESt-Panels ist Mount-Zustand. Ohne
+    // `key={year}` (wie beim USt-Panel) behielt ein Jahreswechsel den Gewinn
+    // des Vorjahres, obwohl `defaultProfitCents` schon das neue Jahr trug.
+    it('zieht beim Jahreswechsel den Gewinn des neuen Jahres in die ESt (AW-01)', async () => {
+        mockHooks({activeYears: [2025, 2026], bookableYears: [2025, 2026]});
+        vi.mocked(useEaSummary).mockImplementation((year?: number) =>
+            swrResult<ReturnType<typeof useEaSummary>>({
+                ...summary,
+                year: year ?? 2026,
+                profit_cents: (year ?? 2026) === 2026 ? 85000 : 12345,
+            }));
+
+        renderView('/steuern?bereich=steuer&jahr=2026&monat=5');
+
+        expect(screen.getByLabelText('Gewinn (€)')).toHaveValue('850,00');
+
+        await userEvent.selectOptions(screen.getByRole('combobox', {name: 'Jahr'}), '2025');
+
+        expect(screen.getByLabelText('Gewinn (€)')).toHaveValue('123,45');
+    });
+
+    // RE-05: die Kappung braucht die Jahresbuchungen; ohne `entries` kennt
+    // der Dialog nur den Ursprungsbetrag und verweist auf den Server.
+    it('übergibt dem Korrektur-Dialog alle Jahresbuchungen zur Kappung (RE-05)', async () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({
+                id: 1, month: 5, direction: 'income',
+                amount_cents: 120000, business_amount_cents: 120000,
+                receipt_no: 'P-2026-0005-0001', correctable: true,
+            }),
+            monthCardEntry({
+                id: 2, month: 5, direction: 'expense',
+                amount_cents: -30000, business_amount_cents: -30000,
+                category: 'Rechnungskorrektur', receipt_no: 'P-2026-0005-0001',
+                external_id: 'invoice-correction:P-2026-0005-0001:30000:2026-5-4',
+            }),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        await userEvent.click(screen.getAllByRole('button', {name: 'Korrektur'})[0]);
+
+        const dialog = await screen.findByRole('dialog', {name: 'Rechnungskorrektur'});
+        expect(within(dialog).getByText('Bereits korrigiert')).toBeVisible();
+        expect(within(dialog).getByText(/300,00\s*€/)).toBeVisible();
+        expect(within(dialog).getByText('Noch möglich')).toBeVisible();
+        expect(within(dialog).getAllByText(/900,00\s*€/).length).toBeGreaterThanOrEqual(1);
+        expect(within(dialog).queryByText(/Bereits gebuchte Teilrückzahlungen werden vom Server/))
+            .not.toBeInTheDocument();
     });
 });

@@ -129,15 +129,46 @@ test.describe('Package Calculator Configuration (G2)', () => {
                 { message: 'Das Formular muss die geladenen Einstellungen zeigen, bevor es bearbeitet wird.' },
             ).toBe(String(before.calc_hourly_rate / 100));
 
+            // The flex (srp_*) money the endpoint currently serves, in cents.
+            // This spec pins only the unit of the saved payload below, so it
+            // re-enters the hydrated euro value instead of changing the shared
+            // row — the surrounding lock restores the calc_* values it changes.
+            const termsBeforeResponse = await page.request.get('/api/settings/license-terms');
+            expect(termsBeforeResponse.ok()).toBe(true);
+            const srpBefore = await termsBeforeResponse.json() as {
+                srp_base_price?: number;
+                srp_setup_fee?: number;
+                srp_privacy_fee?: number;
+                srp_extra_image_fee?: number;
+            };
+            if (srpBefore.srp_base_price === undefined) {
+                throw new Error(`srp_base_price missing from /api/settings/license-terms: ${JSON.stringify(srpBefore)}`);
+            }
+
             // Saved and read back inside the same critical section, so what the
             // form shows is what this test just wrote — no other worker can have
             // replaced the value in between. It asserts the save/read round trip.
             await field(cardBody, 'Stundensatz').fill('95');
             await field(cardBody, 'Outdoor-Bilder').fill('12');
             await field(cardBody, 'Reportage-Aufschlag').fill('25');
+            await field(cardBody, 'Basispreis').fill(String(srpBefore.srp_base_price / 100));
 
+            const saveRequest = page.waitForRequest(
+                request => request.url().includes('/api/management/settings/license-terms') && request.method() === 'PUT',
+            );
             await cardBody.getByRole('button', { name: 'Einstellungen anwenden' }).click();
             await new ToastHelper(page).expectToast('Kalkulator-Einstellungen gespeichert');
+
+            // The saved payload itself, in the endpoint's own unit: every srp_*
+            // money field must go out as the whole cents the form was hydrated
+            // with — never as the euro value the form edits (ES-01).
+            const savedPayload = (await saveRequest).postDataJSON() as Record<string, unknown>;
+            expect(savedPayload).toMatchObject({
+                srp_base_price: srpBefore.srp_base_price,
+                srp_setup_fee: srpBefore.srp_setup_fee,
+                srp_privacy_fee: srpBefore.srp_privacy_fee,
+                srp_extra_image_fee: srpBefore.srp_extra_image_fee,
+            });
 
             await expect(field(cardBody, 'Stundensatz')).toHaveValue('95');
             await expect(field(cardBody, 'Outdoor-Bilder')).toHaveValue('12');

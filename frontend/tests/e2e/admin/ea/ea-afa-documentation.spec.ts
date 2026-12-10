@@ -81,17 +81,20 @@ test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-1
             await expect(badge).toHaveAttribute('title', /AfA-Ausgabe gebucht/);
 
             // Der vorhandene Tooltip und der Kleinsatz bleiben erhalten.
-            // #384: der Beleg ist angelegt, seine Nummer folgt erst mit der
-            // Abschlussvorbereitung — das Status-Badge sagt genau das, statt
-            // einer leeren Nummer. Der dauerhafte #201-Hinweis ist das
-            // AfA-Badge oben („Ausgabe am 31.12.").
+            // #384/NE-01: der Beleg ist angelegt, seine Nummer folgt erst mit der
+            // Abschlussvorbereitung — die Status-Schaltfläche sagt genau das,
+            // statt einer leeren Nummer, und öffnet den Detaildialog. Der
+            // dauerhafte #201-Hinweis ist das AfA-Badge oben („Ausgabe am 31.12.").
             const row = panel.locator('article:visible')
                 .filter({hasText: privateName}).first();
             await expect(row).toBeVisible({timeout: 20_000});
-            await expect(row.getByTestId('ea-asset-status-badge'))
-                .toHaveAttribute('title', 'Die Belegnummer wird mit der Abschlussvorbereitung vergeben');
-            await expect(row.getByTestId('ea-asset-status-badge'))
-                .toHaveText('Nummer folgt mit der Abschlussvorbereitung');
+            const statusBadge = row.getByTestId('ea-asset-status-badge');
+            await expect(row.getByRole('button', {name: /Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/}))
+                .toBeVisible();
+            await expect(statusBadge)
+                .toHaveAttribute('title', /Nummer folgt mit der Abschlussvorbereitung/);
+            await expect(statusBadge)
+                .toContainText('Nummer folgt mit der Abschlussvorbereitung');
             // #377: die Einleitung nennt die Höhe der Nutzungseinlage und die
             // automatische Entstehung von Beleg und Buchung — keine manuelle Aktion.
             const directoryIntro = panel.getByText(/Die Höhe der Nutzungseinlage wird linear abgeschrieben/);

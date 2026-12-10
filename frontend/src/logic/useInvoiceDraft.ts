@@ -8,6 +8,7 @@ import {
     calculateEditorManualInvoiceSubtotal,
     serializeManualInvoiceLines,
 } from './contractPricing';
+import {firstServerValidationError, isFutureIsoDate} from './eaInputGuards';
 import {useEaNextInvoiceNumber} from './useEa';
 
 /**
@@ -33,6 +34,10 @@ function getApiErrorInfo(error: unknown): Record<string, unknown> | null {
 }
 
 function getInvoiceErrorMessage(error: unknown, fallback: string): string {
+    // #404: die deutsche Feldmeldung (422) unverändert zuerst — die
+    // generische `message` der Antwort würde sie verdecken.
+    const fieldError = firstServerValidationError(error);
+    if (fieldError !== null) return fieldError;
     const info = getApiErrorInfo(error);
     if (info) {
         if (typeof info.message === 'string' && info.message) return info.message;
@@ -74,9 +79,13 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     const [dueDateOption, setDueDateOption] = useState('0');
     const [serviceDateDirty, setServiceDateDirty] = useState(false);
 
+    // RE-10: für Rechnungen kein clientseitiger Zufallsstartwert mehr.
+    // Leer heißt: noch keine Server-Vorschau und keine eigene Nummer —
+    // das Feld behauptet dann auch keine Server-Nummer. Angebote behalten
+    // ihren `A-`-Vorschlag (kein `r`-Kreis, keine Reservierung).
     const [formData, setFormData] = useState<DocumentFormData>(() => ({
         type,
-        invoice_number: (isOffer ? 'A-' : 'R-') + new Date().getFullYear() + '-' + Math.floor(100 + Math.random() * 900),
+        invoice_number: isOffer ? ('A-' + new Date().getFullYear() + '-' + Math.floor(100 + Math.random() * 900)) : '',
         date: new Date().toISOString().split('T')[0],
         due_date: isOffer ? getOfferValidUntil() : getInvoiceDefaultDue(),
         service_date: isOffer ? '' : formatDateToDE(new Date().toISOString().split('T')[0]),
@@ -92,19 +101,27 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         terms_html: '',
     }));
     const [invoiceNumberDirty, setInvoiceNumberDirty] = useState(false);
+    // RE-10: die beim Generieren tatsächlich gedruckte Nummer. Sobald sie
+    // steht, ist die Nummer fest (kein „Vorschlag“ mehr) und das Feld
+    // nicht mehr editierbar.
+    const [reservedInvoiceNumber, setReservedInvoiceNumber] = useState<string | null>(null);
 
     // #292: Der SWR-Key folgt dem Jahr des Rechnungsdatums. Die Anfrage ist ein
-    // reiner Lesevorgang: sie reserviert keine Nummer. Der Hook läuft auch für
-    // Angebote (unbedingte Hook-Reihenfolge), sein Ergebnis wird dort ignoriert.
+    // reiner Lesevorgang: sie reserviert keine Nummer — reserviert wird
+    // erst beim Generieren (RE-10). Der Hook läuft auch für Angebote
+    // (unbedingte Hook-Reihenfolge), sein Ergebnis wird dort ignoriert.
     const dateYear = Number(formData.date.slice(0, 4));
     const invoiceYear = Number.isInteger(dateYear) && dateYear >= 1000 && dateYear <= 9999
         ? dateYear
         : new Date().getFullYear();
     const {data: numberPreview, error: numberPreviewError} = useEaNextInvoiceNumber(invoiceYear);
 
-    const suggestedNumber = !isOffer && !invoiceNumberDirty && !numberPreviewError
+    const suggestedNumber = !isOffer && !invoiceNumberDirty && !reservedInvoiceNumber && !numberPreviewError
         ? numberPreview?.invoice_number
         : undefined;
+    // RE-10: Vorschau fehlgeschlagen — das Feld zeigt dann keine
+    // erfundene Server-Nummer, sondern bleibt leer/eigene Eingabe.
+    const invoiceNumberPreviewFailed = !isOffer && !reservedInvoiceNumber && !!numberPreviewError;
     // Ableiten statt in den State zu schreiben: eine später eintreffende
     // Vorschau darf eine vom Nutzer eingegebene Nummer nie überschreiben.
     const effectiveFormData: DocumentFormData = suggestedNumber
@@ -123,6 +140,8 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     };
 
     const handleUpdateField = (field: string, value: string) => {
+        // RE-10: nach dem Generieren ist die Nummer fest reserviert.
+        if (field === 'invoice_number' && reservedInvoiceNumber) return;
         markDirty();
         if (field === 'invoice_number') setInvoiceNumberDirty(true);
         setFormData(p => {
@@ -219,8 +238,11 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
 
     const handleMultiUpdate = (updates: Record<string, string>) => {
         markDirty();
-        if ('invoice_number' in updates) setInvoiceNumberDirty(true);
-        setFormData(prev => ({...prev, ...updates}));
+        const nextUpdates = {...updates};
+        // RE-10: eine reservierte Nummer wird nie überschrieben.
+        if (reservedInvoiceNumber) delete nextUpdates.invoice_number;
+        if ('invoice_number' in nextUpdates) setInvoiceNumberDirty(true);
+        setFormData(prev => ({...prev, ...nextUpdates}));
     };
 
     const loadExtractedData = (data: {
@@ -259,25 +281,52 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     const handleDownload = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsGenerating(true);
+        const requestedNumber = effectiveFormData.invoice_number;
+        // RE-10: nur die unveränderte Server-Vorschau darf der Server bei
+        // einer Kollision auf die nächste freie Nummer umnummerieren;
+        // eine manuell getippte Nummer bleibt eine feste Identität (422).
+        const isSuggestion = suggestedNumber !== undefined && suggestedNumber === requestedNumber;
         try {
-            const { blob } = await apiDownload('/api/management/invoices/manual', {
+            const {blob, filename} = await apiDownload('/api/management/invoices/manual', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
                 body: JSON.stringify({
                     ...effectiveFormData,
+                    ...(isSuggestion ? {invoice_number_is_suggestion: true} : {}),
                     items: serializeManualInvoiceLines(items, discounts),
                 }),
             });
+            // Der Server trägt die tatsächlich gedruckte Nummer im
+            // Dateinamen (`Content-Disposition`); daraus liest der Hook
+            // die reservierte Nummer, statt die angefragte zu glauben.
+            let actualNumber = requestedNumber;
+            if (filename) {
+                const fromServer = filename.replace(/^Rechnung-/, '').replace(/\.pdf$/i, '');
+                if (fromServer && !fromServer.includes('/')) actualNumber = fromServer;
+            }
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = (isOffer ? 'Angebot-' : 'Rechnung-') + effectiveFormData.invoice_number + '.pdf';
+            a.download = (isOffer ? 'Angebot-' : 'Rechnung-') + actualNumber + '.pdf';
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
             setIsDirty(false);
             setUnsavedChanges(false);
-            showToast('success', t`Dokument wurde erstellt.`);
+            if (!isOffer) {
+                setInvoiceNumberDirty(true);
+                setReservedInvoiceNumber(actualNumber);
+                setFormData(prev => prev.invoice_number === actualNumber
+                    ? prev
+                    : {...prev, invoice_number: actualNumber});
+                if (actualNumber !== requestedNumber) {
+                    showToast('info', t`Die Nummer ${requestedNumber} war bereits vergeben; die Rechnung wurde mit ${actualNumber} erstellt.`);
+                } else {
+                    showToast('success', t`Dokument wurde erstellt.`);
+                }
+            } else {
+                showToast('success', t`Dokument wurde erstellt.`);
+            }
         } catch (error: unknown) {
             let niceMsg = getInvoiceErrorMessage(error, t`Fehler beim Generieren (Bitte Eingaben prüfen).`);
             if (niceMsg.includes('items.') && niceMsg.includes('description')) niceMsg = t`Bitte alle Titel/Namen bei den Leistungen ausfüllen.`;
@@ -305,7 +354,12 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     } catch {
         canSerialize = false;
     }
-    const isFormValid = items.length > 0 && !hasInvalidItems && canSerialize;
+    // #404: ein Zukunfts-Rechnungsdatum blockiert vor dem Absenden (Server
+    // weist es mit derselben deutschen Meldung ab).
+    const isFormValid = items.length > 0 && !hasInvalidItems && canSerialize && !isFutureIsoDate(effectiveFormData.date)
+        // RE-10: ohne Vorschau bleibt das Feld leer — generiert wird erst
+        // mit einer (vorgeschlagenen oder eigenen) Nummer.
+        && effectiveFormData.invoice_number.trim() !== '';
 
     return {
         // State
@@ -341,5 +395,8 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         total,
         hasInvalidItems,
         isFormValid,
+        reservedInvoiceNumber,
+        isInvoiceNumberReserved: reservedInvoiceNumber !== null,
+        invoiceNumberPreviewFailed,
     };
 }

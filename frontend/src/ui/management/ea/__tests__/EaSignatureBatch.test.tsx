@@ -6,12 +6,16 @@ import {
     useEaMonth,
     useEaSignatures,
     createEaSignature,
+    prepareEaClosing,
+    type EaClosingPreparationResponse,
     type EaDocument,
     type EaMonthLine,
     type EaSignature,
 } from '../../../../logic/useEa';
 import { signAllEaSignatures, useEaSignatureBatchPreview } from '../../../../logic/eaSignatureBatchApi';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
+import type { ConfirmOptions } from '../../../components/UIContext';
 import EaSignaturePanel from '../EaSignaturePanel';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
@@ -22,6 +26,8 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         useEaDocuments: vi.fn(),
         useEaMonth: vi.fn(),
         createEaSignature: vi.fn(),
+        // #392-F3: die Jahresvorbereitung läuft vor dem Sammellauf.
+        prepareEaClosing: vi.fn(),
     };
 });
 
@@ -50,14 +56,20 @@ const signature = (overrides: Partial<EaSignature> = {}): EaSignature => ({
     ...overrides,
 });
 
-function renderPanel(mutate: () => void = vi.fn(), onOpenReceipts?: () => void) {
-    vi.mocked(useEaSignatureBatchPreview).mockReturnValue(swrResult<ReturnType<typeof useEaSignatureBatchPreview>>({
+function renderPanel(
+    mutate: () => void = vi.fn(),
+    onOpenReceipts?: () => void,
+    previewOverride?: ReturnType<typeof useEaSignatureBatchPreview>,
+    confirm?: (options: ConfirmOptions) => Promise<boolean>,
+) {
+    vi.mocked(useEaSignatureBatchPreview).mockReturnValue(previewOverride ?? swrResult<ReturnType<typeof useEaSignatureBatchPreview>>({
         year: 2026,
         months: [
             {month: 1, action: 'create', reason: null},
             {month: 2, action: 'create', reason: null},
             {month: 3, action: 'skip', reason: 'missing_receipts', missing_receipts: ['R-3'], count: 1},
             {month: 4, action: 'skip', reason: 'already_signed'},
+            {month: 5, action: 'skip', reason: 'pending_afa'},
         ],
         count: 2,
     }));
@@ -67,8 +79,11 @@ function renderPanel(mutate: () => void = vi.fn(), onOpenReceipts?: () => void) 
     ));
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
     vi.mocked(useEaMonth).mockReturnValue(swrResult<ReturnType<typeof useEaMonth>>({lines: []}));
+    const panel = <EaSignaturePanel year={2026} month={5} onOpenReceipts={onOpenReceipts}/>;
     return renderWithProviders(
-        <EaSignaturePanel year={2026} month={5} onOpenReceipts={onOpenReceipts}/>,
+        confirm === undefined ? panel : (
+            <ModalConfirmContext.Provider value={{confirm}}>{panel}</ModalConfirmContext.Provider>
+        ),
     );
 }
 
@@ -88,6 +103,11 @@ const monthLine = (overrides: Partial<EaMonthLine> = {}): EaMonthLine => ({
 
 describe('EaSignaturePanel — Sammelsignatur', () => {
     beforeEach(() => {
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue({
+            prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0},
+            year: 2026,
+            month: null,
+        } satisfies EaClosingPreparationResponse);
         vi.mocked(signAllEaSignatures).mockReset();
         vi.mocked(signAllEaSignatures).mockResolvedValue({
             created: [],
@@ -133,6 +153,7 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(screen.getByTestId('ea-signature-batch-month-1')).toHaveTextContent('offen – wird signiert');
         expect(screen.getByTestId('ea-signature-batch-month-3')).toHaveTextContent('unvollständig – 1 Beleg(e) fehlen');
         expect(screen.getByTestId('ea-signature-batch-month-4')).toHaveTextContent('bereits signiert – bleibt unverändert');
+        expect(screen.getByTestId('ea-signature-batch-month-5')).toHaveTextContent('Abschlussvorbereitung ausstehend');
         expect(screen.getByTestId('ea-signature-batch-preview-count')).toHaveTextContent('2 Monate werden signiert.');
         // The preview is read-only: only the confirmation posts.
         expect(signAllEaSignatures).not.toHaveBeenCalled();
@@ -177,7 +198,13 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
                 {year: 2026, month: 1},
                 {year: 2026, month: 2},
             ],
-            skipped: [{month: 6, reason: 'Monat ist unvollständig: 2 Belege fehlen.'}],
+            // MS-02: die API liefert englische Reason-Codes, keine deutschen Sätze.
+            skipped: [
+                {month: 6, reason: 'missing_receipts', missing_receipts: ['R-6a', 'R-6b'], count: 2},
+                {month: 7, reason: 'pending_afa'},
+                {month: 8, reason: 'already_signed'},
+                {month: 9, reason: 'unbekannter_code'},
+            ],
             count: 2,
         });
         renderPanel(mutate);
@@ -193,6 +220,10 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
             status: 'signed',
             note: 'Sammel-Erfassung',
         }));
+        // #392-F3: die Jahresvorbereitung läuft vor dem Sammellauf.
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026);
+        expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(signAllEaSignatures).mock.invocationCallOrder[0]);
         expect(mutate).toHaveBeenCalled();
         await waitFor(() => expect(screen.queryByTestId('ea-signature-batch-dialog')).not.toBeInTheDocument());
 
@@ -201,7 +232,14 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(result).toHaveTextContent('2 Signaturen erfasst.');
         expect(result).toHaveTextContent('Bereits signierte Monate blieben unverändert.');
         expect(result).toHaveTextContent('Übersprungene Monate:');
-        expect(result).toHaveTextContent('Juni: Monat ist unvollständig: 2 Belege fehlen.');
+        expect(result).toHaveTextContent('Juni: unvollständig – 2 Beleg(e) fehlen');
+        expect(result).toHaveTextContent('Juli: Abschlussvorbereitung ausstehend');
+        expect(result).toHaveTextContent('August: bereits signiert');
+        // Nur der Fallback für einen unbekannten Code darf den Code zeigen.
+        expect(result).toHaveTextContent('September: Unbekannter Grund (unbekannter_code)');
+        expect(result).not.toHaveTextContent('missing_receipts');
+        expect(result).not.toHaveTextContent('pending_afa');
+        expect(result).not.toHaveTextContent('already_signed');
     });
 
     it('zeigt bei einem Fehler eine deutsche Meldung, lässt den Dialog offen und lädt die Liste nicht neu', async () => {
@@ -232,6 +270,135 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
 
         expect(confirm).toBeEnabled();
+    });
+
+    // MS-01: der Dialog selbst sagt vor dem Bestätigen, was der Batch nicht tut.
+    it('erklärt im Dialog sichtbar, dass keine PDF hochgeladen und kein Monat abgeschlossen wird', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+
+        const explanation = screen.getByTestId('ea-signature-batch-explanation');
+        expect(explanation).toBeVisible();
+        expect(explanation).toHaveTextContent('Es wird nur die bereits erfolgte Signatur erfasst');
+        expect(explanation).toHaveTextContent('Es wird keine PDF hochgeladen und kein Monat abgeschlossen.');
+        expect(explanation).toHaveTextContent('signierte Monats-PDF laden Sie anschließend je Monat');
+        // MS-16: aria-labelledby zeigt auf die sichtbare Überschrift.
+        const dialog = screen.getByTestId('ea-signature-batch-dialog');
+        const heading = within(dialog).getByRole('heading', {name: 'Alle offenen Monate signieren'});
+        expect(dialog).toHaveAttribute('aria-labelledby', heading.id);
+    });
+
+    // MS-16: Feldfehler im Batch-Dialog per aria-describedby zugeordnet.
+    it('ordnet den Anbieter-Feldfehler per aria-describedby zu', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        const provider = screen.getByLabelText(/Anbieter/);
+        await user.click(provider);
+        await user.tab();
+
+        const error = await screen.findByText('Bitte einen Anbieter wählen');
+        expect(provider).toHaveAttribute('aria-describedby', error.id);
+        expect(provider).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    // MS-03: Bestätigen ist gesperrt, solange die Vorschau lädt.
+    it('sperrt den Confirm, solange die Vorschau lädt, und zeigt den Hinweis', async () => {
+        const user = userEvent.setup();
+        const loadingPreview = {
+            data: undefined,
+            error: undefined,
+            isLoading: true,
+            mutate: vi.fn(),
+        } as unknown as ReturnType<typeof useEaSignatureBatchPreview>;
+        renderPanel(vi.fn(), undefined, loadingPreview);
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+
+        expect(screen.getByTestId('ea-signature-batch-confirm')).toBeDisabled();
+        expect(screen.getByTestId('ea-signature-batch-preview-hint')).toHaveTextContent(
+            'Die Monatsliste wird geladen. Bestätigen ist erst nach dem Laden möglich.',
+        );
+        expect(signAllEaSignatures).not.toHaveBeenCalled();
+    });
+
+    // MS-03: Bestätigen bleibt nach fehlgeschlagener Vorschau gesperrt.
+    it('sperrt den Confirm nach fehlgeschlagener Vorschau und zeigt den Hinweis', async () => {
+        const user = userEvent.setup();
+        const failedPreview = {
+            data: undefined,
+            error: new Error('Vorschau nicht verfügbar'),
+            isLoading: false,
+            mutate: vi.fn(),
+        } as unknown as ReturnType<typeof useEaSignatureBatchPreview>;
+        renderPanel(vi.fn(), undefined, failedPreview);
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+
+        expect(screen.getByTestId('ea-signature-batch-preview')).toHaveTextContent(
+            'Die Monatsliste konnte nicht geladen werden.',
+        );
+        expect(screen.getByTestId('ea-signature-batch-confirm')).toBeDisabled();
+        expect(screen.getByTestId('ea-signature-batch-preview-hint')).toHaveTextContent(
+            'Bestätigen ist erst nach erfolgreichem Laden möglich.',
+        );
+        expect(signAllEaSignatures).not.toHaveBeenCalled();
+    });
+
+    // MS-04: Escape schließt während der laufenden Sammelsignatur nicht.
+    it('schließt bei Escape während der Speicherung nicht', async () => {
+        const user = userEvent.setup();
+        let resolvePrepare: (value: EaClosingPreparationResponse) => void = () => undefined;
+        vi.mocked(prepareEaClosing).mockImplementationOnce(() => new Promise<EaClosingPreparationResponse>((resolve) => {
+            resolvePrepare = resolve;
+        }));
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+        await user.click(screen.getByTestId('ea-signature-batch-confirm'));
+
+        await waitFor(() => expect(prepareEaClosing).toHaveBeenCalledTimes(1));
+        expect(screen.getByRole('button', {name: 'Schließen'})).toBeDisabled();
+        await user.keyboard('{Escape}');
+        expect(screen.getByTestId('ea-signature-batch-dialog')).toBeVisible();
+        expect(signAllEaSignatures).not.toHaveBeenCalled();
+
+        resolvePrepare({
+            prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0},
+            year: 2026,
+            month: null,
+        });
+
+        await waitFor(() => expect(signAllEaSignatures).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByTestId('ea-signature-batch-dialog')).not.toBeInTheDocument());
+    });
+
+    // MS-11: getippte Notiz im Batch-Dialog nicht still verwerfen.
+    it('fragt vor dem Verwerfen einer getippten Notiz im Sammel-Dialog nach', async () => {
+        const user = userEvent.setup();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderPanel(vi.fn(), undefined, undefined, confirm);
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        await user.type(screen.getByLabelText(/Notiz/), 'Sammel-Notiz');
+        await user.keyboard('{Escape}');
+
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ungespeicherte Änderungen',
+            confirmText: 'Verwerfen',
+        }));
+        expect(screen.getByTestId('ea-signature-batch-dialog')).toBeVisible();
+        expect(screen.getByLabelText(/Notiz/)).toHaveValue('Sammel-Notiz');
+
+        confirm.mockResolvedValue(true);
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByTestId('ea-signature-batch-dialog')).not.toBeInTheDocument());
     });
 });
 
@@ -271,6 +438,11 @@ describe('EaSignaturePanel — Vollständigkeits-Vorprüfung (#123)', () => {
 
     beforeEach(() => {
         vi.mocked(createEaSignature).mockReset();
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue({
+            prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0},
+            year: 2026,
+            month: null,
+        } satisfies EaClosingPreparationResponse);
     });
 
     it('sperrt die Signatur, wenn eine Buchung des Monats keinen Beleg hat, und nennt die Nummer', async () => {

@@ -48,6 +48,11 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
         await aiButton.click();
 
         await expect(page.getByRole('heading', {name: 'KI Beschriftung'})).toBeVisible();
+
+        // FS-05/FS-11: the global context field is reachable by its label and
+        // "Alle speichern" starts disabled (nothing dirty to save yet).
+        await expect(page.getByLabel('Globaler Kontext (Für alle Bilder)')).toBeVisible();
+        await expect(page.getByRole('button', {name: 'Alle speichern'})).toBeDisabled();
     });
 
     // Test 'hides AI button when AI is unconfigured' was removed because it

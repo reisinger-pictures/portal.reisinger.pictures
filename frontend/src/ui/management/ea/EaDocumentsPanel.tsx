@@ -15,6 +15,8 @@ import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import { isImageDocument } from './eaDocumentPreview';
 import EaDialogHeader from './EaDialogHeader';
 import DocumentDropZone from '../components/DocumentDropZone';
+import {selectedFileRejection, uploadFilesSequentially, useFileSelectionGuard} from '../../../logic/useDocumentDrop';
+import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES} from '../../../logic/eaUpload';
 import {
     createEaCorrectionDocument,
     createEaDocumentPositions,
@@ -26,6 +28,7 @@ import {
     EUR_MONTHS,
     importEaEntries,
     ocrEaDocument,
+    prepareEaClosing,
     revalidateEa,
     setEaDocumentGroup,
     uploadEaDocument,
@@ -155,7 +158,7 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
             <DocumentDropZone
                 testId={`ea-signed-upload-dropzone-${document.id}`}
                 accept={PDF_ACCEPT}
-                maxBytes={SIGNED_MAX_BYTES}
+                maxBytes={EA_DOCUMENT_MAX_BYTES}
                 disabled={busy}
                 onFile={(file) => onUpload(document.id, file)}
                 rejectMessage={t`Bitte laden Sie eine PDF-Datei hoch.`}
@@ -182,20 +185,26 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
 /** #59: the API accepts 0–100 in 5-% steps, just like the group editor. #235: numeric ascending is a factual order. */
 const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
 
-/** #279: the server refuses anything above 10 MB; check it before sending. */
-const SIGNED_MAX_BYTES = 10 * 1024 * 1024;
-
-/** #297: drop rules mirror the native pickers and the backend `mimes` rules. */
+/** #297/#399-R3: drop rules mirror the native pickers and the backend `mimes` rules. */
 const PDF_ACCEPT = ['application/pdf', '.pdf'];
-const DOCUMENT_ACCEPT = ['application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg'];
-const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 const CSV_ACCEPT = ['text/csv', '.csv'];
 const CSV_MAX_BYTES = 2 * 1024 * 1024;
 
-/** A 422 carries the server's German reason on `error`; keep it if present. */
+/**
+ * A 422 carries the server's German reason on `error`; keep it if present.
+ * BV-03/BV-15: a Laravel validation answer instead carries its German field
+ * messages in `info.errors` — surface them (like `readIntakeError`) instead
+ * of diluting the rejection to the generic fallback.
+ */
 const readServerError = (cause: unknown, fallback: string): string => {
     const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
     if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
+    if (isRecord(info) && isRecord(info.errors)) {
+        const messages = Object.values(info.errors)
+            .flatMap((value) => (Array.isArray(value) ? value : typeof value === 'string' ? [value] : []))
+            .filter((value): value is string => typeof value === 'string' && value.trim() !== '');
+        if (messages.length > 0) return messages.join(' ');
+    }
     return fallback;
 };
 
@@ -281,6 +290,16 @@ const createUploadSchema = () => z.object({
 
 type UploadFormValues = z.infer<ReturnType<typeof createUploadSchema>>;
 
+/** BV-02/owner decision 2026-12-10: one visible outcome per uploaded file. */
+interface DocumentUploadResult {
+    fileName: string;
+    monthLabel: string;
+    ok: boolean;
+    error: string | null;
+    hiddenByScope: boolean;
+    scopeText: string;
+}
+
 const emptySplitPosition = () => ({name: '', amountCents: '', businessShare: '100', usefulLifeYears: '', label: ''});
 
 /**
@@ -306,6 +325,9 @@ interface DocumentPositionsProps {
 function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    // BV-05: removing a position is destructive for the split (the generated
+    // asset itself stays) — it needs an explicit confirmation first.
+    const [removeTarget, setRemoveTarget] = useState<EaDocumentPosition | null>(null);
     const [groupSelection, setGroupSelection] = useState('');
     // A successful write is shown immediately; the refetch lags behind it.
     // The pending write is bound to the `groups` reference it was written
@@ -348,6 +370,11 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
 
     // #235: sorted render copy; the group list elsewhere keeps its API order.
     const sortedGroups = sortGerman(groups, (group) => group.name);
+    // BV-06: the dialog offers assign/detach, so it must also show which
+    // group the document currently belongs to (or that it has none).
+    const currentGroup = currentGroupId === null
+        ? null
+        : sortedGroups.find((group) => group.id === currentGroupId) ?? null;
     const alreadySplit = doc.positions.length > 0;
     const allocation = allocationView(doc);
     const total = allocation.totalCents === null ? '—' : cents(allocation.totalCents);
@@ -387,12 +414,16 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     };
 
     const onRemove = async (position: EaDocumentPosition) => {
+        if (busy) return;
         setBusy(true);
         setMessage(null);
         try {
             await deleteEaDocumentPosition(position.id);
             const name = position.asset_name;
-            setMessage(t`Die Position ${name} wurde entfernt.`);
+            setRemoveTarget(null);
+            // BV-05: only the split link goes — the asset (and its AfA plan)
+            // remains, and the success message must say so.
+            setMessage(t`Die Position ${name} wurde vom Beleg entfernt. Das Anlagegut ${name} bleibt bestehen.`);
         } catch {
             setMessage(t`Die Position konnte nicht entfernt werden.`);
         } finally {
@@ -415,6 +446,10 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
             setBusy(false);
         }
     };
+
+    const removeTargetName = removeTarget?.label ?? removeTarget?.asset_name ?? '';
+    const removeTargetAssetName = removeTarget?.asset_name ?? '';
+    const currentGroupName = currentGroup?.name ?? '';
 
     const onDetach = async () => {
         // #259: without a group there is nothing to change — no PUT, no message.
@@ -448,13 +483,38 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                             <span className="flex flex-wrap items-center gap-2">
                                 <span>{position.amount_cents === null ? '—' : cents(position.amount_cents)}</span>
                                 <button type="button" className="btn btn-ghost btn-xs" disabled={busy}
-                                    onClick={() => void onRemove(position)}>
+                                    onClick={() => {
+                                        setMessage(null);
+                                        setRemoveTarget(position);
+                                    }}>
                                     <Trans>Position entfernen</Trans>
                                 </button>
                             </span>
                         </li>
                     ))}
                 </ul>
+            )}
+
+            {/* BV-05: no one-click removal — the confirmation names the
+                position and states that the asset itself remains. */}
+            {removeTarget !== null && (
+                <div className="alert alert-warning text-sm" role="alertdialog"
+                     aria-label={t`Position entfernen bestätigen`}
+                     data-testid="ea-document-position-remove-confirmation">
+                    <span>
+                        <Trans>Position „{removeTargetName}“ vom Beleg entfernen? Das Anlagegut „{removeTargetAssetName}“ bleibt bestehen — nur die Aufteilung dieses Belegs wird gelöst.</Trans>
+                    </span>
+                    <div className="form-actions">
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                            onClick={() => setRemoveTarget(null)}>
+                            <Trans>Abbrechen</Trans>
+                        </button>
+                        <button type="button" className="btn btn-error btn-sm" disabled={busy}
+                            onClick={() => void onRemove(removeTarget)}>
+                            <Trans>Endgültig entfernen</Trans>
+                        </button>
+                    </div>
+                </div>
             )}
 
             {alreadySplit && (
@@ -550,6 +610,12 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                 </fieldset>
             </form>
 
+            {/* BV-06: the current group is visible before any reassignment. */}
+            <p className="text-sm" data-testid="ea-document-current-group">
+                {currentGroup !== null
+                    ? <Trans>Aktuelle Gruppe: {currentGroupName}</Trans>
+                    : <Trans>Keine Gruppe zugeordnet.</Trans>}
+            </p>
             <div className="form-actions">
                 <label className="form-control">
                     <span className="label-text"><Trans>Beleg einer Gruppe zuordnen</Trans></span>
@@ -558,13 +624,21 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                         data-testid="ea-document-group-select"
                         onChange={(event) => setGroupSelection(event.target.value)}>
                         <option value=""><Trans>Gruppe wählen</Trans></option>
-                        {sortedGroups.map((group) => (
-                            <option key={group.id} value={group.id}>{group.name}</option>
-                        ))}
+                        {sortedGroups.map((group) => {
+                            const groupName = group.name;
+                            const isCurrentGroup = group.id === currentGroupId;
+                            return (
+                                <option key={group.id} value={group.id}>
+                                    {isCurrentGroup
+                                        ? <Trans>{groupName} (aktuell)</Trans>
+                                        : groupName}
+                                </option>
+                            );
+                        })}
                     </select>
                 </label>
                 <button type="button" className="btn btn-outline btn-sm"
-                    disabled={busy || groupSelection === ''}
+                    disabled={busy || groupSelection === '' || Number(groupSelection) === currentGroupId}
                     onClick={() => void onAssign()}>
                     <Trans>Zuordnen</Trans>
                 </button>
@@ -670,6 +744,71 @@ function OcrAnalysisDialog({document, analysis, busy, failure, onClose}: OcrAnal
     );
 }
 
+interface DocumentDeleteDialogProps {
+    document: EaDocument;
+    failure: ServerFailure | null;
+    busy: boolean;
+    onClose: () => void;
+    onConfirm: () => void;
+}
+
+/**
+ * BV-07: the delete confirmation follows the file's own dialog pattern —
+ * `useFocusTrap` with Escape, `EaDialogHeader` with its close button, and
+ * focus restoration to the row's „Löschen" button on close. Destructive
+ * dialogs must not let Tab leak into the background page.
+ */
+function DocumentDeleteDialog({document, failure, busy, onClose, onConfirm}: DocumentDeleteDialogProps) {
+    const titleId = useId();
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const name = document.original_name;
+    const linkedCount = document.linked_entry_ids.length;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+                 data-testid="ea-document-delete-dialog"
+                 className="max-h-dvh w-full max-w-lg overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                <EaDialogHeader
+                    titleId={titleId}
+                    headingLevel="h3"
+                    title={<Trans>Beleg löschen?</Trans>}
+                    onClose={onClose}
+                    closeDisabled={busy}
+                />
+                <p className="mt-2">
+                    <Trans>Sie löschen „{name}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen.</Trans>
+                </p>
+                <p className="mt-2 text-sm">
+                    {linkedCount === 0 ? (
+                        <Trans>Dieser Beleg ist mit keiner Buchung verknüpft. Das Löschen entfernt nur die Datei.</Trans>
+                    ) : (
+                        <Trans>Dieser Beleg ist mit <Plural value={linkedCount} one="# Buchung" other="# Buchungen"/> verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden.</Trans>
+                    )}
+                </p>
+
+                {failure && (
+                    <div className="alert alert-error mt-4" role="alert">
+                        <span>{failure.error}</span>
+                        <span>{failure.action}</span>
+                    </div>
+                )}
+
+                <div className="form-actions mt-6">
+                    <button type="button" className="btn btn-ghost btn-sm"
+                        onClick={onClose} disabled={busy}>
+                        <Trans>Abbrechen</Trans>
+                    </button>
+                    <button type="button" className="btn btn-error btn-sm"
+                        onClick={onConfirm} disabled={busy}>
+                        <Trans>Beleg löschen</Trans>
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function EaDocumentsPanel({
     year, month, visibleDocuments, scopeLabel, isYearScope, onScopeChange,
 }: Props) {
@@ -694,13 +833,23 @@ export default function EaDocumentsPanel({
         : lastLoaded !== null && lastLoaded.year === year
             ? lastLoaded.documents
             : undefined;
-    const [file, setFile] = useState<File | null>(null);
+    // Owner decision 2026-12-10: the documents form takes several files and
+    // uploads them sequentially (one document per request stays the backend
+    // contract); each file gets its own result entry below.
+    const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
     // The month is a required field and follows the cockpit selection; a
-    // changed month must not leave a stale value in the upload form.
+    // changed cockpit month must not leave a stale value in the upload form.
+    // BV-02: track the previous cockpit month instead of resetting whenever
+    // the values differ — otherwise a month picked manually in the form
+    // would snap straight back to the cockpit month and could never differ
+    // from the visible scope (which the success hint below is about).
     const [uploadMonth, setUploadMonth] = useState(month);
-    if (uploadMonth !== month) setUploadMonth(month);
+    const [previousCockpitMonth, setPreviousCockpitMonth] = useState(month);
+    if (month !== previousCockpitMonth) {
+        setPreviousCockpitMonth(month);
+        setUploadMonth(month);
+    }
     const [isSaving, setIsSaving] = useState(false);
-    const [saveError, setSaveError] = useState<string | null>(null);
     const {
         register: registerUpload,
         handleSubmit: handleUploadSubmit,
@@ -718,6 +867,48 @@ export default function EaDocumentsPanel({
     const [csvMessage, setCsvMessage] = useState<string | null>(null);
     const [csvError, setCsvError] = useState<string | null>(null);
     const [csvResult, setCsvResult] = useState<EaImportResult | null>(null);
+    // #399/R7: picker and drop share the one guard — the form picker gets the
+    // accept/size check it lacked; rejections stay inline next to the field.
+    // (Selection rejections render per file in `rejectedDocumentFiles` below.)
+    // BV-02: a saved document answers with its name and month; when the
+    // upload month differs from the visible month scope the row is filtered
+    // out, so the per-file success entry must say so instead of looking lost.
+    const [uploadResults, setUploadResults] = useState<DocumentUploadResult[]>([]);
+    // Files the picker/drop guard refused at selection time (name + reason).
+    const [rejectedDocumentFiles, setRejectedDocumentFiles] = useState<{fileName: string; message: string}[]>([]);
+    // BV-01: the CSV import stays single-file — files beyond the first in a
+    // multi-drop are named inline instead of being discarded silently.
+    const [ignoredCsvNames, setIgnoredCsvNames] = useState<string[]>([]);
+    const {selectFiles: selectDocumentFiles} = useFileSelectionGuard({
+        accept: EA_DOCUMENT_ACCEPT,
+        maxBytes: EA_DOCUMENT_MAX_BYTES,
+        rejectMessage: t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`,
+        notify: false,
+        onFile: (chosen) => {
+            setSelectedFiles([chosen]);
+            setUploadResults([]);
+            setRejectedDocumentFiles([]);
+        },
+        onFiles: (chosen) => {
+            setSelectedFiles(chosen);
+            setUploadResults([]);
+        },
+        onRejectedFiles: (rejected) => {
+            setRejectedDocumentFiles(rejected.map(({file, message}) => ({fileName: file.name, message})));
+        },
+    });
+    const {selectFile: selectCsvFile} = useFileSelectionGuard({
+        accept: CSV_ACCEPT,
+        maxBytes: CSV_MAX_BYTES,
+        rejectMessage: t`Bitte laden Sie eine CSV-Datei hoch.`,
+        notify: false,
+        onFile: (chosen) => {
+            setCsvFile(chosen);
+            setCsvMessage(null);
+            setIgnoredCsvNames([]);
+        },
+        onReject: setCsvError,
+    });
     const [correctionKind, setCorrectionKind] = useState<EaCorrectionKind>('monthly');
     // #235: correction PDFs are ordered by their rendered German label, not by kind code.
     const correctionKinds = sortGerman([
@@ -749,31 +940,89 @@ export default function EaDocumentsPanel({
     const [positionsTargetId, setPositionsTargetId] = useState<number | null>(null);
     const fileInputId = useId();
     const csvInputId = useId();
-    const deleteDialogTitleId = useId();
     const correctionMonthReasonId = useId();
 
     const submit = async (values: UploadFormValues) => {
-        if (!file || isSaving) return;
+        if (selectedFiles.length === 0 || isSaving) return;
         setIsSaving(true);
-        setSaveError(null);
+        setUploadResults([]);
+        setRejectedDocumentFiles([]);
+
+        // Snapshot of the batch: month and receipt number are form-level
+        // values for this submit (D-104 stays per document on the server —
+        // one document per request). A file that reaches the loop without a
+        // number is reported in its own result entry, never skipped silently.
+        const filesToProcess = [...selectedFiles];
+        const submittedMonth = uploadMonth;
+        const submittedReceiptNo = values.receiptNo.trim();
+        const submittedMonthLabel = `${EUR_MONTHS[submittedMonth - 1]} ${year}`;
+        const successScopeText = scopeLabel ?? `${EUR_MONTHS[month - 1]} ${year}`;
 
         try {
-            const {document, ocr} = await uploadEaDocument({
-                file,
-                year,
-                month: uploadMonth,
-                receipt_no: values.receiptNo.trim(),
+            const results = await uploadFilesSequentially(
+                filesToProcess,
+                (chosen) => uploadEaDocument({
+                    file: chosen,
+                    year,
+                    month: submittedMonth,
+                    receipt_no: submittedReceiptNo,
+                }),
+                {
+                    validate: (chosen) => {
+                        const rejection = selectedFileRejection(chosen, {
+                            accept: EA_DOCUMENT_ACCEPT,
+                            maxBytes: EA_DOCUMENT_MAX_BYTES,
+                            rejectMessage: t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`,
+                        });
+                        if (rejection !== null) return rejection;
+                        if (submittedReceiptNo === '') return t`Bitte eine Belegnummer angeben`;
+                        return null;
+                    },
+                    errorText: (cause) => readServerError(
+                        cause,
+                        t`Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut.`,
+                    ),
+                },
+            );
+
+            let anySuccess = false;
+            const entries: DocumentUploadResult[] = results.map((result) => {
+                if (!result.ok) {
+                    return {
+                        fileName: result.file.name,
+                        monthLabel: submittedMonthLabel,
+                        ok: false,
+                        error: result.error,
+                        hiddenByScope: false,
+                        scopeText: successScopeText,
+                    };
+                }
+                anySuccess = true;
+                const {document, ocr} = result.value;
+                // Der Beleg ist gespeichert, auch wenn OCR nichts lesen konnte.
+                setOcrAnalyses((previous) => ({...previous, [document.id]: ocr}));
+                const savedMonth = document.month ?? submittedMonth;
+                // BV-02: in month scope the row only shows when its month is
+                // the cockpit month; in year scope it always shows; without a
+                // scoped list the panel shows the whole year.
+                const hiddenByScope = visibleDocuments !== undefined
+                    && isYearScope !== true
+                    && savedMonth !== month;
+                return {
+                    fileName: document.original_name,
+                    monthLabel: `${EUR_MONTHS[savedMonth - 1]} ${year}`,
+                    ok: true,
+                    error: null,
+                    hiddenByScope,
+                    scopeText: successScopeText,
+                };
             });
-            // Der Beleg ist gespeichert, auch wenn OCR nichts lesen konnte.
-            setOcrAnalyses((previous) => ({...previous, [document.id]: ocr}));
-            setFile(null);
+            setUploadResults(entries);
+            // The batch is consumed either way; failed files are named in the
+            // result list and can be picked again (the input resets itself).
+            setSelectedFiles([]);
             resetUpload({receiptNo: ''});
-            void documents.mutate();
-        } catch (cause) {
-            setSaveError(readServerError(
-                cause,
-                t`Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut.`,
-            ));
+            if (anySuccess) void documents.mutate();
         } finally {
             setIsSaving(false);
         }
@@ -832,8 +1081,13 @@ export default function EaDocumentsPanel({
             // müssen Journal und Monatsübersicht genauso neu laden. Ein
             // fehlgeschlagenes Nachladen ist kein Importfehler.
             await revalidateEa().catch(() => undefined);
-        } catch {
-            setCsvError(t`Der CSV-Import ist fehlgeschlagen. Prüfen Sie die Datei und versuchen Sie es erneut.`);
+        } catch (cause) {
+            // BV-15: keep the server's German reason (incl. `info.errors`)
+            // instead of replacing every rejection with the generic sentence.
+            setCsvError(readServerError(
+                cause,
+                t`Der CSV-Import ist fehlgeschlagen. Prüfen Sie die Datei und versuchen Sie es erneut.`,
+            ));
         } finally {
             setIsImporting(false);
         }
@@ -846,14 +1100,26 @@ export default function EaDocumentsPanel({
         setCorrectionDocId(null);
 
         try {
+            // #392-F4: volle Vorbereitung vor monthly/annual/assets, damit
+            // die Nummern im Korrektur-PDF stehen; `berichtigung` läuft über
+            // den serverseitigen NEÄ-Hook und bleibt unberührt.
+            if (correctionKind === 'monthly') {
+                await prepareEaClosing(year, correctionMonth);
+            } else if (correctionKind === 'annual' || correctionKind === 'assets') {
+                await prepareEaClosing(year);
+            }
+
             const payload: EaCorrectionPayload = correctionKind === 'assets' || correctionKind === 'annual'
                 ? {kind: correctionKind, year}
                 : {kind: correctionKind, year, month: correctionMonth};
             const {document} = await createEaCorrectionDocument(payload);
             setCorrectionDocId(document.id);
             void documents.mutate();
-        } catch {
-            setCorrectionError(t`Das Korrektur-PDF konnte nicht erstellt werden. Prüfen Sie die Auswahl und versuchen Sie es erneut.`);
+        } catch (cause) {
+            setCorrectionError(readServerError(
+                cause,
+                t`Das Korrektur-PDF konnte nicht erstellt werden. Prüfen Sie die Auswahl und versuchen Sie es erneut.`,
+            ));
         } finally {
             setIsCreatingCorrection(false);
         }
@@ -892,7 +1158,7 @@ export default function EaDocumentsPanel({
     const uploadSigned = async (id: number, fileToUpload: File) => {
         if (signedBusyId !== null) return;
 
-        if (fileToUpload.size > SIGNED_MAX_BYTES) {
+        if (fileToUpload.size > EA_DOCUMENT_MAX_BYTES) {
             setSignedErrors((previous) => ({
                 ...previous,
                 [id]: {
@@ -966,8 +1232,6 @@ export default function EaDocumentsPanel({
     // The cockpit hands down the already-loaded documents filtered to the
     // active scope; without that prop the panel keeps its standalone behaviour.
     const items = visibleDocuments ?? loadedItems;
-    const deleteName = deleteTarget?.original_name ?? '';
-    const deleteLinkedCount = deleteTarget?.linked_entry_ids.length ?? 0;
     // Dialogs read the current row from the loaded list, so a post-write
     // refetch updates the open editor instead of leaving stale values.
     const previewDocument = items.find((document) => document.id === previewTargetId) ?? null;
@@ -978,6 +1242,7 @@ export default function EaDocumentsPanel({
         : ocrAnalyses[ocrTargetId] ?? ocrDocument?.ocr ?? null;
     const ocrFailureForDialog = ocrFailure?.id === ocrTargetId ? ocrFailure.message : null;
     const ocrBusyForDialog = ocrTargetId !== null && ocrBusyId === ocrTargetId;
+    const ignoredCsvNamesText = ignoredCsvNames.join(', ');
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -1180,8 +1445,13 @@ export default function EaDocumentsPanel({
                             <input
                                 id={fileInputId}
                                 type="file"
+                                multiple
+                                accept={EA_DOCUMENT_ACCEPT.join(',')}
                                 className="peer sr-only"
-                                onChange={(event) => setFile(event.target.files?.[0] ?? null)} required/>
+                                onChange={(event) => {
+                                    selectDocumentFiles(Array.from(event.target.files ?? []));
+                                    event.target.value = '';
+                                }} required/>
                             <label
                                 htmlFor={fileInputId}
                                 className="btn btn-outline btn-sm w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
@@ -1189,16 +1459,29 @@ export default function EaDocumentsPanel({
                             </label>
                             <DocumentDropZone
                                 testId="ea-document-upload-dropzone"
-                                accept={DOCUMENT_ACCEPT}
-                                maxBytes={DOCUMENT_MAX_BYTES}
-                                onFile={setFile}
-                                hint={<Trans>PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen".</Trans>}
+                                accept={EA_DOCUMENT_ACCEPT}
+                                maxBytes={EA_DOCUMENT_MAX_BYTES}
+                                onFiles={selectDocumentFiles}
+                                hint={<Trans>PDF, PNG oder JPEG, max. 10 MB — mehrere Dateien werden nacheinander hochgeladen; gespeichert wird erst über „Hochladen".</Trans>}
                                 className="mt-2 w-full"
                             />
                             <span className="text-sm opacity-70 mt-1" aria-live="polite">
-                                {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
+                                {selectedFiles.length > 0
+                                    ? selectedFiles.map((chosen) => chosen.name).join(', ')
+                                    : <Trans>Keine Datei ausgewählt</Trans>}
                             </span>
-                            {uploadSubmitted && file === null && (
+                            {rejectedDocumentFiles.length > 0 && (
+                                <span className="text-error-strong text-xs mt-1" role="alert"
+                                      data-testid="ea-document-upload-rejected-files">
+                                    {rejectedDocumentFiles.map(({fileName, message}) => (
+                                        <span key={fileName} className="block">
+                                            <span>{fileName}: </span>
+                                            <span>{message}</span>
+                                        </span>
+                                    ))}
+                                </span>
+                            )}
+                            {uploadSubmitted && selectedFiles.length === 0 && (
                                 <span className="text-error-strong text-xs mt-1"><Trans>Bitte eine Datei auswählen</Trans></span>
                             )}
                         </div>
@@ -1223,17 +1506,48 @@ export default function EaDocumentsPanel({
                         </label>
                     </div>
 
-                    {saveError && (
-                        <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
+                    {uploadResults.length > 0 && (
+                        <div className="mt-4 space-y-2">
+                            <ul className="space-y-1 text-sm" data-testid="ea-document-upload-results">
+                                {uploadResults.map((result, index) => {
+                                    const resultFileName = result.fileName;
+                                    const resultMonthLabel = result.monthLabel;
+                                    const resultErrorText = result.error ?? '';
+                                    const resultScopeText = result.scopeText;
+                                    return (
+                                        <li key={`${result.fileName}-${index}`}
+                                            data-testid={`ea-document-upload-result-${index}`}
+                                            className={result.ok ? 'alert alert-success' : 'alert alert-error'}>
+                                            <span>
+                                                {result.ok
+                                                    ? <Trans>Beleg „{resultFileName}“ wurde für {resultMonthLabel} gespeichert.</Trans>
+                                                    : <Trans>„{resultFileName}“ ({resultMonthLabel}): {resultErrorText}</Trans>}
+                                                {result.ok && result.hiddenByScope && (
+                                                    <> <Trans>Aktuell angezeigt: {resultScopeText}. Der Beleg ist in dieser Ansicht nicht sichtbar.</Trans></>
+                                                )}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                            {onScopeChange !== undefined
+                                && uploadResults.some((result) => result.ok && result.hiddenByScope) && (
+                                <button type="button" className="btn btn-outline btn-sm"
+                                        data-testid="ea-document-upload-show-year"
+                                        onClick={() => onScopeChange(true)}>
+                                    <Trans>Ganzes Jahr anzeigen</Trans>
+                                </button>
+                            )}
+                        </div>
                     )}
 
                     <div className="form-actions mt-4">
                         <button type="submit" data-testid="ea-document-upload-submit"
                                 className="btn btn-primary btn-sm"
-                                disabled={!uploadIsValid || file === null || isSaving}>
+                                disabled={!uploadIsValid || selectedFiles.length === 0 || isSaving}>
                             <Trans>Hochladen</Trans>
                         </button>
-                        {(!uploadIsValid || file === null) && (
+                        {(!uploadIsValid || selectedFiles.length === 0) && (
                             <p className="text-sm opacity-70 mt-2">
                                 <Trans>Wählen Sie eine Datei und tragen Sie Monat sowie Belegnummer ein.</Trans>
                             </p>
@@ -1255,7 +1569,10 @@ export default function EaDocumentsPanel({
                             type="file"
                             accept=".csv,text/csv"
                             className="peer sr-only"
-                            onChange={(event) => setCsvFile(event.target.files?.[0] ?? null)}
+                            onChange={(event) => {
+                                selectCsvFile(event.target.files?.[0]);
+                                event.target.value = '';
+                            }}
                         />
                         <label
                             htmlFor={csvInputId}
@@ -1267,13 +1584,20 @@ export default function EaDocumentsPanel({
                             testId="ea-csv-upload-dropzone"
                             accept={CSV_ACCEPT}
                             maxBytes={CSV_MAX_BYTES}
-                            onFile={setCsvFile}
+                            onFile={selectCsvFile}
+                            onIgnoredFiles={(ignored) => setIgnoredCsvNames(ignored.map((chosen) => chosen.name))}
                             hint={<Trans>CSV, max. 2 MB — importiert wird erst über „CSV importieren".</Trans>}
                             className="mt-2 w-full"
                         />
                         <span className="text-sm opacity-70 mt-1" aria-live="polite">
                             {csvFile ? csvFile.name : <Trans>Keine CSV-Datei ausgewählt</Trans>}
                         </span>
+                        {ignoredCsvNames.length > 0 && (
+                            <span className="text-error-strong text-xs mt-1" role="alert"
+                                  data-testid="ea-csv-upload-ignored-files">
+                                <Trans>Nicht verarbeitet: {ignoredCsvNamesText}. Es wird jeweils nur eine Datei übernommen — bitte legen Sie Dateien einzeln ab.</Trans>
+                            </span>
+                        )}
                     </div>
                     <div className="form-actions">
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => void importCsv()}
@@ -1406,43 +1730,13 @@ export default function EaDocumentsPanel({
                  * antwortet mit 422, wenn der Beleg Nachweis ist.
                  */}
                 {deleteTarget && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                        <div role="dialog" aria-modal="true" aria-labelledby={deleteDialogTitleId}
-                             data-testid="ea-document-delete-dialog"
-                             className="max-h-dvh w-full max-w-lg overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                            <h3 id={deleteDialogTitleId} className="text-xl font-semibold">
-                                <Trans>Beleg löschen?</Trans>
-                            </h3>
-                            <p className="mt-2">
-                                <Trans>Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen.</Trans>
-                            </p>
-                            <p className="mt-2 text-sm">
-                                {deleteLinkedCount === 0 ? (
-                                    <Trans>Dieser Beleg ist mit keiner Buchung verknüpft. Das Löschen entfernt nur die Datei.</Trans>
-                                ) : (
-                                    <Trans>Dieser Beleg ist mit <Plural value={deleteLinkedCount} one="# Buchung" other="# Buchungen"/> verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden.</Trans>
-                                )}
-                            </p>
-
-                            {deleteFailure && (
-                                <div className="alert alert-error mt-4" role="alert">
-                                    <span>{deleteFailure.error}</span>
-                                    <span>{deleteFailure.action}</span>
-                                </div>
-                            )}
-
-                            <div className="form-actions mt-6">
-                                <button type="button" className="btn btn-ghost btn-sm"
-                                    onClick={cancelDelete} disabled={isDeleting}>
-                                    <Trans>Abbrechen</Trans>
-                                </button>
-                                <button type="button" className="btn btn-error btn-sm"
-                                    onClick={() => void confirmDelete()} disabled={isDeleting}>
-                                    <Trans>Beleg löschen</Trans>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                    <DocumentDeleteDialog
+                        document={deleteTarget}
+                        failure={deleteFailure}
+                        busy={isDeleting}
+                        onClose={cancelDelete}
+                        onConfirm={() => void confirmDelete()}
+                    />
                 )}
             </div>
         </div>

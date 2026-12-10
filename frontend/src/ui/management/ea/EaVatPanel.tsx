@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { formatEuro } from '../../../logic/formatCurrency';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { calculateEaVat, EUR_MONTHS as MONTHS, type EaVatKz, type EaVatResult } from '../../../logic/useEa';
 
 const cents = (value: number): string => formatEuro(value / 100);
@@ -38,10 +39,19 @@ const INITIAL: FormState = {
     base49: '',
 };
 
-const toCents = (value: string): number | null => {
-    if (value.trim() === '') return null;
-    const parsed = Number(value.replace(',', '.'));
-    return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : null;
+interface MoneyInput {
+    cents: number | null;
+    invalid: boolean;
+}
+
+/** AW-02: German euro text via the shared parser — never a float/Number parse.
+ *  Empty stays empty (null); non-empty invalid or negative is a visible error,
+ *  never a silent null in the payload. */
+const parseMoneyInput = (value: string): MoneyInput => {
+    if (value.trim() === '') return {cents: null, invalid: false};
+    const cents = parseGermanEuroCents(value);
+    if (cents === null || cents < 0) return {cents: null, invalid: true};
+    return {cents, invalid: false};
 };
 
 interface Props {
@@ -68,8 +78,24 @@ export default function EaVatPanel({year, month}: Props) {
         setError(null);
     };
 
+    const income = parseMoneyInput(form.incomeEuro);
+    const reverse = parseMoneyInput(form.reverseEuro);
+    const base20Input = parseMoneyInput(form.base20);
+    const base10Input = parseMoneyInput(form.base10);
+    const base13Input = parseMoneyInput(form.base13);
+    const base49Input = parseMoneyInput(form.base49);
+    const hasInvalidMoney = [income, reverse, base20Input, base10Input, base13Input, base49Input]
+        .some((input) => input.invalid);
+    const invalidAmount = t`Bitte einen Betrag in Euro angeben, z. B. 1.234,56.`;
+
+    /** AW-02: format a valid entry back to canonical German euro text on blur. */
+    const formatOnBlur = (key: keyof FormState) => () => {
+        const parsed = parseMoneyInput(form[key]);
+        if (!parsed.invalid && parsed.cents !== null) update(key, formatGermanEuroInput(parsed.cents));
+    };
+
     const submit = async () => {
-        if (isLoading) return;
+        if (isLoading || hasInvalidMoney) return;
 
         setIsLoading(true);
         setError(null);
@@ -79,13 +105,13 @@ export default function EaVatPanel({year, month}: Props) {
             const response = await calculateEaVat({
                 year,
                 month: Number(form.month),
-                small_business_income_cents: toCents(form.incomeEuro),
-                reverse_charge_cents: toCents(form.reverseEuro),
+                small_business_income_cents: income.cents,
+                reverse_charge_cents: reverse.cents,
                 ig_bases_cents: {
-                    '20': toCents(form.base20),
-                    '10': toCents(form.base10),
-                    '13': toCents(form.base13),
-                    '49': toCents(form.base49),
+                    '20': base20Input.cents,
+                    '10': base10Input.cents,
+                    '13': base13Input.cents,
+                    '49': base49Input.cents,
                 },
             });
             setResult(response);
@@ -151,9 +177,17 @@ export default function EaVatPanel({year, month}: Props) {
                                 type="text"
                                 inputMode="decimal"
                                 className="input input-bordered"
+                                aria-invalid={income.invalid}
+                                aria-describedby={income.invalid ? 'ea-vat-income-error' : undefined}
                                 value={form.incomeEuro}
                                 onChange={(event) => update('incomeEuro', event.target.value)}
+                                onBlur={formatOnBlur('incomeEuro')}
                             />
+                            {income.invalid && (
+                                <span id="ea-vat-income-error" className="text-sm text-error-strong" role="alert" data-testid="ea-vat-income-error">
+                                    {invalidAmount}
+                                </span>
+                            )}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Reverse Charge (€)</Trans></span>
@@ -161,9 +195,17 @@ export default function EaVatPanel({year, month}: Props) {
                                 type="text"
                                 inputMode="decimal"
                                 className="input input-bordered"
+                                aria-invalid={reverse.invalid}
+                                aria-describedby={reverse.invalid ? 'ea-vat-reverse-error' : undefined}
                                 value={form.reverseEuro}
                                 onChange={(event) => update('reverseEuro', event.target.value)}
+                                onBlur={formatOnBlur('reverseEuro')}
                             />
+                            {reverse.invalid && (
+                                <span id="ea-vat-reverse-error" className="text-sm text-error-strong" role="alert" data-testid="ea-vat-reverse-error">
+                                    {invalidAmount}
+                                </span>
+                            )}
                         </label>
                     </div>
                 </fieldset>
@@ -177,9 +219,17 @@ export default function EaVatPanel({year, month}: Props) {
                                 type="text"
                                 inputMode="decimal"
                                 className="input input-bordered"
+                                aria-invalid={base20Input.invalid}
+                                aria-describedby={base20Input.invalid ? 'ea-vat-base20-error' : undefined}
                                 value={form.base20}
                                 onChange={(event) => update('base20', event.target.value)}
+                                onBlur={formatOnBlur('base20')}
                             />
+                            {base20Input.invalid && (
+                                <span id="ea-vat-base20-error" className="text-sm text-error-strong" role="alert" data-testid="ea-vat-base20-error">
+                                    {invalidAmount}
+                                </span>
+                            )}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>IG-Erwerb 10 % (€)</Trans></span>
@@ -187,9 +237,17 @@ export default function EaVatPanel({year, month}: Props) {
                                 type="text"
                                 inputMode="decimal"
                                 className="input input-bordered"
+                                aria-invalid={base10Input.invalid}
+                                aria-describedby={base10Input.invalid ? 'ea-vat-base10-error' : undefined}
                                 value={form.base10}
                                 onChange={(event) => update('base10', event.target.value)}
+                                onBlur={formatOnBlur('base10')}
                             />
+                            {base10Input.invalid && (
+                                <span id="ea-vat-base10-error" className="text-sm text-error-strong" role="alert" data-testid="ea-vat-base10-error">
+                                    {invalidAmount}
+                                </span>
+                            )}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>IG-Erwerb 13 % (€)</Trans></span>
@@ -197,9 +255,17 @@ export default function EaVatPanel({year, month}: Props) {
                                 type="text"
                                 inputMode="decimal"
                                 className="input input-bordered"
+                                aria-invalid={base13Input.invalid}
+                                aria-describedby={base13Input.invalid ? 'ea-vat-base13-error' : undefined}
                                 value={form.base13}
                                 onChange={(event) => update('base13', event.target.value)}
+                                onBlur={formatOnBlur('base13')}
                             />
+                            {base13Input.invalid && (
+                                <span id="ea-vat-base13-error" className="text-sm text-error-strong" role="alert" data-testid="ea-vat-base13-error">
+                                    {invalidAmount}
+                                </span>
+                            )}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>IG-Erwerb 4,9 % (€)</Trans></span>
@@ -207,15 +273,23 @@ export default function EaVatPanel({year, month}: Props) {
                                 type="text"
                                 inputMode="decimal"
                                 className="input input-bordered"
+                                aria-invalid={base49Input.invalid}
+                                aria-describedby={base49Input.invalid ? 'ea-vat-base49-error' : undefined}
                                 value={form.base49}
                                 onChange={(event) => update('base49', event.target.value)}
+                                onBlur={formatOnBlur('base49')}
                             />
+                            {base49Input.invalid && (
+                                <span id="ea-vat-base49-error" className="text-sm text-error-strong" role="alert" data-testid="ea-vat-base49-error">
+                                    {invalidAmount}
+                                </span>
+                            )}
                         </label>
                     </div>
                 </fieldset>
 
                 <div className="form-actions mt-4">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={isLoading}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={isLoading || hasInvalidMoney}>
                         <Trans>Kennzahlen berechnen</Trans>
                     </button>
                 </div>

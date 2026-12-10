@@ -194,6 +194,13 @@ class ContractController extends Controller
             return response()->json(['error' => 'Nur Entwürfe können geöffnet werden'], 400);
         }
 
+        // VT-01: joining requires a non-empty `roles` subset of
+        // `available_roles` (ContractJoinController), so opening a role-less
+        // contract would publish a join link that can never be used.
+        if (empty($contract->available_roles)) {
+            return response()->json(['error' => 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.'], 422);
+        }
+
         if ($contract->type === 'template' && (! $contract->expires_at || $contract->expires_at->isPast())) {
             return response()->json(['error' => 'Für Vorlagen muss ein gültiges Ablaufdatum in der Zukunft gesetzt sein'], 422);
         }

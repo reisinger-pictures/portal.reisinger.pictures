@@ -195,6 +195,8 @@ export default function ManagementActionDraftsView() {
                                 {drafts.map(draft => {
                                     const summary = draft.summary;
                                     const executed = isExecutedActionDraft(draft);
+                                    const cancelled = actionDraftDisplayStatus(draft) === 'cancelled';
+                                    const readOnly = executed || cancelled;
                                     const excerpt = actionDraftExcerpt(draft.payload_excerpt ?? summary) || '—';
                                     return (
                                         <tr key={draft.id} data-testid="action-draft-row">
@@ -209,7 +211,7 @@ export default function ManagementActionDraftsView() {
                                                 </Link>
                                             </td>
                                             <td>
-                                                <span className={`badge ${executed ? 'badge-success' : 'badge-warning'}`}>
+                                                <span className={`badge ${executed ? 'badge-success' : cancelled ? 'badge-ghost' : 'badge-warning'}`}>
                                                     {actionDraftStatusLabel(actionDraftDisplayStatus(draft))}
                                                 </span>
                                             </td>
@@ -228,7 +230,12 @@ export default function ManagementActionDraftsView() {
                                                     >
                                                         <Trans>Öffnen</Trans>
                                                     </Link>
-                                                    {!executed && (
+                                                    {cancelled && (
+                                                        <span className="text-sm opacity-70" data-testid="action-draft-cancelled-hint">
+                                                            <Trans>Abgebrochen</Trans>
+                                                        </span>
+                                                    )}
+                                                    {!readOnly && (
                                                         <>
                                                             <button
                                                                 type="button"

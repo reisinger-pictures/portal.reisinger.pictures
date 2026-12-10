@@ -53,15 +53,19 @@ class OrgScopeQueryBaselineTest extends TestCase
 
     /**
      * The measured number of database statements of `GET /api/auth/me`.
+     *
+     * 23 (was 22): #429 serializes the actor's own `org_id`/`org_name` for
+     * display, which reads the member's org row once (+1) for a user with
+     * an organization. `org_scope` itself is unchanged.
      */
-    private const ME_STATEMENTS = 22;
+    private const ME_STATEMENTS = 23;
 
     /**
      * A Sanctum credential additionally reads the personal access token and
      * resolves its tokenable user on every request (+2) and decodes the
      * structured abilities (+1 revalidation read) compared with JWT.
      */
-    private const ME_STATEMENTS_SANCTUM = 25;
+    private const ME_STATEMENTS_SANCTUM = 26;
 
     /**
      * The measured number of `getOrgGroupScope()` reads inside

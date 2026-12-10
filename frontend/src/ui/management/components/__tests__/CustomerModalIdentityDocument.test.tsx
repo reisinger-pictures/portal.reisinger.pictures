@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import useSWR from 'swr';
 import { renderWithProviders } from '../../../../test-setup';
@@ -100,6 +100,36 @@ describe('CustomerModal identity document (#351/#354)', () => {
         expect(onUploaded).toHaveBeenCalledTimes(1);
     });
 
+    // #399/R7: accept + 10-MiB pre-check at the picker — German inline error,
+    // no preview build and no upload request for a file that cannot pass.
+    it('rejects a wrong file type at the identity picker with the German inline error', async () => {
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={customer} />,
+        );
+
+        const file = new File(['txt'], 'notizen.txt', {type: 'text/plain'});
+        fireEvent.change(screen.getByLabelText('Ausweis hochladen'), {target: {files: [file]}});
+
+        expect(await screen.findByText(
+            'Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist.',
+        )).toBeInTheDocument();
+        expect(mocks.upload).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('customer-identity-preview')).not.toBeInTheDocument();
+    });
+
+    it('rejects an oversized identity file at the picker before any upload (#399/R7)', async () => {
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={customer} />,
+        );
+
+        const file = new File(['png'], 'ausweis.png', {type: 'image/png'});
+        Object.defineProperty(file, 'size', {value: 10 * 1024 * 1024 + 1});
+        fireEvent.change(screen.getByLabelText('Ausweis hochladen'), {target: {files: [file]}});
+
+        expect(await screen.findByText('Die Datei ist zu groß. Maximal 10 MB erlaubt.')).toBeInTheDocument();
+        expect(mocks.upload).not.toHaveBeenCalled();
+    });
+
     it('keeps the previous state and shows the German error when the upload fails', async () => {
         const user = userEvent.setup();
         mocks.upload.mockRejectedValue(new Error('Das Dokument konnte nicht gespeichert werden.'));
@@ -195,6 +225,58 @@ describe('CustomerModal identity document (#351/#354)', () => {
             'src', 'data:image/png;base64,bmV1ZXN0',
         );
         expect(mocks.upload).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the identity upload keyboard-focusable with a 44px label target (KV-01)', async () => {
+        const user = userEvent.setup();
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={customer} />,
+        );
+
+        const input = screen.getByLabelText('Ausweis hochladen');
+        expect(input).toHaveClass('sr-only');
+        expect(input).not.toHaveClass('hidden');
+
+        const label = input.closest('label');
+        expect(label).toHaveClass('min-h-11');
+        expect(label?.className).toContain('focus-within:ring-2');
+
+        for (let attempt = 0; attempt < 40 && document.activeElement !== input; attempt += 1) {
+            await user.tab();
+        }
+        expect(input).toHaveFocus();
+    });
+
+    it('asks for confirmation before replacing a stored document and uploads only on confirm (KV-02)', async () => {
+        const user = userEvent.setup();
+        const stored = {...customer, has_identity_document: true};
+        mocks.upload.mockResolvedValue({...stored});
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={stored} />,
+        );
+
+        expect(screen.getByText('Ausweisdokument hinterlegt')).toBeInTheDocument();
+
+        const file = new File(['png'], 'neuer-ausweis.png', {type: 'image/png'});
+        await user.upload(screen.getByLabelText('Ausweis ersetzen'), file);
+
+        const confirmation = await screen.findByTestId('customer-identity-replace-confirm');
+        expect(confirmation).toHaveTextContent('Das bisherige Ausweisdokument wird durch neuer-ausweis.png ersetzt');
+        expect(mocks.upload).not.toHaveBeenCalled();
+
+        await user.click(within(confirmation).getByRole('button', {name: 'Abbrechen'}));
+
+        expect(screen.queryByTestId('customer-identity-replace-confirm')).not.toBeInTheDocument();
+        expect(mocks.upload).not.toHaveBeenCalled();
+        expect(screen.getByText('Ausweisdokument hinterlegt')).toBeInTheDocument();
+
+        await user.upload(screen.getByLabelText('Ausweis ersetzen'), file);
+        await screen.findByTestId('customer-identity-replace-confirm');
+        await user.click(screen.getByRole('button', {name: 'Ausweis ersetzen'}));
+
+        await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('customer-anna', file));
     });
 
     it('previews a stored document through the authenticated delivery endpoint', async () => {

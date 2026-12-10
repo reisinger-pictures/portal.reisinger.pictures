@@ -162,6 +162,44 @@ describe('Sidebar', () => {
         expect(screen.getByText('Reisinger Foto Portal')).toBeInTheDocument();
     });
 
+    // RT-03/RT-13(b): the legal entry is split into an external Impressum
+    // link (only when a URL is configured) and an internal Datenschutz link.
+    // Neither may render as dead text with `href={undefined}`.
+    it('renders separate Impressum and Datenschutz footer links with real hrefs', () => {
+        renderSidebar();
+
+        expect(screen.queryByRole('link', { name: 'Impressum & Datenschutz' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Impressum' }))
+            .toHaveAttribute('href', 'https://reisinger.pictures/impressum/');
+        expect(screen.getByRole('link', { name: 'Datenschutz' })).toHaveAttribute('href', '/privacy');
+        for (const anchor of document.querySelectorAll('a')) {
+            expect(anchor.getAttribute('href'), 'sidebar renders an anchor without href').toBeTruthy();
+        }
+    });
+
+    it('omits the external Impressum entry when no URL is configured and keeps Datenschutz', () => {
+        vi.mocked(useBrand).mockReturnValue({
+            brand: 'rp',
+            features: { coupons: true, orgs: true },
+            config: null,
+            logoSrc: '/brands/rp/android-chrome-192x192.png',
+            svgUrl: '/brands/rp/safari-pinned-tab.svg',
+            portalName: 'Reisinger Foto Portal',
+            impressumUrl: null,
+            theme: { light: 'rp-light', dark: 'rp-dark' },
+            primaryColor: '#1E5631',
+            secondaryColor: '#A4B494',
+        });
+
+        renderSidebar();
+
+        expect(screen.queryByRole('link', { name: 'Impressum' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Datenschutz' })).toHaveAttribute('href', '/privacy');
+        for (const anchor of document.querySelectorAll('a')) {
+            expect(anchor.getAttribute('href'), 'sidebar renders an anchor without href').toBeTruthy();
+        }
+    });
+
     // D-9: the portal name must WRAP, not run past the sidebar's edge.
     //
     // It used to carry `whitespace-nowrap`, which is the mobile header's defect

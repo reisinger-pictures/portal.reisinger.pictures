@@ -40,8 +40,15 @@ const todayIso = (): string => {
 
 const monthOf = (isoDate: string): number => Number(isoDate.slice(5, 7));
 
-const createSchema = () => {
+/**
+ * #394/H3: `band` bounds the share to the asset's current directory
+ * (business 50–100, Nutzungseinlagen 0–50); `null` keeps the legacy 0–100
+ * range for group members, whose field is disabled (M1).
+ */
+const createSchema = (band: {min: number; max: number} | null) => {
     const today = todayIso();
+    const shareMin = band?.min ?? 0;
+    const shareMax = band?.max ?? 100;
 
     return z.object({
         // D-128: die Art entscheidet, welche AfA-Felder Pflicht sind.
@@ -64,8 +71,8 @@ const createSchema = () => {
         buildingRate: z.string(),
         businessShare: z.string().refine((value) => {
             const share = Number(value);
-            return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
-        }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
+            return Number.isInteger(share) && share >= shareMin && share <= shareMax && share % 5 === 0;
+        }, t`Betriebsanteil in 5-%-Schritten von ${shareMin} bis ${shareMax} angeben`),
         // DEG-002/#90: the stored degressive rate stays visible and editable
         // (1 % to 30 %); the API stores basis points.
         degressiveRate: z.string().refine((value) => {
@@ -126,7 +133,19 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     const [categoryEdited, setCategoryEdited] = useState(false);
     const appliedSuggestion = useRef<string | null>(null);
     const kinds = useEaKinds();
-    const schema = createSchema();
+    // D-131/#289: bei genau 50 % bleibt das gespeicherte Verzeichnis erhalten
+    // (der Client sendet es), bei jedem anderen Anteil folgt es dem Anteil.
+    const currentScope: 'business' | 'nutzungseinlage' =
+        asset.scope === 'business' || asset.scope === 'nutzungseinlage'
+            ? asset.scope
+            : asset.is_nutzungseinlage === true ? 'nutzungseinlage' : 'business';
+    // #394/M1: a group member's share follows the group — field disabled.
+    const isGroupMember = asset.ea_asset_group_id != null;
+    // #394/H3: the share stays inside the current directory's band.
+    const shareBand = isGroupMember
+        ? null
+        : currentScope === 'nutzungseinlage' ? {min: 0, max: 50} : {min: 50, max: 100};
+    const schema = createSchema(shareBand);
     const today = todayIso();
     const assetKind = asset.asset_kind ?? 'movable';
     const storedBuildingRate = asset.building_rate_per_10000 ?? 250;
@@ -210,17 +229,14 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     // #99: Fehler erst nach Berühren/Verlassen oder einem Submit-Versuch.
     const showError = (field: keyof EditFormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
-    // D-131/#289: bei genau 50 % bleibt das gespeicherte Verzeichnis erhalten
-    // (der Client sendet es), bei jedem anderen Anteil folgt es dem Anteil.
-    const currentScope: 'business' | 'nutzungseinlage' =
-        asset.scope === 'business' || asset.scope === 'nutzungseinlage'
-            ? asset.scope
-            : asset.is_nutzungseinlage === true ? 'nutzungseinlage' : 'business';
     const targetScope: 'business' | 'nutzungseinlage' = !Number.isFinite(share)
         ? currentScope
         : share === 50 ? currentScope : share <= 50 ? 'nutzungseinlage' : 'business';
-    const movesToPrivate = targetScope === 'nutzungseinlage';
-    const currentlyPrivate = currentScope === 'nutzungseinlage';
+    // #394/H3: a cross-band value is rejected in-dialog (schema + disabled
+    // save); the hint names the only truthful path — 50 % first, then the
+    // dedicated directory switch.
+    const shareOutsideBand = shareBand !== null && Number.isFinite(share)
+        && (share < shareBand.min || share > shareBand.max);
     const buildingRateLabel = buildingRateInput === '150' ? '1,5' : '2,5';
     const methodLabel = isLand
         ? 'keine AfA (Grund und Boden)'
@@ -312,7 +328,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                             value={asset.invoice_no ?? ''} placeholder={t`noch keine Belegnummer`} readOnly aria-readonly="true"
                             aria-label={t`Belegnummer`} data-testid="ea-asset-belegnummer" />
                         <span className="text-xs opacity-70 mt-1">
-                            <Trans>Die Belegnummer wird vom Server vergeben und kann nicht geändert werden.</Trans>
+                            <Trans>Die Belegnummer wird mit der Abschlussvorbereitung des Kaufjahrs vergeben und kann nicht geändert werden.</Trans>
                         </span>
                     </label>
                     <label className="form-control">
@@ -356,8 +372,18 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     )}
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                        <input type="number" min={0} max={100} step={5} className="input input-bordered" {...register('businessShare')} required />
-                        {showError('businessShare') && errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
+                        <input type="number" min={shareBand?.min ?? 0} max={shareBand?.max ?? 100} step={5}
+                            className="input input-bordered" {...register('businessShare')} required
+                            id="ea-asset-edit-share"
+                            aria-invalid={showError('businessShare') && errors.businessShare ? true : undefined}
+                            aria-describedby={showError('businessShare') && errors.businessShare ? 'ea-asset-edit-share-error' : undefined}
+                            disabled={isGroupMember} />
+                        {isGroupMember && (
+                            <span className="text-xs opacity-70 mt-1" data-testid="ea-edit-group-share-hint">
+                                <Trans>Anteil folgt der Anlagegruppe</Trans>
+                            </span>
+                        )}
+                        {showError('businessShare') && errors.businessShare && <span id="ea-asset-edit-share-error" className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
                     {!isLand && !isBuilding && asset.method === 'degressive' && (
                         <label className="form-control">
@@ -391,12 +417,12 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     <Trans>Abschreibung: {methodLabel}</Trans>
                 </p>
 
-                {movesToPrivate !== currentlyPrivate && (
+                {shareOutsideBand && (
                     <p className="alert alert-warning mt-3" role="status" data-testid="ea-edit-scope-hint">
-                        {movesToPrivate ? (
-                            <Trans>Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen".</Trans>
+                        {currentScope === 'business' ? (
+                            <Trans>Dieser Anteil liegt außerhalb des Anlagenverzeichnisses (50–100 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis.</Trans>
                         ) : (
-                            <Trans>Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis".</Trans>
+                            <Trans>Dieser Anteil liegt außerhalb der Nutzungseinlagen (0–50 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis.</Trans>
                         )}
                     </p>
                 )}
@@ -405,8 +431,9 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                 )}
 
+                {/* #394/M9: single close pattern like the create dialog — the
+                    header ✕ (guarded) is the only close action. */}
                 <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-outline" onClick={requestClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={!isValid || isSaving} data-testid="ea-asset-edit-save">
                         <Trans>Änderungen speichern</Trans>

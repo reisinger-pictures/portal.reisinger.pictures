@@ -203,3 +203,49 @@ describe('EaVatPanel Monatskontext (#254)', () => {
         expect(screen.getByTestId('ea-vat-month')).toHaveTextContent('Dezember 2026');
     });
 });
+
+/** AW-02: German euro text must parse to whole cents, never silently to null. */
+describe('EaVatPanel German euro input (AW-02)', () => {
+    it('parses 1.234,56 / 1.000 / 0,00 into 123456 / 100000 / 0 cents', async () => {
+        vi.mocked(calculateEaVat).mockClear();
+        vi.mocked(calculateEaVat).mockResolvedValue(result);
+        renderVatPanel();
+
+        await userEvent.type(screen.getByRole('textbox', {name: /Kleinunternehmer-Umsatz/}), '1.234,56');
+        await userEvent.type(screen.getByRole('textbox', {name: /Reverse Charge/}), '1.000');
+        await userEvent.type(screen.getByRole('textbox', {name: 'IG-Erwerb 20 % (€)'}), '0,00');
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+
+        expect(calculateEaVat).toHaveBeenCalledWith(expect.objectContaining({
+            small_business_income_cents: 123456,
+            reverse_charge_cents: 100000,
+            ig_bases_cents: {'20': 0, '10': null, '13': null, '49': null},
+        }));
+        // Blur formats a valid entry back to canonical German euro text.
+        expect(screen.getByRole('textbox', {name: /Kleinunternehmer-Umsatz/})).toHaveValue('1.234,56');
+        expect(screen.getByRole('textbox', {name: /Reverse Charge/})).toHaveValue('1.000,00');
+    });
+
+    it('shows a German error and sends nothing for invalid or negative input', async () => {
+        vi.mocked(calculateEaVat).mockClear();
+        vi.mocked(calculateEaVat).mockResolvedValue(result);
+        renderVatPanel();
+
+        const income = screen.getByRole('textbox', {name: /Kleinunternehmer-Umsatz/});
+        await userEvent.type(income, 'abc');
+
+        expect(screen.getByTestId('ea-vat-income-error')).toHaveTextContent(
+            'Bitte einen Betrag in Euro angeben, z. B. 1.234,56.',
+        );
+        expect(income).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('button', {name: 'Kennzahlen berechnen'})).toBeDisabled();
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+        expect(calculateEaVat).not.toHaveBeenCalled();
+
+        await userEvent.clear(income);
+        await userEvent.type(income, '-5,00');
+        expect(screen.getByTestId('ea-vat-income-error')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Kennzahlen berechnen'})).toBeDisabled();
+        expect(calculateEaVat).not.toHaveBeenCalled();
+    });
+});

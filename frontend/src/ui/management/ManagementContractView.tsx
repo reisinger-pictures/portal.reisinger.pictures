@@ -172,7 +172,19 @@ export default function ManagementContractView() {
         resetForm();
     };
 
+    // VT-01: the backend requires at least one available role — creating a
+    // contract (`StoreContractRequest`), saving a role list
+    // (`UpdateContractRequest`, `min:1`), opening a contract period and
+    // joining (`roles` must be a non-empty subset of `available_roles`) all
+    // fail without one. Block here with a clear German message instead of
+    // letting the admin create a public join link that dead-ends.
+    const rolesRequiredMessage = t`Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest.`;
+
     const handleSave = async () => {
+        if (availableRoles.length === 0) {
+            showToast('error', rolesRequiredMessage);
+            return;
+        }
         setIsSaving(true);
         try {
             const snapshot = serializeContractSnapshot(items, discounts);
@@ -206,8 +218,23 @@ export default function ManagementContractView() {
         setIsSaving(false);
     };
 
+    // VT-13: a contract period must not start without a readable contract
+    // text — signers would otherwise confirm a text they never saw. Saving a
+    // draft stays free; the gate sits at "start", mirroring the role gate.
+    // Positions stay optional: the backend accepts contracts without items.
+    const termsRequiredMessage = t`Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest.`;
+    const hasTermsText = termsHtml.replace(/<[^>]*>/g, '').trim().length > 0;
+
     const handleOpen = async () => {
         if (!editingContract) return;
+        if (availableRoles.length === 0) {
+            showToast('error', rolesRequiredMessage);
+            return;
+        }
+        if (!hasTermsText) {
+            showToast('error', termsRequiredMessage);
+            return;
+        }
         const isTemplate = editingContract.type === 'template';
         const ok = await confirm({
             title: t`Vertragsperiode starten`,
@@ -434,8 +461,9 @@ export default function ManagementContractView() {
 
             {/* Contract list */}
             {loadingContracts ? (
-                <div className="flex justify-center py-12">
-                    <span className="loading loading-spinner loading-lg text-primary"></span>
+                <div className="flex justify-center py-12" role="status">
+                    <span className="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
+                    <span className="sr-only"><Trans>Verträge werden geladen…</Trans></span>
                 </div>
             ) : (
                 <div className="bg-base-100 p-4 rounded-box border border-base-300 shadow-sm">
@@ -527,7 +555,9 @@ export default function ManagementContractView() {
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
                         <h2 className="font-bold text-xl mb-4"><Trans>Rollen (verfügbar für Unterzeichner)</Trans></h2>
                         <div className="flex gap-2 mb-3">
+                            <label className="label" htmlFor="contract-role-input"><span className="label-text"><Trans>Neue Rolle</Trans></span></label>
                             <input
+                                id="contract-role-input"
                                 type="text"
                                 value={roleInput}
                                 onChange={e => setRoleInput(e.target.value)}
@@ -544,15 +574,17 @@ export default function ManagementContractView() {
                                 <span key={idx} className="badge badge-primary gap-1 py-3 px-3">
                                     {role}
                                     <button type="button" onClick={() => handleRemoveRole(idx)}
-                                            className="ml-1 hover:text-error transition-colors">
+                                            aria-label={t`Rolle ${role} entfernen`}
+                                            className="ml-1 hover:text-error transition-colors inline-flex items-center justify-center min-h-11 min-w-11">
                                         <span className="iconify mdi--close text-sm"></span>
                                     </button>
                                 </span>
                             ))}
                             {availableRoles.length === 0 && (
-                                <p className="text-sm opacity-50 italic"><Trans>Keine Rollen definiert. Unterzeichner können ohne Rollenzuweisung beitreten.</Trans></p>
+                                <p className="text-sm opacity-50 italic"><Trans>Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann.</Trans></p>
                             )}
                         </div>
+                        <p className="text-xs opacity-60 mt-3"><Trans>Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten.</Trans></p>
                         <div className="form-control mt-4">
                             <label className="label cursor-pointer justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
                                 <input type="checkbox" checked={allowMultipleRoles}
@@ -642,56 +674,56 @@ export default function ManagementContractView() {
                             </summary>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Name</Trans></span></label>
-                                    <input type="text" value={billingDetails.name || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-name"><span className="label-text text-sm font-bold"><Trans>Name</Trans></span></label>
+                                    <input id="contract-billing-name" type="text" value={billingDetails.name || ''}
                                            onChange={e => handleBillingField('name', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Firma</Trans></span></label>
-                                    <input type="text" value={billingDetails.company || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-company"><span className="label-text text-sm font-bold"><Trans>Firma</Trans></span></label>
+                                    <input id="contract-billing-company" type="text" value={billingDetails.company || ''}
                                            onChange={e => handleBillingField('company', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Straße</Trans></span></label>
-                                    <input type="text" value={billingDetails.street || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-street"><span className="label-text text-sm font-bold"><Trans>Straße</Trans></span></label>
+                                    <input id="contract-billing-street" type="text" value={billingDetails.street || ''}
                                            onChange={e => handleBillingField('street', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>PLZ</Trans></span></label>
-                                    <input type="text" value={billingDetails.zip || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-zip"><span className="label-text text-sm font-bold"><Trans>PLZ</Trans></span></label>
+                                    <input id="contract-billing-zip" type="text" value={billingDetails.zip || ''}
                                            onChange={e => handleBillingField('zip', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Stadt</Trans></span></label>
-                                    <input type="text" value={billingDetails.city || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-city"><span className="label-text text-sm font-bold"><Trans>Stadt</Trans></span></label>
+                                    <input id="contract-billing-city" type="text" value={billingDetails.city || ''}
                                            onChange={e => handleBillingField('city', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Land</Trans></span></label>
-                                    <input type="text" value={billingDetails.country || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-country"><span className="label-text text-sm font-bold"><Trans>Land</Trans></span></label>
+                                    <input id="contract-billing-country" type="text" value={billingDetails.country || ''}
                                            onChange={e => handleBillingField('country', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>E-Mail</Trans></span></label>
-                                    <input type="email" value={billingDetails.email || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-email"><span className="label-text text-sm font-bold"><Trans>E-Mail</Trans></span></label>
+                                    <input id="contract-billing-email" type="email" value={billingDetails.email || ''}
                                            onChange={e => handleBillingField('email', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>UID</Trans></span></label>
-                                    <input type="text" value={billingDetails.uid || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-uid"><span className="label-text text-sm font-bold"><Trans>UID</Trans></span></label>
+                                    <input id="contract-billing-uid" type="text" value={billingDetails.uid || ''}
                                            onChange={e => handleBillingField('uid', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
                                 <div className="form-control">
-                                    <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Geburtsdatum</Trans></span></label>
-                                    <input type="date" value={billingDetails.birthdate || ''}
+                                    <label className="label py-1" htmlFor="contract-billing-birthdate"><span className="label-text text-sm font-bold"><Trans>Geburtsdatum</Trans></span></label>
+                                    <input id="contract-billing-birthdate" type="date" value={billingDetails.birthdate || ''}
                                            onChange={e => handleBillingField('birthdate', e.target.value)}
                                            className="input input-sm input-bordered"/>
                                 </div>
@@ -704,16 +736,16 @@ export default function ManagementContractView() {
                         <h2 className="font-bold text-xl mb-4"><Trans>Vertragsperiode</Trans></h2>
                         {contractType === 'template' ? (
                             <div className="form-control">
-                                <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Join-Link gültig bis</Trans></span></label>
-                                <input type="date" value={expiresAt}
+                                <label className="label py-1" htmlFor="contract-expires-at"><span className="label-text text-sm font-bold"><Trans>Join-Link gültig bis</Trans></span></label>
+                                <input id="contract-expires-at" type="date" value={expiresAt}
                                        onChange={e => setExpiresAt(e.target.value)}
                                        className="input input-sm input-bordered"/>
                                 <label className="label py-1"><span className="label-text text-xs opacity-60"><Trans>Nach Ablauf kann niemand mehr über den Link beitreten</Trans></span></label>
                             </div>
                         ) : (
                             <div className="form-control">
-                                <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Gültig bis</Trans></span></label>
-                                <input type="date" value={closesAt}
+                                <label className="label py-1" htmlFor="contract-closes-at"><span className="label-text text-sm font-bold"><Trans>Gültig bis</Trans></span></label>
+                                <input id="contract-closes-at" type="date" value={closesAt}
                                        onChange={e => setClosesAt(e.target.value)}
                                        className="input input-sm input-bordered"/>
                             </div>
@@ -747,6 +779,14 @@ export default function ManagementContractView() {
                     {/* Terms */}
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
                         <h2 className="font-bold text-xl mb-4"><Trans>Allgemeine Vertragsbedingungen</Trans></h2>
+                        <p className="text-sm opacity-70 mb-3" role="status" data-testid="contract-terms-hint">
+                            <Trans>Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden.</Trans>
+                        </p>
+                        {!hasTermsText && (
+                            <p className="text-sm text-warning mb-3" role="status" data-testid="contract-terms-missing-hint">
+                                <Trans>Noch kein Vertragstext hinterlegt.</Trans>
+                            </p>
+                        )}
                         <WysiwygEditor value={termsHtml} onChange={setTermsHtml}/>
                     </div>
 
@@ -759,7 +799,7 @@ export default function ManagementContractView() {
                             </h2>
                             <p className="text-sm opacity-70 mb-3"><Trans>Teile diesen Link mit den Unterzeichnern:</Trans></p>
                             <div className="join w-full">
-                                <input type="text" readOnly value={joinLink}
+                                <input type="text" readOnly value={joinLink} aria-label={t`Join-Link`}
                                        className="input input-bordered join-item w-full font-mono text-sm"/>
                                 <button onClick={handleCopyLink} className="btn btn-primary join-item">
                                     <span className="iconify mdi--clipboard-text"></span> <Trans>Kopieren</Trans>

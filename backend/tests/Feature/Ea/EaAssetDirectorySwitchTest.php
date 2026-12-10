@@ -12,6 +12,7 @@ use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
 use App\Models\EaNumberSequence;
 use App\Models\EaSignature;
 use App\Services\Ea\EaPdfTextService;
@@ -126,9 +127,10 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
             $this->payload('SHIFT-SPLIT', 50, ['scope' => 'business']))->assertCreated()->json('asset');
         $assetId = (int) $created['id'];
 
+        // #396: das gebuchte Jahr entsteht über die Abschlussvorbereitung.
         $this->withHeaders($this->bearer($token))->postJson(
-            '/api/management/ea/assets/'.$assetId.'/book-depreciation', ['year' => 2026],
-        )->assertCreated();
+            '/api/management/ea/closing-preparation', ['year' => 2026],
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
 
         $bookedBefore = EaAssetYear::forCurrentBrand()->findOrFail(
             EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)->where('status', 'booked')->firstOrFail()->id,
@@ -387,6 +389,32 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         );
         $short->assertUnprocessable();
         $this->assertSame('Die Begründung muss mindestens 10 Zeichen lang sein.', $short->json('errors.reason.0'));
+    }
+
+    /** #392-F2: der Verzeichniswechsel markiert den Kaufmonat als dirty. */
+    public function test_switch_directory_marks_the_purchase_month_dirty(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
+            $this->payload('SHIFT-DIRTY', 50, ['scope' => 'business']))->assertCreated()->json('asset');
+
+        $this->signedMonthlyPdf(2026, 1);
+        $report = EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 1,
+            'status' => 'closed',
+            'closed_at' => now(),
+        ]);
+
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/assets/'.$asset['id'].'/switch-directory',
+            ['reason' => 'Die Zuordnung soll zum neuen Jahr korrigiert werden.'],
+        )->assertOk();
+
+        $this->assertSame('open', (string) $report->fresh()->status);
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertContains(['year' => 2026, 'month' => 1], $dirtied->payload['affected_months']);
     }
 
     /**

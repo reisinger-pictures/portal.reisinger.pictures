@@ -13,7 +13,9 @@ use App\Models\EaEntry;
 use App\Models\EaProject;
 use App\Models\EaWarehouseEntry;
 use App\Models\User;
+use App\Rules\NotFutureDate;
 use App\Services\Ea\EaKindService;
+use App\Services\Ea\EaMonthDirtyService;
 use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
 use Closure;
@@ -36,6 +38,7 @@ class EaEntryController extends Controller
     public function __construct(
         private readonly EaKindService $kinds,
         private readonly SettingResolver $settings,
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -179,6 +182,9 @@ class EaEntryController extends Controller
         $created = 0;
         $duplicates = 0;
         $duplicateRows = [];
+        // #392-F5: Monate der tatsächlich erstellten Zeilen (das Per-Row-
+        // Datum überschreibt Jahr/Monat der Anfrage).
+        $createdMonths = [];
 
         foreach ($candidates as $candidate) {
             $data = $candidate['data'];
@@ -222,6 +228,21 @@ class EaEntryController extends Controller
             $entry = EaEntry::create($data);
             $this->audit('created', $entry);
             $created++;
+            $createdMonths[(int) $entry->year.'-'.(int) $entry->month] = ['year' => (int) $entry->year, 'month' => (int) $entry->month];
+        }
+
+        // #392-F5: die Route ist im Dirty-Guard ausgenommen; der Import
+        // markiert die Monate der erstellten Zeilen selbst (D-136).
+        $affectedMonths = array_values($createdMonths);
+        foreach ($affectedMonths as $affected) {
+            $this->dirty->markDirty(
+                $affected['year'],
+                $affected['month'],
+                'api.management.ea.entries.import',
+                'ea_entry',
+                null,
+                $affectedMonths,
+            );
         }
 
         return response()->json([
@@ -510,7 +531,18 @@ class EaEntryController extends Controller
         $data = $request->validate([
             'year' => $this->yearRule(true),
             'month' => 'required|integer|min:1|max:12',
-            'day' => 'required|integer|min:1|max:31',
+            // #404: das Buchungsdatum darf nicht in der Zukunft liegen. Gilt
+            // auch für jede CSV-Zeile (dieselbe Validierung, Zeilenfehler).
+            // Ein unverändertes Bestandsdatum bleibt im Update korrigierbar.
+            'day' => [
+                'required', 'integer', 'min:1', 'max:31',
+                NotFutureDate::splitRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                    $entry !== null && $entry->day !== null
+                        ? [(int) $entry->year, (int) $entry->month, (int) $entry->day]
+                        : null,
+                ),
+            ],
             'direction' => 'required|in:income,expense',
             'kind_type' => 'required|string|max:190',
             // D-119: die Kategorie ist Pflicht und ausschließlich der
@@ -535,20 +567,31 @@ class EaEntryController extends Controller
             'ea_customer_id' => 'nullable|integer',
             // Portal #81: jede Buchung braucht einen Beleg; ein nur aus
             // Leerzeichen bestehender Wert ist keine Belegnummer.
-            'receipt_no' => [
-                'required',
-                'string',
-                'max:64',
-                function (string $attribute, mixed $value, Closure $fail): void {
-                    if (trim((string) $value) === '') {
-                        $fail('Die Belegnummer darf nicht leer sein.');
-                    }
-                },
-                // #211: der Anlagegut-Kreis ist reserviert — auch im CSV-Import.
-                // Beim Update bleibt der gespeicherte Wert (z. B. die ANG-
-                // Nummer einer automatischen Entnahme) unverändert zulässig.
-                EaReceiptNumberGuard::rule($entry?->receipt_no),
-            ],
+            // #393-HIGH1: eine gespeicherte Buchung ohne Nummer (vor der
+            // Abschlussvorbereitung vergeben) bleibt ohne Nummer bearbeitbar
+            // — leer/null ist nur im Update und nur bei gespeicherter
+            // `receipt_no = null` zulässig; Anlage und Import bleiben Pflicht.
+            'receipt_no' => $entry !== null && trim((string) ($entry->receipt_no ?? '')) === ''
+                ? [
+                    'nullable',
+                    'string',
+                    'max:64',
+                    EaReceiptNumberGuard::rule($entry->receipt_no),
+                ]
+                : [
+                    'required',
+                    'string',
+                    'max:64',
+                    function (string $attribute, mixed $value, Closure $fail): void {
+                        if (trim((string) $value) === '') {
+                            $fail('Die Belegnummer darf nicht leer sein.');
+                        }
+                    },
+                    // #211: der Anlagegut-Kreis ist reserviert — auch im CSV-Import.
+                    // Beim Update bleibt der gespeicherte Wert (z. B. die ANG-
+                    // Nummer einer automatischen Entnahme) unverändert zulässig.
+                    EaReceiptNumberGuard::rule($entry?->receipt_no),
+                ],
             'note' => 'nullable|string|max:2000',
             'own_receipt_no' => ['nullable', 'string', 'max:64', EaReceiptNumberGuard::rule($entry?->own_receipt_no)],
         ], [
@@ -628,7 +671,12 @@ class EaEntryController extends Controller
         }
 
         $data['day'] = (int) $data['day'];
-        $data['receipt_no'] = trim((string) $data['receipt_no']);
+        // #393-HIGH1: im Null-Update-Pfad bleibt die Nummer null (fehlender,
+        // nuller oder leerer Wert); ein getippter Wert wird getrimmt wie bisher.
+        $receiptNo = isset($data['receipt_no']) && is_string($data['receipt_no'])
+            ? trim($data['receipt_no'])
+            : '';
+        $data['receipt_no'] = $receiptNo === '' ? null : $receiptNo;
 
         return $data;
     }
@@ -833,7 +881,10 @@ class EaEntryController extends Controller
             // a manually booked income with the same receipt text is not one.
             // Altbuchungen tragen `invoice:<nummer>`, Buchungen aus einer
             // bezahlten Vorbereitung seit #384 `invoice-preparation:<id>`.
+            // #393-LOW: ohne (nicht-leere) Nummer ist die Ursprungsbuchung
+            // nicht zuordenbar — dann ist nichts korrigierbar.
             'correctable' => $entry->direction === 'income'
+                && is_string($entry->receipt_no) && trim($entry->receipt_no) !== ''
                 && is_string($entry->external_id)
                 && (str_starts_with($entry->external_id, 'invoice:')
                     || str_starts_with($entry->external_id, 'invoice-preparation:')),

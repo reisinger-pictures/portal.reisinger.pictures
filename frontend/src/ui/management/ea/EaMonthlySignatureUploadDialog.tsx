@@ -1,4 +1,4 @@
-import {useRef, useState, type ChangeEvent, type DragEvent} from 'react';
+import {useId, useRef, useState, type ChangeEvent, type DragEvent} from 'react';
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import {apiDownload} from '../../../api';
@@ -19,8 +19,9 @@ import {
     uploadSignedEaDocument,
     uploadSignedMonthlyEaDocument,
 } from '../../../logic/useEa';
-import {EA_DOCUMENT_MAX_BYTES} from '../../../logic/useEaDocumentIntake';
+import {EA_DOCUMENT_MAX_BYTES} from '../../../logic/eaUpload';
 import {useFocusTrap} from '../../../logic/useFocusTrap';
+import {useGuardedClose} from '../../components/ModalConfirmContext';
 import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
@@ -72,9 +73,20 @@ export default function EaMonthlySignatureUploadDialog({
     const [isDragging, setIsDragging] = useState(false);
     const dropDepth = useRef(0);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const titleId = useId();
     const {showToast} = useUI();
     const isWorking = activeAction !== null;
+    // MS-05: ohne Berichtigung (Erzeugung beim Öffnen fehlgeschlagen) ist der
+    // Upload sinnlos — Knopf und Dropzone bleiben dann nicht still aktiv.
+    const correctionBlocked = isCorrection && documentId === null;
+    // MS-04: Escape/✕ schließen während Download/Upload nicht (der Request
+    // liefe sonst unsichtbar weiter); nach Erfolg schließt `upload` direkt.
+    const requestClose = useGuardedClose(onClose, false);
+    const guardedClose = () => {
+        if (isWorking) return;
+        requestClose();
+    };
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: guardedClose});
     const shownDownloadFailure = downloadFailure ?? preparationError;
     const missingReceiptsText = shownDownloadFailure?.missingReceipts.join(', ') ?? '';
     const missingCount = shownDownloadFailure?.missingCount ?? null;
@@ -133,7 +145,10 @@ export default function EaMonthlySignatureUploadDialog({
             return;
         }
 
-        if (isCorrection && documentId === null) return;
+        if (correctionBlocked) {
+            setError({message: t`Keine Berichtigung vorhanden. Bitte schließen Sie den Dialog und erzeugen Sie die Berichtigung erneut.`, needsCurrentDownload: false});
+            return;
+        }
         setActiveAction('upload');
         try {
             if (isCorrection && documentId !== null) {
@@ -170,12 +185,14 @@ export default function EaMonthlySignatureUploadDialog({
 
     const onDragEnter = (event: DragEvent<HTMLDivElement>) => {
         event.preventDefault();
+        if (correctionBlocked) return;
         dropDepth.current += 1;
         setIsDragging(true);
     };
 
     const onDragOver = (event: DragEvent<HTMLDivElement>) => {
         event.preventDefault();
+        if (correctionBlocked) return;
         if (dropDepth.current === 0) {
             dropDepth.current = 1;
             setIsDragging(true);
@@ -200,7 +217,7 @@ export default function EaMonthlySignatureUploadDialog({
     return (
         <div className="modal modal-open" role="presentation">
             <div className="modal-box max-w-2xl relative" role="dialog" aria-modal="true"
-                 aria-label={isCorrection ? t`Berichtigung signieren` : t`Monat signieren`} ref={dialogRef}
+                 aria-labelledby={titleId} ref={dialogRef}
                  data-testid="ea-monthly-signature-dialog"
                  onDragEnter={onDragEnter} onDragOver={onDragOver}
                  onDragLeave={onDragLeave} onDrop={onDrop}>
@@ -220,10 +237,11 @@ export default function EaMonthlySignatureUploadDialog({
                     title={isCorrection
                         ? <Trans>Berichtigung signieren</Trans>
                         : <Trans>Monat signieren</Trans>}
+                    titleId={titleId}
                     intro={isCorrection
                         ? <Trans>Laden Sie zuerst die Berichtigung mit allen Änderungen seit der Signatur herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit der Berichtigung. Es wird keine qualifizierte elektronische Signatur geprüft.</Trans>
                         : <Trans>Laden Sie zuerst den aktuellen Monatsbericht herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft.</Trans>}
-                    onClose={onClose}
+                    onClose={guardedClose}
                     closeDisabled={isWorking}
                 />
 
@@ -254,21 +272,30 @@ export default function EaMonthlySignatureUploadDialog({
                         <li>
                             <button type="button" className="btn btn-primary btn-sm"
                                     data-testid="ea-monthly-signature-upload"
-                                    disabled={isWorking}
+                                    disabled={isWorking || correctionBlocked}
+                                    aria-describedby={correctionBlocked ? `${titleId}-correction-missing` : undefined}
                                     onClick={() => fileInputRef.current?.click()}>
                                 <Trans>Signierte PDF hochladen</Trans>
                             </button>
-                            <label className={`mt-2 block rounded-box border border-dashed p-3 cursor-pointer ${isDragging ? 'border-primary bg-base-200' : 'border-base-300'}`}
+                            <label className={`mt-2 block rounded-box border border-dashed p-3 ${correctionBlocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${isDragging ? 'border-primary bg-base-200' : 'border-base-300'}`}
                                    data-testid="ea-monthly-signature-drop">
                                 <span className="font-medium block"><Trans>Datei hierher ziehen</Trans></span>
                                 <span className="opacity-70 block"><Trans>Oder klicken, um die signierte PDF auszuwählen.</Trans></span>
                                 <input ref={fileInputRef} type="file" accept="application/pdf,.pdf"
+                                       disabled={isWorking || correctionBlocked}
                                        aria-label={isCorrection
                                            ? t`Signierte Berichtigung auswählen`
                                            : t`Signierte Monats-PDF auswählen`}
                                        data-testid="ea-monthly-signature-file"
                                        className="hidden" onChange={chooseFile}/>
                             </label>
+                            {correctionBlocked && (
+                                <p className="text-sm text-error-strong mt-1" role="alert"
+                                   id={`${titleId}-correction-missing`}
+                                   data-testid="ea-monthly-signature-correction-missing">
+                                    <Trans>Keine Berichtigung vorhanden. Bitte schließen Sie den Dialog und erzeugen Sie die Berichtigung erneut.</Trans>
+                                </p>
+                            )}
                             <p className="opacity-70 mt-1">
                                 {isCorrection
                                     ? <Trans>PDF, max. 10 MB, aktuelles Berichtigungs-PDF aus diesem Portal. Nach weiteren Änderungen muss eine neue Berichtigung erzeugt und signiert werden.</Trans>

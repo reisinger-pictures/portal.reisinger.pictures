@@ -1,61 +1,44 @@
-import { useState } from 'react';
-import { t } from "@lingui/core/macro";
-import { useUI } from '../ui/components/UIContext';
-import { apiUpload } from '../api';
-import { ExtractedData, OfferExtractionResponse } from './usePdfExtraction';
+import {t} from "@lingui/core/macro";
+import {useDocumentDrop} from './useDocumentDrop';
+import {
+    ExtractedData,
+    OFFER_PDF_ACCEPT,
+    OFFER_PDF_MAX_BYTES,
+    usePdfExtraction,
+} from './usePdfExtraction';
 
+/**
+ * #399/R6: the projects board used to run its own extraction fetch that
+ * discarded items/discounts. It now delegates to the one extraction hook
+ * (`usePdfExtraction`, full mapping) and the shared `useDocumentDrop`; this
+ * wrapper only keeps the board's drag-handler shape and its success wording.
+ * The board handler intentionally consumes just the customer summary
+ * (name/e-mail for the project prefill) — the mapped items/discounts are
+ * present on the `ExtractedData`, not dropped by the hook.
+ */
 export function useProjectPdfDrop(onExtracted: (data: ExtractedData) => void) {
-    const { showToast } = useUI();
-    const [isDragging, setIsDragging] = useState(false);
-    const [isExtracting, setIsExtracting] = useState(false);
+    const {isExtracting, processPdfFile, handleFileUpload} = usePdfExtraction(onExtracted, {
+        mapping: 'full',
+        successMessage: t`Angebot erkannt – Felder vorbefüllt`,
+    });
 
-    const processFile = async (file: File) => {
-        const fd = new FormData();
-        fd.append('pdf', file);
-        setIsExtracting(true);
-        try {
-            const data = await apiUpload<OfferExtractionResponse>('/api/management/invoices/extract-offer', fd);
-            onExtracted({
-                customer_name: data.customer_name || '',
-                customer_company: data.customer_company || '',
-                customer_street: data.customer_street || '',
-                customer_zip: data.customer_zip || '',
-                customer_city: data.customer_city || '',
-                customer_country: data.customer_country || '',
-                customer_email: data.customer_email || '',
-                customer_uid: data.customer_uid || '',
-                terms_html: data.terms_html || '',
-                items: [],
-                discounts: [],
-            });
-            showToast('success', t`Angebot erkannt – Felder vorbefüllt`);
-        } catch (err: unknown) {
-            showToast('error', err instanceof Error ? err.message : String(err));
-        } finally {
-            setIsExtracting(false);
-        }
+    const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
+        accept: OFFER_PDF_ACCEPT,
+        onFile: (file) => {
+            void processPdfFile(file);
+        },
+        maxBytes: OFFER_PDF_MAX_BYTES,
+        rejectMessage: t`Bitte lade eine gültige PDF-Datei hoch.`,
+    });
+
+    return {
+        isDragging,
+        isExtracting,
+        handleDragOver,
+        handleDragLeave,
+        handleDrop,
+        /** Same pipeline as the drop, for the board's visible picker button (#400). */
+        processFile: processPdfFile,
+        handleFileUpload,
     };
-
-    const handleDragOver = (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDragging(true);
-    };
-
-    const handleDragLeave = (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDragging(false);
-    };
-
-    const handleDrop = async (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDragging(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file && file.type === 'application/pdf') {
-            await processFile(file);
-        } else if (file) {
-            showToast('error', t`Bitte lade eine gültige PDF-Datei hoch.`);
-        }
-    };
-
-    return { isDragging, isExtracting, handleDragOver, handleDragLeave, handleDrop };
 }

@@ -26,20 +26,30 @@ export function EaOcrText({text, candidates}: {text: string; candidates: EaOcrCa
     const segments = splitIntoOcrSegments(text, candidates);
 
     return (
+        // BV-11: no nested scroll box — the dialog scrolls, the text flows.
         <span
             data-testid="ea-ocr-text"
-            className="mt-1 block max-h-48 overflow-y-auto whitespace-pre-wrap rounded-box bg-base-200 p-2 text-xs"
+            className="mt-1 block whitespace-pre-wrap rounded-box bg-base-200 p-2 text-xs"
         >
             {segments.map((segment) => segment.candidate === null
                 ? <span key={segment.key}>{segment.text}</span>
                 : (
+                    // BV-11: colour alone is not enough — a solid underline
+                    // (match) vs. a wavy underline (deviation) plus a
+                    // screen-reader note name the verdict per amount.
                     <mark
                         key={segment.key}
+                        data-ocr-match={segment.candidate.matches_draft ? 'true' : 'false'}
                         className={segment.candidate.matches_draft
-                            ? 'bg-success/25 text-success-content'
-                            : 'bg-warning/25 text-warning-content'}
+                            ? 'bg-success/25 text-success-content underline decoration-solid underline-offset-2'
+                            : 'bg-warning/25 text-warning-content underline decoration-wavy underline-offset-2'}
                     >
                         {segment.text}
+                        <span className="sr-only">
+                            {segment.candidate.matches_draft
+                                ? t`(entspricht dem Entwurf)`
+                                : t`(Abweichung zum Entwurf)`}
+                        </span>
                     </mark>
                 ))}
         </span>

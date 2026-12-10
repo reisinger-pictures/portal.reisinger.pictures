@@ -65,6 +65,11 @@ export const CartItemList = ({
             : [];
     const isVolumeLicensingMode = volumeGroups.length > 0;
     const payableItemCount = items.filter(item => !item.isQuote).length;
+    // Server rule (CheckoutService::validateItems): a single isQuote item
+    // turns the whole order into a quote request — no payment is taken for
+    // any item, paid licences included (KK-04). Mirror that exactly: banner,
+    // informational-only licence prices, and no payable-looking total.
+    const isMixedCart = hasQuotes && payableItemCount > 0;
     const cappedDiscount = Math.min(Math.max(0, discountAmount), Math.max(0, totalAmount));
     const displayedTotal = hasQuotes
         ? 0
@@ -88,6 +93,20 @@ export const CartItemList = ({
                 <span
                     className="iconify mdi--format-list-checks text-primary"></span> {hasQuotes ? <Trans>Deine Lizenzen & Anfragen</Trans> : <Trans>Deine Lizenzen</Trans>}
             </h2>
+
+            {hasQuotes && (
+                <div role="status" data-testid="cart-quote-notice"
+                     className="alert alert-warning mb-4">
+                    <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
+                    <span>
+                        {isMixedCart ? (
+                            <Trans>Du hast bezahlte Lizenzen und Angebotsanfragen gemischt. Mit „Unverbindlich anfragen“ wird der gesamte Warenkorb zur unverbindlichen Angebotsanfrage – auch für die bezahlten Lizenzen. Es wird keine Zahlung abgebucht, und die gezeigten Preise der Lizenzen dienen nur zur Information.</Trans>
+                        ) : (
+                            <Trans>Alle Artikel sind Angebotsanfragen. Der gesamte Warenkorb wird als unverbindliche Angebotsanfrage an den Fotografen übermittelt – es wird keine Zahlung abgebucht.</Trans>
+                        )}
+                    </span>
+                </div>
+            )}
 
             {/* One banner per effective server pricing group keeps custom presets visible. */}
             {isVolumeLicensingMode && items.length > 0 && (
@@ -183,8 +202,7 @@ export const CartItemList = ({
                                 {item.isQuote ? (
                                     <div className="text-right">
                                         <span
-                                            className="font-mono font-bold text-lg whitespace-nowrap text-warning">--- €</span>
-                                        <span className="text-sm font-sans opacity-70 block"><Trans>(Preis auf Anfrage)</Trans></span>
+                                            className="font-bold text-lg whitespace-nowrap text-warning"><Trans>(Preis auf Anfrage)</Trans></span>
                                     </div>
                                 ) : (
                                     <div className="text-right">
@@ -197,6 +215,9 @@ export const CartItemList = ({
                                         ) : (
                                             <span
                                                 className="font-mono font-bold text-lg whitespace-nowrap">{formatMoney(item.price)}</span>
+                                        )}
+                                        {hasQuotes && (
+                                            <span className="text-xs opacity-60 block"><Trans>(nur zur Information)</Trans></span>
                                         )}
                                     </div>
                                 )}
@@ -213,7 +234,7 @@ export const CartItemList = ({
             <div
                 className="mt-6 flex justify-between items-center bg-base-100 p-6 rounded-box border border-primary shadow-sm">
                 <div className="flex flex-col gap-1">
-                    <span className="font-bold text-lg"><Trans>Gesamtsumme</Trans></span>
+                    <span className="font-bold text-lg">{hasQuotes ? <Trans>Unverbindliche Angebotsanfrage</Trans> : <Trans>Gesamtsumme</Trans>}</span>
                     {isVolumeLicensingMode && volumeGroups.map(group => {
                         const groupPayableCount = group.items.filter(item => !item.isQuote).length;
                         const groupTotalPriceText = formatEuroDecimal((group.pricePerItemCents ?? 0) / 100);
@@ -239,10 +260,10 @@ export const CartItemList = ({
                     )}
                 </div>
                 <span
-                    className="text-3xl font-mono font-bold text-primary"
+                    className={hasQuotes ? 'text-xl font-bold text-primary text-right' : 'text-3xl font-mono font-bold text-primary'}
                     data-testid="cart-total"
                 >
-                    {hasQuotes ? '--- €' : formatMoney(displayedTotal)}
+                    {hasQuotes ? <Trans>Keine Zahlung fällig</Trans> : formatMoney(displayedTotal)}
                 </span>
             </div>
             {showDiscount && (

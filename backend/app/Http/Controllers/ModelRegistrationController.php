@@ -23,6 +23,7 @@ use App\Services\ModelPhotoPrimaryService;
 use App\Services\ModelQuestionnaire;
 use App\Support\BrandRegistry;
 use App\Support\EmailNormalizer;
+use App\Support\IdentityDocumentRules;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -40,9 +41,9 @@ use Illuminate\Validation\ValidationException;
  */
 class ModelRegistrationController extends Controller
 {
-    private const AGE_PROOF_RULES = ['file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'];
+    private const AGE_PROOF_RULES = ['file', 'mimes:'.IdentityDocumentRules::MIMES, 'max:'.IdentityDocumentRules::MAX_KILOBYTES];
 
-    private const PHOTO_RULES = ['file', 'mimes:jpg,jpeg,png,webp', 'max:10240'];
+    private const PHOTO_RULES = ['file', 'mimes:'.IdentityDocumentRules::PHOTO_MIMES, 'max:'.IdentityDocumentRules::MAX_KILOBYTES];
 
     private const MAX_PHOTOS_PER_PERSON = 5;
 

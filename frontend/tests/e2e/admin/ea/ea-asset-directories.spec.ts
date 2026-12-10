@@ -159,8 +159,12 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // EUE-055/#384: der Beleg der Nutzungseinlage entsteht automatisch ohne
         // Benutzeraktion; seine Nummer folgt erst mit der Abschlussvorbereitung.
         // Der Button „Beleg der Nutzungseinlage erstellen" ist deshalb nicht mehr gerendert.
+        // NE-01: auch nummerlos ist der angelegte Beleg eine Schaltfläche in
+        // den Detaildialog — mit zugänglichem Namen ohne implizierte Nummer.
+        await expect(privateRow.getByRole('button', { name: /Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/ }))
+            .toBeVisible();
         await expect(privateRow.getByTestId('ea-asset-status-badge'))
-            .toHaveText('Nummer folgt mit der Abschlussvorbereitung');
+            .toContainText('Nummer folgt mit der Abschlussvorbereitung');
         await expect(privateRow.getByRole('button', { name: 'Beleg der Nutzungseinlage erstellen' })).toHaveCount(0);
 
         const planResponse = await page.request.get(`/api/management/ea/assets/${privateAsset.id}/plan`, { headers });
@@ -262,8 +266,10 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const privatePanel = scopePanel(main, 'nutzungseinlage');
         const row = visibleAsset(privatePanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
+        await expect(row.getByRole('button', { name: /Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/ }))
+            .toBeVisible();
         await expect(row.getByTestId('ea-asset-status-badge'))
-            .toHaveText('Nummer folgt mit der Abschlussvorbereitung');
+            .toContainText('Nummer folgt mit der Abschlussvorbereitung');
     });
 
     /**
@@ -380,35 +386,36 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const row = visibleAsset(businessPanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
 
-        // Echten Drop synthetisieren: Datei und DataTransfer in der Seite bauen
-        // und Drag-Events auf der Karte auslösen (React hört auf dem article).
+        // Echten Drop synthetisieren: EIN evaluate baut Datei und DataTransfer
+        // und feuert dragenter→dragover→drop mit demselben Transfer auf ein
+        // Kind-Element der Karte (React hört auf dem article; Drop-Ziel ist
+        // nie die Karte selbst wie im echten Ziehen).
         await row.evaluate((element: HTMLElement) => {
             const file = new File(['%PDF-1.4'], 'drop-beleg.pdf', {type: 'application/pdf'});
             const transfer = new DataTransfer();
             transfer.items.add(file);
-            element.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: transfer}));
-        });
-        await expect(row.getByTestId('ea-asset-drop-hint')).toBeVisible({ timeout: 10_000 });
-
-        await row.evaluate((element: HTMLElement) => {
-            const file = new File(['%PDF-1.4'], 'drop-beleg.pdf', {type: 'application/pdf'});
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
-            element.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: transfer}));
+            const target = element.querySelector('.card-body') ?? element;
+            for (const type of ['dragenter', 'dragover', 'drop']) {
+                target.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer}));
+            }
         });
 
         await expect(row.getByTestId('ea-asset-drop-feedback'))
-            .toContainText('drop-beleg.pdf wurde hochgeladen und diesem Gut zugeordnet.', { timeout: 20_000 });
+            .toContainText('drop-beleg.pdf wurde hochgeladen und diesem Gut zugeordnet; die Belegnummer folgt mit der Abschlussvorbereitung.', { timeout: 20_000 });
+        // Kein Fullpage-Overlay bleibt stehen und kein zweiter Intake startet.
+        await expect(main.locator('[data-testid="ea-fullpage-drop-overlay"]')).toHaveCount(0);
 
-        // Dauerhafter Nachweis über die API: das Dokument hängt an diesem Gut.
+        // Dauerhafter Nachweis über die API: genau ein Dokument hängt an
+        // diesem Gut — mit receipt_no null bis zur Abschlussvorbereitung.
         await expect.poll(async () => {
             const list = await page.request.get('/api/management/ea/assets', { headers });
             if (!list.ok()) return false;
             const body = await list.json() as {
-                assets: Array<{id: number; documents?: Array<{original_name: string}>}>;
+                assets: Array<{id: number; documents?: Array<{original_name: string; receipt_no?: string | null}>}>;
             };
             const persisted = body.assets.find((candidate) => candidate.id === asset.id);
-            return persisted?.documents?.some((document) => document.original_name === 'drop-beleg.pdf') ?? false;
+            const matches = persisted?.documents?.filter((document) => document.original_name === 'drop-beleg.pdf') ?? [];
+            return matches.length === 1 && matches[0].receipt_no == null;
         }, { timeout: 20_000 }).toBe(true);
 
         await expect(row.getByTestId('ea-asset-documents').getByText('drop-beleg.pdf'))

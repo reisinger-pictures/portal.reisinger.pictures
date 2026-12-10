@@ -10,8 +10,10 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\VolumePreset;
 use App\Services\VolumePresetService;
+use App\Support\BrandRegistry;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -767,6 +769,42 @@ class SettingsControllerTest extends TestCase
             return $job->tries === 3
                 && $job->backoff === [30, 60, 120];
         });
+    }
+
+    public function test_watermark_non_png_bucket_is_rejected(): void
+    {
+        Queue::fake();
+        $this->useTemporaryStorageDisk('photos');
+        $token = $this->adminToken();
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->postJson('/api/management/settings/watermark', [
+                'bucket_500' => UploadedFile::fake()->image('bucket_500.jpg', 100, 100),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.bucket_500.0', 'Bitte laden Sie eine PNG-Datei hoch.');
+
+        $this->assertFalse(
+            Storage::disk('photos')->exists('_watermarks/'.BrandRegistry::prefix().'master_500.png'),
+        );
+    }
+
+    public function test_watermark_png_bucket_is_stored_under_the_fixed_png_name(): void
+    {
+        Queue::fake();
+        $this->useTemporaryStorageDisk('photos');
+        $token = $this->adminToken();
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->postJson('/api/management/settings/watermark', [
+                'bucket_500' => UploadedFile::fake()->image('bucket_500.png', 100, 100),
+            ])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $this->assertTrue(
+            Storage::disk('photos')->exists('_watermarks/'.BrandRegistry::prefix().'master_500.png'),
+        );
     }
 
     public function test_watermark_cache_cleanup_throws_and_records_terminal_failure(): void

@@ -10,9 +10,14 @@ import {
 } from '../logic/contractIdentityUpload';
 import {
     buildIdentityDocumentPreview,
+    classifyIdentityDocument,
     revokePdfPreviewUrl,
     type IdentityDocumentPreview,
 } from '../logic/identityDocumentPreview';
+
+function formatFileSizeMb(bytes: number): string {
+    return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
 
 interface ContractIdentityUploadProps {
     personalToken: string;
@@ -45,6 +50,18 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
         setPreview(null);
         if (file === null) return;
 
+        // VT-14: reject oversized/unsupported files before building a preview
+        // or calling the API. The file stays selected (name + size visible) so
+        // the signer can correct or replace it instead of starting over.
+        if (file.size > IDENTITY_DOCUMENT_MAX_BYTES) {
+            setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein. Bitte wähle eine kleinere Datei.`);
+            return;
+        }
+        if (classifyIdentityDocument(file.type, file.name).kind === 'unknown') {
+            setError(t`Dieses Dateiformat wird nicht unterstützt. Bitte lade ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch.`);
+            return;
+        }
+
         const next = await buildIdentityDocumentPreview({
             blob: file,
             filename: file.name,
@@ -61,8 +78,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
         if (file.size > IDENTITY_DOCUMENT_MAX_BYTES) {
             setVerified(null);
             onVerified(null);
-            setPreview(null);
-            setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein.`);
+            setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein. Bitte wähle eine kleinere Datei.`);
             return;
         }
 
@@ -75,13 +91,19 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
         } catch (err: unknown) {
             setVerified(null);
             onVerified(null);
-            setPreview(null);
+            // VT-14: keep the selected file and its preview after a failed
+            // check so the signer can correct the photo instead of re-selecting.
             const fallback = err instanceof Error ? err.message : t`Das Ausweisdokument konnte nicht geprüft werden.`;
             setError(identityRejectionMessage(identityRejectionReason(err), fallback));
         } finally {
             setBusy(false);
         }
     };
+
+    const fileSizeLabel = formatFileSizeMb(file?.size ?? 0);
+    const fileTooLarge = file !== null && file.size > IDENTITY_DOCUMENT_MAX_BYTES;
+    const fileTypeUnsupported = file !== null && classifyIdentityDocument(file.type, file.name).kind === 'unknown';
+    const fileInvalid = fileTooLarge || fileTypeUnsupported;
 
     return (
         <section className="card bg-base-100 shadow-xl" data-testid="identity-upload">
@@ -90,8 +112,11 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
 
                 <div className="alert alert-warning mb-4" role="status">
                     <span className="iconify mdi--alert-circle text-xl"></span>
-                    <span><Trans>OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen.</Trans></span>
+                    <span><Trans>Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio.</Trans></span>
                 </div>
+                <p className="text-sm opacity-70 mb-4" data-testid="identity-photo-guidance">
+                    <Trans>Auf dem Handy kannst du den Ausweis fotografieren oder eine Datei wählen. Fotografiere ihn vollständig, gerade und ohne Schatten oder Blendung – am besten vor hellem Hintergrund.</Trans>
+                </p>
 
                 <div className="form-control">
                     <label className="label" htmlFor="contract-identity-document">
@@ -109,13 +134,35 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                     />
                     <label
                         htmlFor="contract-identity-document"
-                        className="btn btn-outline w-full cursor-pointer mt-1 peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+                        className="btn btn-outline w-full cursor-pointer mt-1 min-h-11 peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
                     >
                         <Trans>Datei auswählen</Trans>
+                    </label>
+                    <input
+                        id="contract-identity-document-camera"
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="peer sr-only"
+                        aria-label={t`Mit Kamera fotografieren`}
+                        onChange={event => {
+                            void handleFileChange(event.target.files?.[0] ?? null);
+                        }}
+                    />
+                    <label
+                        htmlFor="contract-identity-document-camera"
+                        className="btn btn-outline w-full cursor-pointer mt-2 min-h-11 peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+                    >
+                        <Trans>Mit Kamera fotografieren</Trans>
                     </label>
                     <span className="text-sm opacity-70 mt-1" aria-live="polite">
                         {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
                     </span>
+                    {file !== null && !fileInvalid && (
+                        <p className="text-sm text-success mt-1" role="status" data-testid="identity-file-ready">
+                            <Trans>Datei bereit zur Prüfung ({fileSizeLabel}, höchstens 10 MB).</Trans>
+                        </p>
+                    )}
                     {preview && (
                         <div className="mt-3" data-testid="contract-identity-preview">
                             {preview.kind === 'image' ? (
@@ -135,6 +182,15 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                                 />
                             )}
                             <p className="text-sm opacity-70 mt-1">{preview.filename}</p>
+                            <a
+                                href={preview.src}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid="contract-identity-open-preview"
+                                className="link link-primary inline-flex items-center min-h-11 mt-1"
+                            >
+                                {preview.kind === 'pdf' ? <Trans>PDF öffnen</Trans> : <Trans>Bild in voller Größe öffnen</Trans>}
+                            </a>
                         </div>
                     )}
                 </div>
@@ -161,10 +217,10 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                     <button
                         type="button"
                         onClick={handleUpload}
-                        disabled={file === null || busy || verified !== null}
-                        className="btn btn-primary"
+                        disabled={file === null || busy || verified !== null || fileInvalid}
+                        className="btn btn-primary min-h-11"
                     >
-                        {busy ? <span className="loading loading-spinner"></span> : <Trans>Ausweis prüfen</Trans>}
+                        {busy ? <><span className="loading loading-spinner" aria-hidden="true"></span><span className="sr-only"><Trans>Wird geprüft…</Trans></span></> : <Trans>Ausweis prüfen</Trans>}
                     </button>
                     {verified && <p className="mt-2 text-sm text-success"><Trans>Sie können jetzt unterschreiben.</Trans></p>}
                 </div>

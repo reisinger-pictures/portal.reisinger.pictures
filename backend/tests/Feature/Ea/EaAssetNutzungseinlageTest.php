@@ -109,27 +109,27 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'switched_to_linear', 'subject_id' => $asset->id]);
     }
 
+    /** #396: das Betriebsgut (80 %) bucht die AfA nur in der Vorbereitung. */
     public function test_depreciation_booking_is_idempotent_and_uses_the_business_amount(): void
     {
         $token = $this->tokenFor();
         $asset = $this->createAsset('Privatanteil-Gut', 'linear', true, 80);
 
-        $first = $this->withHeaders($this->bearer($token))->postJson(
-            '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
             ['year' => 2026],
-        );
-        $first->assertCreated();
-        $first->assertJsonPath('entry.business_amount_cents', 64000);
-        $first->assertJsonPath('entry.e1a_code', '9130');
-        $entryId = (int) $first->json('entry.id');
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
 
-        $second = $this->withHeaders($this->bearer($token))->postJson(
-            '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
+        $entry = EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->firstOrFail();
+        $this->assertSame(64000, (int) $entry->business_amount_cents);
+        $this->assertSame('9130', (string) $entry->e1a_code);
+        $entryId = (int) $entry->id;
+
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
             ['year' => 2026],
-        );
-        $second->assertOk();
-        $second->assertJsonPath('already_booked', true);
-        $second->assertJsonPath('entry.id', $entryId);
+        )->assertOk()->assertJsonPath('prepared.afa', 0);
+        $this->assertSame($entryId, (int) EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->firstOrFail()->id);
 
         // Neben der AfA-Buchung existiert die automatische EUE-055-Entnahme.
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->count());
@@ -143,12 +143,13 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
         $asset = $this->createAsset('Gebraucht-Gut', 'degressive');
 
-        $booked = $this->withHeaders($this->bearer($token))->postJson(
-            '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
+        // #396: gebucht wird das erste Jahr über die Abschlussvorbereitung.
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
             ['year' => 2026],
-        );
-        $booked->assertCreated();
-        $entryId = (int) $booked->json('entry.id');
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
+        $entryId = (int) EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail()->ea_entry_id;
 
         $tooEarly = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/switch-to-linear',
@@ -174,13 +175,15 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             $this->assertNull($row->ea_entry_id);
         }
 
+        // #396: der manuelle Endpunkt bleibt auch nach dem Wechsel für
+        // Betriebsgüter geschlossen; die gebuchte Zeile bleibt unverändert.
         $again = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
             ['year' => 2026],
         );
-        $again->assertOk();
-        $again->assertJsonPath('already_booked', true);
-        $again->assertJsonPath('entry.id', $entryId);
+        $again->assertUnprocessable();
+        $this->assertStringContainsString('Abschlussvorbereitung', (string) $again->json('error'));
+        $this->assertSame($entryId, (int) EaAssetYear::forCurrentBrand()->where('year', 2026)->firstOrFail()->ea_entry_id);
     }
 
     public function test_booking_rejects_a_rule_only_year(): void

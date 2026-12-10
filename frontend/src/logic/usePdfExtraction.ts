@@ -3,6 +3,23 @@ import {t} from "@lingui/core/macro";
 import {useUI} from '../ui/components/UIContext';
 import {apiUpload, InvoiceDiscount, InvoiceItem} from '../api';
 import {fixedPointToMajorUnits, MANUAL_QUANTITY_SCALE} from './contractPricing';
+import {selectedFileRejection} from './useDocumentDrop';
+
+/** Server `mimes:pdf|max:10240` for `/extract-offer` — picker and drop pre-check (#399/R6+R7). */
+export const OFFER_PDF_ACCEPT = ['application/pdf', '.pdf'];
+export const OFFER_PDF_MAX_BYTES = 10 * 1024 * 1024;
+
+export interface PdfExtractionOptions {
+    /**
+     * `full` (default) maps items and discounts from the extraction response.
+     * `summary` is the explicit opt-out for surfaces that only consume the
+     * customer fields: the returned `items`/`discounts` are then empty by
+     * contract, never silently dropped mid-mapping.
+     */
+    mapping?: 'full' | 'summary';
+    /** Success toast; a surface with its own wording passes its existing text. */
+    successMessage?: string;
+}
 
 export interface ExtractedData {
     customer_name?: string;
@@ -36,11 +53,26 @@ export interface OfferExtractionResponse {
     message?: string;
 }
 
-export function usePdfExtraction(onDataExtracted: (data: ExtractedData) => void) {
+export function usePdfExtraction(
+    onDataExtracted: (data: ExtractedData) => void,
+    options: PdfExtractionOptions = {},
+) {
     const {showToast} = useUI();
     const [isExtracting, setIsExtracting] = useState(false);
 
     const processPdfFile = async (file: File) => {
+        // #399/R7: the picker previously reached the request unchecked; the
+        // drop surfaces shared this guard already. One check for both paths.
+        const rejection = selectedFileRejection(file, {
+            accept: OFFER_PDF_ACCEPT,
+            maxBytes: OFFER_PDF_MAX_BYTES,
+            rejectMessage: t`Bitte lade eine gültige PDF-Datei hoch.`,
+        });
+        if (rejection !== null) {
+            showToast('error', rejection);
+            return;
+        }
+
         const fd = new FormData();
         fd.append('pdf', file);
         setIsExtracting(true);
@@ -48,7 +80,11 @@ export function usePdfExtraction(onDataExtracted: (data: ExtractedData) => void)
         try {
             const data = await apiUpload<OfferExtractionResponse>('/api/management/invoices/extract-offer', fd);
 
-            const items: InvoiceItem[] = data.items
+            // #399/R6: one mapping for every surface. `summary` surfaces say
+            // so explicitly (see PdfExtractionOptions); the default `full`
+            // mapping never discards items/discounts.
+            const includeItems = options.mapping !== 'summary';
+            const items: InvoiceItem[] = includeItems ? (data.items
                 ?.filter((row): row is ExtractedWireItem => row.type === 'item')
                 .map((row) => ({
                     type: row.type,
@@ -58,16 +94,16 @@ export function usePdfExtraction(onDataExtracted: (data: ExtractedData) => void)
                         ? fixedPointToMajorUnits(row.qty, MANUAL_QUANTITY_SCALE)
                         : row.qty,
                     price: fixedPointToMajorUnits(row.price),
-                })) || [];
+                })) || []) : [];
 
-            const discounts: InvoiceDiscount[] = data.items
+            const discounts: InvoiceDiscount[] = includeItems ? (data.items
                 ?.filter((row): row is ExtractedWireDiscount => row.type !== 'item')
                 .map((row) => ({
                     type: row.type,
                     description: row.description,
                     notes: row.notes,
                     price: fixedPointToMajorUnits(row.price),
-                })) || [];
+                })) || []) : [];
 
             onDataExtracted({
                 customer_name: data.customer_name || '',
@@ -83,7 +119,7 @@ export function usePdfExtraction(onDataExtracted: (data: ExtractedData) => void)
                 discounts,
             });
 
-            showToast('success', t`Angebotsdaten erfolgreich übernommen!`);
+            showToast('success', options.successMessage ?? t`Angebotsdaten erfolgreich übernommen!`);
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : String(err));
         } finally {

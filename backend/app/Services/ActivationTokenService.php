@@ -97,6 +97,53 @@ class ActivationTokenService
     }
 
     /**
+     * Issues a replacement token for an explicit password-reset request
+     * (`POST /api/auth/forgot-password`), invalidating any earlier token.
+     *
+     * This deliberately differs from the claim semantics of `issue()`: a
+     * registration must never kill a link that is already on its way to the
+     * person's inbox (D-17), but a person who actively asks for a new reset
+     * link gets a working one — and the superseded link must stop working, so
+     * a leaked earlier mail cannot be redeemed after the newer one. The
+     * per-address request limit in front of this method caps how often a
+     * mailbox can be made to rotate its link. Consumption is unchanged:
+     * `AuthController::resetPassword()` deletes the row on success.
+     */
+    public function issueReplacement(string $email): string
+    {
+        $email = EmailNormalizer::normalize($email);
+        $token = Str::random(64);
+        $issuedAt = Carbon::now();
+        $attributes = [
+            'token' => Hash::make($token),
+            'created_at' => $issuedAt,
+        ];
+
+        $updated = DB::table('password_reset_tokens')
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->update($attributes);
+
+        if ($updated === 1) {
+            return $token;
+        }
+
+        $inserted = DB::table('password_reset_tokens')->insertOrIgnore([
+            'email' => $email,
+            ...$attributes,
+        ]);
+
+        if ($inserted !== 1) {
+            // A row appeared between the update and the insert; overwrite it
+            // so the token this call returns is the live one.
+            DB::table('password_reset_tokens')
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->update($attributes);
+        }
+
+        return $token;
+    }
+
+    /**
      * The lifetime of an activation link, from the same config the reset
      * endpoint validates against (`AuthController::resetPassword()` compares
      * `created_at` against it).

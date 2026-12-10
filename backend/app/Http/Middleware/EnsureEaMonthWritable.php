@@ -8,6 +8,7 @@ use App\Ea\Support\EaAssetPositionKey;
 use App\Models\EaAsset;
 use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroup;
+use App\Models\EaAssetGroupYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
@@ -91,6 +92,17 @@ final class EnsureEaMonthWritable
         // darf einen abgeschlossenen Monat nicht als dirty markieren —
         // sonst wäre der Dezember nach dem No-Op-200 wieder offen.
         'api.management.ea.closing-preparation.store',
+        // #392-F5: der CSV-Import markiert die Monate der tatsächlich
+        // erstellten Zeilen selbst (das Per-Row-Datum überschreibt den
+        // Request-Monat, den der Guard nicht kennt).
+        'api.management.ea.entries.import',
+        // #392-F8: Eröffnungsbilanz-Salden und die Intake-Klassifizierung
+        // buchen nichts in einem Monat.
+        'api.management.ea.settings.payment-opening-balances.update',
+        'api.management.ea.documents.intake.classify',
+        // #392-F6: die Rechnungsvorbereitung ist ein Vormerkposten ohne
+        // Buchung — erst `mark-paid` bucht (eigener Case unten).
+        'api.management.ea.invoice-preparations.store',
     ];
 
     public function __construct(private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService) {}
@@ -235,11 +247,57 @@ final class EnsureEaMonthWritable
                 $this->addAssetTarget($targets, $request->route()?->parameter('id'));
                 break;
 
+            case 'api.management.ea.assets.switch-directory':
+                // #392-F2: der Verzeichniswechsel schreibt die Entnahme im
+                // Kaufmonat um — dieselben Zielmonate wie der Linear-Wechsel
+                // (`addAssetTarget`). Die rein lesende Zielauflösung läuft
+                // ohne Modell-Events, damit ein `retrieved`-Listener (der
+                // die Konkurrenz-Änderung zwischen Vorprüfung und Sperre
+                // simuliert) erst im Handler auslöst, nicht im Guard.
+                EaAsset::withoutEvents(function () use (&$targets, $request): void {
+                    $this->addAssetTarget($targets, $request->route()?->parameter('id'));
+                });
+                break;
+
             case 'api.management.ea.assets.book-depreciation':
                 // Die AfA-Buchung landet immer am 31.12. des Zieljahres.
+                // #392-F6: ein idempotentes Replay (die Jahreszeile trägt
+                // bereits die Buchung) schreibt nichts und markiert nichts —
+                // Pre-State-Guard wie bei `mark-paid`/`dispose`.
+                $year = $request->input('year');
+                if (is_numeric($year)) {
+                    $asset = $this->findForCurrentBrand(EaAsset::class, $request->route()?->parameter('id'));
+                    $alreadyBooked = false;
+
+                    if ($asset instanceof EaAsset) {
+                        if ($asset->isNutzungseinlage() && $asset->ea_asset_group_id !== null) {
+                            $groupYear = EaAssetGroupYear::forCurrentBrand()
+                                ->where('ea_asset_group_id', (int) $asset->ea_asset_group_id)
+                                ->where('year', (int) $year)
+                                ->first();
+                            $alreadyBooked = $groupYear !== null && $groupYear->ea_entry_id !== null;
+                        } else {
+                            $plan = $asset->years()->where('year', (int) $year)->first();
+                            $alreadyBooked = $plan !== null && $plan->ea_entry_id !== null;
+                        }
+                    }
+
+                    if (! $alreadyBooked) {
+                        $this->add($targets, (int) $year, 12);
+                    }
+                }
+                break;
+
+            case 'api.management.ea.assets.carry-over':
+                // #392-F7: der Jahreswechsel schreibt Jahreszeilen und
+                // synchronisiert jede Gruppe des Brands; deren Buchungen
+                // landen im Dezember des Zieljahrs.
                 $year = $request->input('year');
                 if (is_numeric($year)) {
                     $this->add($targets, (int) $year, 12);
+                }
+                foreach (EaAssetGroup::forCurrentBrand()->get() as $group) {
+                    $this->addGroupTarget($targets, $group->id);
                 }
                 break;
 

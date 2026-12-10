@@ -133,10 +133,28 @@ test.describe('Organisation membership (sync and delete)', () => {
 
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'Einladung zu Organisation' })).toBeVisible({ timeout: 20000 });
+        // OR-01: a logged-in join must not redeem silently — the page names
+        // the logged-in account and the confirmation names source and
+        // destination organization before anything is sent.
+        await expect(main.getByTestId('org-invite-logged-in-account')).toContainText(member.email);
+        await main.getByRole('button', { name: 'Beitreten & Fortfahren' }).click();
+        const confirmation = main.getByTestId('org-switch-confirmation');
+        await expect(confirmation).toContainText(member.email, { timeout: 20000 });
+        await expect(confirmation).toContainText(orgA.name);
+        await expect(confirmation).toContainText(orgB.name);
+        await expect(confirmation).toContainText('verlässt du');
+
+        // Cancelling sends no redeem request: membership stays in org A.
+        await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
+        await expect(confirmation).toHaveCount(0);
+        const membersAfterCancel = await readOrgMembers(request, helper, orgA.id);
+        expect(membersAfterCancel?.map((candidate) => candidate.id)).toContain(member.id);
+
         const redeemResponsePromise = page.waitForResponse(
             (response) => response.url().includes('/api/org-invites/redeem') && response.request().method() === 'POST',
         );
         await main.getByRole('button', { name: 'Beitreten & Fortfahren' }).click();
+        await main.getByRole('button', { name: 'Organisation wechseln und beitreten' }).click();
         const redeemResponse = await redeemResponsePromise;
         if (!redeemResponse.ok()) throw new Error(`Accepting the organization invite failed: ${await redeemResponse.text()}`);
         await expect(page).toHaveURL(/\/$/, { timeout: 20000 });

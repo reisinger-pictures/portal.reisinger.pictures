@@ -16,6 +16,7 @@ use App\Services\ContractCloseService;
 use App\Services\ContractTemplateService;
 use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BoundFileEncryption;
+use App\Support\IdentityDocumentRules;
 use Carbon\CarbonInterface;
 use finfo;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -34,15 +35,6 @@ use Throwable;
 
 class ContractJoinController extends Controller
 {
-    private const MAX_IDENTITY_DOCUMENT_BYTES = 10 * 1024 * 1024;
-
-    private const IDENTITY_EXTENSIONS = [
-        'image/png' => 'png',
-        'image/jpeg' => 'jpg',
-        'image/webp' => 'webp',
-        'application/pdf' => 'pdf',
-    ];
-
     private ContractTemplateService $contractTemplateService;
 
     private ContractAuditService $contractAuditService;
@@ -357,7 +349,7 @@ class ContractJoinController extends Controller
         }
 
         $mime = $this->detectedIdentityMime($file);
-        if ($mime === null || ! isset(self::IDENTITY_EXTENSIONS[$mime])) {
+        if ($mime === null || ! isset(IdentityDocumentRules::MIME_TO_EXTENSION[$mime])) {
             return response()->json([
                 'error' => 'Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch.',
                 'reason' => 'mime',
@@ -459,7 +451,7 @@ class ContractJoinController extends Controller
                     $brand,
                     $lockedContract->getKey(),
                     $document->getKey(),
-                    self::IDENTITY_EXTENSIONS[$mime],
+                    IdentityDocumentRules::MIME_TO_EXTENSION[$mime],
                 );
                 $storedPaths[] = $path;
                 $document->storage_path = $path;
@@ -802,7 +794,7 @@ class ContractJoinController extends Controller
             ];
         }
 
-        if ((int) $request->file('document')->getSize() > self::MAX_IDENTITY_DOCUMENT_BYTES) {
+        if ((int) $request->file('document')->getSize() > IdentityDocumentRules::MAX_BYTES) {
             return [
                 'error' => 'Die Ausweisdatei darf höchstens 10 MB groß sein.',
                 'reason' => 'too_large',

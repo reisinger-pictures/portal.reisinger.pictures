@@ -73,6 +73,8 @@ function renderPanel(
     warehouseEntries: EaWarehouseEntry[] = [],
     aEntries: EaEntry[] = [],
     expenseKinds: EaKind[] = kinds,
+    year = 2026,
+    month = 5,
 ) {
     vi.mocked(useEaWarehouse).mockReturnValue(swrResult<ReturnType<typeof useEaWarehouse>>({
         entries: warehouseEntries,
@@ -86,7 +88,7 @@ function renderPanel(
         totals: {income_cents: 0, expense_cents: 0},
     }));
 
-    return renderWithProviders(<EaWarehousePanel year={2026} month={5}/>);
+    return renderWithProviders(<EaWarehousePanel year={year} month={month}/>);
 }
 
 async function fillBasics(user: ReturnType<typeof userEvent.setup>, receiptNo: string) {
@@ -209,5 +211,42 @@ describe('EaWarehousePanel Belegnummer (#173)', () => {
         const cell = screen.getByTestId('ea-warehouse-receipt');
         expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
         expect(cell).toHaveClass('whitespace-nowrap');
+    });
+});
+
+// #404: Tagfeld im laufenden Monat auf heute begrenzt; die deutsche
+// 422-Feldmeldung wird unverändert gezeigt.
+describe('EaWarehousePanel · Zukunftsdatum (#404)', () => {
+    beforeEach(() => {
+        vi.mocked(createEaWarehouse).mockReset();
+        vi.mocked(createEaWarehouse).mockResolvedValue(undefined);
+        vi.mocked(useEaWarehouse).mockReset();
+        vi.mocked(useEaReference).mockReset();
+        vi.mocked(useEaEntries).mockReset();
+    });
+
+    it('begrenzt den Tag im laufenden Monat auf heute', () => {
+        const now = new Date();
+        renderPanel([], [], kinds, now.getFullYear(), now.getMonth() + 1);
+
+        expect(screen.getByLabelText('Tag')).toHaveAttribute('max', String(now.getDate()));
+    });
+
+    it('zeigt die deutsche 422-Feldmeldung unverändert', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaWarehouse).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {day: ['Das Datum darf nicht in der Zukunft liegen.']}}},
+        ));
+        renderPanel();
+
+        await fillBasics(user, 'WE-404-0001');
+        await user.selectOptions(screen.getByRole('combobox'), 'Klimaticket');
+        const save = screen.getByRole('button', {name: 'Wareneingang speichern'});
+        await waitFor(() => expect(save).toBeEnabled());
+        await user.click(save);
+
+        expect(await screen.findByRole('alert'))
+            .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
     });
 });

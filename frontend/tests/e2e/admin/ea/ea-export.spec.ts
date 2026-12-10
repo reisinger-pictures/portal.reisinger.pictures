@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Request } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
@@ -11,8 +11,11 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * oder keine lesbare signierte PDF vorliegt, den Knopf „Monat signieren";
  * danach den Link „Signiertes PDF herunterladen". Der Upload schließt den
  * Monat automatisch (D-135), der Download braucht zusätzlich die lesbaren
- * Bytes. Der Alles-ZIP-Link bleibt immer sichtbar. Der serverseitige
- * 409-Vertrag ohne Fallback bleibt unverändert.
+ * Bytes. Der Alles-ZIP-Knopf bleibt immer sichtbar und ruft zuerst die
+ * Abschlussvorbereitung auf (`POST /ea/closing-preparation`), dann erst den
+ * `scope=all`-Download (#392-F1) — ein reiner Link ist er nicht mehr. Der
+ * signierte Download bleibt dagegen ein unveränderter Link ohne Vorbereitung.
+ * Der serverseitige 409-Vertrag ohne Fallback bleibt unverändert.
  *
  * Navigation rein über die SPA (Login → Sidebar → Tab), ohne `page.goto`.
  * Alle Locators sind auf `<main>` gescoped (D-10); die Monatslinks werden
@@ -76,11 +79,44 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
             await expect(overview.getByRole('button', {name: 'Monat signieren'})).toBeEnabled();
             await expect(overview.getByRole('link', {name: 'Signiertes PDF herunterladen'})).toHaveCount(0);
 
-            const all = overview.getByRole('link', {name: 'Alles als ZIP herunterladen'});
+            // #392-F1: das Monats-ZIP ist ein Knopf — erst die Vorbereitung,
+            // dann der Download. Die Reihenfolge der Browser-Requests ist der
+            // Nachweis (Muster wie in ea-closing-preparation.spec.ts).
+            const all = overview.getByRole('button', {name: 'Alles als ZIP herunterladen'});
             await expect(all).toBeVisible();
-            await expect(all).toHaveAttribute(
-                'href', `/api/management/ea/export/month?year=${year}&month=${month}&scope=all`);
-            await expect(all).not.toHaveAttribute('target');
+            await expect(all).toHaveAttribute('type', 'button');
+
+            const order: string[] = [];
+            const watch = (request: Request) => {
+                const path = new URL(request.url()).pathname;
+                if (request.method() === 'POST' && path === '/api/management/ea/closing-preparation') {
+                    order.push('prepare');
+                }
+                if (request.method() === 'GET' && path === '/api/management/ea/export/month') {
+                    order.push('zip');
+                }
+            };
+            page.on('request', watch);
+            const prepared = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && new URL(response.url()).pathname === '/api/management/ea/closing-preparation');
+            const zipped = page.waitForResponse((response) => {
+                const url = new URL(response.url());
+                return response.request().method() === 'GET'
+                    && url.pathname === '/api/management/ea/export/month'
+                    && url.searchParams.get('scope') === 'all';
+            });
+
+            await all.click();
+
+            const preparation = await prepared;
+            expect(preparation.status(), await preparation.text()).toBe(200);
+            const preparationBody = await preparation.json() as {year: number; month: number | null};
+            expect(preparationBody.year).toBe(Number(year));
+            expect(preparationBody.month).toBe(Number(month));
+            await zipped;
+            page.off('request', watch);
+            expect(order).toEqual(['prepare', 'zip']);
         });
 
     test('Auswertungen verlinken Jahres-PDF, signiertes Jahres-PDF und Alles-ZIP',
@@ -104,18 +140,84 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
                 'href', `/api/management/ea/export/year?year=${year}&scope=signed`);
             await expect(signed).not.toHaveAttribute('target');
 
-            const all = analytics.getByRole('link', {name: 'Alles als ZIP herunterladen'});
-            await expect(all).toHaveAttribute(
-                'href', `/api/management/ea/export/year?year=${year}&scope=all`);
-            await expect(all).not.toHaveAttribute('target');
+            // #392-F1: auch das Jahres-ZIP ist ein Knopf — erst die Jahres-
+            // vorbereitung, dann der Download (Reihenfolge wie oben nachweisen).
+            const all = analytics.getByRole('button', {name: 'Alles als ZIP herunterladen'});
+            await expect(all).toBeVisible();
+            await expect(all).toHaveAttribute('type', 'button');
 
-            // Die Monatsaktionen bleiben im selben <main> sichtbar, zeigen aber
-            // weiterhin auf den Monats-Endpunkt und nicht auf den Jahres-Endpunkt.
-            // Der Alles-ZIP-Link ist unabhängig vom Signaturstatus immer da.
+            const yearOrder: string[] = [];
+            const watchYear = (request: Request) => {
+                const path = new URL(request.url()).pathname;
+                if (request.method() === 'POST' && path === '/api/management/ea/closing-preparation') {
+                    yearOrder.push('prepare');
+                }
+                if (request.method() === 'GET' && path === '/api/management/ea/export/year') {
+                    yearOrder.push('zip');
+                }
+            };
+            page.on('request', watchYear);
+            const yearPrepared = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && new URL(response.url()).pathname === '/api/management/ea/closing-preparation');
+            const yearZipped = page.waitForResponse((response) => {
+                const url = new URL(response.url());
+                return response.request().method() === 'GET'
+                    && url.pathname === '/api/management/ea/export/year'
+                    && url.searchParams.get('scope') === 'all';
+            });
+
+            await all.click();
+
+            const yearPreparation = await yearPrepared;
+            expect(yearPreparation.status(), await yearPreparation.text()).toBe(200);
+            const yearPreparationBody = await yearPreparation.json() as {year: number; month: number | null};
+            expect(yearPreparationBody.year).toBe(Number(year));
+            expect(yearPreparationBody.month).toBeNull();
+            await yearZipped;
+            page.off('request', watchYear);
+            expect(yearOrder).toEqual(['prepare', 'zip']);
+
+            // Die Monatsaktionen bleiben im selben <main> sichtbar; der
+            // Monats-ZIP-Knopf bereitet weiterhin den Monat vor (nicht das
+            // Jahr) und ist unabhängig vom Signaturstatus immer da.
             const monthAll = (await monthOverview(main))
-                .getByRole('link', {name: 'Alles als ZIP herunterladen'});
-            await expect(monthAll).toHaveAttribute(
-                'href', new RegExp(`/export/month\\?year=${year}&month=\\d{1,2}&scope=all$`));
+                .getByRole('button', {name: 'Alles als ZIP herunterladen'});
+            await expect(monthAll).toBeVisible();
+
+            const monthOrder: string[] = [];
+            const watchMonth = (request: Request) => {
+                const path = new URL(request.url()).pathname;
+                if (request.method() === 'POST' && path === '/api/management/ea/closing-preparation') {
+                    monthOrder.push('prepare');
+                }
+                if (request.method() === 'GET' && path === '/api/management/ea/export/month') {
+                    monthOrder.push('zip');
+                }
+            };
+            page.on('request', watchMonth);
+            const monthPrepared = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && new URL(response.url()).pathname === '/api/management/ea/closing-preparation');
+            const monthZipped = page.waitForResponse((response) => {
+                const url = new URL(response.url());
+                return response.request().method() === 'GET'
+                    && url.pathname === '/api/management/ea/export/month'
+                    && url.searchParams.get('year') === year
+                    && url.searchParams.get('scope') === 'all';
+            });
+
+            await monthAll.click();
+
+            const monthPreparation = await monthPrepared;
+            expect(monthPreparation.status(), await monthPreparation.text()).toBe(200);
+            const monthPreparationBody = await monthPreparation.json() as {year: number; month: number | null};
+            expect(monthPreparationBody.year).toBe(Number(year));
+            expect(monthPreparationBody.month).toBeGreaterThanOrEqual(1);
+            expect(monthPreparationBody.month).toBeLessThanOrEqual(12);
+            await monthZipped;
+            page.off('request', watchMonth);
+            expect(monthOrder).toEqual(['prepare', 'zip']);
         });
 
     test('nach dem Signieren bietet die Monatsübersicht den Download statt des Signier-Knopfs',
@@ -205,6 +307,44 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
                 'href', `/api/management/ea/export/month?year=${year}&month=${month}&scope=signed`);
             await expect(signed).not.toHaveAttribute('target');
             await expect(overview.getByRole('button', {name: 'Monat signieren'})).toHaveCount(0);
-            await expect(overview.getByRole('link', {name: 'Alles als ZIP herunterladen'})).toBeVisible();
+
+            // #392-F1: auch nach der Signatur bleibt das ZIP ein Knopf, der
+            // zuerst den (signierten) Monat vorbereitet und dann lädt.
+            const all = overview.getByRole('button', {name: 'Alles als ZIP herunterladen'});
+            await expect(all).toBeVisible();
+
+            const order: string[] = [];
+            const watch = (request: Request) => {
+                const path = new URL(request.url()).pathname;
+                if (request.method() === 'POST' && path === '/api/management/ea/closing-preparation') {
+                    order.push('prepare');
+                }
+                if (request.method() === 'GET' && path === '/api/management/ea/export/month') {
+                    order.push('zip');
+                }
+            };
+            page.on('request', watch);
+            const prepared = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && new URL(response.url()).pathname === '/api/management/ea/closing-preparation');
+            const zipped = page.waitForResponse((response) => {
+                const url = new URL(response.url());
+                return response.request().method() === 'GET'
+                    && url.pathname === '/api/management/ea/export/month'
+                    && url.searchParams.get('year') === String(year)
+                    && url.searchParams.get('month') === String(month)
+                    && url.searchParams.get('scope') === 'all';
+            });
+
+            await all.click();
+
+            const preparation = await prepared;
+            expect(preparation.status(), await preparation.text()).toBe(200);
+            const preparationBody = await preparation.json() as {year: number; month: number | null};
+            expect(preparationBody.year).toBe(year);
+            expect(preparationBody.month).toBe(month);
+            await zipped;
+            page.off('request', watch);
+            expect(order).toEqual(['prepare', 'zip']);
         });
 });

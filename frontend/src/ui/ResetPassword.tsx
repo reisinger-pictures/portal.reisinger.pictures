@@ -3,7 +3,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
 import PasswordInput from './components/PasswordInput';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSWRConfig } from 'swr';
 import { apiMutate } from '../api';
 import { useForm } from 'react-hook-form';
@@ -88,7 +88,21 @@ export default function ResetPassword() {
     };
 
     if (!token || !email) {
-        return <div className="p-8 text-center text-error"><Trans>Ungültiger Link. Token oder E-Mail fehlen.</Trans></div>;
+        // Without the mailed token this entry point cannot start a reset on
+        // its own — it explains that and offers both the way back to the
+        // login and the forgot-password page, which mails a new link.
+        return (
+            <main className="flex min-h-dvh items-center justify-center bg-base-200 p-4">
+                <div className="card w-full max-w-sm bg-base-100 shadow-2xl">
+                    <div className="card-body items-center text-center">
+                        <p role="alert" className="font-semibold text-error"><Trans>Ungültiger Link. Token oder E-Mail fehlen.</Trans></p>
+                        <p className="text-sm opacity-70"><Trans>Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben.</Trans></p>
+                        <Link to="/passwort-vergessen" className="link link-primary inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold"><Trans>Passwort vergessen? Neuen Link anfordern</Trans></Link>
+                        <Link to="/" className="btn btn-primary mt-2 min-h-11 w-full"><Trans>Zum Login</Trans></Link>
+                    </div>
+                </div>
+            </main>
+        );
     }
 
     return (

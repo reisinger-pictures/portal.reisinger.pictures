@@ -21,7 +21,7 @@ import {stubPreviewUrls} from './previewUrlStub';
 
 stubPreviewUrls();
 
-const {confirmMock} = vi.hoisted(() => ({confirmMock: vi.fn()}));
+const {confirmMock, showToastMock} = vi.hoisted(() => ({confirmMock: vi.fn(), showToastMock: vi.fn()}));
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -91,7 +91,7 @@ function renderDocuments(documents: EaDocument[]) {
 function uiContext(): UIContextType {
     return {
         confirm: confirmMock,
-        showToast: vi.fn(),
+        showToast: showToastMock,
         hasUnsavedChanges: false,
         setUnsavedChanges: vi.fn(),
     };
@@ -186,13 +186,52 @@ describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
         await user.clear(amount);
         await user.type(amount, '-70,00');
         expect(save).toBeEnabled();
-        expect(within(dialog).queryByText('Bitte einen gültigen Betrag angeben')).not.toBeInTheDocument();
+        expect(within(dialog).queryByText('Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.')).not.toBeInTheDocument();
 
         await user.click(save);
         expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({amount_cents: -7000}));
     });
 
     // #240: gleiche Grenze wie im Anlegen-Dialog (sichere ganze Cent).
+    // BE-01: die Vorbelegung nutzt denselben Tausenderpunkt wie die Liste —
+    // `1.234,56` bleibt ohne Editierung speicherbar und wird zu 123456 Cent.
+    it('belegt Beträge ab 1.000 € mit Tausenderpunkt vor und speichert sie unverändert (BE-01)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, amount_cents: 123456, business_amount_cents: 123456});
+        const amount = within(dialog).getByLabelText('Betrag (€)');
+        expect(amount).toHaveValue('1.234,56');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({amount_cents: 123456}));
+    });
+
+    it('liest einen manuell getippten Betrag mit Tausenderpunkt als ganze Cent (BE-01)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit();
+        const amount = within(dialog).getByLabelText('Betrag (€)');
+
+        await user.clear(amount);
+        await user.type(amount, '1.234,56');
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({amount_cents: 123456}));
+    });
+
+    it('lehnt einen Betrag mit drei Nachkommastellen mit deutscher Meldung ab (BE-01)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit();
+        const amount = within(dialog).getByLabelText('Betrag (€)');
+
+        await user.clear(amount);
+        await user.type(amount, '1.234,567');
+        await user.tab();
+
+        expect(within(dialog).getByText('Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
+    });
+
     it('lehnt einen Betrag außerhalb sicherer ganzer Cent ab (#240)', async () => {
         const user = userEvent.setup();
         const dialog = renderEdit();
@@ -202,7 +241,7 @@ describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
         await user.type(amount, '10000000000000000');
         await user.tab();
 
-        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(within(dialog).getByText('Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.')).toBeVisible();
         expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
         expect(updateEaEntry).not.toHaveBeenCalled();
     });
@@ -618,5 +657,155 @@ describe('EaEntryEditDialog · eigene Belegnummer (#172)', () => {
             receipt_no: 'R-7',
             own_receipt_no: null,
         }));
+    });
+});
+
+// #393-HIGH1: eine Buchung ohne gespeicherte Nummer bleibt ohne erfundene
+// Nummer bearbeitbar; ihr Beleg wird über `linked_entry_ids` gefunden.
+// BE-04 ersetzt #393-MEDIUM3: scheitert die Buchung nach dem Upload des
+// neuen Belegs, bleibt der bisherige Beleg erhalten (kein Löschen vor dem
+// Save) und die Meldung nennt die Dokument-ID des neuen Belegs.
+describe('EaEntryEditDialog · Buchung ohne Belegnummer (#393)', () => {
+    it('speichert eine Buchung ohne gespeicherte Nummer leer als null', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, receipt_no: null});
+
+        const receiptNo = within(dialog).getByLabelText('Belegnummer');
+        expect(receiptNo).toHaveValue('');
+        expect(receiptNo).not.toBeRequired();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({receipt_no: null}));
+    });
+
+    it('findet den Beleg einer nummerlosen Buchung über linked_entry_ids', () => {
+        renderDocuments([receiptDocument({
+            id: 43,
+            receipt_no: null,
+            original_name: 'Eigenbeleg-05-2026.pdf',
+            linked_entry_ids: [5],
+        })]);
+        const dialog = renderEdit({...baseEntry, receipt_no: null});
+
+        const section = within(dialog).getByTestId('ea-entry-receipt-section');
+        expect(section).toHaveTextContent('Eigenbeleg-05-2026.pdf');
+        expect(section).not.toHaveTextContent('Für diese Buchung ist kein Beleg hinterlegt.');
+    });
+
+    // BE-04: scheitert das Buchungs-Update nach dem Upload, darf der alte
+    // Beleg nicht gelöscht worden sein — die Meldung nennt die ID des neuen
+    // Belegs und sagt, dass das Original erhalten bleibt.
+    it('behält den alten Beleg, wenn die Buchung nach dem Upload scheitert (BE-04)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(updateEaEntry).mockRejectedValueOnce({info: {error: 'Der Server lehnt ab.'}});
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+
+        await user.upload(
+            within(dialog).getByLabelText('Beleg auswählen'),
+            new File(['%PDF-1.4 neu'], 'neuer-beleg.pdf', {type: 'application/pdf'}),
+        );
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        const alert = await within(dialog).findByRole('alert');
+        expect(alert).toHaveTextContent('Der neue Beleg (Dokument 99) wurde bereits hochgeladen');
+        expect(alert).toHaveTextContent('der bisherige Beleg bleibt erhalten');
+        expect(alert).not.toHaveTextContent('Der Beleg wurde ersetzt');
+        expect(uploadEaDocument).toHaveBeenCalled();
+        expect(updateEaEntry).toHaveBeenCalledTimes(1);
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+    });
+});
+
+// BE-04: Beleg ersetzen ist erst nach erfolgreichem Buchungs-Save wirksam —
+// Reihenfolge Upload → Update → Löschen des alten Belegs; scheitert das
+// Löschen danach, meldet ein Hinweis beide Dokument-IDs.
+describe('EaEntryEditDialog · Beleg ersetzen ohne Datenverlust (BE-04)', () => {
+    it('lädt hoch, speichert dann die Buchung und löscht erst danach den alten Beleg', async () => {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+
+        await user.upload(
+            within(dialog).getByLabelText('Beleg auswählen'),
+            new File(['%PDF-1.4 neu'], 'neuer-beleg.pdf', {type: 'application/pdf'}),
+        );
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        await waitFor(() => expect(deleteEaDocument).toHaveBeenCalledWith(42));
+        const uploadOrder = vi.mocked(uploadEaDocument).mock.invocationCallOrder[0];
+        const updateOrder = vi.mocked(updateEaEntry).mock.invocationCallOrder[0];
+        const deleteOrder = vi.mocked(deleteEaDocument).mock.invocationCallOrder[0];
+        expect(uploadOrder).toBeLessThan(updateOrder);
+        expect(updateOrder).toBeLessThan(deleteOrder);
+    });
+
+    it('warnt mit der neuen Dokument-ID, wenn der alte Beleg nach dem Save nicht gelöscht wird', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        vi.mocked(deleteEaDocument).mockRejectedValueOnce(new Error('Löschen fehlgeschlagen'));
+        renderDocuments([receiptDocument()]);
+        vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>(reference));
+        renderWithProviders(
+            <UIContext.Provider value={uiContext()}>
+                <EaEntryEditDialog entry={baseEntry} onClose={onClose}/>
+            </UIContext.Provider>,
+        );
+        const dialog = screen.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
+
+        await user.upload(
+            within(dialog).getByLabelText('Beleg auswählen'),
+            new File(['%PDF-1.4 neu'], 'neuer-beleg.pdf', {type: 'application/pdf'}),
+        );
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        await waitFor(() => expect(showToastMock).toHaveBeenCalledWith(
+            'error',
+            expect.stringContaining('Dokument-ID 99'),
+        ));
+        expect(showToastMock).toHaveBeenCalledWith(
+            'error',
+            expect.stringContaining('Dokument 42'),
+        );
+        expect(updateEaEntry).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+});
+
+// #404: Datumsfeld mit `max`=heute (bei Bestand in der Zukunft deren Datum);
+// die deutsche 422-Feldmeldung wird unverändert gezeigt.
+describe('EaEntryEditDialog · Zukunftsdatum (#404)', () => {
+    const localTodayIso = (): string => {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${now.getFullYear()}-${month}-${day}`;
+    };
+
+    it('setzt max auf das lokale Heute', () => {
+        const dialog = renderEdit();
+
+        expect(within(dialog).getByLabelText('Datum')).toHaveAttribute('max', localTodayIso());
+    });
+
+    it('behält ein künftiges Bestandsdatum als max, damit es korrigierbar bleibt', () => {
+        const dialog = renderEdit({...baseEntry, year: 2999, month: 1, day: 2});
+
+        expect(within(dialog).getByLabelText('Datum')).toHaveAttribute('max', '2999-01-02');
+    });
+
+    it('zeigt die deutsche 422-Feldmeldung unverändert', async () => {
+        const user = userEvent.setup();
+        vi.mocked(updateEaEntry).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {day: ['Das Datum darf nicht in der Zukunft liegen.']}}},
+        ));
+        const dialog = renderEdit();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(await within(dialog).findByRole('alert'))
+            .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
     });
 });

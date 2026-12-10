@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import type { InvoiceDiscount } from '../../api';
 import InvoiceDiscountsSection from '../management/components/invoice/InvoiceDiscountsSection';
@@ -73,5 +73,70 @@ describe('InvoiceDiscountsSection', () => {
         renderSection(Number.NaN);
 
         expect(getDisplayedAmounts()).toEqual(['—', '—', '—']);
+    });
+});
+
+/** RE-15: discount values are German decimal text parsed to whole hundredths. */
+describe('InvoiceDiscountsSection German value input (RE-15)', () => {
+    function renderCapturing() {
+        const onDiscountChange = vi.fn();
+        renderWithProviders(
+            <InvoiceDiscountsSection
+                discounts={discounts}
+                subtotal={200}
+                onDiscountChange={onDiscountChange}
+                onAddDiscount={vi.fn()}
+                onRemoveDiscount={vi.fn()}
+                onMoveDiscountUp={vi.fn()}
+                onMoveDiscountDown={vi.fn()}
+            />,
+        );
+        return onDiscountChange;
+    }
+
+    function priceCalls(onDiscountChange: ReturnType<typeof vi.fn>): Array<[number, number]> {
+        return onDiscountChange.mock.calls
+            .filter((call) => call[1] === 'price')
+            .map((call) => [call[0] as number, call[2] as number]);
+    }
+
+    it('parses 1.234,56 into 123456 hundredths (€) and 12,50 percent into 12.5', () => {
+        const onDiscountChange = renderCapturing();
+        const fixed = screen.getByTestId('invoice-discount-value-0');
+        expect(fixed).toHaveAttribute('type', 'text');
+        expect(fixed).toHaveValue('25,00');
+        expect(screen.getByTestId('invoice-discount-value-1')).toHaveValue('10,00');
+
+        fireEvent.change(fixed, {target: {value: '1.234,56'}});
+        fireEvent.change(fixed, {target: {value: '1.000'}});
+        fireEvent.change(fixed, {target: {value: '0,00'}});
+        fireEvent.change(screen.getByTestId('invoice-discount-value-1'), {target: {value: '12,50'}});
+
+        const calls = priceCalls(onDiscountChange);
+        expect(calls.slice(0, 3).map(([, major]) => Math.round(major * 100))).toEqual([123456, 100000, 0]);
+        expect(calls[3]).toEqual([1, 12.5]);
+    });
+
+    it('shows a German error and propagates nothing for invalid or negative text', () => {
+        const onDiscountChange = renderCapturing();
+        const fixed = screen.getByTestId('invoice-discount-value-0');
+
+        fireEvent.change(fixed, {target: {value: 'abc'}});
+        expect(screen.getByText('Bitte einen Betrag in Euro angeben, z. B. 1.234,56.')).toBeVisible();
+        expect(fixed).toHaveAttribute('aria-invalid', 'true');
+        expect(priceCalls(onDiscountChange)).toEqual([]);
+
+        fireEvent.change(screen.getByTestId('invoice-discount-value-1'), {target: {value: '-5,00'}});
+        expect(screen.getByText('Bitte einen Prozentsatz in deutscher Schreibweise angeben, z. B. 12,50.')).toBeVisible();
+        expect(priceCalls(onDiscountChange)).toEqual([]);
+    });
+
+    it('gives the icon-only move and delete buttons German accessible names (RE-14)', () => {
+        renderCapturing();
+
+        expect(screen.getByRole('button', {name: 'Rabatt 1 nach oben verschieben'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Rabatt 1 nach unten verschieben'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Rabatt 1 „Festpreisrabatt“ löschen'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Rabatt 2 „Erster Prozentsatz“ löschen'})).toBeInTheDocument();
     });
 });

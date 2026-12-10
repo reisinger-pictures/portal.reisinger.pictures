@@ -106,6 +106,22 @@ class EaEntryCorrectableTest extends EaBookkeepingTestCase
         $this->assertFalse($entries[$expenseWithPreparationId->receipt_no]['correctable']);
     }
 
+    /** #393-LOW: ohne Belegnummer ist die Ursprungsbuchung nicht korrigierbar. */
+    public function test_a_taken_over_invoice_without_a_receipt_number_is_not_correctable(): void
+    {
+        $token = $this->tokenFor();
+
+        $numberless = $this->entry(['receipt_no' => null, 'external_id' => 'invoice-preparation:7']);
+        $blank = $this->entry(['receipt_no' => '   ', 'external_id' => 'invoice:R-BLANK']);
+
+        /** @var list<array<string, mixed>> $entries */
+        $entries = $this->listing($token)->json('entries');
+        $byId = collect($entries)->keyBy('id');
+
+        $this->assertFalse($byId[$numberless->id]['correctable']);
+        $this->assertFalse($byId[$blank->id]['correctable']);
+    }
+
     public function test_the_listing_stays_scoped_to_the_current_brand(): void
     {
         $token = $this->tokenFor();

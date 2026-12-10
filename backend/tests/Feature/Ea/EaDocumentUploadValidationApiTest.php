@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaAsset;
+use App\Models\EaAssetDocument;
 use App\Models\EaDocument;
+use App\Services\Ea\EaInvoiceMarkerService;
+use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BrandRegistry;
 use Illuminate\Http\UploadedFile;
@@ -148,6 +152,10 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
         ]);
 
         $response->assertCreated();
+        // Ohne `asset_id` bleibt die Antwort rückwärtskompatibel: keine
+        // additiven `attached`/`already_linked`-Felder.
+        $response->assertJsonMissingPath('attached');
+        $response->assertJsonMissingPath('already_linked');
         $document = $response->json('document');
         $this->assertSame(5, $document['month']);
         $this->assertSame('R-42', $document['receipt_no']);
@@ -214,5 +222,259 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
         ]);
         $this->assertSame(2, EaDocument::count());
         $this->assertSame(1, EaDocument::forCurrentBrand()->count());
+    }
+
+    /**
+     * Owner-Entscheidung 2026-12-10: Ein mit dem Gut erstellter Beleg wird
+     * nummerlos hochgeladen und an das Gut gebunden; die Systemnummer folgt
+     * erst in der Abschlussvorbereitung des Buchungsjahrs.
+     */
+    public function test_an_asset_bound_upload_without_a_receipt_no_is_stored_numberless_and_linked(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $asset->id,
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('document.receipt_no', null)
+            ->assertJsonPath('document.month', 5)
+            ->assertJsonPath('document.year', 2026)
+            ->assertJsonPath('attached', true)
+            ->assertJsonPath('already_linked', false);
+
+        $documentId = (int) $response->json('document.id');
+        $this->assertDatabaseHas('ea_documents', [
+            'id' => $documentId,
+            'brand' => BrandRegistry::currentId(),
+            'receipt_no' => null,
+        ]);
+        $this->assertDatabaseHas('ea_asset_documents', [
+            'brand' => BrandRegistry::currentId(),
+            'ea_asset_id' => $asset->id,
+            'ea_document_id' => $documentId,
+        ]);
+        $this->assertSame(1, EaAssetDocument::forCurrentBrand()->count());
+        $this->assertDatabaseHas('ea_audit_logs', [
+            'brand' => BrandRegistry::currentId(),
+            'action' => 'document_attached',
+            'subject_type' => 'ea_asset',
+            'subject_id' => $asset->id,
+        ]);
+    }
+
+    public function test_an_asset_bound_upload_without_a_month_is_rejected(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
+            'year' => 2026,
+            'asset_id' => $asset->id,
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('missing', ['month'])
+            ->assertJsonMissingPath('document');
+        $this->assertStringContainsString('Monat', (string) $response->json('message'));
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_an_asset_bound_upload_with_a_receipt_no_stores_it_verbatim(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $asset->id,
+            'receipt_no' => '  LIEFER-123  ',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('document.receipt_no', 'LIEFER-123')
+            ->assertJsonPath('attached', true)
+            ->assertJsonPath('already_linked', false);
+        $this->assertDatabaseHas('ea_documents', [
+            'id' => (int) $response->json('document.id'),
+            'receipt_no' => 'LIEFER-123',
+        ]);
+        $this->assertDatabaseHas('ea_asset_documents', [
+            'ea_asset_id' => $asset->id,
+            'ea_document_id' => (int) $response->json('document.id'),
+        ]);
+    }
+
+    public function test_a_foreign_asset_id_is_rejected_without_a_document_or_pivot(): void
+    {
+        $token = $this->tokenFor();
+        $foreign = $this->makeAsset(self::OTHER_BRAND);
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $foreign->id,
+        ]);
+
+        // 422 (deutsch, `{message,error,errors}`) statt 404 — und kein
+        // halber Datensatz: weder Belegzeile noch Pivot noch Datei.
+        $response->assertUnprocessable()
+            ->assertJsonPath('message', 'Das ausgewählte Gut wurde nicht gefunden.')
+            ->assertJsonPath('errors.asset_id.0', 'Das ausgewählte Gut wurde nicht gefunden.')
+            ->assertJsonMissingPath('document');
+        $this->assertStringContainsString('Gut', (string) $response->json('error'));
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    /**
+     * #398/Q9: ein asset-gebundener Upload einer markierten Einnahmen-Rechnung
+     * wird mit 422 abgelehnt — kein Beleg, kein Pivot, keine Datei. Die
+     * Buchung als Einnahme bleibt dem Übernahme-Endpunkt vorbehalten.
+     */
+    public function test_an_asset_bound_marked_invoice_is_rejected_without_persisting_anything(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', $this->markedInvoice('R-398-1', '2026-05-14', 14900)),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $asset->id,
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('message', 'Diese Datei kann nicht mit einem Anlagegut verknüpft werden.')
+            ->assertJsonPath('error', 'Das ist eine markierte Einnahmen-Rechnung; bitte laden Sie sie außerhalb der Gut-Zuordnung hoch, damit sie als Einnahme gebucht wird.')
+            ->assertJsonPath('reason_code', 'manual_invoice')
+            ->assertJsonMissingPath('document');
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    /** #398/Q9: signierte Portal-Dokumente werden 422 abgelehnt statt am Gut angehängt. */
+    public function test_an_asset_bound_signed_document_is_rejected_without_persisting_anything(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', $this->signedDocument()),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $asset->id,
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('error', 'Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird.')
+            ->assertJsonPath('reason_code', 'signed_document')
+            ->assertJsonMissingPath('document');
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    /** #398/Q9: eine Vorschau mit Marker-Fehler wird mit dessen Grund abgelehnt. */
+    public function test_an_asset_bound_tampered_marker_is_rejected_with_its_reason(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', $this->tamperedMarkedInvoice()),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $asset->id,
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('error', 'Signatur verändert: Der Rechnungsmarker ist verändert oder nicht mehr gültig.')
+            ->assertJsonPath('reason_code', 'marker_modified')
+            ->assertJsonMissingPath('document');
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    /** #398/Q9: ohne `asset_id` bleibt der Upload-Pfad byte-gleich — kein Guard. */
+    public function test_an_unbound_marked_invoice_upload_is_unchanged(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', $this->markedInvoice('R-398-1', '2026-05-14', 14900)),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-398-UNBOUND',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('document.receipt_no', 'R-398-UNBOUND')
+            ->assertJsonMissingPath('attached');
+        $this->assertDatabaseCount('ea_documents', 1);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertDatabaseCount('ea_entries', 0);
+    }
+
+    private function markedInvoice(string $number, string $date, int $amountCents, ?string $brand = null): string
+    {
+        $markers = app(EaInvoiceMarkerService::class);
+
+        return $markers->append(
+            self::PLAIN,
+            $markers->issue($brand ?? BrandRegistry::currentId(), $number, $date, $amountCents),
+        );
+    }
+
+    private function signedDocument(): string
+    {
+        $fingerprints = app(EaPdfFingerprintService::class);
+
+        return $fingerprints->appendMarker(
+            self::PLAIN,
+            $fingerprints->issueMarker(BrandRegistry::currentId(), 'monthly', 2026, 5, hash('sha256', self::PLAIN)),
+        );
+    }
+
+    private function tamperedMarkedInvoice(): string
+    {
+        $bytes = $this->markedInvoice('R-398-TAMPERED', '2026-05-14', 5000);
+
+        preg_match(EaInvoiceMarkerService::MARKER_PATTERN, $bytes, $matches, PREG_OFFSET_CAPTURE);
+        [$jwt, $offset] = $matches[1];
+        $last = substr($jwt, -1);
+
+        return substr_replace($bytes, $last === 'A' ? 'B' : 'A', $offset + strlen($jwt) - 1, 1);
+    }
+
+    private function makeAsset(?string $brand = null): EaAsset
+    {
+        return EaAsset::create([
+            'brand' => $brand ?? BrandRegistry::currentId(),
+            'name' => 'Beleg-Gut',
+            'invoice_no' => null,
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+        ]);
     }
 }

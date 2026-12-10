@@ -24,7 +24,6 @@ use App\Models\EaEntry;
 use App\Services\Ea\EaAssetCreationService;
 use App\Services\Ea\EaAssetDisposalService;
 use App\Services\Ea\EaAssetGroupService;
-use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaDisposalLockedException;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
@@ -80,7 +79,6 @@ class EaAssetController extends Controller
         private readonly EaAssetCreationService $creationService,
         private readonly EaAssetDisposalService $disposalService,
         private readonly EaKindService $kindService,
-        private readonly EaClosingPreparationService $closingPreparation,
         private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {}
 
@@ -876,11 +874,17 @@ class EaAssetController extends Controller
     }
 
     /**
-     * #34/D-133: Jahresabschlussbuchung der AfA eines Anlageguts. Betriebsgüter
-     * buchen ihren betrieblichen Jahresbetrag; Nutzungseinlagen buchen zusätzlich
-     * zum Beleg den gekappten Betriebsanteil, Einzelgüter über ihre Jahreszeile,
+     * #34/D-133: Jahresabschlussbuchung der AfA einer Nutzungseinlage.
+     * Nutzungseinlagen buchen zusätzlich zum Beleg den gekappten
+     * Betriebsanteil, Einzelgüter über ihre Jahreszeile,
      * Gruppenmitglieder über die eine Buchung ihres Gruppenjahrs. Idempotent
      * über die Verknüpfung in der jeweiligen Jahreszeile.
+     *
+     * #396 (Owner 2026-12-10, Option (b)): der Endpunkt bleibt nur für diesen
+     * dokumentierten Nutzungseinlagen-Pfad bestehen. Die betriebliche
+     * 31.12.-AfA entsteht ausschließlich in der Abschlussvorbereitung
+     * (08 §4); der betriebliche Zweig antwortet deshalb mit einer deutschen
+     * 422 und bucht nichts. Der Nutzungseinlagen-Zweig bleibt unberührt.
      *
      * #96: Die Planzeile ist die fachliche Identität der Buchung. Sie wird
      * innerhalb der Transaktion gesperrt und danach autoritativ neu gelesen;
@@ -934,24 +938,14 @@ class EaAssetController extends Controller
             ], $result['already_booked'] ? 200 : 201);
         }
 
-        // #384: die 31.12.-Buchung betrieblicher Güter entsteht nicht mehr
-        // hier, sondern in der Abschlussvorbereitung. Der Endpunkt delegiert
-        // an denselben Code und behält seine Antwort und Idempotenz.
-        try {
-            /** @var array{entry: EaEntry|null, already_booked: bool} $result */
-            $result = $this->closingPreparation->allocateBusinessDepreciation($asset, $year);
-        } catch (InvalidArgumentException $exception) {
-            return response()->json(['error' => $exception->getMessage()], 409);
-        }
-
-        if (! $result['entry'] instanceof EaEntry) {
-            return response()->json(['error' => 'Für dieses Jahr ist keine betriebliche Abschreibung vorhanden.'], 422);
-        }
-
+        // #396 (Owner 2026-12-10): die 31.12.-Buchung betrieblicher Güter
+        // entsteht ausschließlich in der Abschlussvorbereitung (08 §4) —
+        // kein manueller Buchungsweg, auch nicht als Replay auf eine bereits
+        // gebuchte Zeile. Belege und Buchung einer Nutzungseinlage entstehen
+        // dagegen weiter über den Zweig oben (D-133, #377).
         return response()->json([
-            'entry' => $this->serializeEntry($result['entry']),
-            'already_booked' => $result['already_booked'],
-        ], $result['already_booked'] ? 200 : 201);
+            'error' => 'Die betriebliche AfA wird ausschließlich in der Abschlussvorbereitung gebucht. Ein manueller Buchungsweg besteht nicht.',
+        ], 422);
     }
 
     public function destroy(int $id): JsonResponse
@@ -1623,6 +1617,9 @@ class EaAssetController extends Controller
             'useful_life_years' => $asset->useful_life_years === null
                 ? null : (int) $asset->useful_life_years,
             'business_share' => (int) $asset->business_share,
+            // #394/M1: der effektive Anteil (Gruppenanteil bei Mitgliedern,
+            // sonst der eigene) — additiv; `business_share` bleibt der Eigenanteil.
+            'effective_business_share' => $asset->effectiveBusinessShare(),
             // D-131/#289: Altzeilen ohne Scope werden einmal normalisiert.
             'scope' => $asset->resolvedScope(),
             'method' => $asset->method,

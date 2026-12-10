@@ -318,10 +318,17 @@ function revokePreviewUrl(url: string | null | undefined): void {
 
 function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPhotosFieldProps) {
     const remaining = MAX_PHOTOS_PER_PERSON - photos.length;
+    // MD-01: files beyond the per-person cap must never disappear silently —
+    // the notice names how many were taken and which files were skipped.
+    const [skippedNotice, setSkippedNotice] = useState<{ acceptedCount: number; skippedNames: string[] } | null>(null);
 
     const addPhotos = (files: File[]) => {
         if (files.length === 0) return;
-        const accepted = files.slice(0, remaining);
+        const accepted = files.slice(0, Math.max(0, remaining));
+        const skipped = files.slice(accepted.length);
+        setSkippedNotice(skipped.length > 0
+            ? { acceptedCount: accepted.length, skippedNames: skipped.map(file => file.name) }
+            : null);
         const additions: PersonPhotoUpload[] = accepted.map(file => ({
             id: crypto.randomUUID(),
             file,
@@ -364,6 +371,9 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
         onPhotosChange(next);
     };
 
+    const skippedAcceptedCount = skippedNotice?.acceptedCount ?? 0;
+    const skippedNamesText = skippedNotice?.skippedNames.join(', ') ?? '';
+
     return (
         <div className="border-t border-base-300 pt-4" data-testid="model-photos">
             <div className="flex items-center justify-between gap-3">
@@ -383,6 +393,16 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
                 <Trans>Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen.</Trans>
             </span>
             {error && <span className="text-error text-xs mt-1" data-testid="model-photos-error">{error}</span>}
+            {skippedNotice && (
+                <p className="text-warning text-xs mt-1" role="status" data-testid="model-photos-skipped">
+                    {skippedAcceptedCount === 1
+                        ? t`Nur 1 weiteres Foto übernommen — maximal ${MAX_PHOTOS_PER_PERSON} pro Person.`
+                        : skippedAcceptedCount === 0
+                            ? t`Keine weiteren Fotos übernommen — maximal ${MAX_PHOTOS_PER_PERSON} pro Person.`
+                            : t`Nur ${skippedAcceptedCount} weitere Fotos übernommen — maximal ${MAX_PHOTOS_PER_PERSON} pro Person.`}
+                    {' '}<Trans>Nicht übernommen:</Trans> {skippedNamesText}
+                </p>
+            )}
             <DocumentDropZone
                 testId={`${inputId}-dropzone`}
                 accept={PHOTO_ACCEPT}

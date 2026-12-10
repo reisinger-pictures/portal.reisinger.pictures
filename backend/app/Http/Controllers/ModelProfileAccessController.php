@@ -17,6 +17,7 @@ use App\Services\ModelFileStore;
 use App\Services\ModelPhotoPrimaryService;
 use App\Services\ModelQuestionnaire;
 use App\Support\ActorIdentity;
+use App\Support\IdentityDocumentRules;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -88,8 +89,8 @@ class ModelProfileAccessController extends Controller
         // (current catalogue makes it mandatory). An upload is only required
         // while no proof exists yet; an existing one may be replaced optionally.
         $rules['age_proof'] = $profile->age_proof_path
-            ? ['sometimes', 'nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240']
-            : ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'];
+            ? ['sometimes', 'nullable', 'file', 'mimes:'.IdentityDocumentRules::MIMES, 'max:'.IdentityDocumentRules::MAX_KILOBYTES]
+            : ['required', 'file', 'mimes:'.IdentityDocumentRules::MIMES, 'max:'.IdentityDocumentRules::MAX_KILOBYTES];
 
         // The owner may adjust visibility / primary flag of existing photos.
         $rules['photos'] = ['sometimes', 'array'];

@@ -52,16 +52,9 @@ vi.mock('../../logic/useInvoiceDraft', () => ({
     useInvoiceDraft: vi.fn(),
 }));
 
-vi.mock('../../logic/useInvoiceDragDrop', () => ({
-    useInvoiceDragDrop: vi.fn(() => ({
-        isDragging: false,
-        handleDragOver: vi.fn(),
-        handleDragLeave: vi.fn(),
-        handleDrop: vi.fn(),
-    })),
-}));
-
 vi.mock('../../logic/usePdfExtraction', () => ({
+    OFFER_PDF_ACCEPT: ['application/pdf', '.pdf'],
+    OFFER_PDF_MAX_BYTES: 10 * 1024 * 1024,
     usePdfExtraction: vi.fn(() => ({
         processPdfFile: vi.fn(),
         handleFileUpload: vi.fn(),
@@ -103,6 +96,9 @@ const baseDraft = {
     hasInvalidItems: false,
     isDirty: false,
     isFormValid: true,
+    reservedInvoiceNumber: null,
+    isInvoiceNumberReserved: false,
+    invoiceNumberPreviewFailed: false,
 };
 
 function renderView(props: { type?: 'invoice' | 'offer' } = {}) {

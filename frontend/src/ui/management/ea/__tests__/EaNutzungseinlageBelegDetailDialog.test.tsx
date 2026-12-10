@@ -53,6 +53,32 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
         expect(url).toBe('/api/management/ea/documents/7/preview');
     });
 
+    // NE-09: `NE-2026-001` darf `NE-2026-0010.pdf` nicht kapern — der
+    // Dateinamen-Treffer braucht eine geschlossene Nummer.
+    it('matcht einen Dateinamen nur bei geschlossener Nummer, nicht bei Präfix (NE-09)', () => {
+        const url = nutzungseinlageBelegPreviewUrl(
+            asset({documents: [
+                {id: 7, receipt_no: null, original_name: 'NE-2026-0010.pdf', sha256: 'abc'},
+                {id: 8, receipt_no: null, original_name: 'NE-2026-001.pdf', sha256: 'def'},
+            ]}),
+            plan({nutzungseinlage_beleg_no: 'NE-2026-001'}),
+        );
+
+        expect(url).toBe('/api/management/ea/documents/8/preview');
+    });
+
+    it('bevorzugt einen exakten receipt_no-Treffer vor einem früheren Dateinamen-Treffer (NE-09)', () => {
+        const url = nutzungseinlageBelegPreviewUrl(
+            asset({documents: [
+                {id: 7, receipt_no: null, original_name: 'NE-2026-001.pdf', sha256: 'abc'},
+                {id: 9, receipt_no: ' ne-2026-001 ', original_name: 'scan.pdf', sha256: 'def'},
+            ]}),
+            plan({nutzungseinlage_beleg_no: 'NE-2026-001'}),
+        );
+
+        expect(url).toBe('/api/management/ea/documents/9/preview');
+    });
+
     it('fällt ohne verknüpften Beleg auf die erzeugte Beleg der Nutzungseinlage-PDF zurück', () => {
         const url = nutzungseinlageBelegPreviewUrl(asset(), plan());
 
@@ -79,7 +105,8 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
         expect(dialog).toHaveTextContent(/142,43/);
         expect(dialog).toHaveTextContent(/30 %/);
         expect(dialog).toHaveTextContent(/42,73/);
-        expect(dialog).toHaveTextContent('2026-11-28');
+        expect(dialog).toHaveTextContent('28.11.2026');
+        expect(dialog).not.toHaveTextContent('2026-11-28');
         expect(screen.queryAllByRole('textbox')).toHaveLength(0);
         expect(screen.queryAllByRole('spinbutton')).toHaveLength(0);
         expect(screen.getByTestId('ea-nutzungseinlage-beleg-detail-preview')).toBeInTheDocument();
@@ -87,6 +114,51 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
 
         await user.click(screen.getByTestId('ea-nutzungseinlage-beleg-detail-edit'));
         expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+
+    // #394/L6: without a number yet, the title says the number follows
+    // instead of ending in a blank.
+    it('nennt bei offener Nummer den Folgezeitpunkt statt einer Leerstelle (#394/L6)', () => {
+        renderWithProviders(
+            <EaNutzungseinlageBelegDetailDialog
+                asset={asset()}
+                plan={plan({nutzungseinlage_beleg_no: null})}
+                onClose={vi.fn()}
+            />,
+        );
+
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
+        expect(dialog).toHaveTextContent(/Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/);
+        expect(screen.getByRole('heading', {name: /Nummer folgt mit der Abschlussvorbereitung/})).toBeVisible();
+    });
+
+    // NE-14: die Zeitform folgt dem Buchungsstand.
+    it('beschreibt einen gebuchten Beleg in der Vergangenheit statt im Futur (NE-14)', () => {
+        renderWithProviders(
+            <EaNutzungseinlageBelegDetailDialog
+                asset={asset()}
+                plan={plan({status: 'booked', ea_entry_id: 42})}
+                onClose={vi.fn()}
+            />,
+        );
+
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
+        expect(dialog).toHaveTextContent(/wurde automatisch am 31\.12\. als Ausgabe gebucht/);
+        expect(dialog).not.toHaveTextContent(/wird automatisch am 31\.12\. als Ausgabe gebucht/);
+    });
+
+    it('beschreibt einen offenen Beleg weiterhin im Futur (NE-14)', () => {
+        renderWithProviders(
+            <EaNutzungseinlageBelegDetailDialog
+                asset={asset()}
+                plan={plan({status: 'open', ea_entry_id: null})}
+                onClose={vi.fn()}
+            />,
+        );
+
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
+        expect(dialog).toHaveTextContent(/wird automatisch am 31\.12\. als Ausgabe gebucht/);
+        expect(dialog).not.toHaveTextContent(/wurde automatisch am 31\.12\. als Ausgabe gebucht/);
     });
 });
 

@@ -8,8 +8,10 @@ import { fetchJoinContract, submitJoin, JoinContractResponse } from '../logic/us
 
 function ContractLoadingView() {
     return <PageLayout>
-        <div className="flex h-full items-center justify-center"><span
-            className="loading loading-spinner loading-lg text-primary"></span></div>
+        <div className="flex h-full items-center justify-center" role="status">
+            <span className="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
+            <span className="sr-only"><Trans>Vertrag wird geladen…</Trans></span>
+        </div>
     </PageLayout>;
 }
 
@@ -101,6 +103,33 @@ function ContractJoinTokenView({ token }: { token: string }) {
         </PageLayout>
     );
 
+    // VT-01: the backend join validation requires at least one role from
+    // `available_roles` (`roles` is `required|array|min:1` plus
+    // `Rule::in(available_roles)`), so a contract without roles can never be
+    // joined. Never render the form with a permanently disabled submit for
+    // that state; explain it and give a way back/contact instead.
+    const hasNoRoles = contract !== null && (contract.available_roles?.length ?? 0) === 0;
+
+    if (hasNoRoles) return (
+        <PageLayout>
+            <div className="flex h-full items-center justify-center p-4">
+                <div className="card w-full max-w-md bg-base-100 shadow-2xl">
+                    <div className="card-body">
+                        <h2 className="card-title text-2xl mb-1"><Trans>Vertrag beitreten</Trans></h2>
+                        <div role="alert" className="alert alert-warning mb-4">
+                            <span className="iconify mdi--alert-circle text-xl"></span>
+                            <span><Trans>Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter.</Trans></span>
+                        </div>
+                        <p className="text-base-content/70 mb-6"><Trans>Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link.</Trans></p>
+                        <button type="button" onClick={() => navigate('/')} className="btn btn-primary w-full">
+                            <Trans>Zur Startseite</Trans>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </PageLayout>
+    );
+
     return (
         <PageLayout>
             <div className="flex h-full items-center justify-center p-4">
@@ -113,12 +142,12 @@ function ContractJoinTokenView({ token }: { token: string }) {
 
                         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
                             <div className="form-control">
-                                <label className="label"><span className="label-text font-bold"><Trans>Dein Name</Trans></span></label>
-                                <input type="text" required value={name} onChange={e => setName(e.target.value)} className="input input-bordered" placeholder={t`z.B. Maria Muster`} />
+                                <label className="label" htmlFor="contract-join-name"><span className="label-text font-bold"><Trans>Dein Name</Trans></span></label>
+                                <input id="contract-join-name" type="text" required value={name} onChange={e => setName(e.target.value)} className="input input-bordered" placeholder={t`z.B. Maria Muster`} />
                             </div>
                             <div className="form-control">
-                                <label className="label"><span className="label-text font-bold"><Trans>Deine E-Mail</Trans></span></label>
-                                <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className="input input-bordered" placeholder={t`maria@beispiel.de`} />
+                                <label className="label" htmlFor="contract-join-email"><span className="label-text font-bold"><Trans>Deine E-Mail</Trans></span></label>
+                                <input id="contract-join-email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className="input input-bordered" placeholder={t`maria@beispiel.de`} />
                             </div>
 
                             <div className="form-control">
@@ -131,7 +160,7 @@ function ContractJoinTokenView({ token }: { token: string }) {
                                         <button type="button" key={role}
                                             onClick={() => handleRoleToggle(role)}
                                             aria-pressed={selectedRoles.includes(role)}
-                                            className={`btn btn-sm ${selectedRoles.includes(role) ? 'btn-primary' : 'btn-outline'}`}>
+                                            className={`btn min-h-11 ${selectedRoles.includes(role) ? 'btn-primary' : 'btn-outline'}`}>
                                             {role}
                                             {selectedRoles.includes(role) && <span className="iconify mdi--check ml-1"></span>}
                                         </button>
@@ -149,8 +178,8 @@ function ContractJoinTokenView({ token }: { token: string }) {
                             </div>
 
                             <div className="form-control mt-6">
-                                <button type="submit" disabled={isJoining || selectedRoles.length === 0} className="btn btn-primary w-full text-lg">
-                                    {isJoining ? <span className="loading loading-spinner"></span> : t`Vertraulich ansehen & unterschreiben`}
+                                <button type="submit" disabled={isJoining || selectedRoles.length === 0} className="btn btn-primary w-full text-lg min-h-11">
+                                    {isJoining ? <><span className="loading loading-spinner" aria-hidden="true"></span><span className="sr-only"><Trans>Wird geladen…</Trans></span></> : t`Vertraulich ansehen & unterschreiben`}
                                 </button>
                             </div>
                         </form>

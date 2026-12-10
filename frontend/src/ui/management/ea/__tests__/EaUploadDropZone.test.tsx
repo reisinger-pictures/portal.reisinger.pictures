@@ -72,4 +72,22 @@ describe('EaUploadDropZone · Upload-Typen (#290)', () => {
 
         expect(onFile).not.toHaveBeenCalled();
     });
+
+    // BV-01: the intake stays single-file — extra files are named inline.
+    it('benennt bei einem Mehrfach-Drop die nicht verarbeiteten Dateien inline', () => {
+        const onFile = vi.fn();
+        renderZone(onFile);
+        const first = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+        const second = new File(['%PDF-1.4'], 'zweite.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(screen.getByTestId('ea-upload-dropzone'), {
+            dataTransfer: {files: [first, second]},
+        });
+
+        expect(onFile).toHaveBeenCalledTimes(1);
+        expect(onFile).toHaveBeenCalledWith(first);
+        expect(screen.getByTestId('ea-upload-ignored-files'))
+            .toHaveTextContent('Nicht verarbeitet: zweite.pdf');
+        expect(showToast).not.toHaveBeenCalled();
+    });
 });

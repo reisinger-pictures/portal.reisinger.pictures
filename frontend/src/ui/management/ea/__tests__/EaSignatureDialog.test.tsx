@@ -1,14 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEaSignature, type EaDocument, type EaSignature } from '../../../../logic/useEa';
+import {
+    createEaSignature,
+    prepareEaClosing,
+    type EaClosingPreparationResponse,
+    type EaDocument,
+    type EaSignature,
+} from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaSignatureDialog from '../EaSignatureDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, createEaSignature: vi.fn()};
+    return {...actual, createEaSignature: vi.fn(), prepareEaClosing: vi.fn()};
 });
+
+const preparationResponse: EaClosingPreparationResponse = {
+    prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0},
+    year: 2026,
+    month: 5,
+};
 
 const signature = (overrides: Partial<EaSignature> = {}): EaSignature => ({
     id: 7,
@@ -51,6 +64,8 @@ describe('EaSignatureDialog (#91)', () => {
     beforeEach(() => {
         vi.mocked(createEaSignature).mockReset();
         vi.mocked(createEaSignature).mockResolvedValue({signature: signature(), is_test: false});
+        // #392-F3: die Vorbereitung läuft vor jeder Signatur.
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue(preparationResponse);
     });
 
     it('nennt Monat und Jahr und beschreibt das Erfassen der vorhandenen Signatur', () => {
@@ -60,12 +75,16 @@ describe('EaSignatureDialog (#91)', () => {
         expect(dialog).toHaveTextContent(/Signatur für Mai 2026 erfassen/);
         expect(dialog).toHaveTextContent(/dokumentiert die vorhandene/);
         expect(screen.getByTestId('ea-signature-confirm')).toHaveTextContent(/Vorhandene Signatur erfassen/);
+        // MS-16: der zugängliche Name ist die sichtbare Überschrift (mit Monat/Jahr).
+        const heading = screen.getByRole('heading', {name: 'Signatur für Mai 2026 erfassen'});
+        expect(dialog).toHaveAttribute('aria-labelledby', heading.id);
+        expect(screen.getByRole('dialog', {name: 'Signatur für Mai 2026 erfassen'})).toBe(dialog);
     });
 
     it('bietet genau eine Schließen-Aktion mit sichtbarem Label im Kopf (#176, #293)', async () => {
         const user = userEvent.setup();
         const {onClose} = renderDialog();
-        const dialog = screen.getByRole('dialog', {name: 'Signatur erfassen'});
+        const dialog = screen.getByRole('dialog', {name: 'Signatur für Mai 2026 erfassen'});
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
@@ -116,7 +135,11 @@ describe('EaSignatureDialog (#91)', () => {
         await user.click(provider);
         await user.tab();
 
-        expect(await within(dialog).findByText('Bitte einen Anbieter wählen')).toBeVisible();
+        const error = await within(dialog).findByText('Bitte einen Anbieter wählen');
+        expect(error).toBeVisible();
+        // MS-16: der Feldfehler ist per aria-describedby/aria-invalid zugeordnet.
+        expect(provider).toHaveAttribute('aria-describedby', error.id);
+        expect(provider).toHaveAttribute('aria-invalid', 'true');
         expect(createEaSignature).not.toHaveBeenCalled();
     });
 
@@ -199,9 +222,109 @@ describe('EaSignatureDialog (#91)', () => {
         expect(alert).toHaveTextContent(/Fehlende Belege: R-1, R-2/);
         expect(createEaSignature).not.toHaveBeenCalled();
     });
+
+    // MS-04: Escape (und ✕/Abbrechen) schließen während der Speicherung nicht;
+    // nach Erfolg schließt der Dialog direkt, ohne Rückfrage.
+    it('schließt bei Escape während der Speicherung nicht und nach Erfolg direkt', async () => {
+        const user = userEvent.setup();
+        let resolvePrepare: (value: EaClosingPreparationResponse) => void = () => undefined;
+        vi.mocked(prepareEaClosing).mockImplementationOnce(() => new Promise<EaClosingPreparationResponse>((resolve) => {
+            resolvePrepare = resolve;
+        }));
+        const {onClose, onSigned} = renderDialog();
+
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+        await user.click(screen.getByTestId('ea-signature-confirm'));
+
+        await waitFor(() => expect(prepareEaClosing).toHaveBeenCalledTimes(1));
+        expect(screen.getByRole('button', {name: 'Schließen'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Abbrechen'})).toBeDisabled();
+        await user.keyboard('{Escape}');
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByTestId('ea-signature-dialog')).toBeVisible();
+
+        resolvePrepare(preparationResponse);
+
+        await waitFor(() => expect(onSigned).toHaveBeenCalledWith(false));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    // MS-11: eine getippte Notiz geht per Escape nicht kommentarlos verloren.
+    it('fragt vor dem Verwerfen einer getippten Notiz nach', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{confirm}}>
+                <EaSignatureDialog
+                    year={2026}
+                    month={5}
+                    documents={[]}
+                    onClose={onClose}
+                    onSigned={vi.fn()}
+                />
+            </ModalConfirmContext.Provider>,
+        );
+
+        await user.type(screen.getByLabelText(/Notiz/), 'Nicht verlieren');
+        await user.keyboard('{Escape}');
+
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ungespeicherte Änderungen',
+            confirmText: 'Verwerfen',
+        }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByLabelText(/Notiz/)).toHaveValue('Nicht verlieren');
+
+        confirm.mockResolvedValue(true);
+        await user.keyboard('{Escape}');
+        await expect.poll(() => onClose.mock.calls.length).toBe(1);
+    });
 });
 
 /** #249: vier gleich benannte Interne Ausgaben müssen im Dropdown unterscheidbar sein. */
+describe('EaSignatureDialog · Vorbereitung vor der Signatur (#392-F3)', () => {
+    beforeEach(() => {
+        vi.mocked(createEaSignature).mockReset();
+        vi.mocked(createEaSignature).mockResolvedValue({signature: signature(), is_test: false});
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue(preparationResponse);
+    });
+
+    it('bereitet den Monat vor dem Erfassen vor', async () => {
+        const user = userEvent.setup();
+        const {onSigned} = renderDialog();
+
+        await user.selectOptions(screen.getByLabelText('Anbieter'), 'signaturdienst');
+        await user.click(screen.getByTestId('ea-signature-confirm'));
+
+        await waitFor(() => expect(createEaSignature).toHaveBeenCalledTimes(1));
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 5);
+        expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(createEaSignature).mock.invocationCallOrder[0]);
+        expect(onSigned).toHaveBeenCalledWith(false);
+    });
+
+    it('signiert nicht, wenn die Vorbereitung mit der deutschen Sperre ablehnt', async () => {
+        const user = userEvent.setup();
+        vi.mocked(prepareEaClosing).mockRejectedValue(Object.assign(
+            new Error('Request failed'),
+            {
+                status: 409,
+                info: {error: 'Der signierte Monat 2026-05 ist gesperrt; die Abschlussvorbereitung schreibt nichts.'},
+            },
+        ));
+        const {onClose} = renderDialog();
+
+        await user.selectOptions(screen.getByLabelText('Anbieter'), 'signaturdienst');
+        await user.click(screen.getByTestId('ea-signature-confirm'));
+
+        expect(await screen.findByRole('alert'))
+            .toHaveTextContent('Der signierte Monat 2026-05 ist gesperrt; die Abschlussvorbereitung schreibt nichts.');
+        expect(createEaSignature).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+});
+
 describe('EaSignatureDialog Belegauswahl (#249)', () => {
     const document = (id: number, receiptNo: string | null, month: number | null = 4): EaDocument => ({
         id,

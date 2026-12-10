@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Models\User;
+use App\Rules\NotFutureDate;
 use App\Services\Ea\EaInvoicePreparationService;
 use App\Support\BrandRegistry;
 use Closure;
@@ -72,7 +73,13 @@ class EaInvoicePreparationController extends Controller
             'invoice_number' => 'nullable|string|max:64',
             'year' => $this->yearRule(),
             'month' => 'required|integer|min:1|max:12',
-            'day' => 'required|integer|min:1|max:31',
+            // #404: das Rechnungs-/Belegdatum darf nicht in der Zukunft liegen.
+            'day' => [
+                'required', 'integer', 'min:1', 'max:31',
+                NotFutureDate::splitRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                ),
+            ],
             'amount_cents' => 'required|integer|min:1',
             'document_id' => [
                 'nullable', 'integer', 'min:1',
@@ -96,7 +103,8 @@ class EaInvoicePreparationController extends Controller
     {
         $preparation = EaInvoicePreparation::forCurrentBrand()->findOrFail($id);
         $data = $request->validate([
-            'paid_date' => 'required|date_format:Y-m-d',
+            // #404: eine Zahlung hat heute oder früher stattgefunden.
+            'paid_date' => ['required', 'date_format:Y-m-d', new NotFutureDate],
         ]);
 
         try {
@@ -177,6 +185,13 @@ class EaInvoicePreparationController extends Controller
             'amount_cents' => (int) $entry->amount_cents,
             'receipt_no' => $entry->receipt_no,
             'external_id' => $entry->external_id,
+            // #392-LOW (Serializer-Drift): Spiegel von `EaEntryController` —
+            // eine bezahlte Vorbereitung mit Nummer ist korrigierbar.
+            'correctable' => $entry->direction === 'income'
+                && is_string($entry->receipt_no) && trim($entry->receipt_no) !== ''
+                && is_string($entry->external_id)
+                && (str_starts_with($entry->external_id, 'invoice:')
+                    || str_starts_with($entry->external_id, 'invoice-preparation:')),
         ];
     }
 }

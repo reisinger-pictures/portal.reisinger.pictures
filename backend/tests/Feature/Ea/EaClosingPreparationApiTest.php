@@ -7,6 +7,7 @@ namespace Tests\Feature\Ea;
 use App\Enums\Brand;
 use App\Models\EaAsset;
 use App\Models\EaAssetDirectorySwitch;
+use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroupYear;
 use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
@@ -400,6 +401,100 @@ final class EaClosingPreparationApiTest extends EaBookkeepingTestCase
         $this->assertSame($paidEntryBefore, $paidEntry->fresh()->toArray());
     }
 
+    /**
+     * #393-HIGH2: bekam die Stammzeile ihre Nummer, während die Buchung in
+     * einem gesperrten Monat stand, bleibt die Buchung zunächst ohne Nummer.
+     * Ein späterer Vorbereitungs-Lauf zieht sie nach, sobald der Monat offen
+     * ist — ohne Zähler oder Audit zu verbrauchen. Gesperrte Monate bleiben
+     * weiterhin byte-identisch.
+     */
+    public function test_a_later_preparation_backfills_numbered_masters_onto_numberless_entries_in_open_months(): void
+    {
+        $token = $this->tokenFor();
+        $assetOpen = $this->createAsset($token, 'Revisit-Offen', 100, 'business');
+        $assetOpen->forceFill(['invoice_no' => 'ANG-2026-0001'])->save();
+        $assetLocked = $this->createAsset($token, 'Revisit-Gesperrt', 100, 'business');
+        $assetLocked->forceFill(['invoice_no' => 'ANG-2026-0002'])->save();
+
+        $entnahme = static fn (EaAsset $asset, int $month): EaEntry => EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => $month,
+            'day' => 15,
+            'direction' => 'income',
+            'kind_type' => 'Entnahme',
+            'category' => 'Entnahme',
+            'description' => 'Entnahme bei Anschaffung: '.$asset->name,
+            'e1a_code' => '9040',
+            'business_share' => 70,
+            'amount_cents' => 70000,
+            'business_amount_cents' => 70000,
+            'receipt_no' => null,
+            'external_id' => 'entnahme:'.$asset->id.':-:2026',
+        ]);
+        $entnahmeOpen = $entnahme($assetOpen, 5);
+        $entnahmeLocked = $entnahme($assetLocked, 9);
+
+        $preparation = static fn (string $number, int $month): EaInvoicePreparation => EaInvoicePreparation::create([
+            'brand' => BrandRegistry::currentId(),
+            'invoice_number' => $number,
+            'year' => 2026,
+            'month' => $month,
+            'day' => 10,
+            'amount_cents' => 12345,
+            'paid_at' => now(),
+        ]);
+        $paidEntry = static fn (EaInvoicePreparation $preparation, int $month): EaEntry => EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => $month,
+            'day' => 10,
+            'direction' => 'income',
+            'kind_type' => 'Rechnung',
+            'category' => 'Rechnung',
+            'description' => 'Rechnung',
+            'e1a_code' => null,
+            'business_share' => 100,
+            'amount_cents' => 12345,
+            'business_amount_cents' => 12345,
+            'receipt_no' => null,
+            'external_id' => 'invoice-preparation:'.$preparation->id,
+        ]);
+        $prepOpen = $preparation('R-2026-001', 5);
+        $paidOpen = $paidEntry($prepOpen, 5);
+        $prepLocked = $preparation('R-2026-002', 9);
+        $paidLocked = $paidEntry($prepLocked, 9);
+
+        EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 9,
+            'status' => 'closed',
+            'closed_at' => now(),
+        ]);
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.ang', 0)
+            ->assertJsonPath('prepared.r', 0);
+
+        // Offener Mai: die bereits vergebenen Stammnummern werden nachgezogen.
+        $this->assertSame('ANG-2026-0001', $entnahmeOpen->fresh()->receipt_no);
+        $this->assertSame('R-2026-001', $paidOpen->fresh()->receipt_no);
+        // Gesperrter September: bleibt nummerlos.
+        $this->assertNull($entnahmeLocked->fresh()->receipt_no);
+        $this->assertNull($paidLocked->fresh()->receipt_no);
+        // Die Stammzeilen bleiben unverändert; der Backfill verbraucht
+        // weder Zähler noch erzeugt er eine zweite Audit-Nummer.
+        $this->assertSame('ANG-2026-0001', $assetOpen->fresh()->invoice_no);
+        $this->assertSame('R-2026-001', $prepOpen->fresh()->invoice_number);
+        $this->assertSame(0, EaNumberSequence::whereIn('circle', ['ang', 'r'])->count());
+        $numberAudits = EaAuditLog::where('action', 'receipt_number_assigned')->get()
+            ->filter(static fn (EaAuditLog $log): bool => in_array($log->payload['circle'] ?? null, ['ang', 'r'], true));
+        $this->assertSame(0, $numberAudits->count());
+    }
+
     public function test_a_locked_december_whose_only_backlog_sits_in_locked_march_returns_zeros(): void
     {
         $token = $this->tokenFor();
@@ -667,6 +762,126 @@ final class EaClosingPreparationApiTest extends EaBookkeepingTestCase
         } finally {
             BrandRegistry::set(Brand::B2B);
         }
+    }
+
+    /**
+     * Owner-Entscheidung 2026-12-10: Ein mit dem Gut erstellter Beleg wird
+     * nummerlos gespeichert; die Abschlussvorbereitung des Buchungsjahrs
+     * zieht die `ANG`-Nummer des Guts auf die nummerlosen verknüpften
+     * Belege dieses Jahrs nach — frisch vergeben wie bei `Beleg-Gut` oder
+     * bereits vorhanden wie bei `Bestand-Gut`. Auch die Nutzungseinlagen-
+     * Güter hier laufen im selben Pass (kein Scope-Filter); ein Gut ohne
+     * `ANG`-Nummer im Vorbereitungsjahr (`Zukunft-Gut`, Kauf 2027) bleibt
+     * nummerlos und fehlerfrei.
+     */
+    public function test_preparation_backfills_numberless_asset_documents_with_the_fresh_ang_number(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->createAsset($token, 'Beleg-Gut', 30);
+        $this->assertNull($asset->fresh()->invoice_no);
+
+        // Bereits nummeriertes Nutzungseinlagen-Gut (Bestand vor #384 bzw.
+        // aus einem früheren Lauf): seine Nummer existiert schon.
+        $other = $this->createAsset($token, 'Bestand-Gut', 30);
+        $other->forceFill(['invoice_no' => 'ANG-2026-0999'])->save();
+
+        // Die Asset-API lehnt Kaufjahre nach dem aktuellen Buchungsjahr ab;
+        // für den „keine Vergabe im Vorbereitungsjahr"-Fall direkt anlegen.
+        $future = EaAsset::create([
+            'brand' => BrandRegistry::currentId(),
+            'name' => 'Zukunft-Gut',
+            'invoice_no' => null,
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2027-06-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 3,
+            'business_share' => 30,
+            'scope' => 'nutzungseinlage',
+            'method' => 'linear',
+        ]);
+
+        $numberless = $this->linkedDocument($asset, null);
+        $numbered = $this->linkedDocument($asset, 'EXT-999');
+        $otherYear = $this->linkedDocument($asset, null, 2027, 1);
+        $otherNumberless = $this->linkedDocument($other, null);
+        $otherNumbered = $this->linkedDocument($other, 'R-ALT');
+        $futureNumberless = $this->linkedDocument($future, null);
+
+        $this->withHeaders($this->bearer($token))->postJson(self::URL, ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.ang', 1);
+
+        // Der Floor aus dem Bestand (`ANG-2026-0999`) wird angehoben, nie wiederholt.
+        $ang = $asset->fresh()->invoice_no;
+        $this->assertSame('ANG-2026-1000', $ang);
+        $this->assertSame($ang, $numberless->fresh()->receipt_no);
+        // Vorhandene Nummern und andere Jahre bleiben unberührt.
+        $this->assertSame('EXT-999', $numbered->fresh()->receipt_no);
+        $this->assertNull($otherYear->fresh()->receipt_no);
+        // Bestand wird nie neu vergeben, füllt aber den später abgelegten
+        // nummerlosen Beleg (revisitable Pass, (a)); vorhandene Nummern
+        // des Bestands-Guts bleiben unberührt (c).
+        $this->assertSame('ANG-2026-0999', $other->fresh()->invoice_no);
+        $this->assertSame('ANG-2026-0999', $otherNumberless->fresh()->receipt_no);
+        $this->assertSame('R-ALT', $otherNumbered->fresh()->receipt_no);
+        // Ohne `ANG`-Nummer im Vorbereitungsjahr: keine Füllung, kein Fehler (d).
+        $this->assertNull($future->fresh()->invoice_no);
+        $this->assertNull($futureNumberless->fresh()->receipt_no);
+        // Die `NE`-Serie der Jahreszeilen wird vom Beleg-Nachzug nicht berührt.
+        $this->assertSame('NE-2026-001', $this->planRow($asset)->nutzungseinlage_beleg_no);
+        $this->assertSame('NE-2026-002', $this->planRow($other)->nutzungseinlage_beleg_no);
+        $this->assertSame(1000, (int) EaNumberSequence::where('circle', 'ang')->value('current_value'));
+
+        $documentsBefore = [
+            $numberless->fresh()->toArray(),
+            $numbered->fresh()->toArray(),
+            $otherYear->fresh()->toArray(),
+            $otherNumberless->fresh()->toArray(),
+            $otherNumbered->fresh()->toArray(),
+            $futureNumberless->fresh()->toArray(),
+        ];
+
+        $this->withHeaders($this->bearer($token))->postJson(self::URL, ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.ang', 0);
+
+        $this->assertSame($ang, $asset->fresh()->invoice_no);
+        // Zweiter Lauf (b): alles unverändert — auch der Bestands-Nachzug
+        // verbraucht keinen Zähler und schreibt nichts ein zweites Mal.
+        $this->assertSame('ANG-2026-0999', $other->fresh()->invoice_no);
+        $this->assertSame($documentsBefore, [
+            $numberless->fresh()->toArray(),
+            $numbered->fresh()->toArray(),
+            $otherYear->fresh()->toArray(),
+            $otherNumberless->fresh()->toArray(),
+            $otherNumbered->fresh()->toArray(),
+            $futureNumberless->fresh()->toArray(),
+        ]);
+        $this->assertSame(1000, (int) EaNumberSequence::where('circle', 'ang')->value('current_value'));
+    }
+
+    private function linkedDocument(EaAsset $asset, ?string $receiptNo, int $year = 2026, int $month = 5): EaDocument
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $document = EaDocument::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => $year,
+            'month' => $month,
+            'receipt_no' => $receiptNo,
+            'original_name' => 'beleg-'.$suffix.'.pdf',
+            'storage_path' => 'ea/'.BrandRegistry::currentId().'/'.$suffix.'.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 10,
+            'sha256' => hash('sha256', 'beleg-'.$suffix),
+            'status' => 'uploaded',
+        ]);
+        EaAssetDocument::firstOrCreate([
+            'brand' => BrandRegistry::currentId(),
+            'ea_asset_id' => $asset->id,
+            'ea_document_id' => $document->id,
+        ]);
+
+        return $document;
     }
 
     private function createAsset(string $token, string $name, int $share, string $scope = 'nutzungseinlage'): EaAsset

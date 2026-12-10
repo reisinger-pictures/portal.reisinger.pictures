@@ -105,6 +105,7 @@ Route::middleware("throttle:$throttleLimit,1")->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->name('api.auth.login');
     Route::post('/auth/register', [AuthController::class, 'register'])->name('api.auth.register');
     Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->name('api.auth.reset-password');
+    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->name('api.auth.forgot-password');
 });
 Route::get('/ping', function () {
     return response()->json(['message' => 'API OK']);

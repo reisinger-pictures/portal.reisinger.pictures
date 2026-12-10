@@ -135,6 +135,9 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
         await expect(dialog.getByTestId('ea-signature-batch-month-1')).toContainText('unvollständig');
         await expect(dialog.getByTestId('ea-signature-batch-month-2')).toContainText('offen – wird signiert');
         await expect(dialog.getByTestId('ea-signature-batch-preview-count')).toContainText('Monate werden signiert.');
+        // MS-01: der Dialog selbst sagt, dass der Batch nur erfasst — kein PDF-Upload, kein Abschluss.
+        await expect(dialog.getByTestId('ea-signature-batch-explanation')).toContainText('Es wird keine PDF hochgeladen und kein Monat abgeschlossen.');
+        await expect(dialog.getByTestId('ea-signature-batch-explanation')).toContainText('signierte Monats-PDF laden Sie anschließend je Monat');
 
         const requested = page.waitForResponse((response) =>
             response.request().method() === 'POST'
@@ -164,8 +167,18 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
 
         if (body.skipped.length > 0) {
             await expect(result).toContainText('Übersprungene Monate:');
+            // MS-02: die API liefert englische Codes; die UI zeigt deutsche Sätze.
+            const reasonLabel: Record<string, string> = {
+                missing_receipts: 'unvollständig',
+                pending_afa: 'Abschlussvorbereitung ausstehend',
+                already_signed: 'bereits signiert',
+            };
             for (const entry of body.skipped) {
-                await expect(result).toContainText(entry.reason);
+                const label = reasonLabel[entry.reason] ?? `Unbekannter Grund (${entry.reason})`;
+                await expect(result).toContainText(label);
+                if (entry.reason in reasonLabel) {
+                    await expect(result).not.toContainText(entry.reason);
+                }
             }
         }
     });

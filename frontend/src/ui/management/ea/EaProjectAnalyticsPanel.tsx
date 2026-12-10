@@ -18,8 +18,10 @@ const SHARE_FORMATTER = new Intl.NumberFormat('de-DE', {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
 });
+// AW-16: a share of an empty income total is not 0 % (and the footer is not
+// a hard-wired 100,0 %) — there is no basis, so the cell stays empty ('—').
 const share = (part: number, total: number): string => total === 0
-    ? '0,0 %'
+    ? '—'
     : `${SHARE_FORMATTER.format((part / total) * 100)} %`;
 
 interface CellValues {
@@ -31,8 +33,17 @@ interface CellValues {
 
 /** Vier Werte je Monatszelle, bewusst kompakt: E/A oben, Stunden/Ergebnis unten. */
 function CellNumbers({cell}: {cell: CellValues}) {
+    const incomeText = cents(cell.income_cents);
+    const expenseText = cents(cell.expense_cents);
+    const hoursText = minutes(cell.hours_minutes);
+    const resultText = cents(cell.result_cents);
     return (
         <>
+            {/* AW-09: colour/order alone must not carry the meaning — a
+                screen-reader-only sentence names all four values. */}
+            <span className="sr-only">
+                {t`Einnahmen ${incomeText}, Ausgaben ${expenseText}, Stunden ${hoursText}, Ergebnis ${resultText}`}
+            </span>
             <span className="text-success-strong" title={t`Einnahmen`}>{cents(cell.income_cents)}</span>
             {' / '}
             <span className="text-error-strong" title={t`Ausgaben`}>{cents(cell.expense_cents)}</span>
@@ -89,11 +100,11 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                 <table className="table table-sm">
                                     <thead>
                                         <tr>
-                                            <th><Trans>Projekt</Trans></th>
-                                            {MONTHS.map((month) => <th key={month} className="text-right">{month.slice(0, 3)}</th>)}
-                                            <th className="text-right"><Trans>Summe</Trans></th>
-                                            <th className="text-right"><Trans>Anteil</Trans></th>
-                                            <th className="text-right"><Trans>Euro pro Stunde</Trans></th>
+                                            <th scope="col"><Trans>Projekt</Trans></th>
+                                            {MONTHS.map((month) => <th key={month} scope="col" className="text-right">{month.slice(0, 3)}</th>)}
+                                            <th scope="col" className="text-right"><Trans>Summe</Trans></th>
+                                            <th scope="col" className="text-right"><Trans>Anteil an den Einnahmen</Trans></th>
+                                            <th scope="col" className="text-right"><Trans>Euro pro Stunde</Trans></th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -132,7 +143,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                             <td className="text-right text-xs whitespace-nowrap">
                                                 <CellNumbers cell={data.totals}/>
                                             </td>
-                                            <td className="text-right">100,0 %</td>
+                                            <td className="text-right">{share(data.totals.income_cents, data.totals.income_cents)}</td>
                                             <td className="text-right">
                                                 {hourlyRate(data.totals.result_per_hour_cents)}
                                             </td>

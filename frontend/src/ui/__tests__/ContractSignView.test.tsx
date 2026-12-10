@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import ContractSignView from '../ContractSignView';
 import { fetchSignContract, sendPageExit, submitSign, type SignContractResponse } from '../../logic/useContractJoin';
@@ -318,6 +318,84 @@ describe('ContractSignView stale detection', () => {
         await waitFor(() => expect(screen.getByText('Gesamtbetrag')).toBeInTheDocument());
         // 10000 - round(10000 × 1000 / 10000) = 9000; 9000 - 500 = 8500
         expect(screen.getByText('85,00 €')).toBeInTheDocument();
+    });
+
+    // VT-03: the signer must reach the legal texts from the sign page and the
+    // consent must name the document/version being agreed to.
+    it('links the legal texts and names document and version in the consent (VT-03)', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({...version1Data, contract: {...version1Data.contract, content_version: 3}});
+
+        renderWithProviders(<ContractSignView />);
+
+        await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
+
+        const legal = screen.getByTestId('contract-legal-links');
+        const licenseLink = screen.getByRole('link', {name: 'AGB & Lizenzbedingungen'});
+        expect(licenseLink).toHaveAttribute('href', '/license-terms');
+        expect(licenseLink).toHaveAttribute('target', '_blank');
+        expect(licenseLink).toHaveClass('min-h-11');
+        expect(screen.getByRole('link', {name: 'Widerrufsbelehrung'})).toHaveAttribute('href', '/widerruf');
+        // The privacy link appears twice by design (legal list + audit hint).
+        const privacyLinks = screen.getAllByRole('link', {name: 'Datenschutzerklärung'});
+        expect(privacyLinks.length).toBeGreaterThanOrEqual(1);
+        expect(privacyLinks[0]).toHaveAttribute('href', '/privacy');
+        expect(within(legal).getByRole('link', {name: 'Datenschutzerklärung'})).toHaveAttribute('href', '/privacy');
+        expect(legal).toBeInTheDocument();
+
+        expect(screen.getByText(/oben angezeigten Vertrag \(Version 3\)/)).toBeInTheDocument();
+        expect(screen.getByText(/AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu/)).toBeInTheDocument();
+        // Sign button is a 44px target too.
+        expect(screen.getByRole('button', {name: 'Vertrag verbindlich abschließen'})).toHaveClass('min-h-11');
+    });
+
+    // VT-03: without terms_html the signer must not silently consent to nothing.
+    it('shows an explicit missing-contract-text state instead of omitting the content (VT-03)', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {...version1Data.contract, terms_html: ''},
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        const missing = await screen.findByTestId('contract-terms-missing');
+        expect(missing).toHaveTextContent('Für diesen Vertrag wurde kein Vertragstext hinterlegt.');
+        expect(missing).toHaveTextContent('Bitte wende dich an das Studio, bevor du unterschreibst.');
+        expect(screen.getByText('Vertragsinhalt')).toBeInTheDocument();
+    });
+
+    // VT-05/VT-18: the stale warning is announced and its reload is a 44px target.
+    it('announces the stale state and gives the reload a 44px target (VT-05/VT-18)', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce(version1Data);
+
+        renderWithProviders(<ContractSignView />);
+        await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
+
+        const onStale = vi.mocked(useContractHeartbeat).mock.calls[0][3];
+        act(() => { onStale(); });
+
+        const reload = screen.getByRole('button', {name: 'Seite neu laden'});
+        expect(reload).toHaveClass('min-h-11');
+        expect(reload.closest('[role="alert"]')).not.toBeNull();
+        expect(screen.getByText(/Bitte Seite neu laden, um den aktualisierten Vertrag zu unterschreiben/)).toBeInTheDocument();
+    });
+
+    // VT-12: the success state names the next step (copy by e-mail) as a status.
+    it('names the e-mail copy as the next step on the success state (VT-12)', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce(version1Data);
+        vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'ok'});
+
+        renderWithProviders(<ContractSignView />);
+        await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', {name: 'Vertrag verbindlich abschließen'}));
+
+        const nextStep = await screen.findByTestId('contract-signed-next-step');
+        expect(nextStep).toHaveAttribute('role', 'status');
+        expect(nextStep).toHaveTextContent('Deine Unterschrift ist gespeichert.');
+        expect(nextStep).toHaveTextContent('erhältst du das unterschriebene Vertragsdokument per E-Mail an test@example.com');
+        const home = screen.getByRole('button', {name: 'Zur Startseite'});
+        expect(home).toHaveClass('min-h-11');
     });
 
     it('resets consent, stale, error, signed and data state for a new personal token', async () => {

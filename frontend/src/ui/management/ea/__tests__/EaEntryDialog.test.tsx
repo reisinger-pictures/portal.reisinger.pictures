@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEaEntry, uploadEaDocument, type EaDocument, type EaEntry, type EaReference } from '../../../../logic/useEa';
 import {EA_DOCUMENT_MAX_BYTES} from '../../../../logic/useEaDocumentIntake';
@@ -296,7 +296,7 @@ describe('EaEntryDialog', () => {
         await user.type(screen.getByLabelText('Betrag (€)'), 'abc');
         await user.tab();
 
-        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben')).toBeVisible();
+        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.')).toBeVisible();
         expect(saveButton()).toBeDisabled();
         expect(createEaEntry).not.toHaveBeenCalled();
     });
@@ -311,7 +311,7 @@ describe('EaEntryDialog', () => {
         await user.type(screen.getByLabelText('Betrag (€)'), '10000000000000000');
         await user.tab();
 
-        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben')).toBeVisible();
+        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.')).toBeVisible();
         expect(saveButton()).toBeDisabled();
         expect(createEaEntry).not.toHaveBeenCalled();
     });
@@ -361,9 +361,41 @@ describe('EaEntryDialog', () => {
         await user.type(share, '7');
         await user.tab();
 
-        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben')).toBeVisible();
+        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.')).toBeVisible();
         expect(screen.getByText('Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben')).toBeVisible();
         expect(saveButton()).toBeDisabled();
+    });
+
+    // BE-01: manuell getipptes deutsches Format mit Tausenderpunkt wird als
+    // ganze Cent gesendet — kein NaN, kein Float-Runden.
+    it('liest einen manuell getippten Betrag mit Tausenderpunkt als ganze Cent (BE-01)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '1.234,56');
+        await fillDescription(user);
+        expect(saveButton()).toBeEnabled();
+
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            amount_cents: 123456,
+        }));
+    });
+
+    it('lehnt einen Betrag mit drei Nachkommastellen mit deutscher Meldung ab (BE-01)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '1.234,567');
+        await fillDescription(user);
+        await user.tab();
+
+        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
     });
 
     // #105: Korrekturbuchungen sind negativ (−70,00 € R-2026-005, −5,00 € A1-GUT).
@@ -882,6 +914,42 @@ describe('EaEntryDialog', () => {
         }));
     });
 
+    // BE-01: der Intake-Entwurf ab 1.000 € bleibt ohne Betrag-Editierung
+    // speicherbar — die Vorbelegung `1.234,56` parst zurück zu 123456 Cent.
+    it('speichert einen Intake-Entwurf ab 1.000 € ohne Betrag-Editierung (BE-01)', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'beleg-2026-04-14.png', {type: 'image/png'});
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 88} as EaDocument,
+            ocr: analysis() as never,
+        });
+
+        renderIntakeDialog({
+            kind: 'intake',
+            kindType: 'Bürobedarf',
+            amountCents: 123456,
+            businessShare: 100,
+            description: 'beleg-2026-04-14',
+            receiptNo: 'R-42',
+            sourceFileName: 'beleg-2026-04-14.png',
+            file,
+            date: '2026-04-14',
+            month: 4,
+        });
+
+        expect(screen.getByLabelText('Betrag (€)')).toHaveValue('1.234,56');
+        // Der Betrag selbst bleibt unberührt; erst eine Formularvalidierung
+        // schaltet den Speichern-Knopf frei.
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await waitFor(() => expect(saveButton()).toBeEnabled());
+
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            month: 4, day: 14, amount_cents: 123456, receipt_no: 'R-42',
+        }));
+    });
+
     it('schützt einen Upload-Entwurf auch ohne Tippen vor dem Verwerfen (#296)', async () => {
         const user = userEvent.setup();
         const confirm = vi.fn().mockResolvedValue(false);
@@ -1109,5 +1177,46 @@ describe('EaEntryDialog · Schließen-Konvention (#176)', () => {
 
         await user.click(dismissals[0]);
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+});
+
+// #404: Datumsfeld mit `max`=heute; die deutsche 422-Feldmeldung wird
+// unverändert gezeigt statt des allgemeinen Fallbacks.
+describe('EaEntryDialog · Zukunftsdatum (#404)', () => {
+    stubPreviewUrls();
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaEntry).mockResolvedValue(undefined);
+    });
+
+    const localTodayIso = (): string => {
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${now.getFullYear()}-${month}-${day}`;
+    };
+
+    it('setzt max auf das lokale Heute', () => {
+        renderDialog();
+
+        expect(screen.getByLabelText('Datum')).toHaveAttribute('max', localTodayIso());
+    });
+
+    it('zeigt die deutsche 422-Feldmeldung unverändert', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaEntry).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {day: ['Das Datum darf nicht in der Zukunft liegen.']}}},
+        ));
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(await screen.findByRole('alert'))
+            .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
     });
 });

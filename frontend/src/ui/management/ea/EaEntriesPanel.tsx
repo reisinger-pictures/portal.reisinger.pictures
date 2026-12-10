@@ -1,13 +1,9 @@
 import { useId, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
-import {
-    EA_DOCUMENT_MAX_BYTES, EA_INTAKE_ACCEPT, isAcceptedIntakeFile, isEaDocumentTooLarge,
-} from '../../../logic/useEaDocumentIntake';
-import { documentTooLargeMessage } from '../../../logic/useDocumentDrop';
+import { EA_INTAKE_ACCEPT } from '../../../logic/useEaDocumentIntake';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
-import { useUI } from '../../components/UIContext';
 import {
     deleteEaEntry,
     EUR_MONTHS as MONTHS,
@@ -190,7 +186,7 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                         <dd className="text-right">{cents(entry.business_amount_cents)}</dd>
                                         <dt className="opacity-60"><Trans>Beleg</Trans></dt>
                                         <dd className="text-right">
-                                            {entry.receipt_no ?? '—'}
+                                            {entry.receipt_no?.trim() || '—'}
                                             {receiptCount > 1 && (
                                                 <span className="badge badge-warning badge-xs ml-1"
                                                     title={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
@@ -279,7 +275,7 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                             unreadable. The table scrolls horizontally
                                             instead of breaking the value. */}
                                         <td className="whitespace-nowrap" data-testid="ea-entry-receipt">
-                                            {entry.receipt_no ?? '—'}
+                                            {entry.receipt_no?.trim() || '—'}
                                             {receiptCount > 1 && (
                                                 <span className="badge badge-warning badge-xs ml-1"
                                                     title={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
@@ -400,7 +396,7 @@ function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
                 </dl>
 
                 <p className="mt-3 text-sm opacity-70">
-                    <Trans>Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab.</Trans>
+                    <Trans>Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, erscheint die Änderung als „Änderungen nach Signatur“ und verlangt eine signierte Berichtigung.</Trans>
                 </p>
 
                 {error && (
@@ -424,22 +420,15 @@ export default function EaEntriesPanel({
     data, isLoading, error, onRetry, onCreateExpense, onCreateIncome, onCreateLeistungstausch,
     onIntakeFile, onCorrect, scopeLabel, isYearScope, onScopeChange,
 }: Props) {
-    const {showToast} = useUI();
     const [editTarget, setEditTarget] = useState<EaEntry | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<EaEntry | null>(null);
     const intakeInputRef = useRef<HTMLInputElement | null>(null);
 
+    // #399/R4: keine Vorprüfung im Panel — `useEaDocumentIntake.start`
+    // validiert Accept und 10-MiB-Grenze einmal und zeigt dieselben deutschen
+    // Meldungen wie hier zuvor (Picker und Drop laufen denselben Weg).
     const pickIntakeFile = (file: File | undefined) => {
         if (!file) return;
-        if (!isAcceptedIntakeFile(file)) {
-            showToast('error', t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`);
-            return;
-        }
-        // #298: die 10-MiB-Grenze gilt für den Picker genauso wie für den Drop.
-        if (isEaDocumentTooLarge(file)) {
-            showToast('error', documentTooLargeMessage(EA_DOCUMENT_MAX_BYTES));
-            return;
-        }
         onIntakeFile(file);
     };
 

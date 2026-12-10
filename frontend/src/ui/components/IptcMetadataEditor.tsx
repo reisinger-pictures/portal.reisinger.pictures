@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import React, {useState} from 'react';
+import React, {useId, useState} from 'react';
 import AutocompleteInput from './AutocompleteInput';
 import {LocationResult} from '../../logic/useLocations';
 import {IptcData} from '../../logic/usePhoto';
@@ -28,6 +28,8 @@ const ReadOnlyField = ({label, value}: ReadOnlyFieldProps) => (
 );
 
 export default function IptcMetadataEditor({data, onChange, showArtist = true, showEditorialFlag = false, disabled = false, capturedAt, children}: Props) {
+    const uid = useId();
+    const fieldId = (name: string) => `${uid}-${name}`;
     const [keywordInput, setKeywordInput] = useState('');
 
     const handleChange = (field: keyof IptcData, value: string) => {
@@ -124,19 +126,19 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
             </h4>
 
             <div className="form-control w-full">
-                <label className="label"><span className="label-text font-bold"><Trans>Titel</Trans></span></label>
-                <input type="text" value={data.title || ''} onChange={e => handleChange('title', e.target.value)}
+                <label htmlFor={fieldId('title')} className="label"><span className="label-text font-bold"><Trans>Titel</Trans></span></label>
+                <input id={fieldId('title')} type="text" value={data.title || ''} onChange={e => handleChange('title', e.target.value)}
                        className="input input-bordered w-full"/>
             </div>
 
             <div className="form-control">
-                <label className="label"><span className="label-text font-bold"><Trans>Beschreibung</Trans></span></label>
-                <textarea value={data.description || ''} onChange={e => handleChange('description', e.target.value)}
+                <label htmlFor={fieldId('description')} className="label"><span className="label-text font-bold"><Trans>Beschreibung</Trans></span></label>
+                <textarea id={fieldId('description')} value={data.description || ''} onChange={e => handleChange('description', e.target.value)}
                           className="textarea textarea-bordered h-24 w-full"></textarea>
             </div>
 
             <div className="form-control">
-                <label className="label">
+                <label htmlFor={fieldId('keywords')} className="label">
                     <span className="label-text font-bold"><Trans>Schlagwörter</Trans></span>
                 </label>
                 <div
@@ -144,12 +146,13 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
                     {keywordsArray.map((kw, i) => (
                         <div key={i} className="badge badge-neutral gap-1 pl-2 pr-1 h-7 text-sm">
                             {kw}
-                            <button type="button" onClick={() => removeKeyword(kw)}
+                            <button type="button" onClick={() => removeKeyword(kw)} aria-label={t`Schlagwort ${kw} entfernen`}
                                     className="btn btn-ghost btn-xs btn-circle h-4 w-4 min-h-0 opacity-70 hover:opacity-100 hover:bg-base-300/50">✕
                             </button>
                         </div>
                     ))}
                     <input
+                        id={fieldId('keywords')}
                         type="text"
                         value={keywordInput}
                         onChange={e => setKeywordInput(e.target.value)}
@@ -159,7 +162,7 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
                         className="input input-ghost input-xs focus:outline-none flex-1 min-w-16 h-7 px-1"
                     />
                     {keywordsArray.length > 0 && (
-                        <button type="button" onClick={clearAllKeywords}
+                        <button type="button" onClick={clearAllKeywords} aria-label={t`Alle Schlagwörter löschen`}
                                 className="btn btn-ghost btn-xs btn-circle absolute right-2 opacity-40 hover:opacity-100 text-error bg-base-200 hover:bg-error hover:text-white transition-colors"
                                 title={t`Alle löschen`}>
                             <span className="iconify mdi--close"></span>
@@ -170,13 +173,14 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Ort</Trans></span></label>
-                    <input type="text" value={data.location || ''}
+                    <label htmlFor={fieldId('location')} className="label"><span className="label-text font-bold"><Trans>Ort</Trans></span></label>
+                    <input id={fieldId('location')} type="text" value={data.location || ''}
                            onChange={e => handleChange('location', e.target.value)}
                            className="input input-bordered"/>
                 </div>
 
                 <AutocompleteInput<LocationResult>
+                    id={fieldId('city')}
                     label={t`Stadt / Ort`}
                     value={data.city || ''}
                     onChange={(val) => handleChange('city', val)}
@@ -197,14 +201,15 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
                 />
 
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Bundesland</Trans></span></label>
-                    <input type="text" value={data.state || ''} onChange={e => handleChange('state', e.target.value)}
+                    <label htmlFor={fieldId('state')} className="label"><span className="label-text font-bold"><Trans>Bundesland</Trans></span></label>
+                    <input id={fieldId('state')} type="text" value={data.state || ''} onChange={e => handleChange('state', e.target.value)}
                            className="input input-bordered"/>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <div className="sm:col-span-2">
                         <AutocompleteInput<LocationResult>
+                            id={fieldId('country')}
                             label={t`Land`}
                             value={data.country || ''}
                             onChange={(val) => handleChange('country', val)}
@@ -225,8 +230,8 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
                     </div>
 
                     <div className="sm:col-span-1">
-                        <label className="label"><span className="label-text font-bold"><Trans>ISO</Trans></span></label>
-                        <input type="text" maxLength={2} placeholder={t`DE`} value={data.iso_country || ''}
+                        <label htmlFor={fieldId('iso_country')} className="label"><span className="label-text font-bold"><Trans>ISO</Trans></span></label>
+                        <input id={fieldId('iso_country')} type="text" maxLength={2} placeholder={t`DE`} value={data.iso_country || ''}
                                onChange={e => handleChange('iso_country', e.target.value.toUpperCase())}
                                className="input input-bordered w-full"/>
                     </div>
@@ -242,9 +247,9 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
 
             {showArtist && (
                 <div className="form-control md:col-span-2 mt-4 pt-4 border-t border-base-300">
-                    <label className="label pb-1"><span
+                    <label htmlFor={fieldId('artist')} className="label pb-1"><span
                         className="label-text font-bold opacity-70"><Trans>Urheber / Copyright</Trans></span></label>
-                    <input type="text" value={data.artist || ''} disabled
+                    <input id={fieldId('artist')} type="text" value={data.artist || ''} disabled
                            className="input input-sm input-bordered bg-base-200 text-base-content/60 cursor-not-allowed w-full"/>
                 </div>
             )}

@@ -80,6 +80,39 @@ test.describe('EA Fullpage-Drop (#308)', () => {
             await expect(overlay).toHaveCount(0);
         });
 
+    test('Kopf-Button startet denselben Intake wie der Drop (#400)',
+        { tag: ['@feature:ea-fullpage-drop'] }, async ({ page }) => {
+            const main = await openEa(page);
+            await page.getByRole('tab', { name: 'Steuer', exact: true }).click();
+            await expect(main.getByRole('heading', { name: 'Einkommensteuer' })).toBeVisible();
+
+            // Der sichtbare Einstieg im EA-Kopf (Landmark <header>, außerhalb
+            // von <main>) ist beschriftet und 44 px hoch — mobil der primäre Weg.
+            const headerButton = page.locator('header').getByTestId('ea-header-upload-button');
+            await expect(headerButton).toBeVisible();
+            await expect(headerButton).toHaveText('Beleg hochladen');
+            const box = await headerButton.boundingBox();
+            expect(box).not.toBeNull();
+            expect(box?.height).toBeGreaterThanOrEqual(44);
+
+            const filename = `kopf-${Date.now()}.png`;
+            const classify = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && response.url().endsWith('/api/management/ea/documents/intake/classify'));
+            await page.locator('header').getByTestId('ea-header-file-input').setInputFiles({
+                name: filename,
+                mimeType: 'image/png',
+                buffer: unknownPng(),
+            });
+
+            const decision = await classify;
+            expect(decision.status()).toBe(200);
+            expect((await decision.json() as { kind: string }).kind).toBe('preview');
+            const preview = main.getByTestId('ea-intake-preview-dialog');
+            await expect(preview).toBeVisible();
+            await expect(preview.getByTestId('ea-intake-preview-filename')).toHaveText(filename);
+        });
+
     test('Drop auf der inneren Zone löst genau einen Intake aus',
         { tag: ['@regression', '@feature:ea-fullpage-drop'] }, async ({ page }) => {
             const main = await openEa(page);

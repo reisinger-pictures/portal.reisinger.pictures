@@ -17,6 +17,8 @@ interface Props {
     galleryId: string;
 }
 
+type SavedRowSnapshot = Pick<RowState, 'title' | 'description' | 'keywords' | 'location' | 'city' | 'state' | 'country' | 'iso_country'>;
+
 interface RowState {
     photoId: string;
     specificContext: string;
@@ -54,6 +56,21 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
             iso_country: p.iso_country || ''
         }))
     );
+    // Last-saved field values per photo: a row is dirty when it differs from
+    // these (FS-11), not merely when it was touched — saving clears it.
+    const [savedRows, setSavedRows] = useState<Record<string, SavedRowSnapshot>>(() =>
+        Object.fromEntries(photos.map(p => [p.id, {
+            title: p.title || '',
+            description: p.description || '',
+            keywords: p.keywords || '',
+            location: p.location || '',
+            city: p.city || '',
+            state: p.state || '',
+            country: p.country || '',
+            iso_country: p.iso_country || ''
+        }]))
+    );
+    const [isSavingAll, setIsSavingAll] = useState(false);
     const [isGeneratingAll, setIsGeneratingAll] = useState(false);
     const [progress, setProgress] = useState(0);
     const abortControllerRef = useRef<AbortController | null>(null);
@@ -77,6 +94,21 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
             .filter(Boolean).join(' | ')
         : '';
     const globalContext = globalContextOverride || galleryDefaults;
+
+    const isRowDirty = (row: RowState) => {
+        const saved = savedRows[row.photoId];
+        if (!saved) return true;
+        return row.specificContext !== ''
+            || row.title !== saved.title
+            || row.description !== saved.description
+            || row.keywords !== saved.keywords
+            || row.location !== saved.location
+            || row.city !== saved.city
+            || row.state !== saved.state
+            || row.country !== saved.country
+            || row.iso_country !== saved.iso_country;
+    };
+    const isBatchDirty = rows.some(isRowDirty);
 
 
     // Manage the AbortController lifecycle in an effect so refs are never
@@ -196,8 +228,7 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
         }
     };
 
-    const handleSave = async (index: number) => {
-        const row = rows[index];
+    const saveRow = async (index: number, row: RowState): Promise<boolean> => {
         setRows(prev => prev.map((r, i) => i === index ? { ...r, isSaving: true } : r));
         try {
             await updatePhotoMeta(row.photoId, {
@@ -210,12 +241,60 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                 country: row.country,
                 iso_country: row.iso_country
             });
-            showToast('success', t`Gespeichert!`);
+            setSavedRows(prev => ({
+                ...prev,
+                [row.photoId]: {
+                    title: row.title,
+                    description: row.description,
+                    keywords: row.keywords,
+                    location: row.location,
+                    city: row.city,
+                    state: row.state,
+                    country: row.country,
+                    iso_country: row.iso_country
+                }
+            }));
+            // Consumed by generation/saving; keeping it would keep the row
+            // dirty forever after a successful save.
+            setRows(prev => prev.map((r, i) => i === index ? { ...r, specificContext: '' } : r));
+            return true;
         } catch {
-            showToast('error', t`Fehler beim Speichern.`);
+            return false;
         } finally {
             setRows(prev => prev.map((r, i) => i === index ? { ...r, isSaving: false } : r));
         }
+    };
+
+    const handleSave = async (index: number) => {
+        const saved = await saveRow(index, rows[index]);
+        if (saved) showToast('success', t`Gespeichert!`);
+        else showToast('error', t`Fehler beim Speichern.`);
+    };
+
+    // FS-11: sequential save-all over the dirty rows, reusing the exact
+    // per-row payload via saveRow. Rows whose title is too long are skipped
+    // (and stay dirty, so the guarded close still protects them).
+    const handleSaveAll = async () => {
+        const dirtyIndexes = rows
+            .map((row, index) => ({ row, index }))
+            .filter(({ row }) => isRowDirty(row));
+        if (dirtyIndexes.length === 0) return;
+
+        setIsSavingAll(true);
+        let failed = 0;
+        let skipped = 0;
+        for (const { row, index } of dirtyIndexes) {
+            if (row.title.length > 120) {
+                skipped++;
+                continue;
+            }
+            if (!(await saveRow(index, row))) failed++;
+        }
+        setIsSavingAll(false);
+
+        if (failed > 0) showToast('error', t`Fehler beim Speichern.`);
+        else if (skipped > 0) showToast('info', t`Einige Bilder wurden nicht gespeichert, weil ihr Titel zu lang ist.`);
+        else showToast('success', t`Alle Bilder gespeichert.`);
     };
 
     const updateRowField = (index: number, field: keyof RowState, value: string) => {
@@ -240,6 +319,7 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
             title={<span className="text-2xl"><Trans>KI Beschriftung</Trans></span>}
             icon="mdi--robot-outline"
             onClose={onClose}
+            isDirty={isBatchDirty}
             boxClassName="w-11/12 max-w-4xl bg-base-200"
             height="90vh"
             scrollableBody
@@ -255,11 +335,11 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
 
                     <div className="flex flex-col lg:flex-row items-start lg:items-center gap-4 mb-4 bg-base-100 p-4 rounded-box shadow-sm border border-base-300">
                         <div className="flex-1 w-full">
-                            <label className="label py-0"><span className="label-text font-bold"><Trans>Globaler Kontext (Für alle Bilder)</Trans></span></label>
-                            <input type="text" value={globalContext} onChange={e => setGlobalContextOverride(e.target.value)} placeholder={t`z.B. Sommerfest der Firma XYZ in Wien, 2026`} className="input input-sm input-bordered w-full" />
+                            <label htmlFor="ai-batch-global-context" className="label py-0"><span className="label-text font-bold"><Trans>Globaler Kontext (Für alle Bilder)</Trans></span></label>
+                            <input id="ai-batch-global-context" type="text" value={globalContext} onChange={e => setGlobalContextOverride(e.target.value)} placeholder={t`z.B. Sommerfest der Firma XYZ in Wien, 2026`} className="input input-sm input-bordered w-full" />
                         </div>
                         <div className="shrink-0 border-t lg:border-t-0 lg:border-l border-base-300 pt-2 lg:pt-0 lg:pl-4">
-                            <label className="label py-0"><span className="label-text font-bold"><Trans>KI-Modus</Trans></span></label>
+                            <span className="label py-0"><span className="label-text font-bold"><Trans>KI-Modus</Trans></span></span>
                             <div className="flex gap-2 items-center">
                                 {mode === 'server' && <div className="badge badge-success badge-sm shrink-0"><Trans>Server:</Trans> {modelId}</div>}
                                 {mode === 'local' && <div className="badge badge-warning badge-sm shrink-0"><Trans>Lokal:</Trans> {modelId}</div>}
@@ -270,19 +350,30 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                 </>
             }
             secondaryAction={
-                <button
-                    onClick={handleGenerateAll}
-                    disabled={!isAvailable || isGeneratingAll}
-                    className="btn btn-primary btn-sm"
-                >
-                    {isGeneratingAll ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--auto-fix"></span>}
-                    <Trans>Alle generieren (leere)</Trans>
-                </button>
+                <div className="flex gap-2">
+                    <button
+                        onClick={handleGenerateAll}
+                        disabled={!isAvailable || isGeneratingAll}
+                        className="btn btn-primary btn-sm"
+                    >
+                        {isGeneratingAll ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--auto-fix"></span>}
+                        <Trans>Alle generieren (leere)</Trans>
+                    </button>
+                    <button
+                        onClick={handleSaveAll}
+                        disabled={!isBatchDirty || isSavingAll || isGeneratingAll}
+                        className="btn btn-outline btn-sm"
+                    >
+                        {isSavingAll ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--content-save"></span>}
+                        <Trans>Alle speichern</Trans>
+                    </button>
+                </div>
             }
         >
 
                 {rows.map((row, idx) => {
                     const p = photos.find(x => x.id === row.photoId);
+                    const fileLabel = p?.filename || row.photoId;
                     const isTitleTooLong = row.title.length > 120;
                     return (
                         <div key={row.photoId} className="flex flex-col md:flex-row gap-4 p-3 bg-base-200/50 rounded-box border border-base-300">
@@ -290,16 +381,16 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                                 <img src={p?.thumb_url} className="w-full h-auto object-cover rounded shadow-sm aspect-video" alt={t`Thumb`} />
                             </div>
                             <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-2">
-                                <input type="text" value={row.specificContext} onChange={e => updateRowField(idx, 'specificContext', e.target.value)} placeholder={t`Spezifischer Bild-Kontext`} className="input input-sm input-bordered md:col-span-4" />
+                                <input type="text" value={row.specificContext} aria-label={t`Spezifischer Bild-Kontext für ${fileLabel}`} onChange={e => updateRowField(idx, 'specificContext', e.target.value)} placeholder={t`Spezifischer Bild-Kontext`} className="input input-sm input-bordered md:col-span-4" />
                                 <div className="relative md:col-span-2">
-                                    <input type="text" value={row.title} onChange={e => updateRowField(idx, 'title', e.target.value)} placeholder={t`Titel`} className={`input input-sm input-bordered w-full pr-14 ${isTitleTooLong ? 'input-error text-error' : ''}`} />
+                                    <input type="text" value={row.title} aria-label={t`Titel für ${fileLabel}`} onChange={e => updateRowField(idx, 'title', e.target.value)} placeholder={t`Titel`} className={`input input-sm input-bordered w-full pr-14 ${isTitleTooLong ? 'input-error text-error' : ''}`} />
                                     <span className={`absolute right-2 top-1.5 text-xs ${isTitleTooLong ? 'text-error font-bold' : 'opacity-50'}`}>${row.title.length}/120</span>
                                 </div>
-                                <input type="text" value={row.keywords} onChange={e => updateRowField(idx, 'keywords', e.target.value)} placeholder={t`Keywords`} className="input input-sm input-bordered md:col-span-2" />
-                                <textarea value={row.description} onChange={e => updateRowField(idx, 'description', e.target.value)} placeholder={t`Beschreibung`} className="textarea textarea-bordered textarea-sm md:col-span-4 h-16 leading-tight"></textarea>
+                                <input type="text" value={row.keywords} aria-label={t`Keywords für ${fileLabel}`} onChange={e => updateRowField(idx, 'keywords', e.target.value)} placeholder={t`Keywords`} className="input input-sm input-bordered md:col-span-2" />
+                                <textarea value={row.description} aria-label={t`Beschreibung für ${fileLabel}`} onChange={e => updateRowField(idx, 'description', e.target.value)} placeholder={t`Beschreibung`} className="textarea textarea-bordered textarea-sm md:col-span-4 h-16 leading-tight"></textarea>
                                 <div className="grid grid-cols-2 gap-2 md:col-span-2">
-                                    <input type="text" value={row.location} onChange={e => updateRowField(idx, 'location', e.target.value)} placeholder={t`Ort/Gebäude`} className="input input-sm input-bordered" />
-                                    <input type="text" value={row.city} onChange={e => updateRowField(idx, 'city', e.target.value)} placeholder={t`Stadt`} className="input input-sm input-bordered" />
+                                    <input type="text" value={row.location} aria-label={t`Ort/Gebäude für ${fileLabel}`} onChange={e => updateRowField(idx, 'location', e.target.value)} placeholder={t`Ort/Gebäude`} className="input input-sm input-bordered" />
+                                    <input type="text" value={row.city} aria-label={t`Stadt für ${fileLabel}`} onChange={e => updateRowField(idx, 'city', e.target.value)} placeholder={t`Stadt`} className="input input-sm input-bordered" />
                                 </div>
                             </div>
                             <div className="flex flex-col gap-2 w-full md:w-32 shrink-0 justify-end">

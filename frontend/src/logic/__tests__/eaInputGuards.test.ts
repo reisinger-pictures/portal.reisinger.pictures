@@ -11,10 +11,16 @@ describe('euroTextToCents (#240)', () => {
     it.each([
         ['100,00', 10000],
         ['1234,56', 123456],
+        // BE-01: Tausenderpunkt aus der vorbelegten Anzeige wird gelesen,
+        // statt per erstem Komma-Ersatz zu `NaN` zu werden.
+        ['1.234,56', 123456],
+        ['1.234,56 €', 123456],
+        ['8,29', 829],
         ['-5,00', -500],
         ['0', 0],
         ['0,01', 1],
-        ['1000.50', 100050],
+        // Englisches Dezimalformat ist kein deutsches Euroformat mehr.
+        ['1000.50', null],
         ['', null],
         ['   ', null],
         ['abc', null],
@@ -29,7 +35,7 @@ describe('euroTextToCents (#240)', () => {
     });
 
     it('gibt für jeden gültigen Wert eine sichere ganze Zahl zurück', () => {
-        for (const input of ['100,00', '0,01', '-5,00', '999999999,99', '1000.50']) {
+        for (const input of ['100,00', '0,01', '-5,00', '999999999,99', '1.234,56']) {
             const cents = euroTextToCents(input);
             expect(cents).not.toBeNull();
             expect(Number.isSafeInteger(cents as number)).toBe(true);

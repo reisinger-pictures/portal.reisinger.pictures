@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {InvoiceDiscount, Product} from '../../../../api';
 import AutocompleteInput from '../../../components/AutocompleteInput';
 import {calculateEditorDiscountAmounts} from '../../../../logic/contractPricing';
+import {formatGermanEuroInput, parseGermanEuroCents} from '../../../../logic/eaPaymentBalancesApi';
 import {formatEuro, formatPercent} from '../../../../logic/formatCurrency';
 
 interface InvoiceDiscountsSectionProps {
@@ -44,6 +46,71 @@ function formatProductValue(price: number, type: Product['type']): string {
         : formatEuro(price / 100);
 }
 
+/**
+ * RE-15: the editor model keeps the value in major units (euros for a fixed
+ * discount, percent points for a percentage one), but the input is German
+ * decimal text. The text is parsed to whole hundredths first
+ * (`1.234,56` → 123456 → 1234.56 major units for the wire serializer, which
+ * converts back to whole cents/hundredths); invalid or negative text shows
+ * the given German error and is never propagated. The raw draft is kept
+ * while typing and formatted canonically on blur.
+ */
+function GermanValueInput({
+    value,
+    unit,
+    onCommit,
+    ariaLabel,
+    errorId,
+    testId,
+}: {
+    value: number;
+    unit: '€' | '%';
+    onCommit: (majorUnits: number) => void;
+    ariaLabel: string;
+    errorId: string;
+    testId: string;
+}) {
+    const [draft, setDraft] = useState<string | null>(null);
+    const shown = draft ?? (Number.isFinite(value) ? formatGermanEuroInput(Math.round(value * 100)) : '');
+    const hundredths = shown.trim() === '' ? null : parseGermanEuroCents(shown);
+    const invalid = shown.trim() !== '' && (hundredths === null || hundredths < 0);
+
+    return (
+        <>
+            <div className="join w-full">
+                <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={ariaLabel}
+                    aria-invalid={invalid}
+                    aria-describedby={invalid ? errorId : undefined}
+                    data-testid={testId}
+                    value={shown}
+                    onChange={(event) => {
+                        const raw = event.target.value;
+                        setDraft(raw);
+                        const parsed = raw.trim() === '' ? 0 : parseGermanEuroCents(raw);
+                        if (parsed !== null && parsed >= 0) onCommit(parsed / 100);
+                    }}
+                    onBlur={() => {
+                        if (!invalid) setDraft(null);
+                    }}
+                    className="input input-sm input-bordered join-item w-full font-mono text-right bg-base-100"
+                />
+                <span className="join-badge">{unit}</span>
+            </div>
+            {invalid && (
+                <span id={errorId} className="text-sm text-error-strong" role="alert">
+                    {unit === '%'
+                        ? <Trans>Bitte einen Prozentsatz in deutscher Schreibweise angeben, z. B. 12,50.</Trans>
+                        : <Trans>Bitte einen Betrag in Euro angeben, z. B. 1.234,56.</Trans>}
+                </span>
+            )}
+        </>
+    );
+}
+
 export default function InvoiceDiscountsSection({
     discounts,
     subtotal,
@@ -69,7 +136,16 @@ export default function InvoiceDiscountsSection({
             </div>
 
             <div className="space-y-4">
-                {discounts.map((discount, idx) => (
+                {discounts.map((discount, idx) => {
+                    const position = idx + 1;
+                    const description = discount.description;
+                    const moveUpLabel = t`Rabatt ${position} nach oben verschieben`;
+                    const moveDownLabel = t`Rabatt ${position} nach unten verschieben`;
+                    const deleteLabel = description.trim() !== ''
+                        ? t`Rabatt ${position} „${description}“ löschen`
+                        : t`Rabatt ${position} löschen`;
+                    const valueLabel = t`Wert für Rabatt ${position}`;
+                    return (
                     <div
                         key={idx}
                         className="flex flex-col xl:flex-row flex-wrap gap-3 items-start p-3 bg-base-200 rounded-box border border-base-300"
@@ -79,6 +155,7 @@ export default function InvoiceDiscountsSection({
                                 type="button"
                                 onClick={() => onMoveDiscountUp?.(idx)}
                                 disabled={idx === 0 || !onMoveDiscountUp}
+                                aria-label={moveUpLabel}
                                 className="btn btn-xs btn-ghost btn-square"
                             >
                                 <span className="iconify mdi--arrow-up text-lg opacity-50"></span>
@@ -87,6 +164,7 @@ export default function InvoiceDiscountsSection({
                                 type="button"
                                 onClick={() => onMoveDiscountDown?.(idx)}
                                 disabled={idx === discounts.length - 1 || !onMoveDiscountDown}
+                                aria-label={moveDownLabel}
                                 className="btn btn-xs btn-ghost btn-square"
                             >
                                 <span className="iconify mdi--arrow-down text-lg opacity-50"></span>
@@ -135,20 +213,14 @@ export default function InvoiceDiscountsSection({
                             <label className="label py-1">
                                 <span className="label-text text-sm font-bold"><Trans>Wert</Trans></span>
                             </label>
-                            <div className="join w-full">
-                                <input
-                                    required
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    value={discount.price}
-                                    onChange={(e) => onDiscountChange(idx, 'price', parseFloat(e.target.value) || 0)}
-                                    className="input input-sm input-bordered join-item w-full font-mono text-right bg-base-100"
-                                />
-                                <span className="join-badge">
-                                    {discount.type === 'discount_percent' ? '%' : '€'}
-                                </span>
-                            </div>
+                            <GermanValueInput
+                                value={discount.price}
+                                unit={discount.type === 'discount_percent' ? '%' : '€'}
+                                onCommit={(majorUnits) => onDiscountChange(idx, 'price', majorUnits)}
+                                ariaLabel={valueLabel}
+                                errorId={`invoice-discount-value-${idx}-error`}
+                                testId={`invoice-discount-value-${idx}`}
+                            />
                         </div>
 
                         <div className="form-control w-full xl:w-28 shrink-0">
@@ -163,12 +235,14 @@ export default function InvoiceDiscountsSection({
                         <button
                             type="button"
                             onClick={() => onRemoveDiscount(idx)}
+                            aria-label={deleteLabel}
                             className="btn btn-sm btn-ghost text-error shrink-0 mt-7 ml-auto"
                         >
                             <span className="iconify mdi--trash-can text-lg"></span>
                         </button>
                     </div>
-                ))}
+                    );
+                })}
 
                 {discounts.length === 0 && (
                     <p className="text-sm opacity-50 italic px-2"><Trans>Keine Rabatte angewendet.</Trans></p>

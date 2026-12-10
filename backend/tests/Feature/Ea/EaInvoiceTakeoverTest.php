@@ -370,6 +370,8 @@ class EaInvoiceTakeoverTest extends EaBookkeepingTestCase
 
     public function test_a_booking_year_without_a_pinned_basis_is_taken_over(): void
     {
+        // #404: das Übernahmedatum (2027-05-04) braucht ein „heute“ in 2027.
+        $this->travelTo('2027-05-04 09:00:00');
         $entry = app(EaInvoiceTakeoverService::class)->takeover($this->data(year: 2027));
 
         $this->assertNotNull($entry);

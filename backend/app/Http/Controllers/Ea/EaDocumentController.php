@@ -8,12 +8,14 @@ use App\Ea\Reference\EaYear;
 use App\Exceptions\DocumentContextMismatchException;
 use App\Http\Controllers\Controller;
 use App\Models\EaAsset;
+use App\Models\EaAssetDocument;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Services\Ea\EaClosingPreparationService;
 use App\Services\Ea\EaCorrectionAuditService;
+use App\Services\Ea\EaDocumentIntakeService;
 use App\Services\Ea\EaDocumentOcrService;
 use App\Services\Ea\EaDocumentPositionService;
 use App\Services\Ea\EaMonthCloseResult;
@@ -37,6 +39,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -88,6 +91,9 @@ class EaDocumentController extends Controller
         'file.file' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
         'file.mimes' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
         'file.max' => 'Die Datei darf maximal 10 MB groß sein.',
+        'asset_id.integer' => 'Das Gut muss eine ganze Zahl sein.',
+        'asset_id.min' => 'Das ausgewählte Gut wurde nicht gefunden.',
+        'asset_id.exists' => 'Das ausgewählte Gut wurde nicht gefunden.',
     ];
 
     public function __construct(
@@ -102,6 +108,7 @@ class EaDocumentController extends Controller
         private readonly EaMonthlyReportService $monthlyReport,
         private readonly EaPdfTextService $pdfText,
         private readonly EaMonthCloseService $monthClose,
+        private readonly EaDocumentIntakeService $intake,
         private readonly EaCorrectionAuditService $correctionAudit = new EaCorrectionAuditService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
         private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
@@ -156,7 +163,14 @@ class EaDocumentController extends Controller
             return $stored;
         }
 
-        return response()->json(['document' => $this->serialize($stored, [])], 201);
+        $payload = ['document' => $this->serialize($stored['document'], [])];
+
+        if ($stored['attachment'] !== null) {
+            $payload['attached'] = true;
+            $payload['already_linked'] = $stored['attachment']['already_linked'];
+        }
+
+        return response()->json($payload, 201);
     }
 
     /**
@@ -177,37 +191,79 @@ class EaDocumentController extends Controller
         }
 
         $analysis = $this->documentOcr->analyse(
-            $stored,
+            $stored['document'],
             $expectations['expected_amount_cents'] ?? null,
             $expectations['expected_date'] ?? null,
             $expectations['draft_kind'] ?? null,
         );
 
-        return response()->json([
-            'document' => $this->serialize($stored->fresh('ocrAnalysis'), []),
+        $payload = [
+            'document' => $this->serialize($stored['document']->fresh('ocrAnalysis'), []),
             'ocr' => $this->documentOcr->serialize($analysis),
-        ], 201);
+        ];
+
+        if ($stored['attachment'] !== null) {
+            $payload['attached'] = true;
+            $payload['already_linked'] = $stored['attachment']['already_linked'];
+        }
+
+        return response()->json($payload, 201);
     }
 
     /**
      * Legt den Beleg an. Ein Fehlerfall ist die fertige JSON-Antwort (422),
      * kein halber Datensatz. Der SHA-256 wird gespeichert, aber nicht
      * ausgewertet: jeder Upload erzeugt ein eigenes Dokument (D-123).
+     *
+     * Owner-Entscheidung 2026-12-10 (Ausnahme von D-106/D-120): Ein Beleg,
+     * der mit einem Gut erstellt und über `asset_id` an dieses Gut gebunden
+     * wird, trägt beim Upload noch **keine** System-Belegnummer. `month`
+     * bleibt Pflicht, `receipt_no` wird dann optional und bei Fehlen/Leerheit
+     * als `null` gespeichert — die Nummer folgt erst in der
+     * Abschlussvorbereitung des Buchungsjahrs der Nummer des Guts
+     * (`EaClosingPreparationService::prepareAng()`); eine Lieferanten- oder
+     * Dateinummer wird dafür nie erfunden. Eine mitgeschickte `receipt_no`
+     * bleibt unverändert (getrimmt) bestehen. Ohne `asset_id` gilt
+     * D-106/D-120 unverändert: `month` und `receipt_no` sind beide Pflicht.
+     * Ein unbekanntes oder fremdes `asset_id` ist eine deutsche 422
+     * (`{message,error,errors}`) — kein 404, kein halber Datensatz.
+     *
+     * @return array{document: EaDocument, attachment: array{attached: bool, already_linked: bool}|null}|JsonResponse
      */
-    private function persistDocument(Request $request): EaDocument|JsonResponse
+    private function persistDocument(Request $request): array|JsonResponse
     {
-        $data = $request->validate([
-            'file' => 'bail|required|file|mimes:pdf,png,jpeg|max:10240',
-            'year' => $this->yearRule(),
-            'month' => 'nullable|integer|min:1|max:12',
-            'receipt_no' => 'nullable|string|max:64',
-        ], self::FILE_MESSAGES);
+        try {
+            $data = $request->validate([
+                'file' => 'bail|required|file|mimes:pdf,png,jpeg|max:10240',
+                'year' => $this->yearRule(),
+                'month' => 'nullable|integer|min:1|max:12',
+                'receipt_no' => 'nullable|string|max:64',
+                'asset_id' => [
+                    'nullable', 'integer', 'min:1',
+                    Rule::exists('ea_assets', 'id')->where('brand', BrandRegistry::currentId()),
+                ],
+            ], self::FILE_MESSAGES);
+        } catch (ValidationException $exception) {
+            if (isset($exception->errors()['asset_id'])) {
+                return response()->json([
+                    'message' => 'Das ausgewählte Gut wurde nicht gefunden.',
+                    'error' => 'Das mitgeschickte Gut gehört nicht zu diesem Bestand oder existiert nicht.',
+                    'errors' => $exception->errors(),
+                ], 422);
+            }
+
+            throw $exception;
+        }
+
+        $assetId = isset($data['asset_id']) ? (int) $data['asset_id'] : null;
+        $assetBound = $assetId !== null;
 
         // #130/D-104: keinen Beleg ohne Zuordnung. Monat und Belegnummer sind
         // Pflicht (getrimmt nicht leer); ohne sie wäre der Beleg weder einer
         // Buchung noch einem Monat zuzuordnen. Die Antwort ist bewusst
         // {message,error} und der Upload selbst bleibt unverändert — die OCR
         // läuft je nach Endpunkt direkt mit oder später über die erneute Prüfung.
+        // Ausnahme (s. o.): mit `asset_id` ist nur der Monat Pflicht.
         $receiptNo = is_string($data['receipt_no'] ?? null) ? trim($data['receipt_no']) : '';
         $missing = [];
 
@@ -215,21 +271,37 @@ class EaDocumentController extends Controller
             $missing[] = 'month';
         }
 
-        if ($receiptNo === '') {
+        if (! $assetBound && $receiptNo === '') {
             $missing[] = 'receipt_no';
         }
 
         if ($missing !== []) {
             return response()->json([
-                'message' => 'Der Beleg braucht eine Zuordnung: Monat und Belegnummer sind erforderlich.',
-                'error' => 'Ohne Monat und Belegnummer kann der Beleg keiner Buchung zugeordnet werden.',
+                'message' => $assetBound
+                    ? 'Der Beleg braucht eine Zuordnung: Der Monat ist erforderlich.'
+                    : 'Der Beleg braucht eine Zuordnung: Monat und Belegnummer sind erforderlich.',
+                'error' => $assetBound
+                    ? 'Ohne Monat kann der Beleg keiner Buchung zugeordnet werden.'
+                    : 'Ohne Monat und Belegnummer kann der Beleg keiner Buchung zugeordnet werden.',
                 'missing' => $missing,
             ], 422);
         }
 
-        $data['receipt_no'] = $receiptNo;
-
         $file = $request->file('file');
+
+        // #398/Q9: ein asset-gebundener Upload wird vor dem Persistieren
+        // eingestuft; markierte Einnahmen, signierte Portal-Dokumente und
+        // Marker-Fehler landen nie am Gut. Ohne `asset_id` bleibt der Pfad
+        // unverändert. `classify()` liest die Datei nur — das `getContent()`
+        // unten liest dieselbe Upload-Datei danach unverändert erneut.
+        if ($assetBound && $file instanceof UploadedFile) {
+            $rejection = $this->assetBoundIntakeRejection($file);
+
+            if ($rejection !== null) {
+                return $rejection;
+            }
+        }
+
         $content = $file->getContent();
         $sha256 = hash('sha256', $content);
         $brand = BrandRegistry::currentId();
@@ -246,7 +318,8 @@ class EaDocumentController extends Controller
         $document = $this->storeDocument([
             'year' => (int) ($data['year'] ?? EaYear::currentOrLast()),
             'month' => (int) $data['month'],
-            'receipt_no' => $data['receipt_no'],
+            // Asset-gebunden ohne Nummer: `null` bis zur Abschlussvorbereitung.
+            'receipt_no' => $receiptNo === '' ? null : $receiptNo,
             'original_name' => $file->getClientOriginalName(),
             'mime_type' => $file->getMimeType(),
             'sha256' => $sha256,
@@ -255,7 +328,77 @@ class EaDocumentController extends Controller
 
         $this->audit('uploaded', $document);
 
-        return $document;
+        $attachment = null;
+
+        if ($assetBound) {
+            // Die Validierung oben ist brand-scoped; das Gut existiert hier.
+            // Pivot + Audit wie `EaAssetController::attachDocument()` — erst
+            // nach dem Speichern der Datei, nie bei einem Validierungsfehler.
+            $asset = EaAsset::forCurrentBrand()->findOrFail($assetId);
+            $pivot = EaAssetDocument::firstOrCreate([
+                'brand' => $asset->brand,
+                'ea_asset_id' => $asset->id,
+                'ea_document_id' => $document->id,
+            ]);
+
+            if ($pivot->wasRecentlyCreated) {
+                EaAuditLog::create([
+                    'brand' => BrandRegistry::currentId(),
+                    'user_id' => auth('api')->id(),
+                    'action' => 'document_attached',
+                    'subject_type' => 'ea_asset',
+                    'subject_id' => $asset->id,
+                    'payload' => [
+                        'cost_cents' => $asset->cost_cents,
+                        'method' => $asset->method,
+                        'business_share' => $asset->business_share,
+                        'document_id' => $document->id,
+                    ],
+                ]);
+            }
+
+            $attachment = [
+                'attached' => true,
+                'already_linked' => ! $pivot->wasRecentlyCreated,
+            ];
+        }
+
+        return ['document' => $document, 'attachment' => $attachment];
+    }
+
+    /**
+     * #398/Q9: Ablehnung für asset-gebundene Uploads, deren Einstufung eine
+     * markierte Einnahme, ein signiertes Portal-Dokument oder eine Vorschau
+     * mit Marker-Fehler ist. Die Einstufung ist nebenwirkungsfrei; eine
+     * Ablehnung entsteht, bevor Beleg, Pivot oder Datei geschrieben werden.
+     */
+    private function assetBoundIntakeRejection(UploadedFile $file): ?JsonResponse
+    {
+        $decision = $this->intake->classify($file);
+        $kind = $decision['kind'] ?? null;
+        $reasonCode = is_string($decision['reason_code'] ?? null) ? $decision['reason_code'] : null;
+
+        $isMarkerError = $kind === 'preview'
+            && $reasonCode !== null
+            && in_array($reasonCode, ['marker_modified', 'marker_foreign', 'payload_invalid'], true);
+
+        if ($kind !== 'manual_invoice' && $kind !== 'signed_document' && ! $isMarkerError) {
+            return null;
+        }
+
+        $error = match (true) {
+            $kind === 'manual_invoice' => 'Das ist eine markierte Einnahmen-Rechnung; bitte laden Sie sie außerhalb der Gut-Zuordnung hoch, damit sie als Einnahme gebucht wird.',
+            $kind === 'signed_document' => 'Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird.',
+            default => is_string($decision['reason'] ?? null) && $decision['reason'] !== ''
+                ? $decision['reason']
+                : 'Die Datei enthält einen ungültigen oder fremden Marker.',
+        };
+
+        return response()->json([
+            'message' => 'Diese Datei kann nicht mit einem Anlagegut verknüpft werden.',
+            'error' => $error,
+            'reason_code' => $kind === 'preview' ? $reasonCode : $kind,
+        ], 422);
     }
 
     /**
@@ -569,14 +712,11 @@ class EaDocumentController extends Controller
 
         $file = $request->file('file');
 
-        if (! $file instanceof UploadedFile || ! $file->isValid()
-            || $file->getMimeType() !== 'application/pdf'
-            || $file->getSize() > self::SIGNED_MAX_KILOBYTES * 1024) {
-            return $this->rejection(
-                'Bitte laden Sie eine gültige PDF-Datei mit maximal 10 MB hoch.',
-                'Prüfen Sie Dateityp und Dateigröße und wählen Sie die extern signierte PDF-Datei erneut aus.',
-                'invalid_file',
-            );
+        if (($signedPdfRejection = $this->assertSignedPdf(
+            $file,
+            'Prüfen Sie Dateityp und Dateigröße und wählen Sie die extern signierte PDF-Datei erneut aus.',
+        )) !== null) {
+            return $signedPdfRejection;
         }
 
         $brand = BrandRegistry::currentId();
@@ -802,14 +942,11 @@ class EaDocumentController extends Controller
 
         $file = $request->file('file');
 
-        if (! $file instanceof UploadedFile || ! $file->isValid()
-            || $file->getMimeType() !== 'application/pdf'
-            || $file->getSize() > self::SIGNED_MAX_KILOBYTES * 1024) {
-            return $this->rejection(
-                'Bitte laden Sie eine gültige PDF-Datei mit maximal 10 MB hoch.',
-                'Prüfen Sie Dateityp und Dateigröße und wählen Sie die extern signierte Monats-PDF erneut aus.',
-                'invalid_file',
-            );
+        if (($signedPdfRejection = $this->assertSignedPdf(
+            $file,
+            'Prüfen Sie Dateityp und Dateigröße und wählen Sie die extern signierte Monats-PDF erneut aus.',
+        )) !== null) {
+            return $signedPdfRejection;
         }
 
         $uploadedBytes = $file->getContent();
@@ -1107,6 +1244,26 @@ class EaDocumentController extends Controller
         ], 422);
     }
 
+    /**
+     * Gemeinsame PDF-+10-MiB-Prüfung für beide Signatur-Uploads. Die
+     * Ablehnung bleibt je Endpunkt eigenständig: nur der Aktionshinweis
+     * unterscheidet sich, Fehlertext, Grund und Status sind identisch.
+     */
+    private function assertSignedPdf(mixed $file, string $retryAction): ?JsonResponse
+    {
+        if (! $file instanceof UploadedFile || ! $file->isValid()
+            || $file->getMimeType() !== 'application/pdf'
+            || $file->getSize() > self::SIGNED_MAX_KILOBYTES * 1024) {
+            return $this->rejection(
+                'Bitte laden Sie eine gültige PDF-Datei mit maximal 10 MB hoch.',
+                $retryAction,
+                'invalid_file',
+            );
+        }
+
+        return null;
+    }
+
     private function rejection(string $error, string $action, ?string $reason = null, int $status = 422): JsonResponse
     {
         return response()->json([
@@ -1292,6 +1449,44 @@ class EaDocumentController extends Controller
     }
 
     /**
+     * #393-HIGH1: eine interne Ausgabe entsteht ohne Nummer; ihr Beleg trägt
+     * `receipt_no = null` und liegt unter `ea/<brand>/eigenbeleg/ia-<entryId>.pdf`
+     * (siehe `EaInterneAusgabeController`). Die Zuordnung Buchung↔Beleg folgt
+     * diesem Pfad — derselbe Brand (Pfadsegment = Beleg-Brand, Abfrage
+     * brand-scoped) und derselbe Jahr/Monat wie der Beleg. Nach der
+     * Abschlussvorbereitung trägt der Beleg die `IA`-Nummer und die normale
+     * Nummern-Zuordnung greift wieder.
+     *
+     * @return list<array{id: int, year: int, month: int, own_receipt_no: string|null, business_amount_cents: int}>
+     */
+    private function linkedIaEntries(EaDocument $document): array
+    {
+        if (preg_match('#^ea/([^/]+)/eigenbeleg/ia-(\d+)\.pdf$#', (string) $document->storage_path, $matches) !== 1) {
+            return [];
+        }
+
+        if ($matches[1] !== (BrandRegistry::normalizeId($document->brand) ?? '')) {
+            return [];
+        }
+
+        $entry = EaEntry::forCurrentBrand()->find((int) $matches[2]);
+
+        if ($entry === null
+            || (int) $entry->year !== (int) $document->year
+            || (int) $entry->month !== (int) $document->month) {
+            return [];
+        }
+
+        return [[
+            'id' => (int) $entry->id,
+            'year' => (int) $entry->year,
+            'month' => (int) $entry->month,
+            'own_receipt_no' => $entry->own_receipt_no,
+            'business_amount_cents' => (int) $entry->business_amount_cents,
+        ]];
+    }
+
+    /**
      * #187: `$includeOcrText` ist in der Liste `false` — sie rendert nur Badge
      * und Kennzahlen, der erkannte Text bleibt der Detail-/Upload-Antwort
      * vorbehalten. Alle anderen Antworten liefern ihn unverändert.
@@ -1304,7 +1499,7 @@ class EaDocumentController extends Controller
         // `storage_path` wird bewusst nicht ausgeliefert.
         $allocation = $this->positions->serializeDocument($document);
         $linkedEntries = $document->receipt_no === null
-            ? []
+            ? $this->linkedIaEntries($document)
             : ($entriesByReceipt[trim($document->receipt_no)] ?? []);
 
         return [

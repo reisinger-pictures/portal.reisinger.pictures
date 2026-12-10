@@ -15,8 +15,8 @@ import {
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
-import { euroTextToCents, isCalendarIsoDate } from '../../../logic/eaInputGuards';
-import { formatGermanEuroInput } from '../../../logic/eaPaymentBalancesApi';
+import { firstServerValidationError, isCalendarIsoDate, localTodayIsoDate } from '../../../logic/eaInputGuards';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { sortGerman } from '../../../logic/sortGerman';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
@@ -72,6 +72,22 @@ export interface EaEntryDraft {
 }
 
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * #404: die deutsche Servermeldung (422) unverändert zeigen — zuerst die
+ * Feldmeldung (`errors.*`), dann `error`/`message` der Antwort.
+ */
+const readServerError = (cause: unknown, fallback: string): string => {
+    const fieldError = firstServerValidationError(cause);
+    if (fieldError !== null) return fieldError;
+    const info = isRecord(cause) && 'info' in cause ? cause.info : null;
+    if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
+    if (isRecord(info) && typeof info.message === 'string' && info.message.length > 0) return info.message;
+    return fallback;
+};
+
 const isBusinessShare = (value: string): boolean => {
     if (value.trim() === '') return false;
     const share = Number(value);
@@ -105,8 +121,10 @@ const createEaEntrySchema = () => z.object({
     // D-107: die Kategorie ist der Pflicht-Name der Einnahmen-/Ausgabenart aus
     // dem Katalog; es gibt kein Freitext-Feld mehr.
     kindType: z.string().min(1, t`Bitte eine Kategorie auswählen`),
-    amountEuro: z.string().refine((value) => euroTextToCents(value) !== null,
-        t`Bitte einen gültigen Betrag in Euro angeben`),
+    // BE-01: derselbe deutsche Parser wie für die Anzeige — Tausenderpunkte
+    // (`1.234,56`) und die Float-Falle (`8,29`) sind damit abgedeckt.
+    amountEuro: z.string().refine((value) => parseGermanEuroCents(value) !== null,
+        t`Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.`),
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
     // #79: required and prefilled with a suggestion, but editable.
@@ -133,18 +151,6 @@ const DEFAULT_MONTH = 1;
 /** D-107: `9100 - Waren` → `Waren`; `E1B 9460 – Mieteinnahmen` → `Mieteinnahmen`. */
 const catalogName = (e1a: string | null | undefined): string =>
     (e1a ?? '').replace(/^\s*(?:E1A|E1B)?\s*\d+\s*[-–—:.]?\s*/i, '').trim();
-
-/**
- * #179: ganze Cent als deutsches Eingabefeld — reine Ganzzahl-Arithmetik,
- * kein Float-Runden. `48192` → `481,92`.
- */
-const euroInputFromCents = (cents: number): string => {
-    const sign = cents < 0 ? '-' : '';
-    const absolute = Math.abs(cents);
-    const euros = Math.trunc(absolute / 100);
-    const remainder = absolute % 100;
-    return `${sign}${euros},${String(remainder).padStart(2, '0')}`;
-};
 
 export default function EaEntryDialog({
     year,
@@ -210,11 +216,11 @@ export default function EaEntryDialog({
             month: String(startMonth),
             date: intakeDate ?? dateForMonth(year, startMonth, '01'),
             kindType: draft?.kindType ?? '',
+            // BE-01: Intake- und SV-Entwurf werden gleich vorbelegt — mit
+            // Tausenderpunkt (`1.234,56`), exakt wie der Parser sie wieder liest.
             amountEuro: draft === undefined
                 ? ''
-                : (draft.kind === 'intake'
-                    ? formatGermanEuroInput(draft.amountCents ?? 0)
-                    : euroInputFromCents(draft.amountCents ?? 0)),
+                : formatGermanEuroInput(draft.amountCents ?? 0),
             // #168: der gespeicherte Standard-Betriebsanteil ist der Vorschlag
             // für die neue Buchung; die Katalogvorgabe der Art hat Vorrang,
             // sobald eine Art mit eigenem Anteil gewählt ist (D-110).
@@ -355,10 +361,11 @@ export default function EaEntryDialog({
         // #180: eine erkannte Abweichung blockiert das Speichern nur bis zur
         // ausdrücklichen Bestätigung — die entgegengenommenen Werte bleiben.
         if (needsDeviationConfirmation) return;
+        // BE-01: ganze Cent aus dem deutschen Parser — keine eigene Float-Rechnung.
+        const amountCents = parseGermanEuroCents(values.amountEuro);
+        if (amountCents === null) return;
         setIsSaving(true);
         setSaveError(null);
-
-        const amountCents = Math.round(Number(values.amountEuro.replace(',', '.')) * 100);
         const share = Number(values.businessShare);
         const kind = kinds.find((candidate) => candidate.type === values.kindType);
         const code = kzFromE1a(kind?.e1a);
@@ -424,8 +431,11 @@ export default function EaEntryDialog({
             await createEaEntry(payload);
             onCreated();
             onClose();
-        } catch {
-            setSaveError(t`Die Buchung konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und den Betriebsanteil in 5-%-Schritten.`);
+        } catch (cause) {
+            setSaveError(readServerError(
+                cause,
+                t`Die Buchung konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und den Betriebsanteil in 5-%-Schritten.`,
+            ));
         } finally {
             setIsSaving(false);
         }
@@ -458,7 +468,7 @@ export default function EaEntryDialog({
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Datum</Trans></span>
-                        <input type="date" className="input input-bordered" {...dateField}
+                        <input type="date" className="input input-bordered" max={localTodayIsoDate()} {...dateField}
                             onChange={(event) => {
                                 void dateField.onChange(event);
                                 changeDate(event.target.value);

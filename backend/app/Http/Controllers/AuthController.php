@@ -6,6 +6,7 @@ use App\Enums\AutoJoinPolicy;
 use App\Enums\Brand;
 use App\Exceptions\FtpCredentialException;
 use App\Mail\ActivateAccountMail;
+use App\Mail\ResetPasswordMail;
 use App\Models\Org;
 use App\Models\OrgInvite;
 use App\Models\User;
@@ -16,12 +17,15 @@ use App\Services\AuthorizationService;
 use App\Services\FtpCredentialService;
 use App\Services\OrgDefaultRolePolicy;
 use App\Services\RegistrationGuardService;
+use App\Support\AtomicRateCounter;
 use App\Support\BrandRegistry;
 use App\Support\EmailNormalizer;
 use App\Support\FtpInboxDirectory;
 use App\Support\FtpSlug;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -46,6 +50,16 @@ class AuthController extends Controller
         'message' => 'Registrierung erfolgreich. Bitte prüfe deine E-Mails.',
     ];
 
+    /**
+     * The one response of `forgotPassword()`, whatever the address turns out
+     * to be: known, unknown, foreign-brand, reserved null-brand or system
+     * admin all answer identically, so the endpoint is not an account oracle.
+     */
+    private const FORGOT_PASSWORD_SUCCESS = [
+        'success' => true,
+        'message' => 'Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt.',
+    ];
+
     public function login(Request $request)
     {
         $credentials = $request->validate([
@@ -53,8 +67,37 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
+        // Failure lockout: counted per (normalised e-mail, IP) in the cache —
+        // no schema change. The IP part of the key is load-bearing: an
+        // attacker on another network can only lock out his own pair, never
+        // the victim's, while a pair that exists and one that does not are
+        // counted and locked identically (no existence oracle).
+        $email = EmailNormalizer::normalize($credentials['email']);
+        $ip = (string) ($request->ip() ?? '');
+        $lockKey = 'auth:login-lockout:'.hash('sha256', $email.'|'.$ip);
+        $maxAttempts = max(1, (int) config('auth.login_lockout.max_attempts', 5));
+        $windowSeconds = max(1, (int) config('auth.login_lockout.window_seconds', 900));
+        $limiter = app(RateLimiter::class);
+
+        if ((int) $limiter->attempts($lockKey) >= $maxAttempts) {
+            $this->logLoginAttempt($email, $ip, 'locked', $maxAttempts);
+            Log::warning('auth.login_locked_out', [
+                'email_hash' => hash('sha256', $email),
+                'ip' => $ip,
+                'reason' => 'locked',
+                'attempts' => $maxAttempts,
+            ]);
+
+            return $this->loginLockoutResponse(max(1, $limiter->availableIn($lockKey)), $windowSeconds);
+        }
+
         $user = User::query()->matchingEmail($credentials['email'])->first();
         if ($user && $user->password && Hash::check($credentials['password'], $user->password)) {
+            // The credential itself verified, so this was not a failed guess:
+            // clear the counter even when a brand check below still refuses
+            // the login with the deliberate, distinct 403.
+            $limiter->clear($lockKey);
+
             $authorization = app(AuthorizationService::class);
             if ($authorization->isReservedNullBrandActor($user)) {
                 return response()->json([
@@ -78,7 +121,49 @@ class AuthController extends Controller
             );
         }
 
+        // Count first, decide second (AtomicRateCounter, D-38): the Nth
+        // failure already answers 423 instead of 401. Attempts made while
+        // locked return above without counting, so the window fixed by the
+        // first failure is never extended by ongoing attempts.
+        $attempts = app(AtomicRateCounter::class)->count($lockKey, $windowSeconds);
+        $this->logLoginAttempt($email, $ip, 'invalid_credentials', max(0, $attempts));
+
+        if ($attempts === AtomicRateCounter::UNCOUNTABLE || $attempts >= $maxAttempts) {
+            Log::warning('auth.login_locked_out', [
+                'email_hash' => hash('sha256', $email),
+                'ip' => $ip,
+                'reason' => 'max_attempts',
+                'attempts' => $attempts,
+            ]);
+
+            $retryAfter = $limiter->availableIn($lockKey);
+
+            return $this->loginLockoutResponse($retryAfter > 0 ? $retryAfter : $windowSeconds, $windowSeconds);
+        }
+
         return response()->json(['error' => 'Ungültige Zugangsdaten.'], 401);
+    }
+
+    private function loginLockoutResponse(int $retryAfterSeconds, int $windowSeconds): JsonResponse
+    {
+        $retryAfterSeconds = max(1, min($retryAfterSeconds, $windowSeconds));
+        $minutes = max(1, (int) ceil($retryAfterSeconds / 60));
+
+        return response()->json([
+            'error' => "Zu viele fehlgeschlagene Anmeldeversuche. Bitte in {$minutes} Minuten erneut versuchen.",
+        ], 423, ['Retry-After' => (string) $retryAfterSeconds]);
+    }
+
+    private function logLoginAttempt(string $email, string $ip, string $reason, int $attempts): void
+    {
+        // Audit trail for brute-force visibility: hashed address, IP and
+        // reason only — never the password, never the plain address.
+        Log::warning('auth.login_failed', [
+            'email_hash' => hash('sha256', $email),
+            'ip' => $ip,
+            'reason' => $reason,
+            'attempts' => $attempts,
+        ]);
     }
 
     public function register(Request $request, RegistrationGuardService $guard)
@@ -188,6 +273,86 @@ class AuthController extends Controller
             // every other database exception keeps propagating.
             return response()->json(self::REGISTRATION_SUCCESS);
         }
+    }
+
+    public function forgotPassword(Request $request)
+    {
+        $credentials = $request->validate([
+            'email' => 'required|email',
+        ]);
+
+        $email = EmailNormalizer::normalize($credentials['email']);
+        $ip = (string) ($request->ip() ?? '');
+        $emailHash = hash('sha256', $email);
+        $logContext = ['email_hash' => $emailHash, 'ip' => $ip];
+
+        // Stricter per-address budget on top of the route throttle, counted
+        // for every well-formed address before any account lookup, so the
+        // endpoint cannot be used to flood a mailbox. Over-budget requests
+        // answer with the same generic 200 (and no mail): the counter runs
+        // identically for addresses that exist and ones that do not, and the
+        // silent answer reveals nothing a 429 would not — while keeping every
+        // response of this endpoint byte-identical.
+        $limit = max(1, (int) config('auth.password_reset_request.max_per_window', 3));
+        $windowSeconds = max(1, (int) config('auth.password_reset_request.window_seconds', 900));
+        $counterKey = 'auth:password-reset-request:'.hash('sha256', $email.'|'.$ip);
+        $requests = app(AtomicRateCounter::class)->count($counterKey, $windowSeconds);
+
+        if ($requests === AtomicRateCounter::UNCOUNTABLE || $requests > $limit) {
+            Log::warning('auth.password_reset_requested', [...$logContext, 'outcome' => 'rate_limited']);
+
+            return response()->json(self::FORGOT_PASSWORD_SUCCESS);
+        }
+
+        // Eligibility mirrors resetPassword() exactly, so every mailed token
+        // is redeemable and no token is mailed for an account that could not
+        // use it: the system admin (config('admin.email')) stays disabled,
+        // the reserved null-brand actor and a foreign-brand account get no
+        // mail — and the same generic 200 as every other case.
+        $user = User::query()->matchingEmail($email)->first();
+        $isSystemAdmin = $email === EmailNormalizer::normalize((string) config('admin.email'));
+        $eligible = $user !== null && ! $isSystemAdmin;
+
+        if ($eligible && app(AuthorizationService::class)->isReservedNullBrandActor($user)) {
+            $eligible = false;
+        }
+
+        if ($eligible) {
+            $userBrandValue = $user->brand instanceof Brand ? $user->brand->value : $user->brand;
+            if ($user->brand !== null && $userBrandValue !== BrandRegistry::currentId()) {
+                $eligible = false;
+            }
+        }
+
+        $tokenId = null;
+        if ($eligible) {
+            // A newer request replaces (invalidates) any earlier token; the
+            // mailed token is consumed by resetPassword() on success.
+            $token = app(ActivationTokenService::class)->issueReplacement($email);
+            $link = BrandRegistry::frontendUrl().'/reset-password?token='.$token.'&email='.urlencode($user->email);
+
+            Mail::to($user->email)->send(
+                new ResetPasswordMail(
+                    $user->name,
+                    'Du hast ein neues Passwort für dein Konto angefordert. Um ein neues Passwort zu vergeben, klicke bitte auf den folgenden Button:',
+                    $link,
+                    'Passwort zurücksetzen',
+                    'Passwort zurücksetzen'
+                )
+            );
+
+            $tokenId = substr(hash('sha256', $token), 0, 16);
+        }
+
+        // Never the token itself: a truncated hash identifies the issued link.
+        $outcome = $tokenId !== null ? 'mail_sent' : 'no_eligible_account';
+        Log::info('auth.password_reset_requested', [
+            ...$logContext,
+            'outcome' => $outcome,
+            'token_id' => $tokenId,
+        ]);
+
+        return response()->json(self::FORGOT_PASSWORD_SUCCESS);
     }
 
     public function resetPassword(Request $request)
@@ -477,6 +642,12 @@ class AuthController extends Controller
             'is_photographer' => $svc->isPhotographer($user),
 
             'is_org_admin' => $svc->isOrgAdmin($user),
+            // #429: the actor's own organization, for display only (e.g. the
+            // org-switch warning on an invite). `org_scope` below stays the
+            // org-admin-only delegation boundary; these two fields never
+            // widen what the session may do.
+            'org_id' => $user->org_id !== null && $user->org_id !== '' ? (string) $user->org_id : null,
+            'org_name' => $user->org_id ? $user->org?->name : null,
             'is_power_user' => $svc->isPowerUser($user),
             'is_pending' => $svc->isPending($user),
             'roles' => $user->roles->pluck('name'),

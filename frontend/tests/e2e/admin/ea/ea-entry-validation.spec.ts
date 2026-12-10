@@ -250,7 +250,7 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             await save.click();
 
             // Nach dem Speichern bleibt der Dialog mit dem PDF-Nachweis offen.
-            await expect(dialog.getByRole('link', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
+            await expect(dialog.getByRole('button', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
             await dialog.getByRole('button', {name: 'Schließen'}).click();
             await expect(dialog).toHaveCount(0);
 

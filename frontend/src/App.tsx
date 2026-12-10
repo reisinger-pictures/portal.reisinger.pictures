@@ -14,6 +14,7 @@ import { t } from "@lingui/core/macro";
 import { I18nProvider } from './logic/I18nProvider';
 
 const ResetPassword = lazy(() => import('./ui/ResetPassword'));
+const ForgotPassword = lazy(() => import('./ui/ForgotPassword'));
 const ProtectedDashboard = lazy(() => import('./ui/ProtectedDashboard'));
 const GalleryView = lazy(() => import('./ui/GalleryView'));
 const InviteView = lazy(() => import('./ui/InviteView'));
@@ -120,6 +121,7 @@ export default function App() {
                     <Suspense fallback={<SuspenseFallback />}>
                         <Routes>
                             <Route path="/reset-password" element={<ResetPassword/>}/>
+                            <Route path="/passwort-vergessen" element={<ForgotPassword/>}/>
 
                             <Route path="/meta/:id" element={
                                 <ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementMetaGalleryView/></ErrorBoundary></ProtectedRoute>}/>

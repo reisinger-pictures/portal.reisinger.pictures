@@ -2,7 +2,7 @@ import {useState} from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
-import {useNavigate, useParams} from 'react-router-dom';
+import {Link, useNavigate, useParams} from 'react-router-dom';
 import useSWR from 'swr';
 import {fetcher} from '../api';
 import {Photo} from '../logic/useGallery';
@@ -77,6 +77,24 @@ export default function PhotoDetailView() {
             .join(' | ')
         : '';
 
+    // A deep link or reload enters at history index 0, where navigate(-1)
+    // would leave the app or do nothing. Fall back to the gallery named in
+    // the breadcrumbs, else the dashboard (FS-02).
+    const galleryCrumb = [...breadcrumbs].reverse().find(bc => bc.type === 'gallery' && bc.full_path);
+    const galleryName = galleryCrumb?.name || '';
+    const backTarget = galleryCrumb ? '/' + galleryCrumb.full_path : '/';
+    const historyState = window.history.state as { idx?: unknown } | null;
+    const hasInAppHistory = typeof historyState?.idx === 'number' && historyState.idx > 0;
+    const backLabel = hasInAppHistory
+        ? t`Zurück zur vorherigen Seite`
+        : galleryCrumb
+            ? t`Zurück zu ${galleryName}`
+            : t`Zurück zum Dashboard`;
+    const handleBack = () => {
+        if (hasInAppHistory) navigate(-1);
+        else navigate(backTarget);
+    };
+
     const handleSaveMeta = async () => {
         setSaving(true);
         try {
@@ -93,7 +111,7 @@ export default function PhotoDetailView() {
         if (!(await confirm({ title: t`Bild löschen?`, message: t`Möchtest du dieses Bild wirklich endgültig löschen?`, confirmText: t`Löschen`, confirmColor: 'error' }))) return;
         try {
             await deletePhoto(photo.id);
-            navigate(-1);
+            handleBack();
         } catch {
             showToast('error', t`Fehler beim Löschen`);
         }
@@ -121,13 +139,13 @@ export default function PhotoDetailView() {
         <PageLayout>
             <div className="container mx-auto p-4 md:p-8">
                 <div className="flex items-center mb-6 gap-4">
-                    <button onClick={() => navigate(-1)} className="btn btn-circle btn-ghost shrink-0"><span className="iconify mdi--arrow-left text-2xl"></span></button>
+                    <button type="button" onClick={handleBack} aria-label={backLabel} className="btn btn-circle btn-ghost shrink-0"><span aria-hidden="true" className="iconify mdi--arrow-left text-2xl"></span></button>
                     <div className="text-sm breadcrumbs flex-1 overflow-hidden whitespace-nowrap">
                         <ul>
-                            <li><a onClick={() => navigate('/')}><Trans>Dashboard</Trans></a></li>
+                            <li><Link to="/"><Trans>Dashboard</Trans></Link></li>
                             {breadcrumbs.map((bc, idx) => (
                                 <li key={idx}>
-                                    {bc.type === 'gallery' && bc.full_path ? <a onClick={() => navigate('/' + bc.full_path)} className="font-semibold text-base-content opacity-80 hover:opacity-100 cursor-pointer">{bc.name}</a> : <span className="opacity-70">{bc.name}</span>}
+                                    {bc.type === 'gallery' && bc.full_path ? <Link to={'/' + bc.full_path} className="font-semibold text-base-content opacity-80 hover:opacity-100">{bc.name}</Link> : <span className="opacity-70">{bc.name}</span>}
                                 </li>
                             ))}
                             <li className="truncate max-w-48 opacity-50"><Trans>Bilddetails</Trans></li>
@@ -164,7 +182,9 @@ export default function PhotoDetailView() {
                                 <>
                                     <div className="mt-4 p-3 bg-base-200 rounded-box border border-base-300">
                                         <div className="form-actions">
+                                            <label htmlFor="photo-ai-context" className="sr-only"><Trans>Zusätzlicher Kontext für KI</Trans></label>
                                             <input
+                                                id="photo-ai-context"
                                                 type="text"
                                                 value={aiContext}
                                                 onChange={e => setAiContext(e.target.value)}

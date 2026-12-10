@@ -614,6 +614,45 @@ class ContractControllerTest extends TestCase
         $this->assertStringContainsString('/contracts/join/', $response->json('join_link'));
     }
 
+    public function test_cannot_open_contract_without_roles(): void
+    {
+        // VT-01: joining requires a non-empty role selection from
+        // `available_roles`, so a role-less contract must never be opened
+        // (it would publish a join link that dead-ends for signers).
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'available_roles' => [],
+            'join_token' => null,
+            'brand' => Brand::B2B,
+        ]);
+
+        $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('error', 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.');
+        $this->assertDatabaseHas('contracts', [
+            'id' => $contract->id,
+            'status' => 'draft',
+        ]);
+        $this->assertNull($contract->fresh()->join_token);
+    }
+
+    public function test_cannot_create_contract_without_roles(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+
+        $response = $this->withHeaders($headers)->postJson('/api/management/contracts', [
+            'available_roles' => [],
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors('available_roles');
+        $this->assertDatabaseCount('contracts', 0);
+    }
+
     public function test_close_active_contract(): void
     {
         Mail::fake();

@@ -9,6 +9,7 @@ use App\Ea\Reference\ReferenceTables;
 use App\Ea\Support\Share;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
+use App\Rules\NotFutureDate;
 use App\Support\PersistedMoney;
 use InvalidArgumentException;
 
@@ -77,6 +78,12 @@ class EaInvoiceTakeoverService
             $this->compareOrAuditConflict($existing, $data);
 
             return $existing;
+        }
+
+        // #404: eine neue Buchung entsteht nie mit Zukunftsdatum. Ein Replay
+        // (oben) bleibt davon unberührt — es schreibt nichts Neues.
+        if (NotFutureDate::isFuture($data->year, $data->month, $data->day)) {
+            throw new InvalidArgumentException(NotFutureDate::MESSAGE);
         }
 
         $entry = EaEntry::create([

@@ -368,7 +368,7 @@ describe('ManagementEaView EAR completion UI', () => {
                 amount_cents: 1234,
                 business_share: 100,
             });
-            expect(await within(dialog).findByRole('link', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
+            expect(await within(dialog).findByRole('button', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
         });
     });
 

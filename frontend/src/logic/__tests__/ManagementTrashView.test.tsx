@@ -99,6 +99,33 @@ describe('ManagementTrashView', () => {
         expect(actions.restoreItem).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a same-numbered item in another domain visible after a restore and filter switch', async () => {
+        const user = userEvent.setup();
+        const projectItem: TrashItem = { ...item, id: 42, label: 'Projekt 42', domain: 'workflow_project' };
+        const eaItem: TrashItem = { ...item, id: 42, label: 'EA-Eintrag 42', domain: 'ea_entry' };
+        vi.mocked(useTrash).mockImplementation((domain: string) => ({
+            items: domain === 'ea_entry' ? [eaItem] : [projectItem],
+            error: undefined,
+            isLoading: false,
+            restoreItem: actions.restoreItem,
+        } as never));
+        renderWithProviders(<ManagementTrashView />);
+
+        const main = within(screen.getByRole('main'));
+        expect(main.getByText('Projekt 42')).toBeInTheDocument();
+        await user.click(main.getByRole('button', { name: /eintrag projekt 42 wiederherstellen/i }));
+        const dialog = within(screen.getByTestId('trash-restore-dialog'));
+        await user.click(dialog.getByRole('button', { name: 'Wiederherstellen' }));
+        await waitFor(() => expect(actions.restoreItem).toHaveBeenCalledWith(projectItem));
+        await waitFor(() => expect(main.queryByTestId('trash-row')).not.toBeInTheDocument());
+
+        await user.selectOptions(main.getByLabelText('Bereich'), 'ea_entry');
+
+        const row = main.getByTestId('trash-row');
+        expect(within(row).getByText('EA-Eintrag 42')).toBeInTheDocument();
+        expect(within(row).getByText('EA-Buchungen')).toBeInTheDocument();
+    });
+
     it('shows the domain, relative deletion date and deleting actor in the row', () => {
         renderWithProviders(<ManagementTrashView />);
         const row = within(screen.getByRole('main')).getByTestId('trash-row');

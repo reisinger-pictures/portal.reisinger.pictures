@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { apiDownload } from '../../../../api';
 import {
     createEaInterneAusgabe,
+    eaInterneAusgabePdfUrl,
     prepareEaClosing,
     type EaClosingPreparationResponse,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaInterneAusgabeDialog from '../EaInterneAusgabeDialog';
+
+vi.mock('../../../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../api')>();
+    return {...actual, apiDownload: vi.fn()};
+});
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -123,12 +130,17 @@ describe('EaInterneAusgabeDialog · interaktive Validierung (#175)', () => {
             business_share: 100,
         });
         expect(onCreated).toHaveBeenCalledTimes(1);
-        expect(within(dialog).getByRole('link', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
     });
 
     it('zeigt die Servermeldung als Rolle alert, wenn der Server ablehnt (#175)', async () => {
         const user = userEvent.setup();
-        vi.mocked(createEaInterneAusgabe).mockRejectedValueOnce(new Error('422'));
+        // #393-LOW3: die deutsche Servermeldung aus der Antwort wird gezeigt,
+        // nicht der allgemeine Fallback-Text.
+        vi.mocked(createEaInterneAusgabe).mockRejectedValueOnce(Object.assign(
+            new Error('Request failed'),
+            {info: {error: 'Der Monat ist bereits abgeschlossen.'}},
+        ));
         renderDialog();
         const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
 
@@ -137,86 +149,181 @@ describe('EaInterneAusgabeDialog · interaktive Validierung (#175)', () => {
         await user.click(saveButton());
 
         expect(await within(dialog).findByRole('alert'))
-            .toHaveTextContent('Die interne Ausgabe konnte nicht erstellt werden.');
+            .toHaveTextContent('Der Monat ist bereits abgeschlossen.');
         expect(onCreated).not.toHaveBeenCalled();
         expect(saveButton()).toBeEnabled();
     });
+
+    // #393-MEDIUM2: nach dem Erfolg bleibt der Dialog offen (PDF-Knopf), darf
+    // aber keine zweite, stille Doppelbuchung mehr auslösen.
+    it('deaktiviert das Speichern nach dem Erstellen und bucht nicht doppelt (#393-MEDIUM2)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        await user.click(saveButton());
+
+        await waitFor(() => expect(createEaInterneAusgabe).toHaveBeenCalledTimes(1));
+        expect(saveButton()).toBeDisabled();
+        expect(within(dialog).getByRole('button', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
+
+        await user.click(saveButton());
+        expect(createEaInterneAusgabe).toHaveBeenCalledTimes(1);
+    });
 });
 
-// #384: die IA-Nummer steht erst nach der Abschlussvorbereitung in der PDF.
-// Der Download darf daher erst nach prepareEaClosing(year, month) auslösen;
-// schlägt die Vorbereitung fehl, bleibt der Download aus und die deutsche
-// Meldung erscheint als Alert im Dialog (Signaturdialog-Muster).
-describe('EaInterneAusgabeDialog · Vorbereitung vor dem PDF-Download (#384)', () => {
+// #384/SB-01: die IA-Nummer steht erst nach der Abschlussvorbereitung in der
+// PDF. Es gibt genau einen Weg zur Datei: ein echter Knopf (kein `href` auf
+// den Endpunkt — Mittelklick/Kontextmenü würden die Vorbereitung umgehen),
+// der erst nach prepareEaClosing(year, month) die PDF per apiDownload holt.
+// Schlägt die Vorbereitung fehl, wird die PDF gar nicht angefordert und die
+// deutsche Meldung erscheint als Alert im Dialog (Signaturdialog-Muster).
+describe('EaInterneAusgabeDialog · Vorbereitung vor dem PDF-Download (#384/SB-01)', () => {
+    const blob = new Blob(['%PDF-1.4'], {type: 'application/pdf'});
+
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.stubGlobal('URL', Object.assign(URL, {
+            createObjectURL: vi.fn(() => 'blob:interne-ausgabe'),
+            revokeObjectURL: vi.fn(),
+        }));
         vi.mocked(createEaInterneAusgabe).mockResolvedValue({
             entry: {id: 1},
             document: {id: 2},
         } as unknown as Awaited<ReturnType<typeof createEaInterneAusgabe>>);
         vi.mocked(prepareEaClosing).mockResolvedValue(preparationResponse);
+        vi.mocked(apiDownload).mockResolvedValue({blob, filename: null});
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
-    async function createEntryAndGetLink(user: ReturnType<typeof userEvent.setup>) {
+    async function createEntryAndGetDownloadButton(user: ReturnType<typeof userEvent.setup>) {
         renderDialog();
         const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
         await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
         await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
         await user.click(saveButton());
-        const link = await within(dialog).findByRole('link', {name: 'PDF der internen Ausgabe herunterladen'});
-        return {dialog, link};
+        const button = await within(dialog).findByRole('button', {name: 'PDF der internen Ausgabe herunterladen'});
+        return {dialog, button};
     }
 
-    it('bereitet vor dem Download vor und löst ihn erst danach aus (#384)', async () => {
+    it('ist ein Knopf ohne href und bereitet vor dem PDF-Abruf vor (#384/SB-01)', async () => {
         const user = userEvent.setup();
         const order: string[] = [];
         vi.mocked(prepareEaClosing).mockImplementation(async () => {
             order.push('prepare');
             return preparationResponse;
         });
-        const {link} = await createEntryAndGetLink(user);
+        vi.mocked(apiDownload).mockImplementation(async () => {
+            order.push('download');
+            return {blob, filename: null};
+        });
+        const {dialog, button} = await createEntryAndGetDownloadButton(user);
 
-        // The programmatic download anchor (not the visible link) records the trigger.
+        // SB-01: genau ein Weg zur Datei — ein echter Knopf, kein Link mit
+        // Direkt-`href` auf den Endpunkt (Mittelklick/Kontextmenü-Sicherheit).
+        expect(button.tagName).toBe('BUTTON');
+        expect(button).toHaveAttribute('type', 'button');
+        expect(button).not.toHaveAttribute('href');
+        expect(button).toHaveClass('min-h-11');
+        expect(within(dialog).queryByRole('link', {name: 'PDF der internen Ausgabe herunterladen'})).toBeNull();
+
+        // The blob-saving anchor inside saveDownloadedFile records the final save.
         const anchorClicks: HTMLAnchorElement[] = [];
         const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click')
             .mockImplementation(function (this: HTMLAnchorElement) {
                 anchorClicks.push(this);
-                order.push('download');
+                order.push('save');
             });
 
-        await user.click(link);
+        await user.click(button);
 
-        await waitFor(() => expect(order).toEqual(['prepare', 'download']));
+        await waitFor(() => expect(order).toEqual(['prepare', 'download', 'save']));
         expect(prepareEaClosing).toHaveBeenCalledOnce();
         expect(prepareEaClosing).toHaveBeenCalledWith(2026, 11);
-        const downloadCallIndex = anchorClicks.findIndex((anchor) => anchor !== link);
-        expect(downloadCallIndex).toBeGreaterThanOrEqual(0);
+        expect(apiDownload).toHaveBeenCalledOnce();
+        expect(apiDownload).toHaveBeenCalledWith(
+            eaInterneAusgabePdfUrl(2026, 11, 'Parkgebühr Messe', 4250),
+        );
         expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
-            .toBeLessThan(anchorClick.mock.invocationCallOrder[downloadCallIndex]!);
-        expect(anchorClicks[downloadCallIndex]?.href).toBe((link as HTMLAnchorElement).href);
+            .toBeLessThan(vi.mocked(apiDownload).mock.invocationCallOrder[0]!);
+        expect(anchorClicks).toHaveLength(1);
+        expect(vi.mocked(apiDownload).mock.invocationCallOrder[0])
+            .toBeLessThan(anchorClick.mock.invocationCallOrder[0]!);
+        // Gespeichert wird der Blob aus apiDownload, nie die Endpunkt-URL.
+        expect(anchorClicks[0]?.href).toContain('blob:interne-ausgabe');
+        expect(anchorClicks[0]?.href).not.toContain('/pdf/interne-ausgabe');
+        expect(anchorClicks[0]?.download).toBe('Eigenbeleg-2026-11.pdf');
+        expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
     });
 
-    it('lädt bei abgelehnter Vorbereitung nicht herunter und zeigt die deutsche Meldung (#384)', async () => {
+    it('fordert bei abgelehnter Vorbereitung die PDF nicht an und zeigt die deutsche Meldung (#384/SB-01)', async () => {
         const user = userEvent.setup();
         vi.mocked(prepareEaClosing).mockRejectedValue(new Error(
             'Der Monat ist abgeschlossen; die Vorbereitung ist nicht möglich.',
         ));
-        const {dialog, link} = await createEntryAndGetLink(user);
+        const {dialog, button} = await createEntryAndGetDownloadButton(user);
 
         const anchorClicks: HTMLAnchorElement[] = [];
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
             anchorClicks.push(this);
         });
 
-        await user.click(link);
+        await user.click(button);
 
         expect(await within(dialog).findByRole('alert'))
             .toHaveTextContent('Der Monat ist abgeschlossen; die Vorbereitung ist nicht möglich.');
-        expect(anchorClicks.filter((anchor) => anchor !== link)).toHaveLength(0);
-        expect(link).toBeVisible();
+        expect(apiDownload).not.toHaveBeenCalled();
+        expect(anchorClicks).toHaveLength(0);
+        expect(button).toBeVisible();
+        expect(button).toBeEnabled();
+        expect(button).not.toHaveAttribute('href');
+    });
+});
+
+// #404: kein Datum in der Zukunft — `max` am Tagfeld und die deutsche
+// Feldmeldung des Servers (422) unverändert im Alert.
+describe('EaInterneAusgabeDialog · Zukunftsdatum (#404)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaInterneAusgabe).mockResolvedValue({
+            entry: {id: 1},
+            document: {id: 2},
+        } as unknown as Awaited<ReturnType<typeof createEaInterneAusgabe>>);
+    });
+
+    it('begrenzt den Tag im laufenden Monat auf heute', () => {
+        const now = new Date();
+        renderWithProviders(
+            <EaInterneAusgabeDialog
+                year={now.getFullYear()} month={now.getMonth() + 1}
+                onClose={onClose} onCreated={onCreated}/>,
+        );
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+
+        expect(within(dialog).getByLabelText('Tag')).toHaveAttribute('max', String(now.getDate()));
+    });
+
+    it('zeigt die deutsche 422-Feldmeldung unverändert und bucht nichts', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaInterneAusgabe).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {day: ['Das Datum darf nicht in der Zukunft liegen.']}}},
+        ));
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        await user.click(saveButton());
+
+        expect(await within(dialog).findByRole('alert'))
+            .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
+        expect(onCreated).not.toHaveBeenCalled();
     });
 });

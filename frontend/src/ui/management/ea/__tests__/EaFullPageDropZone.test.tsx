@@ -48,7 +48,10 @@ describe('EA Fullpage-Drop (#308)', () => {
         fireEvent.dragOver(root());
         expect(overlay()).toBeVisible();
         expect(overlay()).toHaveTextContent('Datei hier ablegen');
-        expect(overlay()).toHaveTextContent('automatisch erkannt und hochgeladen');
+        // BV-04: the overlay must not promise an upload that never happens —
+        // the intake only inspects the file into a preview.
+        expect(overlay()).toHaveTextContent('Die Datei wird zuerst geprüft und als Vorschau gezeigt — sie wird noch nicht hochgeladen oder gebucht.');
+        expect(overlay()).not.toHaveTextContent('automatisch erkannt und hochgeladen');
         expect(overlay()?.className).toContain('pointer-events-none');
 
         fireEvent.dragLeave(root());
@@ -138,6 +141,23 @@ describe('EA Fullpage-Drop (#308)', () => {
 
         expect(innerOnFile).toHaveBeenCalledTimes(1);
         expect(onFile).not.toHaveBeenCalled();
+    });
+
+    // BV-01: the full-page intake is single-file — extra files are named.
+    it('benennt die ignorierten Dateien eines Mehrfach-Drops ausdrücklich', () => {
+        const onFile = vi.fn();
+        renderWithProviders(<UIContext.Provider value={uiValue}><View onFile={onFile}/></UIContext.Provider>);
+        const first = pdf('rechnung.pdf');
+        const second = pdf('zweite.pdf');
+
+        fireEvent.drop(root(), {dataTransfer: {files: [first, second]}});
+
+        expect(onFile).toHaveBeenCalledTimes(1);
+        expect(onFile).toHaveBeenCalledWith(first);
+        expect(showToast).toHaveBeenCalledWith(
+            'info',
+            'Es wurde nur „rechnung.pdf“ übernommen. Die Datei „zweite.pdf“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab.',
+        );
     });
 
     it('startet keinen Intake für einen Drop innerhalb eines offenen Dialogs', () => {

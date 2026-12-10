@@ -21,9 +21,20 @@ msgstr "— bleibt bestehen"
 msgid "— keine Verbindung zum FTP-Server"
 msgstr "— keine Verbindung zum FTP-Server"
 
+#: src/ui/ContractSignView.tsx
+msgid "."
+msgstr "."
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "· {portalName}"
 msgstr "· {portalName}"
+
+#. placeholder {0}: result.fileName
+#. placeholder {1}: result.monthLabel
+#. placeholder {2}: result.error
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "„{0}“ ({1}): {2}"
+#~ msgstr "„{0}“ ({1}): {2}"
 
 #. placeholder {0}: item.label
 #: src/ui/management/ManagementTrashView.tsx
@@ -34,9 +45,17 @@ msgstr "· {portalName}"
 msgid "„{label}“ wurde wiederhergestellt."
 msgstr "„{label}“ wurde wiederhergestellt."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "„{resultFileName}“ ({resultMonthLabel}): {resultErrorText}"
+msgstr "„{resultFileName}“ ({resultMonthLabel}): {resultErrorText}"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "„Aus Vorjahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
-msgstr "„Aus Vorjahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
+#~ msgid "„Aus Vorjahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
+#~ msgstr "„Aus Vorjahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "„Aus Vorjahr übernehmen\" ergänzt global für beide Verzeichnisse aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
+msgstr "„Aus Vorjahr übernehmen\" ergänzt global für beide Verzeichnisse aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
 
 #: src/ui/management/ManagementModelsView.tsx
 msgid "„Beste Übereinstimmung\" gewichtet Lust stärker als Erfahrung."
@@ -62,13 +81,26 @@ msgstr "„Verzeichnisstruktur\" steht auf Kamera statt Standard"
 msgid "({photoCount} Bilder)"
 msgstr "({photoCount} Bilder)"
 
+#: src/ui/management/ea/EaOcrAnalysisView.tsx
+msgid "(Abweichung zum Entwurf)"
+msgstr "(Abweichung zum Entwurf)"
+
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "(bestehende Freigabe)"
 msgstr "(bestehende Freigabe)"
 
+#: src/ui/management/ea/EaOcrAnalysisView.tsx
+msgid "(entspricht dem Entwurf)"
+msgstr "(entspricht dem Entwurf)"
+
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "(im Jahr {year})"
 #~ msgstr "(im Jahr {year})"
+
+#: src/ui/client/ClientOrdersView.tsx
+#: src/ui/client/components/CartItemList.tsx
+msgid "(nur zur Information)"
+msgstr "(nur zur Information)"
 
 #: src/ui/client/components/CartItemList.tsx
 msgid "(Preis auf Anfrage)"
@@ -79,16 +111,16 @@ msgid "(Volumenpreis)"
 msgstr "(Volumenpreis)"
 
 #: src/ui/Impressum.tsx
-msgid "[Adresse]"
-msgstr "[Adresse]"
+#~ msgid "[Adresse]"
+#~ msgstr "[Adresse]"
 
 #: src/ui/Impressum.tsx
-msgid "[Name des Fotografen / Unternehmens]"
-msgstr "[Name des Fotografen / Unternehmens]"
+#~ msgid "[Name des Fotografen / Unternehmens]"
+#~ msgstr "[Name des Fotografen / Unternehmens]"
 
 #: src/ui/Impressum.tsx
-msgid "[PLZ, Ort]"
-msgstr "[PLZ, Ort]"
+#~ msgid "[PLZ, Ort]"
+#~ msgstr "[PLZ, Ort]"
 
 #. placeholder {0}: items.length
 #: src/ui/management/ea/EaDocumentsPanel.tsx
@@ -115,6 +147,17 @@ msgstr "{0, plural, one {# Nutzer} other {# Nutzer}}"
 msgid "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 
+#. placeholder {0}: group.name
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "{0} (aktuell)"
+#~ msgstr "{0} (aktuell)"
+
+#. placeholder {0}: results.filter((result) => result.ok).length
+#. placeholder {1}: results.filter((result) => !result.ok).length
+#: src/ui/management/components/UploadDropzone.tsx
+#~ msgid "{0} Bild(er) hochgeladen, {1} fehlgeschlagen."
+#~ msgstr "{0} Bild(er) hochgeladen, {1} fehlgeschlagen."
+
 #. placeholder {0}: rows.length
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "{0} Buchungen"
@@ -131,17 +174,27 @@ msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 #~ msgid "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 #~ msgstr "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 
+#. placeholder {0}: ignored.length
+#: src/logic/useDocumentDrop.ts
+#~ msgid "{0} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
+#~ msgstr "{0} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
+
 #. placeholder {0}: file.name
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "{0} wurde hochgeladen und diesem Gut zugeordnet."
 #~ msgstr "{0} wurde hochgeladen und diesem Gut zugeordnet."
+
+#. placeholder {0}: batchBounds.min
+#. placeholder {1}: batchBounds.max
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "{0}–{1} % in 5-%-Schritten in diesem Verzeichnis"
+#~ msgstr "{0}–{1} % in 5-%-Schritten in diesem Verzeichnis"
 
 #: src/ui/ContractSignView.tsx
 msgid "{age} Jahre (geb. {birthDateLabel})"
 msgstr "{age} Jahre (geb. {birthDateLabel})"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "{assetName} · Jahr {planYear}"
 msgstr "{assetName} · Jahr {planYear}"
 
@@ -152,6 +205,10 @@ msgstr "{assetName} · Stichtag und Begründung"
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "{assetName} · Stichtag und Erlös"
 msgstr "{assetName} · Stichtag und Erlös"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
+msgstr "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "{changedShareCount} geändert"
@@ -186,16 +243,28 @@ msgid "{failureCount} Bild(er) konnten nicht hochgeladen werden."
 msgstr "{failureCount} Bild(er) konnten nicht hochgeladen werden."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "{fileName} wurde hochgeladen und diesem Gut zugeordnet."
-msgstr "{fileName} wurde hochgeladen und diesem Gut zugeordnet."
+msgid "{fileName} wurde hochgeladen und diesem Gut zugeordnet; die Belegnummer folgt mit der Abschlussvorbereitung."
+msgstr "{fileName} wurde hochgeladen und diesem Gut zugeordnet; die Belegnummer folgt mit der Abschlussvorbereitung."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "{fileName} wurde hochgeladen und diesem Gut zugeordnet."
+#~ msgstr "{fileName} wurde hochgeladen und diesem Gut zugeordnet."
 
 #: src/ui/management/ManagementStatsView.tsx
 msgid "{galleryCount} Downloads"
 msgstr "{galleryCount} Downloads"
 
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "{gallerySuccessCount} Bild(er) hochgeladen, {galleryFailureCount} fehlgeschlagen."
+msgstr "{gallerySuccessCount} Bild(er) hochgeladen, {galleryFailureCount} fehlgeschlagen."
+
 #: src/ui/management/components/UserTable.tsx
 msgid "{groupCount} Gruppen, {galleryCount} Galerien"
 msgstr "{groupCount} Gruppen, {galleryCount} Galerien"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "{groupName} (aktuell)"
+msgstr "{groupName} (aktuell)"
 
 #: src/ui/client/components/CartItemList.tsx
 msgid "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
@@ -204,6 +273,10 @@ msgstr "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTot
 #: src/ui/components/McpPermissionPicker.tsx
 msgid "{groupToolsSelected}/{groupToolsTotal} Tools"
 msgstr "{groupToolsSelected}/{groupToolsTotal} Tools"
+
+#: src/logic/useDocumentDrop.ts
+msgid "{ignoredCount} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
+msgstr "{ignoredCount} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{label} (bereits zugeordnet)"
@@ -313,6 +386,10 @@ msgstr "{quarantineCount} Dateien liegen im Quarantäne-Ordner"
 msgid "{ratedCount} von {totalGalleryPhotos} Bildern"
 msgstr "{ratedCount} von {totalGalleryPhotos} Bildern"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "{reason} Der neue Beleg (Dokument {uploadedDocumentId}) wurde bereits hochgeladen; die Buchung wurde nicht gespeichert und der bisherige Beleg bleibt erhalten."
+msgstr "{reason} Der neue Beleg (Dokument {uploadedDocumentId}) wurde bereits hochgeladen; die Buchung wurde nicht gespeichert und der bisherige Beleg bleibt erhalten."
+
 #: src/ui/components/McpIpAllowlistEditor.tsx
 msgid "{removeLabel} entfernen"
 msgstr "{removeLabel} entfernen"
@@ -342,8 +419,12 @@ msgid "{sharesEarned} Shares"
 msgstr "{sharesEarned} Shares"
 
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
-msgid "{signerName} erhält denselben persönlichen Link und hat 48 Stunden Zeit für eine erneute Unterschrift."
-msgstr "{signerName} erhält denselben persönlichen Link und hat 48 Stunden Zeit für eine erneute Unterschrift."
+#~ msgid "{signerName} erhält denselben persönlichen Link und hat 48 Stunden Zeit für eine erneute Unterschrift."
+#~ msgstr "{signerName} erhält denselben persönlichen Link und hat 48 Stunden Zeit für eine erneute Unterschrift."
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "{signerName} erhält denselben persönlichen Link, muss einen neuen Ausweis hochladen und innerhalb von 48 Stunden erneut unterschreiben. Die bisherige Unterschrift wird zurückgesetzt."
+msgstr "{signerName} erhält denselben persönlichen Link, muss einen neuen Ausweis hochladen und innerhalb von 48 Stunden erneut unterschreiben. Die bisherige Unterschrift wird zurückgesetzt."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "{splitDays} Geschäftstage · {splitNights} Geschäftsnächte"
@@ -352,6 +433,11 @@ msgstr "{splitDays} Geschäftstage · {splitNights} Geschäftsnächte"
 #: src/ui/client/components/DaisyUIRatingBridge.tsx
 msgid "{star} Stern{starSuffix} (Shortcut: {star})"
 msgstr "{star} Stern{starSuffix} (Shortcut: {star})"
+
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
+#: src/ui/client/components/GridPhotoActions.tsx
+msgid "{star} Sterne"
+msgstr "{star} Sterne"
 
 #: src/ui/management/components/UploadDropzone.tsx
 msgid "{successCount} Bild(er) hochgeladen"
@@ -481,6 +567,11 @@ msgstr "0,01 € (Erinnerungswert)"
 msgid "1 Datei liegt im Quarantäne-Ordner"
 msgstr "1 Datei liegt im Quarantäne-Ordner"
 
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
+#: src/ui/client/components/GridPhotoActions.tsx
+msgid "1 Stern"
+msgstr "1 Stern"
+
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "1,5 % pro Jahr"
@@ -505,6 +596,10 @@ msgstr "1. Typ / Grundhonorar"
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "1. Umsatzsteuervoranmeldung"
 msgstr "1. Umsatzsteuervoranmeldung"
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "1.234,56"
+msgstr "1.234,56"
 
 #: src/ui/LicenseTerms.tsx
 msgid "10. Haftung"
@@ -628,8 +723,8 @@ msgid "7. Widerrufsrecht"
 msgstr "7. Widerrufsrecht"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
-msgid "70,00"
-msgstr "70,00"
+#~ msgid "70,00"
+#~ msgstr "70,00"
 
 #: src/ui/LicenseTerms.tsx
 msgid "8. Lizenzbedingungen und Nutzungsrechte"
@@ -654,6 +749,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/components/ModalDialogShell.tsx
 #: src/ui/components/UIProvider.tsx
 #: src/ui/components/WysiwygEditor.tsx
+#: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/components/EditableTableRow.tsx
 #: src/ui/management/components/EmailComposerModal.tsx
 #: src/ui/management/components/GalleryMetadataDefaultsModal.tsx
@@ -661,8 +757,6 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 #: src/ui/management/components/UserPermissionsModal.tsx
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
-#: src/ui/management/ea/EaAssetDisposeDialog.tsx
-#: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
@@ -670,7 +764,6 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
@@ -678,6 +771,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementTrashView.tsx
 #: src/ui/McpAccessView.tsx
+#: src/ui/OrgInviteView.tsx
 msgid "Abbrechen"
 msgstr "Abbrechen"
 
@@ -691,6 +785,7 @@ msgstr "Abbuchung von deinem Konto per Mandat."
 
 #: src/logic/useActionDrafts.ts
 #: src/ui/components/WorkflowEventHistory.tsx
+#: src/ui/management/ManagementActionDraftsView.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Abgebrochen"
 msgstr "Abgebrochen"
@@ -770,6 +865,10 @@ msgstr "Abschließen"
 msgid "Abschluss"
 msgstr "Abschluss"
 
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Abschlussvorbereitung ausstehend"
+msgstr "Abschlussvorbereitung ausstehend"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Abschreibung"
 msgstr "Abschreibung"
@@ -840,12 +939,12 @@ msgid "Administrator"
 msgstr "Administrator"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "AfA {name} {planYear} ist bereits gebucht."
-msgstr "AfA {name} {planYear} ist bereits gebucht."
+#~ msgid "AfA {name} {planYear} ist bereits gebucht."
+#~ msgstr "AfA {name} {planYear} ist bereits gebucht."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "AfA {name} {planYear} wurde gebucht ({receipt})."
-msgstr "AfA {name} {planYear} wurde gebucht ({receipt})."
+#~ msgid "AfA {name} {planYear} wurde gebucht ({receipt})."
+#~ msgstr "AfA {name} {planYear} wurde gebucht ({receipt})."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "AfA {year}"
@@ -860,8 +959,8 @@ msgstr "AfA {year}"
 #~ msgstr "AfA {year} neu"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "AfA buchen"
-msgstr "AfA buchen"
+#~ msgid "AfA buchen"
+#~ msgstr "AfA buchen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "AfA-Ausgabe {name} {planYear} wurde mit Beleg {receipt} gebucht."
@@ -882,6 +981,7 @@ msgid "AfA-Satz pro Jahr"
 msgstr "AfA-Satz pro Jahr"
 
 #: src/ui/components/Sidebar.tsx
+#: src/ui/ContractSignView.tsx
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
@@ -1031,9 +1131,27 @@ msgstr "Aktiv: {strategyModeLabel} ({strategySourceLabel})"
 msgid "Aktivieren"
 msgstr "Aktivieren"
 
+#. placeholder {0}: result.scopeText
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Aktuell angezeigt: {0}. Der Beleg ist in dieser Ansicht nicht sichtbar."
+#~ msgstr "Aktuell angezeigt: {0}. Der Beleg ist in dieser Ansicht nicht sichtbar."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Aktuell angezeigt: {resultScopeText}. Der Beleg ist in dieser Ansicht nicht sichtbar."
+msgstr "Aktuell angezeigt: {resultScopeText}. Der Beleg ist in dieser Ansicht nicht sichtbar."
+
 #: src/ui/client/ClientDashboard.tsx
 msgid "Aktuell sind keine privaten Galerien für dich freigeschaltet."
 msgstr "Aktuell sind keine privaten Galerien für dich freigeschaltet."
+
+#. placeholder {0}: currentGroup.name
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Aktuelle Gruppe: {0}"
+#~ msgstr "Aktuelle Gruppe: {0}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Aktuelle Gruppe: {currentGroupName}"
+msgstr "Aktuelle Gruppe: {currentGroupName}"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Aktuelle Ziel-Galerie"
@@ -1072,9 +1190,13 @@ msgstr "Alle"
 #~ msgid "Alle Anlagen"
 #~ msgstr "Alle Anlagen"
 
+#: src/ui/client/components/CartItemList.tsx
+msgid "Alle Artikel sind Angebotsanfragen. Der gesamte Warenkorb wird als unverbindliche Angebotsanfrage an den Fotografen übermittelt – es wird keine Zahlung abgebucht."
+msgstr "Alle Artikel sind Angebotsanfragen. Der gesamte Warenkorb wird als unverbindliche Angebotsanfrage an den Fotografen übermittelt – es wird keine Zahlung abgebucht."
+
 #: src/ui/Impressum.tsx
-msgid "Alle auf dieser Website veröffentlichten Bilder, Grafiken, Texte und sonstigen Werke unterliegen dem Urheberrecht des jeweiligen Fotografen bzw. Medieninhabers. Jede Verwendung, Vervielfältigung oder Weitergabe – auch auszugsweise – bedarf der vorherigen schriftlichen Zustimmung des Rechteinhabers."
-msgstr "Alle auf dieser Website veröffentlichten Bilder, Grafiken, Texte und sonstigen Werke unterliegen dem Urheberrecht des jeweiligen Fotografen bzw. Medieninhabers. Jede Verwendung, Vervielfältigung oder Weitergabe – auch auszugsweise – bedarf der vorherigen schriftlichen Zustimmung des Rechteinhabers."
+#~ msgid "Alle auf dieser Website veröffentlichten Bilder, Grafiken, Texte und sonstigen Werke unterliegen dem Urheberrecht des jeweiligen Fotografen bzw. Medieninhabers. Jede Verwendung, Vervielfältigung oder Weitergabe – auch auszugsweise – bedarf der vorherigen schriftlichen Zustimmung des Rechteinhabers."
+#~ msgstr "Alle auf dieser Website veröffentlichten Bilder, Grafiken, Texte und sonstigen Werke unterliegen dem Urheberrecht des jeweiligen Fotografen bzw. Medieninhabers. Jede Verwendung, Vervielfältigung oder Weitergabe – auch auszugsweise – bedarf der vorherigen schriftlichen Zustimmung des Rechteinhabers."
 
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Alle Auflösungen"
@@ -1100,6 +1222,10 @@ msgstr "Alle Berechtigungen in {groupLabel}"
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Alle Bilder einer Bestellung werden zum Einheitspreis der erreichten Staffel abgerechnet (retroaktiv)."
 msgstr "Alle Bilder einer Bestellung werden zum Einheitspreis der erreichten Staffel abgerechnet (retroaktiv)."
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Alle Bilder gespeichert."
+msgstr "Alle Bilder gespeichert."
 
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Alle einklappen"
@@ -1157,6 +1283,14 @@ msgstr "Alle Organisationen / Eigene"
 msgid "Alle Projekte"
 msgstr "Alle Projekte"
 
+#: src/ui/components/IptcMetadataEditor.tsx
+msgid "Alle Schlagwörter löschen"
+msgstr "Alle Schlagwörter löschen"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Alle speichern"
+msgstr "Alle speichern"
+
 #. placeholder {0}: reference.business_year
 #: src/ui/management/eur/EurReferencePanel.tsx
 #~ msgid "Alle Werte gelten für das Wirtschaftsjahr {0} und sind serverseitig gepinnt."
@@ -1179,6 +1313,10 @@ msgstr "Alles als ZIP herunterladen"
 msgid "Allgemeine Anmerkungen zum Angebot"
 msgstr "Allgemeine Anmerkungen zum Angebot"
 
+#: src/ui/client/ClientCartView.tsx
+msgid "Allgemeine Geschäftsbedingungen und Lizenzvereinbarungen"
+msgstr "Allgemeine Geschäftsbedingungen und Lizenzvereinbarungen"
+
 #: src/ui/management/ManagementContractView.tsx
 msgid "Allgemeine Vertragsbedingungen"
 msgstr "Allgemeine Vertragsbedingungen"
@@ -1195,13 +1333,17 @@ msgstr "Als ausgeführt markieren"
 msgid "Als ausgeführt markieren?"
 msgstr "Als ausgeführt markieren?"
 
-#: src/ui/management/ea/EaInvoiceDialog.tsx
-#~ msgid "Als bezahlt markieren"
-#~ msgstr "Als bezahlt markieren"
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Als bezahlt markieren"
+msgstr "Als bezahlt markieren"
 
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Als Bezahlt markieren"
 msgstr "Als Bezahlt markieren"
+
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Als bezahlt markieren?"
+msgstr "Als bezahlt markieren?"
 
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Als Entwurf speichern"
@@ -1247,6 +1389,18 @@ msgstr "Altersnachweis ausstehend"
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
 msgid "Altersnachweis unrichtig"
 msgstr "Altersnachweis unrichtig"
+
+#: src/ui/management/components/EmailComposerModal.tsx
+msgid "An {notifiedCount} Abonnent:innen der Galerie ‚{galleryName}‘ senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
+msgstr "An {notifiedCount} Abonnent:innen der Galerie ‚{galleryName}‘ senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
+
+#: src/ui/management/components/EmailComposerModal.tsx
+msgid "An {notifiedCount} Abonnent:innen senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
+msgstr "An {notifiedCount} Abonnent:innen senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
+
+#: src/ui/management/components/EmailComposerModal.tsx
+msgid "An alle Abonnent:innen dieser Galerie senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
+msgstr "An alle Abonnent:innen dieser Galerie senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -1342,6 +1496,7 @@ msgid "Angebot hier ablegen"
 msgstr "Angebot hier ablegen"
 
 #: src/ui/management/components/invoice/InvoiceDragDropZone.tsx
+#: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Angebot importieren (.pdf)"
 msgstr "Angebot importieren (.pdf)"
 
@@ -1361,6 +1516,10 @@ msgstr "Angebot per E-Mail gesendet!"
 msgid "Angebot zum Warenkorb hinzugefügt"
 msgstr "Angebot zum Warenkorb hinzugefügt"
 
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Angebots-PDF auswählen"
+msgstr "Angebots-PDF auswählen"
+
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Angebotsanfrage"
 msgstr "Angebotsanfrage"
@@ -1376,6 +1535,10 @@ msgstr "Angebotsdetails"
 #: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "Angebotstext (Einleitung)"
 msgstr "Angebotstext (Einleitung)"
+
+#: src/ui/management/ea/EaHoursPanel.tsx
+msgid "Angezeigter Monat"
+msgstr "Angezeigter Monat"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Anhängen"
@@ -1523,9 +1686,7 @@ msgstr "Ansehen"
 #~ msgid "Ansicht"
 #~ msgstr "Ansicht"
 
-#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
-#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Anteil"
 msgstr "Anteil"
 
@@ -1533,10 +1694,19 @@ msgstr "Anteil"
 #~ msgid "Anteil (%)"
 #~ msgstr "Anteil (%)"
 
+#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+msgid "Anteil an den Einnahmen"
+msgstr "Anteil an den Einnahmen"
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "Anteil an der Summe"
+msgstr "Anteil an der Summe"
+
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Anteil bitte im eigenen Feld pflegen"
 msgstr "Anteil bitte im eigenen Feld pflegen"
 
+#: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anteil folgt der Anlagegruppe"
 msgstr "Anteil folgt der Anlagegruppe"
@@ -1698,6 +1868,10 @@ msgstr "Auf Anlagegüter aufteilen: {name}"
 #: src/logic/contractIdentityUpload.ts
 msgid "Auf dem Ausweis wurde kein gültiges Geburtsdatum erkannt."
 msgstr "Auf dem Ausweis wurde kein gültiges Geburtsdatum erkannt."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Auf dem Handy kannst du den Ausweis fotografieren oder eine Datei wählen. Fotografiere ihn vollständig, gerade und ohne Schatten oder Blendung – am besten vor hellem Hintergrund."
+msgstr "Auf dem Handy kannst du den Ausweis fotografieren oder eine Datei wählen. Fotografiere ihn vollständig, gerade und ohne Schatten oder Blendung – am besten vor hellem Hintergrund."
 
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Auf Standard zurücksetzen"
@@ -1863,6 +2037,10 @@ msgstr "ausgeschieden am {disposedOn}"
 msgid "ausgeschieden am {disposedOn} · Erlös {proceedsText}"
 msgstr "ausgeschieden am {disposedOn} · Erlös {proceedsText}"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ausgeschiedene Güter erhalten keine Belege."
+msgstr "Ausgeschiedene Güter erhalten keine Belege."
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Ausgewählt: {selectedFileName}"
 #~ msgstr "Ausgewählt: {selectedFileName}"
@@ -1882,6 +2060,10 @@ msgstr "Ausscheiden bestätigen"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ausscheidung zurücknehmen"
 msgstr "Ausscheidung zurücknehmen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ausscheidung zurücknehmen?"
+msgstr "Ausscheidung zurücknehmen?"
 
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "Ausscheidungsdatum (Stichtag)"
@@ -1951,6 +2133,10 @@ msgstr "Ausweis"
 msgid "Ausweis ansehen"
 msgstr "Ausweis ansehen"
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Ausweis ersetzen"
+msgstr "Ausweis ersetzen"
+
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
 msgid "Ausweis für ungültig erklären"
 msgstr "Ausweis für ungültig erklären"
@@ -1979,6 +2165,10 @@ msgstr "Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Ausweisdokument aus Kunden-/Modellprofil übernehmen"
 msgstr "Ausweisdokument aus Kunden-/Modellprofil übernehmen"
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Ausweisdokument ersetzen"
+msgstr "Ausweisdokument ersetzen"
 
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Ausweisdokument geprüft."
@@ -2172,6 +2362,14 @@ msgstr "Bedeutung"
 msgid "Begründung"
 msgstr "Begründung"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Begründung verwerfen?"
+msgstr "Begründung verwerfen?"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Bei 0 % ist die Gruppe rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
+msgstr "Bei 0 % ist die Gruppe rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
+
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "Bei Betriebsvermögen bucht das Portal den Erlös auf 9060 „Verkauf Anlagegüter\" und den Restbuchwert auf 9210 „Restbuchwert verkaufter Anlagegüter\"."
 msgstr "Bei Betriebsvermögen bucht das Portal den Erlös auf 9060 „Verkauf Anlagegüter\" und den Restbuchwert auf 9210 „Restbuchwert verkaufter Anlagegüter\"."
@@ -2256,6 +2454,16 @@ msgstr "Beleg"
 msgid "Beleg — · nicht zugeordnet"
 msgstr "Beleg — · nicht zugeordnet"
 
+#. placeholder {0}: result.fileName
+#. placeholder {1}: result.monthLabel
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Beleg „{0}“ wurde für {1} gespeichert."
+#~ msgstr "Beleg „{0}“ wurde für {1} gespeichert."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Beleg „{resultFileName}“ wurde für {resultMonthLabel} gespeichert."
+msgstr "Beleg „{resultFileName}“ wurde für {resultMonthLabel} gespeichert."
+
 #. placeholder {0}: receiptNo !== null && receiptNo !== '' ? receiptNo : current.original_name
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Beleg {0}"
@@ -2323,6 +2531,11 @@ msgid "Beleg der Nutzungseinlage"
 msgstr "Beleg der Nutzungseinlage"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+msgid "Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung"
+msgstr "Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
 #~ msgstr "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
 
@@ -2356,6 +2569,10 @@ msgstr "Beleg einer Gruppe zuordnen"
 #~ msgstr "Beleg entfernen?"
 
 #: src/ui/management/ManagementEaView.tsx
+msgid "Beleg für die Gesamtansicht auswählen"
+msgstr "Beleg für die Gesamtansicht auswählen"
+
+#: src/ui/management/ManagementEaView.tsx
 msgid "Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht."
 msgstr "Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht."
 
@@ -2364,6 +2581,7 @@ msgid "Beleg hier ablegen — wird hochgeladen und diesem Gut zugeordnet."
 msgstr "Beleg hier ablegen — wird hochgeladen und diesem Gut zugeordnet."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Beleg hochladen"
 msgstr "Beleg hochladen"
 
@@ -2471,6 +2689,10 @@ msgstr "Belege werden geladen …"
 msgid "Belegnummer"
 msgstr "Belegnummer"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Belegnummer darf höchstens 64 Zeichen lang sein"
+msgstr "Belegnummer darf höchstens 64 Zeichen lang sein"
+
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Belegnummer im Beleg: {externalReceiptNo}"
 msgstr "Belegnummer im Beleg: {externalReceiptNo}"
@@ -2574,9 +2796,25 @@ msgstr "Bereits ausgeführt"
 #~ msgid "Bereits freigegeben"
 #~ msgstr "Bereits freigegeben"
 
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Bereits für ungültig erklärt"
+msgstr "Bereits für ungültig erklärt"
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Bereits gebuchte Teilrückzahlungen werden vom Server gegen die Rechnungssumme geprüft — er lehnt Überziehungen ab."
+msgstr "Bereits gebuchte Teilrückzahlungen werden vom Server gegen die Rechnungssumme geprüft — er lehnt Überziehungen ab."
+
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "Bereits im Warenkorb — der Preis wird basierend auf der Gesamtanzahl berechnet."
 msgstr "Bereits im Warenkorb — der Preis wird basierend auf der Gesamtanzahl berechnet."
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Bereits korrigiert"
+msgstr "Bereits korrigiert"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "bereits signiert"
+msgstr "bereits signiert"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "bereits signiert – bleibt unverändert"
@@ -2659,6 +2897,10 @@ msgstr "Beschreibung"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Beschreibung darf höchstens 190 Zeichen lang sein"
 msgstr "Beschreibung darf höchstens 190 Zeichen lang sein"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Beschreibung für {fileLabel}"
+msgstr "Beschreibung für {fileLabel}"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Beschreibung und Betrag"
@@ -2878,7 +3120,6 @@ msgstr "Betriebliche Nutzung"
 #~ msgid "Betriebliche Zeit (Minuten)"
 #~ msgstr "Betriebliche Zeit (Minuten)"
 
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Betrieblicher Anteil"
 msgstr "Betrieblicher Anteil"
@@ -2900,7 +3141,6 @@ msgstr "Betriebsanteil"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Betriebsanteil (%)"
 msgstr "Betriebsanteil (%)"
 
@@ -2920,6 +3160,10 @@ msgstr "Betriebsanteil ändern"
 msgid "Betriebsanteil Ausgabe (%)"
 msgstr "Betriebsanteil Ausgabe (%)"
 
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Betriebsanteil der Gruppe ändern?"
+msgstr "Betriebsanteil der Gruppe ändern?"
+
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betriebsanteil Einnahme (%)"
 msgstr "Betriebsanteil Einnahme (%)"
@@ -2936,8 +3180,11 @@ msgstr "Betriebsanteil für {assetName}"
 msgid "Betriebsanteil für {count} Anlagen setzen?"
 msgstr "Betriebsanteil für {count} Anlagen setzen?"
 
-#: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Betriebsanteil in 5-%-Schritten von {shareMin} bis {shareMax} angeben"
+msgstr "Betriebsanteil in 5-%-Schritten von {shareMin} bis {shareMax} angeben"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
@@ -2945,7 +3192,6 @@ msgstr "Betriebsanteil für {count} Anlagen setzen?"
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 msgstr "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 
@@ -2982,6 +3228,11 @@ msgstr "Betroffene Monate"
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Bewegliches Wirtschaftsgut"
 msgstr "Bewegliches Wirtschaftsgut"
+
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
+#: src/ui/client/components/GridPhotoActions.tsx
+msgid "Bewertung für {photoLabel}"
+msgstr "Bewertung für {photoLabel}"
 
 #: src/ui/client/SelectionView.tsx
 msgid "Bewertung konnte nicht gespeichert werden."
@@ -3053,6 +3304,10 @@ msgstr "Bild {photoIdShort}"
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Bild auswählen: Bildauswahl/übertr. → Bild markieren → MENU → Übertrag. → OK. Oder FTP-Übertragungseinstellungen → Autom. Übertragung → Aktivieren, dann geht jedes Bild direkt nach der Aufnahme raus."
 msgstr "Bild auswählen: Bildauswahl/übertr. → Bild markieren → MENU → Übertrag. → OK. Oder FTP-Übertragungseinstellungen → Autom. Übertragung → Aktivieren, dann geht jedes Bild direkt nach der Aufnahme raus."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Bild in voller Größe öffnen"
+msgstr "Bild in voller Größe öffnen"
 
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "Bild ist bereits im Warenkorb."
@@ -3252,6 +3507,14 @@ msgstr "Bitte ein gültiges Geburtsdatum im Format TT.MM.JJJJ eingeben."
 #~ msgid "Bitte ein gültiges Rechnungsdatum wählen"
 #~ msgstr "Bitte ein gültiges Rechnungsdatum wählen"
 
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Bitte ein gültiges Rückzahlungsdatum angeben"
+msgstr "Bitte ein gültiges Rückzahlungsdatum angeben"
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Bitte ein gültiges Rückzahlungsdatum angeben (JJJJ-MM-TT)"
+msgstr "Bitte ein gültiges Rückzahlungsdatum angeben (JJJJ-MM-TT)"
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte ein im Katalog definiertes Transportmittel wählen."
 msgstr "Bitte ein im Katalog definiertes Transportmittel wählen."
@@ -3398,6 +3661,10 @@ msgid "Bitte einen Betrag größer als null angeben"
 msgstr "Bitte einen Betrag größer als null angeben"
 
 #: src/logic/eaPaymentBalancesApi.ts
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+#: src/ui/management/ea/EaVatPanel.tsx
+#: src/ui/management/ManagementPayoutsView.tsx
 msgid "Bitte einen Betrag in Euro angeben, z. B. 1.234,56."
 msgstr "Bitte einen Betrag in Euro angeben, z. B. 1.234,56."
 
@@ -3417,7 +3684,6 @@ msgstr "Bitte einen Grund für die Korrektur angeben"
 msgid "Bitte einen Gruppennamen angeben"
 msgstr "Bitte einen Gruppennamen angeben"
 
-#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Bitte einen gültigen Betrag angeben"
 msgstr "Bitte einen gültigen Betrag angeben"
@@ -3427,13 +3693,17 @@ msgid "Bitte einen gültigen Betrag eingeben"
 msgstr "Bitte einen gültigen Betrag eingeben"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
-#: src/ui/management/ManagementPayoutsView.tsx
 msgid "Bitte einen gültigen Betrag eingeben."
 msgstr "Bitte einen gültigen Betrag eingeben."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
-msgid "Bitte einen gültigen Betrag in Euro angeben"
-msgstr "Bitte einen gültigen Betrag in Euro angeben"
+#~ msgid "Bitte einen gültigen Betrag in Euro angeben"
+#~ msgstr "Bitte einen gültigen Betrag in Euro angeben"
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56."
+msgstr "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50."
@@ -3452,8 +3722,12 @@ msgstr "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je 
 #~ msgstr "Bitte einen gültigen Rechnungsbetrag über null angeben"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
-msgid "Bitte einen gültigen Rückzahlungsbetrag über null angeben"
-msgstr "Bitte einen gültigen Rückzahlungsbetrag über null angeben"
+#~ msgid "Bitte einen gültigen Rückzahlungsbetrag über null angeben"
+#~ msgstr "Bitte einen gültigen Rückzahlungsbetrag über null angeben"
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Bitte einen gültigen Rückzahlungsbetrag über null angeben, z. B. 1.234,56."
+msgstr "Bitte einen gültigen Rückzahlungsbetrag über null angeben, z. B. 1.234,56."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte einen Lieferanten angeben."
@@ -3470,6 +3744,10 @@ msgstr "Bitte einen positiven Betrag angeben"
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte einen positiven Betrag angeben."
 msgstr "Bitte einen positiven Betrag angeben."
+
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+msgid "Bitte einen Prozentsatz in deutscher Schreibweise angeben, z. B. 12,50."
+msgstr "Bitte einen Prozentsatz in deutscher Schreibweise angeben, z. B. 12,50."
 
 #: src/logic/useCoupon.ts
 msgid "Bitte einen Rabattcode eingeben."
@@ -3527,16 +3805,34 @@ msgstr "Bitte gib einen Namen für den Zugang ein."
 msgid "Bitte hinterlege deine Firmendaten in den"
 msgstr "Bitte hinterlege deine Firmendaten in den"
 
-#: src/logic/useInvoiceDragDrop.ts
+#: src/ui/management/ManagementContractView.tsx
+msgid "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest."
+msgstr "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest."
+
+#: src/ui/client/ClientCartView.tsx
+msgid "Bitte korrigiere die folgenden Angaben:"
+msgstr "Bitte korrigiere die folgenden Angaben:"
+
+#: src/logic/usePdfExtraction.ts
 #: src/logic/useProjectPdfDrop.ts
+#: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "Bitte lade eine gültige PDF-Datei hoch."
 msgstr "Bitte lade eine gültige PDF-Datei hoch."
 
-#: src/logic/contractIdentityUpload.ts
+#: src/ui/management/components/CustomerModal.tsx
 msgid "Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist."
 msgstr "Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist."
 
+#: src/logic/contractIdentityUpload.ts
+msgid "Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist. Bei einem Foto hilft oft eine kleinere Bilddatei oder ein PDF."
+msgstr "Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist. Bei einem Foto hilft oft eine kleinere Bilddatei oder ein PDF."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Bitte laden Sie eine CSV-Datei hoch."
+msgstr "Bitte laden Sie eine CSV-Datei hoch."
+
 #: src/logic/useDocumentDrop.ts
+#: src/ui/management/components/UploadDropzone.tsx
 msgid "Bitte laden Sie eine gültige Datei hoch."
 msgstr "Bitte laden Sie eine gültige Datei hoch."
 
@@ -3552,7 +3848,7 @@ msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
 #: src/logic/useEaDocumentIntake.ts
 #: src/logic/useEaFullPageDrop.ts
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaEntriesPanel.tsx
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaReceiptPicker.tsx
 #: src/ui/management/ea/EaUploadDropZone.tsx
@@ -3563,6 +3859,14 @@ msgstr "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Bitte laden Sie eine PDF-Datei hoch."
 msgstr "Bitte laden Sie eine PDF-Datei hoch."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Bitte legen Sie nur eine Datei ab."
+msgstr "Bitte legen Sie nur eine Datei ab."
+
+#: src/ui/ContractSignView.tsx
+msgid "Bitte lies diese Texte, bevor du unterschreibst:"
+msgstr "Bitte lies diese Texte, bevor du unterschreibst:"
 
 #: src/ui/McpAccessView.tsx
 msgid "Bitte melde dich an, um Zugänge zu verwalten."
@@ -3670,6 +3974,14 @@ msgstr "Buchung gespeichert"
 msgid "Buchung gespeichert · {nutzungseinlageBelegNo}"
 msgstr "Buchung gespeichert · {nutzungseinlageBelegNo}"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Buchung gespeichert · {nutzungseinlageBelegNo} · aktuell rein privat – keine neue Buchung"
+msgstr "Buchung gespeichert · {nutzungseinlageBelegNo} · aktuell rein privat – keine neue Buchung"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Buchung gespeichert · aktuell rein privat – keine neue Buchung"
+msgstr "Buchung gespeichert · aktuell rein privat – keine neue Buchung"
+
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Buchung löschen"
 msgstr "Buchung löschen"
@@ -3705,8 +4017,8 @@ msgid "Buchungsdaten"
 msgstr "Buchungsdaten"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
-msgid "Buchungsdatum"
-msgstr "Buchungsdatum"
+#~ msgid "Buchungsdatum"
+#~ msgstr "Buchungsdatum"
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Bundesland"
@@ -3880,8 +4192,12 @@ msgid "Das Anlagegut konnte nicht zugeordnet werden."
 msgstr "Das Anlagegut konnte nicht zugeordnet werden."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut."
-msgstr "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut."
+#~ msgid "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut."
+#~ msgstr "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Falls sie hochgeladen wurde, finden Sie sie über „Beleg anhängen\" an der neuen Karte."
+msgstr "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Falls sie hochgeladen wurde, finden Sie sie über „Beleg anhängen\" an der neuen Karte."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #~ msgid "Das Anlagegut wurde angelegt, erhielt aber keine Belegnummer. Bitte laden Sie die Datei später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut."
@@ -3900,8 +4216,16 @@ msgstr "Das Anlagegut wurde angelegt. Den Beleg der Nutzungseinlage erzeugt das 
 #~ msgstr "Das Anlagegut wurde angelegt. Den Eigenbeleg erzeugt das System im Hintergrund automatisch."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "Das Anlagegut wurde angelegt. Die Belegnummer folgt mit der Abschlussvorbereitung; die Datei wurde nicht zugeordnet. Bitte laden Sie sie später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut."
-msgstr "Das Anlagegut wurde angelegt. Die Belegnummer folgt mit der Abschlussvorbereitung; die Datei wurde nicht zugeordnet. Bitte laden Sie sie später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut."
+#~ msgid "Das Anlagegut wurde angelegt. Die Belegnummer folgt mit der Abschlussvorbereitung; die Datei wurde nicht zugeordnet. Bitte laden Sie sie später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut."
+#~ msgstr "Das Anlagegut wurde angelegt. Die Belegnummer folgt mit der Abschlussvorbereitung; die Datei wurde nicht zugeordnet. Bitte laden Sie sie später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Das Anlagegut wurde angelegt. Die Datei wurde hochgeladen, konnte aber nicht zugeordnet werden. Sie finden sie über „Beleg anhängen\" an der neuen Karte."
+msgstr "Das Anlagegut wurde angelegt. Die Datei wurde hochgeladen, konnte aber nicht zugeordnet werden. Sie finden sie über „Beleg anhängen\" an der neuen Karte."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Das Anlagegut wurde angelegt. Rein privat – keine Buchung."
+msgstr "Das Anlagegut wurde angelegt. Rein privat – keine Buchung."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Das Anlagegut wurde aus der Gruppe gelöst und wird einzeln abgerechnet."
@@ -3936,9 +4260,32 @@ msgstr "Das Ausweisdokument konnte nicht geprüft werden."
 msgid "Das Ausweisdokument konnte nicht heruntergeladen werden."
 msgstr "Das Ausweisdokument konnte nicht heruntergeladen werden."
 
+#. placeholder {0}: pendingIdentityFile.name
+#: src/ui/management/components/CustomerModal.tsx
+#~ msgid "Das bisherige Ausweisdokument wird durch <0>{0}</0> ersetzt und geht dabei verloren."
+#~ msgstr "Das bisherige Ausweisdokument wird durch <0>{0}</0> ersetzt und geht dabei verloren."
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Das bisherige Ausweisdokument wird durch <0>{pendingIdentityFilename}</0> ersetzt und geht dabei verloren."
+msgstr "Das bisherige Ausweisdokument wird durch <0>{pendingIdentityFilename}</0> ersetzt und geht dabei verloren."
+
+#. placeholder {0}: MONTHS[crossMonthPeriod.month - 1]
+#. placeholder {1}: crossMonthPeriod.year
+#: src/ui/management/ea/EaHoursPanel.tsx
+#~ msgid "Das Datum liegt im Monat {0} {1} und wird dort gespeichert. Nach dem Speichern zeigt die Liste diesen Monat."
+#~ msgstr "Das Datum liegt im Monat {0} {1} und wird dort gespeichert. Nach dem Speichern zeigt die Liste diesen Monat."
+
+#: src/ui/management/ea/EaHoursPanel.tsx
+msgid "Das Datum liegt im Monat {crossMonthName} {crossMonthYear} und wird dort gespeichert. Nach dem Speichern zeigt die Liste diesen Monat."
+msgstr "Das Datum liegt im Monat {crossMonthName} {crossMonthYear} und wird dort gespeichert. Nach dem Speichern zeigt die Liste diesen Monat."
+
 #: src/logic/contractIdentityUpload.ts
-msgid "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
-msgstr "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
+msgid "Das Dokument konnte nicht gelesen werden. Bitte fotografieren Sie es näher, schärfer und ohne Blendung oder laden Sie ein PDF hoch."
+msgstr "Das Dokument konnte nicht gelesen werden. Bitte fotografieren Sie es näher, schärfer und ohne Blendung oder laden Sie ein PDF hoch."
+
+#: src/logic/contractIdentityUpload.ts
+#~ msgid "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
+#~ msgstr "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
 
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Das Dokument wird verschlüsselt gespeichert und im Sign-Flow nur nach erneuter Prüfung gegen den Namen des Unterzeichners übernommen."
@@ -3972,6 +4319,10 @@ msgstr "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der 
 msgid "Das ist der erste Weg. Das Stammzertifikat ist der Fallback, falls die Kamera mit dieser Einstellung keine Verbindung aufnimmt."
 msgstr "Das ist der erste Weg. Das Stammzertifikat ist der Fallback, falls die Kamera mit dieser Einstellung keine Verbindung aufnimmt."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird."
+msgstr "Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird."
+
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Das Jahr {year} ist angelegt ({count} Monate)."
 #~ msgstr "Das Jahr {year} ist angelegt ({count} Monate)."
@@ -3984,9 +4335,17 @@ msgstr "Das Jahr {year} konnte nicht übernommen werden. Bitte erneut versuchen.
 #~ msgid "Das Jahr konnte nicht angelegt werden. Versuchen Sie es erneut."
 #~ msgstr "Das Jahr konnte nicht angelegt werden. Versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+msgid "Das Jahres-ZIP wird vorbereitet …"
+msgstr "Das Jahres-ZIP wird vorbereitet …"
+
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Das Kamera-Passwort konnte nicht geändert werden."
 msgstr "Das Kamera-Passwort konnte nicht geändert werden."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Das Kaufdatum des Guts ist ungültig; die Datei wurde nicht hochgeladen."
+msgstr "Das Kaufdatum des Guts ist ungültig; die Datei wurde nicht hochgeladen."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Das Konto steht noch auf „pending\""
@@ -4012,6 +4371,14 @@ msgstr "Das PDF der internen Ausgabe konnte nicht heruntergeladen werden."
 msgid "Das Preset \"{name}\" wirklich löschen? Galerien mit diesem Preset fallen auf den Brand-Standard zurück."
 msgstr "Das Preset \"{name}\" wirklich löschen? Galerien mit diesem Preset fallen auf den Brand-Standard zurück."
 
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Das Rückzahlungsdatum darf nicht in der Zukunft liegen."
+msgstr "Das Rückzahlungsdatum darf nicht in der Zukunft liegen."
+
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+msgid "Das signierte Jahres-PDF steht nur bereit, wenn eine signierte Fassung vorliegt; sonst meldet der Server einen Fehler."
+msgstr "Das signierte Jahres-PDF steht nur bereit, wenn eine signierte Fassung vorliegt; sonst meldet der Server einen Fehler."
+
 #: src/ui/management/ea/EaHoursPanel.tsx
 msgid "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
 msgstr "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
@@ -4025,12 +4392,16 @@ msgid "Das Tagesgeld ist auf 5 Geschäftstage begrenzt."
 msgstr "Das Tagesgeld ist auf 5 Geschäftstage begrenzt."
 
 #: src/ui/ContractSignView.tsx
-msgid "Das unterschriebene Vertragsdokument wird dir nach Vertragsschluss per E-Mail zugesendet."
-msgstr "Das unterschriebene Vertragsdokument wird dir nach Vertragsschluss per E-Mail zugesendet."
+#~ msgid "Das unterschriebene Vertragsdokument wird dir nach Vertragsschluss per E-Mail zugesendet."
+#~ msgstr "Das unterschriebene Vertragsdokument wird dir nach Vertragsschluss per E-Mail zugesendet."
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Das Verzeichnis konnte nicht als PDF heruntergeladen werden."
 msgstr "Das Verzeichnis konnte nicht als PDF heruntergeladen werden."
+
+#: src/ui/Impressum.tsx
+msgid "Das vollständige Impressum wird vom Betreiber dieses Portals bereitgestellt."
+msgstr "Das vollständige Impressum wird vom Betreiber dieses Portals bereitgestellt."
 
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Das Widerrufsrecht erlischt bei Verträgen über die Lieferung digitaler Inhalte, wenn die Ausführung des Vertrages mit Ihrer ausdrücklichen Zustimmung begonnen hat, bevor die Widerrufsfrist abgelaufen ist, und wenn Sie zur Kenntnis genommen haben, dass Sie durch die Zustimmung Ihr Widerrufsrecht verlieren."
@@ -4043,6 +4414,11 @@ msgstr "Das Zertifikat des Servers ist selbstsigniert, die Kamera kann seine Ver
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Das Zertifikat konnte nicht heruntergeladen werden."
 msgstr "Das Zertifikat konnte nicht heruntergeladen werden."
+
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
+msgid "Das ZIP-Archiv konnte nicht heruntergeladen werden."
+msgstr "Das ZIP-Archiv konnte nicht heruntergeladen werden."
 
 #: src/ui/components/GalleryHeader.tsx
 #: src/ui/components/Sidebar.tsx
@@ -4060,6 +4436,15 @@ msgstr "Datei"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Datei auswählen"
 msgstr "Datei auswählen"
+
+#. placeholder {0}: formatFileSizeMb(file.size)
+#: src/ui/ContractIdentityUpload.tsx
+#~ msgid "Datei bereit zur Prüfung ({0}, höchstens 10 MB)."
+#~ msgstr "Datei bereit zur Prüfung ({0}, höchstens 10 MB)."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Datei bereit zur Prüfung ({fileSizeLabel}, höchstens 10 MB)."
+msgstr "Datei bereit zur Prüfung ({fileSizeLabel}, höchstens 10 MB)."
 
 #: src/ui/management/ea/EaFullPageDropOverlay.tsx
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
@@ -4100,6 +4485,11 @@ msgstr "Daten konnten nicht geladen werden."
 msgid "Datenbank Version:"
 msgstr "Datenbank Version:"
 
+#: src/ui/components/Sidebar.tsx
+msgid "Datenschutz"
+msgstr "Datenschutz"
+
+#: src/ui/ContractSignView.tsx
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
@@ -4289,6 +4679,10 @@ msgstr "Deine neuesten Uploads & Galerien"
 msgid "Deine Rolle"
 msgstr "Deine Rolle"
 
+#: src/ui/ContractSignView.tsx
+msgid "Deine Unterschrift ist gespeichert."
+msgstr "Deine Unterschrift ist gespeichert."
+
 #: src/ui/client/ClientNotificationsView.tsx
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Delivery"
@@ -4359,8 +4753,8 @@ msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und 
 #~ msgstr "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage und bleibt bestehen. Die Bestätigung bucht den gekappten betrieblichen Anteil am 31.12. als AfA-Ausgabe."
-msgstr "Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage und bleibt bestehen. Die Bestätigung bucht den gekappten betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+#~ msgid "Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage und bleibt bestehen. Die Bestätigung bucht den gekappten betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+#~ msgstr "Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage und bleibt bestehen. Die Bestätigung bucht den gekappten betrieblichen Anteil am 31.12. als AfA-Ausgabe."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Beleg der Nutzungseinlage für {year} wird beim Ändern des Anteils automatisch erzeugt"
@@ -4377,6 +4771,10 @@ msgstr "Der Beleg der Nutzungseinlage für {year} wird beim Ändern des Anteils 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #~ msgid "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 #~ msgstr "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Beleg ist dem Gut innerhalb der Gruppe zugeordnet."
+msgstr "Der Beleg ist dem Gut innerhalb der Gruppe zugeordnet."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #~ msgid "Der Beleg ist optional. Ohne passenden Beleg lässt sich die Signatur später trotzdem zuordnen."
@@ -4427,6 +4825,15 @@ msgstr "Der Beleg konnte nicht verknüpft werden."
 msgid "Der Beleg konnte nicht zugeordnet werden."
 msgstr "Der Beleg konnte nicht zugeordnet werden."
 
+#. placeholder {0}: purchase.year
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Der Beleg wird dem Kaufjahr {0} zugeordnet."
+#~ msgstr "Der Beleg wird dem Kaufjahr {0} zugeordnet."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Beleg wird dem Kaufjahr {purchaseYear} zugeordnet."
+msgstr "Der Beleg wird dem Kaufjahr {purchaseYear} zugeordnet."
+
 #: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Der Beleg wird unter der oben eingetragenen Belegnummer gespeichert und belegt damit diese Buchung."
 msgstr "Der Beleg wird unter der oben eingetragenen Belegnummer gespeichert und belegt damit diese Buchung."
@@ -4438,6 +4845,10 @@ msgstr "Der Beleg wurde aus der Gruppe gelöst."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Beleg wurde der Gruppe zugeordnet."
 msgstr "Der Beleg wurde der Gruppe zugeordnet."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+#~ msgid "Der Beleg wurde ersetzt, die Buchung wurde nicht gespeichert."
+#~ msgstr "Der Beleg wurde ersetzt, die Buchung wurde nicht gespeichert."
 
 #. placeholder {0}: values.positions.length
 #: src/ui/management/eur/EurDocumentsPanel.tsx
@@ -4452,6 +4863,10 @@ msgstr "Der Beleg wurde in {count} Positionen aufgeteilt."
 msgid "Der Betrag gilt für Einnahme und Ausgabe."
 msgstr "Der Betrag gilt für Einnahme und Ausgabe."
 
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Der Betrag überschreitet den noch möglichen Rückzahlungsbetrag von {maxText}."
+msgstr "Der Betrag überschreitet den noch möglichen Rückzahlungsbetrag von {maxText}."
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar."
 msgstr "Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar."
@@ -4461,12 +4876,16 @@ msgid "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe geb
 msgstr "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
-#~ msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Rein privat – keine Buchung entsteht erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Rein privat – keine Buchung entsteht erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
@@ -4484,21 +4903,53 @@ msgstr "Der Betriebsanteil konnte nicht geändert werden."
 msgid "Der Betriebsanteil konnte nicht gespeichert werden. Bitte prüfen Sie den Wert und versuchen Sie es erneut."
 msgstr "Der Betriebsanteil konnte nicht gespeichert werden. Bitte prüfen Sie den Wert und versuchen Sie es erneut."
 
+#. placeholder {0}: batchBounds.min
+#. placeholder {1}: batchBounds.max
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({0}–{1} %)."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({0}–{1} %)."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({batchMin}–{batchMax} %)."
+msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({batchMin}–{batchMax} %)."
+
+#. placeholder {0}: batchBounds.min
+#. placeholder {1}: batchBounds.max
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({0}–{1} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({0}–{1} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({batchMin}–{batchMax} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({batchMin}–{batchMax} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 #~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
-msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 #~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil von {count} Anlagen wird auf 0 % gesetzt. Rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
+msgstr "Der Betriebsanteil von {count} Anlagen wird auf 0 % gesetzt. Rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Der Betriebsanteil von {name} wird für {memberCount} Anlagegüter von {oldShare} % auf {share} % geändert. {effectText}"
+msgstr "Der Betriebsanteil von {name} wird für {memberCount} Anlagegüter von {oldShare} % auf {share} % geändert. {effectText}"
+
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
 msgstr "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Der Betriebsanteil von {name} wurde auf 0 % gesetzt. Rein privat – keine Buchung."
+msgstr "Der Betriebsanteil von {name} wurde auf 0 % gesetzt. Rein privat – keine Buchung."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen."
@@ -4509,12 +4960,16 @@ msgstr "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
 #~ msgstr "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#~ msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
-#~ msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
+msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
+msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
 msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
+msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Der Client erwartet implizites TLS"
@@ -4578,6 +5033,10 @@ msgstr "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht verse
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Der Entwurf wurde nicht ausgeführt."
 msgstr "Der Entwurf wurde nicht ausgeführt."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der erkannte Betrag weicht vom Anschaffungswert ab."
+msgstr "Der erkannte Betrag weicht vom Anschaffungswert ab."
 
 #: src/ui/LicenseTerms.tsx
 msgid "Der Fotograf haftet für Schäden, die durch Vorsatz oder grobe Fahrlässigkeit verursacht werden, sowie nach den zwingenden gesetzlichen Bestimmungen. Die Haftung für leichte Fahrlässigkeit ist auf die bei Vertragsabschluss vorhersehbaren und vertragstypischen Schäden beschränkt, soweit keine zwingenden gesetzlichen Haftungsbestimmungen entgegenstehen."
@@ -4645,8 +5104,8 @@ msgid "Der Mail-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde n
 msgstr "Der Mail-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts versendet."
 
 #: src/ui/Impressum.tsx
-msgid "Der Medieninhaber übernimmt keine Haftung für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte dieser Website. Trotz sorgfältiger Kontrolle wird keine Haftung für die Inhalte externer Links übernommen. Für den Inhalt verlinkter Seiten sind ausschließlich deren Betreiber verantwortlich."
-msgstr "Der Medieninhaber übernimmt keine Haftung für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte dieser Website. Trotz sorgfältiger Kontrolle wird keine Haftung für die Inhalte externer Links übernommen. Für den Inhalt verlinkter Seiten sind ausschließlich deren Betreiber verantwortlich."
+#~ msgid "Der Medieninhaber übernimmt keine Haftung für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte dieser Website. Trotz sorgfältiger Kontrolle wird keine Haftung für die Inhalte externer Links übernommen. Für den Inhalt verlinkter Seiten sind ausschließlich deren Betreiber verantwortlich."
+#~ msgstr "Der Medieninhaber übernimmt keine Haftung für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte dieser Website. Trotz sorgfältiger Kontrolle wird keine Haftung für die Inhalte externer Links übernommen. Für den Inhalt verlinkter Seiten sind ausschließlich deren Betreiber verantwortlich."
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Der Monat {month}/{year} war bereits vorhanden."
@@ -4699,6 +5158,10 @@ msgstr "Der Monatsbericht wird heruntergeladen …"
 #: src/logic/contractIdentityUpload.ts
 msgid "Der Name auf dem Ausweis entspricht nicht dem Unterzeichner."
 msgstr "Der Name auf dem Ausweis entspricht nicht dem Unterzeichner."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Der neue Anteil gilt für alle {memberCount} Anlagegüter der Gruppe."
+msgstr "Der neue Anteil gilt für alle {memberCount} Anlagegüter der Gruppe."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
@@ -4785,8 +5248,16 @@ msgid "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre blei
 msgstr "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
-msgid "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
-msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
+msgid "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, erscheint die Änderung als „Änderungen nach Signatur“ und verlangt eine signierte Berichtigung."
+msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, erscheint die Änderung als „Änderungen nach Signatur“ und verlangt eine signierte Berichtigung."
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
+#~ msgid "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
+#~ msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
+
+#: src/ui/management/components/ManualDocumentHeader.tsx
+msgid "Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert."
+msgstr "Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Der Wareneingang konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -4855,6 +5326,14 @@ msgstr "Details..."
 msgid "Deutscher Euro-Betrag; leer bedeutet 0 €."
 msgstr "Deutscher Euro-Betrag; leer bedeutet 0 €."
 
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Die Abschlussvorbereitung konnte vor der Sammelsignatur nicht abgeschlossen werden. Die Sammelsignatur wurde nicht erfasst."
+msgstr "Die Abschlussvorbereitung konnte vor der Sammelsignatur nicht abgeschlossen werden. Die Sammelsignatur wurde nicht erfasst."
+
+#: src/ui/management/ea/EaSignatureDialog.tsx
+msgid "Die Abschlussvorbereitung konnte vor der Signatur nicht abgeschlossen werden. Die Signatur wurde nicht erfasst."
+msgstr "Die Abschlussvorbereitung konnte vor der Signatur nicht abgeschlossen werden. Die Signatur wurde nicht erfasst."
+
 #: src/ui/management/ea/MovableAssetDepreciationHint.tsx
 msgid "Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen."
 msgstr "Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen."
@@ -4876,8 +5355,8 @@ msgstr "Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverände
 #~ msgstr "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
-msgstr "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgid "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgstr "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -4924,12 +5403,20 @@ msgid "Die Ausscheidung von {name} wurde zurückgenommen. Der offene AfA-Plan is
 msgstr "Die Ausscheidung von {name} wurde zurückgenommen. Der offene AfA-Plan ist wiederhergestellt."
 
 #: src/ui/ContractIdentityUpload.tsx
-msgid "Die Ausweisdatei darf höchstens 10 MB groß sein."
-msgstr "Die Ausweisdatei darf höchstens 10 MB groß sein."
+#~ msgid "Die Ausweisdatei darf höchstens 10 MB groß sein."
+#~ msgstr "Die Ausweisdatei darf höchstens 10 MB groß sein."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Die Ausweisdatei darf höchstens 10 MB groß sein. Bitte wähle eine kleinere Datei."
+msgstr "Die Ausweisdatei darf höchstens 10 MB groß sein. Bitte wähle eine kleinere Datei."
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
 msgstr "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio."
+msgstr "Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio."
 
 #: src/ui/components/useDirtyClose.ts
 #~ msgid "Die begonnenen Eingaben gehen verloren."
@@ -4971,17 +5458,21 @@ msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihre interne Aus
 #~ msgid "Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Nummer)."
 #~ msgstr "Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Nummer)."
 
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Die Belegnummer wird mit der Abschlussvorbereitung des Kaufjahrs vergeben und kann nicht geändert werden."
+msgstr "Die Belegnummer wird mit der Abschlussvorbereitung des Kaufjahrs vergeben und kann nicht geändert werden."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Die Belegnummer wird mit der Abschlussvorbereitung vergeben"
-msgstr "Die Belegnummer wird mit der Abschlussvorbereitung vergeben"
+#~ msgid "Die Belegnummer wird mit der Abschlussvorbereitung vergeben"
+#~ msgstr "Die Belegnummer wird mit der Abschlussvorbereitung vergeben"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 msgid "Die Belegnummer wird mit der Abschlussvorbereitung vergeben (ANG-Jahr-Nummer)."
 msgstr "Die Belegnummer wird mit der Abschlussvorbereitung vergeben (ANG-Jahr-Nummer)."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
-msgstr "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
+#~ msgid "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
+#~ msgstr "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Die Berichtigung enthält alle Audit-Änderungen seit dem letzten wirksamen Nachweis. Signieren Sie genau diese Datei."
@@ -5023,6 +5514,10 @@ msgstr "Die Branchenkennzahl (ÖNACE) muss zwischen 11 und 990 liegen."
 msgid "Die Buchhaltungsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 msgstr "Die Buchhaltungsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Buchung erfolgt am Gruppenjahr der Anlagegruppe."
+msgstr "Die Buchung erfolgt am Gruppenjahr der Anlagegruppe."
+
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Die Buchung konnte nicht gelöscht werden. Prüfen Sie den Monatsabschluss und versuchen Sie es erneut."
 msgstr "Die Buchung konnte nicht gelöscht werden. Prüfen Sie den Monatsabschluss und versuchen Sie es erneut."
@@ -5031,6 +5526,14 @@ msgstr "Die Buchung konnte nicht gelöscht werden. Prüfen Sie den Monatsabschlu
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Die Buchung konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und den Betriebsanteil in 5-%-Schritten."
 msgstr "Die Buchung konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und den Betriebsanteil in 5-%-Schritten."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID {uploadedDocumentId}. Der bisherige Beleg (Dokument {oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht."
+msgstr "Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID {uploadedDocumentId}. Der bisherige Beleg (Dokument {oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Die Buchung wurde gespeichert. Der bisherige Beleg (Dokument {oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht."
+msgstr "Die Buchung wurde gespeichert. Der bisherige Beleg (Dokument {oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht."
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Die Buchungen konnten nicht aktualisiert werden. Der zuletzt geladene Stand bleibt sichtbar."
@@ -5044,6 +5547,10 @@ msgstr "Die Buchungen konnten nicht geladen werden."
 msgid "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar. Mit dem Klicken auf „Zahlungspflichtig bestellen“ gibt der Kunde ein bindendes Angebot zum Abschluss des Vertrages ab. Der Vertrag kommt mit der Bestätigung der Bestellung durch den Fotografen bzw. mit der Aussendung der Bestellbestätigung zustande."
 msgstr "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar. Mit dem Klicken auf „Zahlungspflichtig bestellen“ gibt der Kunde ein bindendes Angebot zum Abschluss des Vertrages ab. Der Vertrag kommt mit der Bestätigung der Bestellung durch den Fotografen bzw. mit der Aussendung der Bestellbestätigung zustande."
 
+#: src/logic/useDocumentDrop.ts
+msgid "Die Datei „{ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab."
+msgstr "Die Datei „{ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab."
+
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
 #~ msgstr "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
@@ -5051,6 +5558,10 @@ msgstr "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar
 #: src/ui/management/ManagementEaView.tsx
 msgid "Die Datei {fileName} wird erst beim Speichern der Reise als Beleg hochgeladen und verknüpft."
 msgstr "Die Datei {fileName} wird erst beim Speichern der Reise als Beleg hochgeladen und verknüpft."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Datei enthält einen ungültigen oder fremden Marker und wurde nicht hochgeladen."
+msgstr "Die Datei enthält einen ungültigen oder fremden Marker und wurde nicht hochgeladen."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Datei ist größer als 10 MB."
@@ -5065,20 +5576,40 @@ msgid "Die Datei konnte nicht eingestuft werden."
 msgstr "Die Datei konnte nicht eingestuft werden."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut."
-msgstr "Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut."
+msgid "Die Datei konnte nicht geprüft werden und wurde nicht hochgeladen."
+msgstr "Die Datei konnte nicht geprüft werden und wurde nicht hochgeladen."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut."
+#~ msgstr "Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut."
+
+#: src/logic/useDocumentDrop.ts
+msgid "Die Datei konnte nicht hochgeladen werden."
+msgstr "Die Datei konnte nicht hochgeladen werden."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Datei konnte nicht hochgeladen werden. Bitte versuchen Sie es erneut."
+msgstr "Die Datei konnte nicht hochgeladen werden. Bitte versuchen Sie es erneut."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Die Datei liegt in einem Unterordner"
 msgstr "Die Datei liegt in einem Unterordner"
 
 #: src/ui/management/ea/EaFullPageDropOverlay.tsx
-msgid "Die Datei wird automatisch erkannt und hochgeladen."
-msgstr "Die Datei wird automatisch erkannt und hochgeladen."
+#~ msgid "Die Datei wird automatisch erkannt und hochgeladen."
+#~ msgstr "Die Datei wird automatisch erkannt und hochgeladen."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Die Datei wird nur angesehen. Erst der Ziel-Dialog bucht oder speichert etwas."
 msgstr "Die Datei wird nur angesehen. Erst der Ziel-Dialog bucht oder speichert etwas."
+
+#: src/ui/management/ea/EaFullPageDropOverlay.tsx
+msgid "Die Datei wird zuerst geprüft und als Vorschau gezeigt — sie wird noch nicht hochgeladen oder gebucht."
+msgstr "Die Datei wird zuerst geprüft und als Vorschau gezeigt — sie wird noch nicht hochgeladen oder gebucht."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Datei wurde hochgeladen, konnte aber nicht zugeordnet werden. Sie finden sie über „Beleg anhängen\" in dieser Karte."
+msgstr "Die Datei wurde hochgeladen, konnte aber nicht zugeordnet werden. Sie finden sie über „Beleg anhängen\" in dieser Karte."
 
 #: src/ui/management/components/invoice/InvoiceDragDropZone.tsx
 msgid "Die Daten werden automatisch in die Rechnung übernommen."
@@ -5092,13 +5623,21 @@ msgstr "Die EAR-Einstellungen konnten nicht gespeichert werden. Prüfen Sie die 
 msgid "Die EAR-Einstellungen wurden gespeichert."
 msgstr "Die EAR-Einstellungen wurden gespeichert."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die eingegebene Begründung geht verloren. Soll der Verzeichniswechsel wirklich abgebrochen werden?"
+msgstr "Die eingegebene Begründung geht verloren. Soll der Verzeichniswechsel wirklich abgebrochen werden?"
+
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Die Einkommensteuer konnte nicht berechnet werden. Prüfen Sie den Gewinn und versuchen Sie es erneut."
 msgstr "Die Einkommensteuer konnte nicht berechnet werden. Prüfen Sie den Gewinn und versuchen Sie es erneut."
 
 #: src/ui/Impressum.tsx
-msgid "Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit, die Sie unter"
-msgstr "Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit, die Sie unter"
+#~ msgid "Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit, die Sie unter"
+#~ msgstr "Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit, die Sie unter"
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Die Frist von 48 Stunden beginnt mit dieser Aktion neu (ab jetzt)."
+msgstr "Die Frist von 48 Stunden beginnt mit dieser Aktion neu (ab jetzt)."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Die gespeicherte Kategorie weicht von der Art ab:"
@@ -5129,8 +5668,12 @@ msgid "Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet."
 msgstr "Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
-msgstr "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
+msgid "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert – bei 0 % Betriebsanteil entsteht kein Beleg (rein privat – keine Buchung). Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
+msgstr "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert – bei 0 % Betriebsanteil entsteht kein Beleg (rein privat – keine Buchung). Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
+#~ msgstr "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Inhaltsprüfung belegt genau drei Dinge:"
@@ -5189,20 +5732,45 @@ msgid "Die Kontaktdaten finden Sie im"
 msgstr "Die Kontaktdaten finden Sie im"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
-msgid "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Datum sind vorbelegt. Erfasst werden nur Rückzahlungsbetrag und Grund."
-msgstr "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Datum sind vorbelegt. Erfasst werden nur Rückzahlungsbetrag und Grund."
+#~ msgid "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Datum sind vorbelegt. Erfasst werden nur Rückzahlungsbetrag und Grund."
+#~ msgstr "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Datum sind vorbelegt. Erfasst werden nur Rückzahlungsbetrag und Grund."
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Ursprungsdatum sind vorbelegt. Erfasst werden Rückzahlungsdatum, Rückzahlungsbetrag und Grund."
+msgstr "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Ursprungsdatum sind vorbelegt. Erfasst werden Rückzahlungsdatum, Rückzahlungsbetrag und Grund."
 
 #: src/ui/LicenseTerms.tsx
 msgid "Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich in elektronischer Form. Unmittelbar nach Abschluss der Zahlung werden die bestellten Dateien für den Download freigeschaltet (sofortiger Download). Der Kunde erhält über sein Konto oder per E-Mail Zugriff auf die Download-Bereiche. Mangels körperlicher Übertragung sind die Regelungen über Versand und Gefahrübergang nicht anwendbar."
 msgstr "Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich in elektronischer Form. Unmittelbar nach Abschluss der Zahlung werden die bestellten Dateien für den Download freigeschaltet (sofortiger Download). Der Kunde erhält über sein Konto oder per E-Mail Zugriff auf die Download-Bereiche. Mangels körperlicher Übertragung sind die Regelungen über Versand und Gefahrübergang nicht anwendbar."
+
+#. placeholder {0}: cents(result.amount_cents)
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Die markierte Rechnung {invoiceNumber} über {0} wurde als Einnahme gebucht und nicht diesem Gut zugeordnet."
+#~ msgstr "Die markierte Rechnung {invoiceNumber} über {0} wurde als Einnahme gebucht und nicht diesem Gut zugeordnet."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die markierte Rechnung {invoiceNumber} über {takeoverAmount} wurde als Einnahme gebucht und nicht diesem Gut zugeordnet."
+msgstr "Die markierte Rechnung {invoiceNumber} über {takeoverAmount} wurde als Einnahme gebucht und nicht diesem Gut zugeordnet."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Die Monatsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie den Monat erneut."
 msgstr "Die Monatsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie den Monat erneut."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
-msgid "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
-msgstr "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
+msgid "Die Monatsliste konnte nicht geladen werden. Bestätigen ist erst nach erfolgreichem Laden möglich."
+msgstr "Die Monatsliste konnte nicht geladen werden. Bestätigen ist erst nach erfolgreichem Laden möglich."
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Die Monatsliste konnte nicht geladen werden. Bitte schließen Sie den Dialog und öffnen Sie ihn erneut."
+msgstr "Die Monatsliste konnte nicht geladen werden. Bitte schließen Sie den Dialog und öffnen Sie ihn erneut."
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+#~ msgid "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
+#~ msgstr "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Die Monatsliste wird geladen. Bestätigen ist erst nach dem Laden möglich."
+msgstr "Die Monatsliste wird geladen. Bestätigen ist erst nach dem Laden möglich."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Die nächste Rechnungsnummer konnte nicht geladen werden."
@@ -5217,22 +5785,29 @@ msgstr "Die Nächte dürfen die Reisetage nicht überschreiten."
 msgid "Die Notiz darf höchstens 2000 Zeichen enthalten"
 msgstr "Die Notiz darf höchstens 2000 Zeichen enthalten"
 
+#: src/logic/useInvoiceDraft.ts
+msgid "Die Nummer {requestedNumber} war bereits vergeben; die Rechnung wurde mit {actualNumber} erstellt."
+msgstr "Die Nummer {requestedNumber} war bereits vergeben; die Rechnung wurde mit {actualNumber} erstellt."
+
 #: src/ui/management/components/ManualDocumentHeader.tsx
-msgid "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
-msgstr "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
+#~ msgid "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
+#~ msgstr "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
+
+#: src/ui/management/components/ManualDocumentHeader.tsx
+msgid "Die Nummer ist ein Vorschlag des Servers und wird erst beim Generieren reserviert."
+msgstr "Die Nummer ist ein Vorschlag des Servers und wird erst beim Generieren reserviert."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Die Nummer wird beim Speichern verbindlich."
 #~ msgstr "Die Nummer wird beim Speichern verbindlich."
 
-#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen."
-msgstr "Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen."
+#~ msgid "Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen."
+#~ msgstr "Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Die Nutzungseinlage konnte nicht gebucht werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
-msgstr "Die Nutzungseinlage konnte nicht gebucht werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgid "Die Nutzungseinlage konnte nicht gebucht werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgstr "Die Nutzungseinlage konnte nicht gebucht werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Die Nutzungseinlagen werden vorbereitet …"
@@ -5248,8 +5823,12 @@ msgstr "Die Passwörter stimmen nicht überein."
 #~ msgstr "Die Position {0} wurde entfernt."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Die Position {name} wurde entfernt."
-msgstr "Die Position {name} wurde entfernt."
+#~ msgid "Die Position {name} wurde entfernt."
+#~ msgstr "Die Position {name} wurde entfernt."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Die Position {name} wurde vom Beleg entfernt. Das Anlagegut {name} bleibt bestehen."
+msgstr "Die Position {name} wurde vom Beleg entfernt. Das Anlagegut {name} bleibt bestehen."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Position konnte nicht entfernt werden."
@@ -5259,6 +5838,10 @@ msgstr "Die Position konnte nicht entfernt werden."
 msgid "Die Positionen überschreiten den Belegbetrag"
 msgstr "Die Positionen überschreiten den Belegbetrag"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Rechnung {invoiceNumber} war bereits als Einnahme gebucht; sie wurde nicht diesem Gut zugeordnet."
+msgstr "Die Rechnung {invoiceNumber} war bereits als Einnahme gebucht; sie wurde nicht diesem Gut zugeordnet."
+
 #: src/logic/useEaDocumentIntake.ts
 msgid "Die Rechnung {invoiceNumber} war bereits gebucht. Es wurde nichts geändert."
 msgstr "Die Rechnung {invoiceNumber} war bereits gebucht. Es wurde nichts geändert."
@@ -5266,6 +5849,10 @@ msgstr "Die Rechnung {invoiceNumber} war bereits gebucht. Es wurde nichts geänd
 #: src/logic/useEaDocumentIntake.ts
 msgid "Die Rechnung {invoiceNumber} wurde als Einnahme gebucht."
 msgstr "Die Rechnung {invoiceNumber} wurde als Einnahme gebucht."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Rechnung konnte nicht als Einnahme übernommen werden."
+msgstr "Die Rechnung konnte nicht als Einnahme übernommen werden."
 
 #: src/logic/useEaDocumentIntake.ts
 msgid "Die Rechnung konnte nicht übernommen werden."
@@ -5387,6 +5974,20 @@ msgstr "Die Startsaldi konnten nicht gespeichert werden."
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Die Startsaldi wurden gespeichert."
 msgstr "Die Startsaldi wurden gespeichert."
+
+#: src/ui/management/ea/EaHoursPanel.tsx
+msgid "Die Stunde wurde gespeichert."
+msgstr "Die Stunde wurde gespeichert."
+
+#. placeholder {0}: MONTHS[target.month - 1]
+#. placeholder {1}: target.year
+#: src/ui/management/ea/EaHoursPanel.tsx
+#~ msgid "Die Stunde wurde im Monat {0} {1} gespeichert."
+#~ msgstr "Die Stunde wurde im Monat {0} {1} gespeichert."
+
+#: src/ui/management/ea/EaHoursPanel.tsx
+msgid "Die Stunde wurde im Monat {targetMonthName} {targetYear} gespeichert."
+msgstr "Die Stunde wurde im Monat {targetMonthName} {targetYear} gespeichert."
 
 #: src/ui/management/ea/EaHoursPanel.tsx
 msgid "Die Stunden konnten nicht gespeichert werden. Prüfen Sie den Zeitraum und versuchen Sie es erneut."
@@ -5513,6 +6114,10 @@ msgstr "Diese Auswertung konnte nicht geladen werden."
 msgid "Diese Bedingungen regeln das Vertragsverhältnis zwischen dem Betreiber dieses Portals (im Folgenden „Fotograf“) und dem Kunden bei der Bestellung von Bildern, Lizenzpaketen und sonstigen digitalen Inhalten. Entgegenstehende oder abweichende Bedingungen des Kunden werden nicht anerkannt, sofern der Fotograf ihrer Geltung nicht ausdrücklich schriftlich zugestimmt hat."
 msgstr "Diese Bedingungen regeln das Vertragsverhältnis zwischen dem Betreiber dieses Portals (im Folgenden „Fotograf“) und dem Kunden bei der Bestellung von Bildern, Lizenzpaketen und sonstigen digitalen Inhalten. Entgegenstehende oder abweichende Bedingungen des Kunden werden nicht anerkannt, sofern der Fotograf ihrer Geltung nicht ausdrücklich schriftlich zugestimmt hat."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Diese Datei ist eine markierte Einnahmen-Rechnung. Bitte legen Sie sie außerhalb der Karten ab, damit sie als Einnahme gebucht wird."
+#~ msgstr "Diese Datei ist eine markierte Einnahmen-Rechnung. Bitte legen Sie sie außerhalb der Karten ab, damit sie als Einnahme gebucht wird."
+
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Diese Datei trägt den unsichtbaren Beleg-Marker. Signieren Sie genau diese Datei – entfernen Sie den Marker nicht."
 #~ msgstr "Diese Datei trägt den unsichtbaren Beleg-Marker. Signieren Sie genau diese Datei – entfernen Sie den Marker nicht."
@@ -5537,6 +6142,10 @@ msgstr "Diese Einladung ist ungültig oder abgelaufen."
 msgid "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt kann nicht rückgängig gemacht werden!"
 msgstr "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt kann nicht rückgängig gemacht werden!"
 
+#: src/ui/management/components/ManualDocumentHeader.tsx
+msgid "Diese Nummer wurde beim Generieren reserviert und ist fest."
+msgstr "Diese Nummer wurde beim Generieren reserviert und ist fest."
+
 #: src/ui/Privacy.tsx
 msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
@@ -5548,6 +6157,18 @@ msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldet
 #: src/ui/McpAccessView.tsx
 msgid "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL anzeigen“ erneut abrufen – jeder Abruf wird protokolliert. Gib sie nicht in Chats, Tickets oder Repositorys ein."
 msgstr "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL anzeigen“ erneut abrufen – jeder Abruf wird protokolliert. Gib sie nicht in Chats, Tickets oder Repositorys ein."
+
+#: src/ui/ContractJoinView.tsx
+msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
+msgstr "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
+
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Dieser Anteil liegt außerhalb der Nutzungseinlagen (0–50 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis."
+msgstr "Dieser Anteil liegt außerhalb der Nutzungseinlagen (0–50 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis."
+
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Dieser Anteil liegt außerhalb des Anlagenverzeichnisses (50–100 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis."
+msgstr "Dieser Anteil liegt außerhalb des Anlagenverzeichnisses (50–100 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #~ msgid "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
@@ -5562,8 +6183,12 @@ msgid "Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anla
 msgstr "Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Dieser Beleg ist mit {deleteLinkedCount, plural, one {# Buchung} other {# Buchungen}} verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden."
-msgstr "Dieser Beleg ist mit {deleteLinkedCount, plural, one {# Buchung} other {# Buchungen}} verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden."
+#~ msgid "Dieser Beleg ist mit {deleteLinkedCount, plural, one {# Buchung} other {# Buchungen}} verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden."
+#~ msgstr "Dieser Beleg ist mit {deleteLinkedCount, plural, one {# Buchung} other {# Buchungen}} verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Dieser Beleg ist mit {linkedCount, plural, one {# Buchung} other {# Buchungen}} verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden."
+msgstr "Dieser Beleg ist mit {linkedCount, plural, one {# Buchung} other {# Buchungen}} verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Dieser Beleg ist mit keiner Buchung verknüpft. Das Löschen entfernt nur die Datei."
@@ -5610,9 +6235,17 @@ msgstr "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Se
 msgid "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten anwendet."
 msgstr "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten anwendet."
 
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Dieses Dateiformat wird nicht unterstützt. Bitte lade ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch."
+msgstr "Dieses Dateiformat wird nicht unterstützt. Bitte lade ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch."
+
 #: src/logic/modelRegistration.ts
 msgid "Dieses Feld ist erforderlich."
 msgstr "Dieses Feld ist erforderlich."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen."
+msgstr "Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen."
 
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Dieses Profil wird unwiderruflich gelöscht – inklusive aller Fotos, des Altersnachweises und der Act-Mitgliedschaften. Ein verknüpftes Portal-Konto bleibt bestehen."
@@ -5670,6 +6303,42 @@ msgstr "DSGVO-Löschung"
 msgid "Du bist aktuell keinen speziellen Ordnern oder privaten Galerien zugewiesen."
 msgstr "Du bist aktuell keinen speziellen Ordnern oder privaten Galerien zugewiesen."
 
+#. placeholder {0}: user.email
+#: src/ui/OrgInviteView.tsx
+#~ msgid "Du bist als {0} angemeldet. Du gehörst bereits zu {orgName} — mit dem Beitritt ändert sich deine Organisation nicht."
+#~ msgstr "Du bist als {0} angemeldet. Du gehörst bereits zu {orgName} — mit dem Beitritt ändert sich deine Organisation nicht."
+
+#. placeholder {0}: user.email
+#: src/ui/OrgInviteView.tsx
+#~ msgid "Du bist als {0} angemeldet. Mit dem Beitritt zu {orgName} verlässt du {currentOrgName} und verlierst deine Rechte in dieser Organisation. Deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+#~ msgstr "Du bist als {0} angemeldet. Mit dem Beitritt zu {orgName} verlässt du {currentOrgName} und verlierst deine Rechte in dieser Organisation. Deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+
+#. placeholder {0}: user.email
+#: src/ui/OrgInviteView.tsx
+#~ msgid "Du bist als {0} angemeldet. Mit dem Beitritt zu {orgName} wirst du Mitglied dieser Organisation. Falls du bereits einer anderen Organisation angehörst, verlässt du sie und verlierst deine Rechte dort; deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+#~ msgstr "Du bist als {0} angemeldet. Mit dem Beitritt zu {orgName} wirst du Mitglied dieser Organisation. Falls du bereits einer anderen Organisation angehörst, verlässt du sie und verlierst deine Rechte dort; deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+
+#: src/ui/OrgInviteView.tsx
+msgid "Du bist als {loggedInEmail} angemeldet. Du gehörst bereits zu {orgName} — mit dem Beitritt ändert sich deine Organisation nicht."
+msgstr "Du bist als {loggedInEmail} angemeldet. Du gehörst bereits zu {orgName} — mit dem Beitritt ändert sich deine Organisation nicht."
+
+#: src/ui/OrgInviteView.tsx
+msgid "Du bist als {loggedInEmail} angemeldet. Mit dem Beitritt zu {orgName} verlässt du {currentOrgName} und verlierst deine Rechte in dieser Organisation. Deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+msgstr "Du bist als {loggedInEmail} angemeldet. Mit dem Beitritt zu {orgName} verlässt du {currentOrgName} und verlierst deine Rechte in dieser Organisation. Deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+
+#: src/ui/OrgInviteView.tsx
+msgid "Du bist als {loggedInEmail} angemeldet. Mit dem Beitritt zu {orgName} wirst du Mitglied dieser Organisation. Falls du bereits einer anderen Organisation angehörst, verlässt du sie und verlierst deine Rechte dort; deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+msgstr "Du bist als {loggedInEmail} angemeldet. Mit dem Beitritt zu {orgName} wirst du Mitglied dieser Organisation. Falls du bereits einer anderen Organisation angehörst, verlässt du sie und verlierst deine Rechte dort; deine organisationsbezogenen Rollen werden durch die Standardrolle von {orgName} ersetzt."
+
+#. placeholder {0}: user.email
+#: src/ui/OrgInviteView.tsx
+#~ msgid "Du bist als <0>{0}</0> angemeldet."
+#~ msgstr "Du bist als <0>{0}</0> angemeldet."
+
+#: src/ui/OrgInviteView.tsx
+msgid "Du bist als <0>{loggedInEmail}</0> angemeldet."
+msgstr "Du bist als <0>{loggedInEmail}</0> angemeldet."
+
 #: src/ui/OrgInviteView.tsx
 msgid "Du bist dabei, <0>{orgName}</0> beizutreten. Erstelle deinen Account, um fortzufahren."
 msgstr "Du bist dabei, <0>{orgName}</0> beizutreten. Erstelle deinen Account, um fortzufahren."
@@ -5681,6 +6350,10 @@ msgstr "Du erhältst Zugriff auf freigeschaltete Galerien"
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Du gibst diesen Entwurf jetzt frei: Die E-Mail wird an den Kunden gesendet. Es wird keine neue Nachricht erzeugt – geprüft werden Empfänger und Inhalt dieses Entwurfs."
 #~ msgstr "Du gibst diesen Entwurf jetzt frei: Die E-Mail wird an den Kunden gesendet. Es wird keine neue Nachricht erzeugt – geprüft werden Empfänger und Inhalt dieses Entwurfs."
+
+#: src/ui/client/components/CartItemList.tsx
+msgid "Du hast bezahlte Lizenzen und Angebotsanfragen gemischt. Mit „Unverbindlich anfragen“ wird der gesamte Warenkorb zur unverbindlichen Angebotsanfrage – auch für die bezahlten Lizenzen. Es wird keine Zahlung abgebucht, und die gezeigten Preise der Lizenzen dienen nur zur Information."
+msgstr "Du hast bezahlte Lizenzen und Angebotsanfragen gemischt. Mit „Unverbindlich anfragen“ wird der gesamte Warenkorb zur unverbindlichen Angebotsanfrage – auch für die bezahlten Lizenzen. Es wird keine Zahlung abgebucht, und die gezeigten Preise der Lizenzen dienen nur zur Information."
 
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Du hast bisher keine kostenpflichtigen Lizenzen erworben."
@@ -5720,6 +6393,7 @@ msgid "E-Mail (wird angedruckt)"
 msgstr "E-Mail (wird angedruckt)"
 
 #: src/ui/components/SidebarLoginForm.tsx
+#: src/ui/ForgotPassword.tsx
 #: src/ui/management/components/CreateUserModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
@@ -5767,8 +6441,8 @@ msgid "E-Mail:"
 msgstr "E-Mail:"
 
 #: src/ui/Impressum.tsx
-msgid "E-Mail: [E-Mail-Adresse]"
-msgstr "E-Mail: [E-Mail-Adresse]"
+#~ msgid "E-Mail: [E-Mail-Adresse]"
+#~ msgstr "E-Mail: [E-Mail-Adresse]"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "E1A {e39Code}: {e39Label}"
@@ -5915,6 +6589,10 @@ msgstr "Eigene Nr."
 msgid "Eigener Beleg: eigene Buchung und eine eigene interne Ausgabe; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
 msgstr "Eigener Beleg: eigene Buchung und eine eigene interne Ausgabe; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
 
+#: src/ui/ContractSignView.tsx
+msgid "Ein abgelehntes Dokument wird nicht gespeichert. Ein geprüftes Dokument wird verschlüsselt und privat gespeichert und kann nur von berechtigten Studio-Mitarbeitenden eingesehen werden. Ohne geprüften Ausweis kannst du nicht unterschreiben; eine erfolgreiche Prüfung ist 24 Stunden gültig."
+msgstr "Ein abgelehntes Dokument wird nicht gespeichert. Ein geprüftes Dokument wird verschlüsselt und privat gespeichert und kann nur von berechtigten Studio-Mitarbeitenden eingesehen werden. Ohne geprüften Ausweis kannst du nicht unterschreiben; eine erfolgreiche Prüfung ist 24 Stunden gültig."
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #~ msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
 #~ msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
@@ -5968,6 +6646,10 @@ msgstr "Ein hinterlegtes Ausweisdokument wird bei der Unterschrift erneut geprü
 msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag."
 msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag."
 
+#: src/ui/ResetPassword.tsx
+msgid "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
+msgstr "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
+
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern\" unter der gemeinsamen Belegnummer hochgeladen."
 msgstr "Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern\" unter der gemeinsamen Belegnummer hochgeladen."
@@ -5997,8 +6679,12 @@ msgid "Eine Gruppe ist eine Abrechnungseinheit: Alle Anlagegüter der hier verkn
 msgstr "Eine Gruppe ist eine Abrechnungseinheit: Alle Anlagegüter der hier verknüpften Belege sind Mitglieder dieser Gruppe."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern."
-msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern."
+msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. – bei 0 % Betriebsanteil entsteht weder ein Beleg noch eine Buchung (rein privat – keine Buchung). Belege bleiben an den einzelnen Anlagegütern."
+msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. – bei 0 % Betriebsanteil entsteht weder ein Beleg noch eine Buchung (rein privat – keine Buchung). Belege bleiben an den einzelnen Anlagegütern."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+#~ msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern."
+#~ msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #~ msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern."
@@ -6039,6 +6725,10 @@ msgstr "Eingelöst"
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Eingereicht:"
 msgstr "Eingereicht:"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Einige Bilder wurden nicht gespeichert, weil ihr Titel zu lang ist."
+msgstr "Einige Bilder wurden nicht gespeichert, weil ihr Titel zu lang ist."
 
 #: src/ui/components/Sidebar.tsx
 msgid "Einkäufe & Anfragen"
@@ -6157,6 +6847,18 @@ msgstr "Einnahme erfassen"
 msgid "Einnahmen"
 msgstr "Einnahmen"
 
+#. placeholder {0}: cents(cell.income_cents)
+#. placeholder {1}: cents(cell.expense_cents)
+#. placeholder {2}: minutes(cell.hours_minutes)
+#. placeholder {3}: cents(cell.result_cents)
+#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+#~ msgid "Einnahmen {0}, Ausgaben {1}, Stunden {2}, Ergebnis {3}"
+#~ msgstr "Einnahmen {0}, Ausgaben {1}, Stunden {2}, Ergebnis {3}"
+
+#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+msgid "Einnahmen {incomeText}, Ausgaben {expenseText}, Stunden {hoursText}, Ergebnis {resultText}"
+msgstr "Einnahmen {incomeText}, Ausgaben {expenseText}, Stunden {hoursText}, Ergebnis {resultText}"
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "Einnahmen Ausgaben Rechnung"
 msgstr "Einnahmen Ausgaben Rechnung"
@@ -6174,8 +6876,12 @@ msgid "Einnahmen nach Art (BE-ART)"
 msgstr "Einnahmen nach Art (BE-ART)"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
-msgid "Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet."
-msgstr "Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet."
+#~ msgid "Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet."
+#~ msgstr "Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet."
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet. BE-ART ist die Einnahmenmatrix nach Art, BA-ART die Ausgabenmatrix nach Art und ZA die Übersicht je Zahlungsart. In der BA-ART-Spalte „Herkunft“ bedeuten A Ausgabenjournal, AV Anlagenverzeichnis, WEB Wareneingang und FR Reisekosten. Die Zahlungsflüsse sind Bruttoflüsse."
+msgstr "Einnahmen und Ausgaben je Art und Monat sowie der Saldoabgleich je Zahlungsart. Die Beträge stammen aus dem Journal und werden nicht im Browser nachgerechnet. BE-ART ist die Einnahmenmatrix nach Art, BA-ART die Ausgabenmatrix nach Art und ZA die Übersicht je Zahlungsart. In der BA-ART-Spalte „Herkunft“ bedeuten A Ausgabenjournal, AV Anlagenverzeichnis, WEB Wareneingang und FR Reisekosten. Die Zahlungsflüsse sind Bruttoflüsse."
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Einnahmen-Art hinzufügen"
@@ -6293,9 +6999,17 @@ msgstr "Empfänger:"
 #~ msgid "Empfohlener Wechsel zur linearen Abschreibung: Jahr {switchYear}. Vorteil gegenüber der durchgehenden degressiven Methode: {switchAdvantage}."
 #~ msgstr "Empfohlener Wechsel zur linearen Abschreibung: Jahr {switchYear}. Vorteil gegenüber der durchgehenden degressiven Methode: {switchAdvantage}."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Endgültig entfernen"
+msgstr "Endgültig entfernen"
+
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Endgültig löschen"
 msgstr "Endgültig löschen"
+
+#: src/ui/management/components/EmailComposerModal.tsx
+msgid "Endgültig senden"
+msgstr "Endgültig senden"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Endsaldo"
@@ -6347,6 +7061,10 @@ msgstr "Entnahme fehlt"
 #: src/ui/management/eur/EurAssetsPanel.tsx
 #~ msgid "Entnahme prüfen"
 #~ msgstr "Entnahme prüfen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Entsteht automatisch, sobald sich der Betriebsanteil ändert."
+msgstr "Entsteht automatisch, sobald sich der Betriebsanteil ändert."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Entwurf"
@@ -6537,6 +7255,10 @@ msgstr "Erfolgreich generiert!"
 msgid "Erfolgreich registriert"
 msgstr "Erfolgreich registriert"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
+msgstr "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
+
 #: src/ui/management/ea/EaSignatureDialog.tsx
 msgid "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss eine interne Ausgabe für Ausgaben ohne externe Rechnung."
 msgstr "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss eine interne Ausgabe für Ausgaben ohne externe Rechnung."
@@ -6589,6 +7311,10 @@ msgstr "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Erkannt: {recognised}"
 msgstr "Erkannt: {recognised}"
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "erklären."
+msgstr "erklären."
 
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Erklärungen"
@@ -6787,6 +7513,14 @@ msgstr "Es werden nur vollständige Monate bis einschließlich des aktuellen Mon
 #~ msgid "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 #~ msgstr "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 
+#: src/ui/client/ClientCartView.tsx
+msgid "Es wird keine Zahlung abgebucht – der gesamte Warenkorb wird als unverbindliche Angebotsanfrage übermittelt."
+msgstr "Es wird keine Zahlung abgebucht – der gesamte Warenkorb wird als unverbindliche Angebotsanfrage übermittelt."
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Es wird nur die bereits erfolgte Signatur erfasst (Anbieter, Status und Notiz). Es wird keine PDF hochgeladen und kein Monat abgeschlossen. Die signierte Monats-PDF laden Sie anschließend je Monat über „Monat signieren“ in der Monatsübersicht hoch."
+msgstr "Es wird nur die bereits erfolgte Signatur erfasst (Anbieter, Status und Notiz). Es wird keine PDF hochgeladen und kein Monat abgeschlossen. Die signierte Monats-PDF laden Sie anschließend je Monat über „Monat signieren“ in der Monatsübersicht hoch."
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Es wird nur ein Einladungslink erzeugt. Du kopierst ihn und teilst ihn selbst."
 msgstr "Es wird nur ein Einladungslink erzeugt. Du kopierst ihn und teilst ihn selbst."
@@ -6798,6 +7532,19 @@ msgstr "Es wurde kein Einladungslink zurückgegeben."
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Es wurde nichts belastet. Du kannst die Bestellung erneut bezahlen."
 msgstr "Es wurde nichts belastet. Du kannst die Bestellung erneut bezahlen."
+
+#. placeholder {0}: ignored.length
+#: src/logic/useDocumentDrop.ts
+#~ msgid "Es wurde nur „{acceptedName}“ übernommen. {0} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
+#~ msgstr "Es wurde nur „{acceptedName}“ übernommen. {0} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
+
+#: src/logic/useDocumentDrop.ts
+msgid "Es wurde nur „{acceptedName}“ übernommen. {ignoredCount} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
+msgstr "Es wurde nur „{acceptedName}“ übernommen. {ignoredCount} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
+
+#: src/logic/useDocumentDrop.ts
+msgid "Es wurde nur „{acceptedName}“ übernommen. Die Datei „{ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab."
+msgstr "Es wurde nur „{acceptedName}“ übernommen. Die Datei „{ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab."
 
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Euro pro Stunde"
@@ -6911,6 +7658,10 @@ msgstr "Fehler beim Beitreten."
 msgid "Fehler beim Bestätigen."
 msgstr "Fehler beim Bestätigen."
 
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Fehler beim Bezahlen"
+msgstr "Fehler beim Bezahlen"
+
 #: src/ui/client/ClientCartView.tsx
 msgid "Fehler beim Checkout."
 msgstr "Fehler beim Checkout."
@@ -6936,6 +7687,10 @@ msgstr "Fehler beim Erstellen des Extern-Links."
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Fehler beim Erstellen des Profil-Links."
 msgstr "Fehler beim Erstellen des Profil-Links."
+
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Fehler beim Freigeben"
+msgstr "Fehler beim Freigeben"
 
 #: src/logic/useInvoiceDraft.ts
 msgid "Fehler beim Generieren (Bitte Eingaben prüfen)."
@@ -7163,8 +7918,8 @@ msgid "fehlt"
 msgstr "fehlt"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr."
-msgstr "Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr."
+#~ msgid "Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr."
+#~ msgstr "Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr."
 
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Feiertage"
@@ -7204,8 +7959,8 @@ msgid "Finanzamt"
 msgstr "Finanzamt"
 
 #: src/ui/Impressum.tsx
-msgid "finden. Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen."
-msgstr "finden. Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen."
+#~ msgid "finden. Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen."
+#~ msgstr "finden. Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Firewall für {ftpsValue} bzw. {sftpValue}; Passiver Modus auf Aktivieren"
@@ -7471,8 +8226,12 @@ msgid "Für diese Buchung ist kein Beleg hinterlegt."
 msgstr "Für diese Buchung ist kein Beleg hinterlegt."
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
-msgid "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
-msgstr "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
+#~ msgid "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
+#~ msgstr "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird erst mit der Abschlussvorbereitung vergeben. Eine Korrektur ist erst möglich, wenn die Ursprungsbuchung eine Nummer trägt."
+msgstr "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird erst mit der Abschlussvorbereitung vergeben. Eine Korrektur ist erst möglich, wenn die Ursprungsbuchung eine Nummer trägt."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
@@ -7511,12 +8270,20 @@ msgstr "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchung
 #~ msgstr "Für diesen Status liegen keine Entwürfe vor."
 
 #: src/ui/ContractSignView.tsx
-msgid "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
-msgstr "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
+#~ msgid "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
+#~ msgstr "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
 
 #: src/logic/contractIdentityUpload.ts
 msgid "Für diesen Vertrag ist kein Ausweisdokument erforderlich."
 msgstr "Für diesen Vertrag ist kein Ausweisdokument erforderlich."
+
+#: src/ui/ContractSignView.tsx
+msgid "Für diesen Vertrag musst du dich mit einem gültigen Ausweisdokument ausweisen und mindestens 18 Jahre alt sein. Geprüft wird automatisch, ob der Name auf dem Ausweis mit deinem Namen als Unterzeichner übereinstimmt und ob ein gültiges Geburtsdatum mit einem Alter ab 18 Jahren erkannt wird. Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio."
+msgstr "Für diesen Vertrag musst du dich mit einem gültigen Ausweisdokument ausweisen und mindestens 18 Jahre alt sein. Geprüft wird automatisch, ob der Name auf dem Ausweis mit deinem Namen als Unterzeichner übereinstimmt und ob ein gültiges Geburtsdatum mit einem Alter ab 18 Jahren erkannt wird. Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio."
+
+#: src/ui/ContractSignView.tsx
+msgid "Für diesen Vertrag wurde kein Vertragstext hinterlegt. Bitte wende dich an das Studio, bevor du unterschreibst."
+msgstr "Für diesen Vertrag wurde kein Vertragstext hinterlegt. Bitte wende dich an das Studio, bevor du unterschreibst."
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Für diesen Zeitraum liegen keine Nutzungsdaten vor."
@@ -7710,6 +8477,10 @@ msgstr "Ganzes Jahr"
 #~ msgid "Ganzes Jahr anlegen"
 #~ msgstr "Ganzes Jahr anlegen"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Ganzes Jahr anzeigen"
+msgstr "Ganzes Jahr anzeigen"
+
 #: src/ui/management/components/InviteModal.tsx
 msgid "Gast darf Metadaten bearbeiten"
 msgstr "Gast darf Metadaten bearbeiten"
@@ -7763,6 +8534,10 @@ msgstr "Gebrauchte Güter werden linear abgeschrieben; degressive AfA ist ausges
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Gebucht"
 msgstr "Gebucht"
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Gebucht in {periodMonthName} {periodYear}"
+msgstr "Gebucht in {periodMonthName} {periodYear}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Gebuchte Jahre bleiben unverändert"
@@ -7958,6 +8733,10 @@ msgstr "Gewinn (€)"
 #~ msgid "Gewinn-Differenz"
 #~ msgstr "Gewinn-Differenz"
 
+#: src/ui/ForgotPassword.tsx
+msgid "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
+msgstr "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Global"
@@ -8141,8 +8920,8 @@ msgid "GWG"
 msgstr "GWG"
 
 #: src/ui/Impressum.tsx
-msgid "Haftungsausschluss"
-msgstr "Haftungsausschluss"
+#~ msgid "Haftungsausschluss"
+#~ msgstr "Haftungsausschluss"
 
 #: src/ui/InviteView.tsx
 msgid "Hallo <0>{inviteName}</0>, bitte gib das Galerie-Passwort ein."
@@ -8250,6 +9029,10 @@ msgstr "Historie"
 msgid "Historie konnte nicht geladen werden."
 msgstr "Historie konnte nicht geladen werden."
 
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "hochgeladen"
+msgstr "hochgeladen"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Hochgeladen"
 msgstr "Hochgeladen"
@@ -8271,8 +9054,8 @@ msgid "Höhe der Nutzungseinlage"
 msgstr "Höhe der Nutzungseinlage"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Höhe der Nutzungseinlage {name} {planYear} wurde mit Beleg {receipt} gebucht."
-msgstr "Höhe der Nutzungseinlage {name} {planYear} wurde mit Beleg {receipt} gebucht."
+#~ msgid "Höhe der Nutzungseinlage {name} {planYear} wurde mit Beleg {receipt} gebucht."
+#~ msgstr "Höhe der Nutzungseinlage {name} {planYear} wurde mit Beleg {receipt} gebucht."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Ich akzeptiere die <0>Allgemeinen Geschäftsbedingungen und Lizenzvereinbarungen</0>."
@@ -8282,9 +9065,18 @@ msgstr "Ich akzeptiere die <0>Allgemeinen Geschäftsbedingungen und Lizenzverein
 msgid "Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt."
 msgstr "Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt."
 
+#. placeholder {0}: contentVersion ?? '–'
 #: src/ui/ContractSignView.tsx
-msgid "Ich habe den Vertrag gelesen und stimme allen Bedingungen verbindlich zu."
-msgstr "Ich habe den Vertrag gelesen und stimme allen Bedingungen verbindlich zu."
+#~ msgid "Ich habe den oben angezeigten Vertrag (Version {0}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
+#~ msgstr "Ich habe den oben angezeigten Vertrag (Version {0}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
+
+#: src/ui/ContractSignView.tsx
+msgid "Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
+msgstr "Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
+
+#: src/ui/ContractSignView.tsx
+#~ msgid "Ich habe den Vertrag gelesen und stimme allen Bedingungen verbindlich zu."
+#~ msgstr "Ich habe den Vertrag gelesen und stimme allen Bedingungen verbindlich zu."
 
 #: src/ui/ContractJoinView.tsx
 #: src/ui/InviteView.tsx
@@ -8333,8 +9125,12 @@ msgstr "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen A
 #~ msgstr "Ihre Buchhaltung für {portalName}"
 
 #: src/logic/contractIdentityUpload.ts
-msgid "Im Dokument wurde kein lesbarer Text gefunden."
-msgstr "Im Dokument wurde kein lesbarer Text gefunden."
+#~ msgid "Im Dokument wurde kein lesbarer Text gefunden."
+#~ msgstr "Im Dokument wurde kein lesbarer Text gefunden."
+
+#: src/logic/contractIdentityUpload.ts
+msgid "Im Dokument wurde kein lesbarer Text gefunden. Bitte fotografieren Sie den Ausweis vollständig, gerade und ohne Schatten oder Blendung und versuchen Sie es erneut."
+msgstr "Im Dokument wurde kein lesbarer Text gefunden. Bitte fotografieren Sie den Ausweis vollständig, gerade und ohne Schatten oder Blendung und versuchen Sie es erneut."
 
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
@@ -8346,8 +9142,8 @@ msgid "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vol
 msgstr "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vollständigen Zahlungsdatensatz des Anbieters. Kartendaten werden ausschließlich auf der Seite von Mollie eingegeben und erreichen das Portal nicht. Die genannten Daten werden für die Zahlungsabwicklung, die Erkennung und Begrenzung automatisierter Kartentests und die Nachvollziehbarkeit von Transaktionen verarbeitet. Die jeweils zutreffende Rechtsgrundlage und die Aufbewahrung ergeben sich je nach Datenkategorie aus der geltenden Datenschutz- und Aufbewahrungsrichtlinie sowie den einschlägigen rechtlichen, steuerlichen und abrechnungsbezogenen Pflichten."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
-msgstr "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
+#~ msgid "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
+#~ msgstr "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
 
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 #~ msgid "Im Verzeichnis „Private Güter\" muss der Betriebsanteil unter 50 % liegen"
@@ -8392,6 +9188,7 @@ msgstr "Importfehler"
 msgid "Importiert"
 msgstr "Importiert"
 
+#: src/ui/components/Sidebar.tsx
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
@@ -8406,8 +9203,8 @@ msgid "Impressum & Bankdaten unvollständig!"
 msgstr "Impressum & Bankdaten unvollständig!"
 
 #: src/ui/components/Sidebar.tsx
-msgid "Impressum & Datenschutz"
-msgstr "Impressum & Datenschutz"
+#~ msgid "Impressum & Datenschutz"
+#~ msgstr "Impressum & Datenschutz"
 
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Impressum-URL"
@@ -8639,12 +9436,20 @@ msgid "Jahr {year} übernommen: {created} {assetWord} ergänzt."
 msgstr "Jahr {year} übernommen: {created} {assetWord} ergänzt."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Jahr {yearValue}: Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung · {amount} bei {usage} Nutzung"
+msgstr "Jahr {yearValue}: Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung · {amount} bei {usage} Nutzung"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung"
 msgstr "Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #~ msgid "Jahr {yearValue}: Eigenbeleg {eigenbelegNo} · {amount} bei {usage} Nutzung"
 #~ msgstr "Jahr {yearValue}: Eigenbeleg {eigenbelegNo} · {amount} bei {usage} Nutzung"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Jahr {yearValue}: rein privat – keine Buchung"
+msgstr "Jahr {yearValue}: rein privat – keine Buchung"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Jahr übernehmen"
@@ -8655,7 +9460,6 @@ msgstr "Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · 
 #~ msgstr "Jahr zwischen 2024 und 2026 wählen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ManagementModelsView.tsx
 #: src/ui/ModelProfileAccessView.tsx
 #: src/ui/ModelRegistrationView.tsx
@@ -8856,6 +9660,10 @@ msgstr "Kein Ausweisdokument hinterlegt"
 msgid "Kein gültiger Nachweis"
 msgstr "Kein gültiger Nachweis"
 
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Kein gültiges Ausweisdokument vorhanden"
+msgstr "Kein gültiges Ausweisdokument vorhanden"
+
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Kein Katalog"
 msgstr "Kein Katalog"
@@ -8923,6 +9731,10 @@ msgstr "Keine Belege zugeordnet."
 #: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "Keine Berechtigung."
 msgstr "Keine Berechtigung."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Keine Berichtigung vorhanden. Bitte schließen Sie den Dialog und erzeugen Sie die Berichtigung erneut."
+msgstr "Keine Berichtigung vorhanden. Bitte schließen Sie den Dialog und erzeugen Sie die Berichtigung erneut."
 
 #: src/ui/management/components/ProductBatchTable.tsx
 msgid "Keine Beschreibung"
@@ -8994,6 +9806,10 @@ msgstr "Keine generelle Nachricht"
 #~ msgid "Keine Gleitkomma-Beträge und keine Betrags-Eingabefelder: Hier werden keine Geldbeträge gespeichert oder übergeben."
 #~ msgstr "Keine Gleitkomma-Beträge und keine Betrags-Eingabefelder: Hier werden keine Geldbeträge gespeichert oder übergeben."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Keine Gruppe zugeordnet."
+msgstr "Keine Gruppe zugeordnet."
+
 #: src/ui/components/McpIpAllowlistEditor.tsx
 msgid "Keine gültige IPv4-/IPv6-Adresse oder kein gültiger CIDR-Block."
 msgstr "Keine gültige IPv4-/IPv6-Adresse oder kein gültiger CIDR-Block."
@@ -9059,8 +9875,12 @@ msgid "Keine Rolle"
 msgstr "Keine Rolle"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Keine Rollen definiert. Unterzeichner können ohne Rollenzuweisung beitreten."
-msgstr "Keine Rollen definiert. Unterzeichner können ohne Rollenzuweisung beitreten."
+msgid "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann."
+msgstr "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann."
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Keine Rollen definiert. Unterzeichner können ohne Rollenzuweisung beitreten."
+#~ msgstr "Keine Rollen definiert. Unterzeichner können ohne Rollenzuweisung beitreten."
 
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Keine Rollen zuweisbar."
@@ -9098,9 +9918,18 @@ msgstr "Keine Vorgabe (Unterordner entscheiden selbst)"
 msgid "Keine vorherigen Versionen gefunden."
 msgstr "Keine vorherigen Versionen gefunden."
 
+#: src/ui/ModelRegistrationView.tsx
+msgid "Keine weiteren Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
+msgstr "Keine weiteren Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
+
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Keine weiteren Versicherungen für diesen Filter hinterlegt."
 msgstr "Keine weiteren Versicherungen für diesen Filter hinterlegt."
+
+#: src/ui/client/ClientOrdersView.tsx
+#: src/ui/client/components/CartItemList.tsx
+msgid "Keine Zahlung fällig"
+msgstr "Keine Zahlung fällig"
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Keine Zugänge im Zeitraum"
@@ -9147,6 +9976,10 @@ msgstr "Kennzahlen berechnen"
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Keywords"
 msgstr "Keywords"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Keywords für {fileLabel}"
+msgstr "Keywords für {fileLabel}"
 
 #: src/ui/management/components/AIGalleryDefaultsModal.tsx
 msgid "Keywords:"
@@ -9217,6 +10050,11 @@ msgid "kollege@firma.de"
 msgstr "kollege@firma.de"
 
 #: src/ui/client/components/DaisyUIRatingBridge.tsx
+#: src/ui/client/components/GridPhotoActions.tsx
+msgid "Kommentar für {photoLabel}"
+msgstr "Kommentar für {photoLabel}"
+
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
 msgid "Kommentar hinzufügen... (Speichert automatisch)"
 msgstr "Kommentar hinzufügen... (Speichert automatisch)"
 
@@ -9248,10 +10086,13 @@ msgstr "Konkret bedeutet dies für Bestellungen in diesem Portal: Wenn Sie beim 
 msgid "Konnte Link nicht kopieren."
 msgstr "Konnte Link nicht kopieren."
 
-#: src/ui/Impressum.tsx
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Kontakt"
 msgstr "Kontakt"
+
+#: src/ui/Impressum.tsx
+msgid "Kontakt:"
+msgstr "Kontakt:"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Konto aktiv"
@@ -9680,6 +10521,10 @@ msgstr "Link kopiert."
 msgid "Link wurde kopiert."
 msgstr "Link wurde kopiert."
 
+#: src/ui/ForgotPassword.tsx
+msgid "Link zum Zurücksetzen senden"
+msgstr "Link zum Zurücksetzen senden"
+
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Link-Adresse"
 msgstr "Link-Adresse"
@@ -9920,8 +10765,8 @@ msgid "Medien"
 msgstr "Medien"
 
 #: src/ui/Impressum.tsx
-msgid "Medieninhaber & Herausgeber"
-msgstr "Medieninhaber & Herausgeber"
+#~ msgid "Medieninhaber & Herausgeber"
+#~ msgstr "Medieninhaber & Herausgeber"
 
 #: src/ui/ModelRegistrationView.tsx
 msgid "Mehr erfahren"
@@ -10084,6 +10929,15 @@ msgstr "Mindestbeitrag Pensionsversicherung GSVG (Neue Selbständige)"
 msgid "Mindestens 1 Bild"
 msgstr "Mindestens 1 Bild"
 
+#. placeholder {0}: reasonText.trim().length
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+#~ msgid "Mindestens 10 Zeichen – {0} / 10 Zeichen"
+#~ msgstr "Mindestens 10 Zeichen – {0} / 10 Zeichen"
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Mindestens 10 Zeichen – {reasonLength} / 10 Zeichen"
+msgstr "Mindestens 10 Zeichen – {reasonLength} / 10 Zeichen"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig."
 msgstr "Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig."
@@ -10120,13 +10974,21 @@ msgstr "Mindestens eine Position angeben"
 msgid "Mindestens eine Preisstaffel erforderlich"
 msgstr "Mindestens eine Preisstaffel erforderlich"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest."
+msgstr "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest."
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
 #~ msgstr "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
 
 #: src/ui/ContractSignView.tsx
-msgid "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
-msgstr "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
+#~ msgid "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
+#~ msgstr "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
+
+#: src/ui/ContractSignView.tsx
+msgid "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert. Details stehen in der "
+msgstr "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert. Details stehen in der "
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 msgid "Mit dem Bestätigen halten Sie die bereits erfolgte externe Signatur dieses Monats fest. Das Portal erzeugt keine Signatur, sondern dokumentiert die vorhandene."
@@ -10153,12 +11015,12 @@ msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Dow
 #~ msgstr "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
-msgstr "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
+#~ msgid "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
+#~ msgstr "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
-msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+#~ msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+#~ msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #~ msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Güter\"."
@@ -10175,6 +11037,10 @@ msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis 
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss."
 msgstr "Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Mit Kamera fotografieren"
+msgstr "Mit Kamera fotografieren"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Mitfahrer"
@@ -10392,6 +11258,10 @@ msgstr "Monatsstatus wird geprüft …"
 msgid "Monatsübersicht"
 msgstr "Monatsübersicht"
 
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "Monatszelle: oben Zahlungseingänge (Z), darunter Zahlungsausgänge (A) und SE/SA/K = Soll-Einnahmen / Soll-Ausgaben / Korrektur; ΔE und ΔA sind die Abweichungen der Einnahmen- beziehungsweise Ausgabenseite zum Journal."
+msgstr "Monatszelle: oben Zahlungseingänge (Z), darunter Zahlungsausgänge (A) und SE/SA/K = Soll-Einnahmen / Soll-Ausgaben / Korrektur; ΔE und ΔA sind die Abweichungen der Einnahmen- beziehungsweise Ausgabenseite zum Journal."
+
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 msgid "Muss eine ganze Zahl sein"
 msgstr "Muss eine ganze Zahl sein"
@@ -10455,6 +11325,10 @@ msgstr "Nachricht an den Kunden"
 #: src/ui/management/components/EmailComposerModal.tsx
 msgid "Nachricht an Kunden senden"
 msgstr "Nachricht an Kunden senden"
+
+#: src/ui/management/components/EmailComposerModal.tsx
+msgid "Nachricht endgültig senden?"
+msgstr "Nachricht endgültig senden?"
 
 #: src/ui/management/components/EmailComposerModal.tsx
 msgid "Nachricht Senden"
@@ -10665,6 +11539,10 @@ msgstr "Neue Organisation"
 msgid "Neue Organisation anlegen"
 msgstr "Neue Organisation anlegen"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Neue Rolle"
+msgstr "Neue Rolle"
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "Neue Selbständige (GSVG)"
 msgstr "Neue Selbständige (GSVG)"
@@ -10680,6 +11558,10 @@ msgstr "Neuen Aktions-Entwurf erstellen"
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Neuen Auftrag anlegen"
 msgstr "Neuen Auftrag anlegen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Neuen Beleg hochladen"
+msgstr "Neuen Beleg hochladen"
 
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Neuen E-Mail-Entwurf erstellen"
@@ -10814,6 +11696,11 @@ msgstr "Neueste Entdeckungen"
 msgid "Neueste zuerst"
 msgstr "Neueste zuerst"
 
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
+#: src/ui/client/components/GridPhotoActions.tsx
+msgid "Nicht bewerten"
+msgstr "Nicht bewerten"
+
 #: src/ui/management/ea/ocrAnalysis.ts
 msgid "Nicht eindeutig"
 msgstr "Nicht eindeutig"
@@ -10835,8 +11722,8 @@ msgid "Nicht gespeichert"
 msgstr "Nicht gespeichert"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
-msgid "Nicht hinterlegt"
-msgstr "Nicht hinterlegt"
+#~ msgid "Nicht hinterlegt"
+#~ msgstr "Nicht hinterlegt"
 
 #: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
@@ -10852,6 +11739,25 @@ msgstr "nicht konfiguriert"
 #~ msgid "nicht simulierbar"
 #~ msgstr "nicht simulierbar"
 
+#: src/ui/ModelRegistrationView.tsx
+msgid "Nicht übernommen:"
+msgstr "Nicht übernommen:"
+
+#. placeholder {0}: ignoredCsvNames.join(', ')
+#. placeholder {0}: ignoredNames.join(', ')
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaUploadDropZone.tsx
+#~ msgid "Nicht verarbeitet: {0}. Es wird jeweils nur eine Datei übernommen — bitte legen Sie Dateien einzeln ab."
+#~ msgstr "Nicht verarbeitet: {0}. Es wird jeweils nur eine Datei übernommen — bitte legen Sie Dateien einzeln ab."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Nicht verarbeitet: {ignoredCsvNamesText}. Es wird jeweils nur eine Datei übernommen — bitte legen Sie Dateien einzeln ab."
+msgstr "Nicht verarbeitet: {ignoredCsvNamesText}. Es wird jeweils nur eine Datei übernommen — bitte legen Sie Dateien einzeln ab."
+
+#: src/ui/management/ea/EaUploadDropZone.tsx
+msgid "Nicht verarbeitet: {ignoredNamesText}. Es wird jeweils nur eine Datei übernommen — bitte legen Sie Dateien einzeln ab."
+msgstr "Nicht verarbeitet: {ignoredNamesText}. Es wird jeweils nur eine Datei übernommen — bitte legen Sie Dateien einzeln ab."
+
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Nicht verfügbar"
 msgstr "Nicht verfügbar"
@@ -10863,6 +11769,10 @@ msgstr "Niederländisches Online-Banking."
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Noch kein Extern-Link erstellt."
 msgstr "Noch kein Extern-Link erstellt."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Noch kein Vertragstext hinterlegt."
+msgstr "Noch kein Vertragstext hinterlegt."
 
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Noch keine Aktions-Entwürfe vorhanden."
@@ -11036,6 +11946,10 @@ msgstr "Noch keine Zugänge vorhanden."
 msgid "Noch keine Zuschläge angelegt."
 msgstr "Noch keine Zuschläge angelegt."
 
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Noch möglich"
+msgstr "Noch möglich"
+
 #: src/ui/management/ManagementMcpUsageView.tsx
 #: src/ui/McpAccessView.tsx
 msgid "Noch nie verwendet"
@@ -11059,12 +11973,25 @@ msgid "NS_GSVG"
 msgstr "NS_GSVG"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Nummer folgt mit der Abschlussvorbereitung"
-msgstr "Nummer folgt mit der Abschlussvorbereitung"
+#~ msgid "Nummer folgt mit der Abschlussvorbereitung"
+#~ msgstr "Nummer folgt mit der Abschlussvorbereitung"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Nummerierte Liste"
 msgstr "Nummerierte Liste"
+
+#. placeholder {0}: skippedNotice.acceptedCount
+#: src/ui/ModelRegistrationView.tsx
+#~ msgid "Nur {0} weitere Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
+#~ msgstr "Nur {0} weitere Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Nur {skippedAcceptedCount} weitere Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
+msgstr "Nur {skippedAcceptedCount} weitere Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Nur 1 weiteres Foto übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
+msgstr "Nur 1 weiteres Foto übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro Person."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Nur andere Gewinne"
@@ -11073,6 +12000,10 @@ msgstr "Nur andere Gewinne"
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 msgid "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wird automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn."
 msgstr "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wird automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+msgid "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wurde automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn."
+msgstr "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wurde automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 #~ msgid "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
@@ -11203,8 +12134,8 @@ msgid "Nutzungsdaten werden geladen …"
 msgstr "Nutzungsdaten werden geladen …"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Nutzungsdauer"
-msgstr "Nutzungsdauer"
+#~ msgid "Nutzungsdauer"
+#~ msgstr "Nutzungsdauer"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -11253,8 +12184,12 @@ msgid "Nutzungseinlage ausscheiden"
 msgstr "Nutzungseinlage ausscheiden"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Nutzungseinlage buchen"
-msgstr "Nutzungseinlage buchen"
+#~ msgid "Nutzungseinlage buchen"
+#~ msgstr "Nutzungseinlage buchen"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Nutzungseinlage der Gruppe"
+msgstr "Nutzungseinlage der Gruppe"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -11272,6 +12207,10 @@ msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzun
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #~ msgid "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
 #~ msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Nutzungseinlagen werden immer linear abgeschrieben. Rein privat – keine Buchung: Bei 0 % Betriebsanteil entsteht kein Beleg der Nutzungseinlage."
+msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Rein privat – keine Buchung: Bei 0 % Betriebsanteil entsteht kein Beleg der Nutzungseinlage."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
@@ -11306,8 +12245,8 @@ msgid "Oberste Ebene (Root)"
 msgstr "Oberste Ebene (Root)"
 
 #: src/ui/ContractIdentityUpload.tsx
-msgid "OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen."
-msgstr "OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen."
+#~ msgid "OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen."
+#~ msgstr "OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "OCR konnte nicht ausgeführt werden."
@@ -11441,6 +12380,10 @@ msgstr "ohne KZ"
 #~ msgid "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
 #~ msgstr "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
 
+#: src/ui/ContractJoinView.tsx
+msgid "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
+msgstr "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
+
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Ohne Zugang"
 msgstr "Ohne Zugang"
@@ -11539,6 +12482,14 @@ msgstr "Organisation löschen?"
 msgid "Organisation nicht gefunden."
 msgstr "Organisation nicht gefunden."
 
+#: src/ui/OrgInviteView.tsx
+msgid "Organisation wechseln und beitreten"
+msgstr "Organisation wechseln und beitreten"
+
+#: src/ui/OrgInviteView.tsx
+msgid "Organisation wechseln?"
+msgstr "Organisation wechseln?"
+
 #: src/ui/components/Sidebar.tsx
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Organisationen"
@@ -11613,6 +12564,10 @@ msgstr "Ort:"
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Ort/Gebäude"
 msgstr "Ort/Gebäude"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Ort/Gebäude für {fileLabel}"
+msgstr "Ort/Gebäude für {fileLabel}"
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/management/components/BillingDetailsCard.tsx
@@ -11713,9 +12668,26 @@ msgstr "Passwort speichern & Anmelden"
 msgid "Passwort verbergen"
 msgstr "Passwort verbergen"
 
+#: src/ui/ForgotPassword.tsx
+msgid "Passwort vergessen"
+msgstr "Passwort vergessen"
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Passwort vergessen?"
+msgstr "Passwort vergessen?"
+
+#: src/ui/ResetPassword.tsx
+msgid "Passwort vergessen? Neuen Link anfordern"
+msgstr "Passwort vergessen? Neuen Link anfordern"
+
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Passwort zurücksetzen"
 msgstr "Passwort zurücksetzen"
+
+#: src/logic/useAuth.ts
+#: src/ui/ForgotPassword.tsx
+msgid "Passwort-Reset konnte nicht angefordert werden."
+msgstr "Passwort-Reset konnte nicht angefordert werden."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Pauschalen und Arbeitszimmer"
@@ -11756,6 +12728,10 @@ msgstr "PDF Generieren"
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "PDF herunterladen"
 #~ msgstr "PDF herunterladen"
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "PDF öffnen"
+msgstr "PDF öffnen"
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "PDF signieren"
@@ -11798,8 +12774,12 @@ msgid "PDF, PNG oder JPEG — die Vorschau erscheint vor dem Speichern."
 msgstr "PDF, PNG oder JPEG — die Vorschau erscheint vor dem Speichern."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen\"."
-msgstr "PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen\"."
+#~ msgid "PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen\"."
+#~ msgstr "PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen\"."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "PDF, PNG oder JPEG, max. 10 MB — mehrere Dateien werden nacheinander hochgeladen; gespeichert wird erst über „Hochladen\"."
+msgstr "PDF, PNG oder JPEG, max. 10 MB — mehrere Dateien werden nacheinander hochgeladen; gespeichert wird erst über „Hochladen\"."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Pensionsversicherungssatz FSVG"
@@ -11888,9 +12868,60 @@ msgstr "Portrait"
 msgid "Position"
 msgstr "Position"
 
+#. placeholder {0}: removeTarget.label ?? removeTarget.asset_name
+#. placeholder {1}: removeTarget.asset_name
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Position „{0}“ vom Beleg entfernen? Das Anlagegut „{1}“ bleibt bestehen — nur die Aufteilung dieses Belegs wird gelöst."
+#~ msgstr "Position „{0}“ vom Beleg entfernen? Das Anlagegut „{1}“ bleibt bestehen — nur die Aufteilung dieses Belegs wird gelöst."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Position „{removeTargetName}“ vom Beleg entfernen? Das Anlagegut „{removeTargetAssetName}“ bleibt bestehen — nur die Aufteilung dieses Belegs wird gelöst."
+msgstr "Position „{removeTargetName}“ vom Beleg entfernen? Das Anlagegut „{removeTargetAssetName}“ bleibt bestehen — nur die Aufteilung dieses Belegs wird gelöst."
+
+#. placeholder {0}: idx + 1
+#. placeholder {1}: item.description
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+#~ msgid "Position {0} „{1}“ löschen"
+#~ msgstr "Position {0} „{1}“ löschen"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+#~ msgid "Position {0} löschen"
+#~ msgstr "Position {0} löschen"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+#~ msgid "Position {0} nach oben verschieben"
+#~ msgstr "Position {0} nach oben verschieben"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+#~ msgid "Position {0} nach unten verschieben"
+#~ msgstr "Position {0} nach unten verschieben"
+
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+msgid "Position {position} „{description}“ löschen"
+msgstr "Position {position} „{description}“ löschen"
+
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+msgid "Position {position} löschen"
+msgstr "Position {position} löschen"
+
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+msgid "Position {position} nach oben verschieben"
+msgstr "Position {position} nach oben verschieben"
+
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+msgid "Position {position} nach unten verschieben"
+msgstr "Position {position} nach unten verschieben"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Position entfernen"
 msgstr "Position entfernen"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Position entfernen bestätigen"
+msgstr "Position entfernen bestätigen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Position hinzufügen"
@@ -11918,6 +12949,15 @@ msgstr "Preis (€)"
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
 msgid "Preis / Stück"
 msgstr "Preis / Stück"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+#~ msgid "Preis pro Stück für Position {0}"
+#~ msgstr "Preis pro Stück für Position {0}"
+
+#: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+msgid "Preis pro Stück für Position {position}"
+msgstr "Preis pro Stück für Position {position}"
 
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "Preis wird geladen…"
@@ -12003,7 +13043,6 @@ msgstr "Privat erzwingen (Nur mit Link / Passwort)"
 #~ msgstr "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Privatanteil"
@@ -12064,8 +13103,8 @@ msgid "Produkte & Rabatte"
 msgstr "Produkte & Rabatte"
 
 #: src/ui/Impressum.tsx
-msgid "Professionelle Fotografie, Bildbearbeitung sowie der Vertrieb und die Lizenzierung von fotografischen Werken über dieses Online-Portal."
-msgstr "Professionelle Fotografie, Bildbearbeitung sowie der Vertrieb und die Lizenzierung von fotografischen Werken über dieses Online-Portal."
+#~ msgid "Professionelle Fotografie, Bildbearbeitung sowie der Vertrieb und die Lizenzierung von fotografischen Werken über dieses Online-Portal."
+#~ msgstr "Professionelle Fotografie, Bildbearbeitung sowie der Vertrieb und die Lizenzierung von fotografischen Werken über dieses Online-Portal."
 
 #: src/logic/modelRegistration.ts
 msgid "Profi"
@@ -12299,6 +13338,43 @@ msgstr "Rabatt (Fixbetrag in €)"
 msgid "Rabatt (Prozentual in %)"
 msgstr "Rabatt (Prozentual in %)"
 
+#. placeholder {0}: idx + 1
+#. placeholder {1}: discount.description
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+#~ msgid "Rabatt {0} „{1}“ löschen"
+#~ msgstr "Rabatt {0} „{1}“ löschen"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+#~ msgid "Rabatt {0} löschen"
+#~ msgstr "Rabatt {0} löschen"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+#~ msgid "Rabatt {0} nach oben verschieben"
+#~ msgstr "Rabatt {0} nach oben verschieben"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+#~ msgid "Rabatt {0} nach unten verschieben"
+#~ msgstr "Rabatt {0} nach unten verschieben"
+
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+msgid "Rabatt {position} „{description}“ löschen"
+msgstr "Rabatt {position} „{description}“ löschen"
+
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+msgid "Rabatt {position} löschen"
+msgstr "Rabatt {position} löschen"
+
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+msgid "Rabatt {position} nach oben verschieben"
+msgstr "Rabatt {position} nach oben verschieben"
+
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+msgid "Rabatt {position} nach unten verschieben"
+msgstr "Rabatt {position} nach unten verschieben"
+
 #: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
 msgid "Rabatt hinzufügen"
 msgstr "Rabatt hinzufügen"
@@ -12425,6 +13501,10 @@ msgstr "Rechnungsvorbereitung"
 msgid "Rechte (Gruppen / Galerien)"
 msgstr "Rechte (Gruppen / Galerien)"
 
+#: src/ui/ContractSignView.tsx
+msgid "Rechtliche Texte"
+msgstr "Rechtliche Texte"
+
 #: src/ui/management/components/BillingDetailsCard.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Rechtsform"
@@ -12469,6 +13549,10 @@ msgstr "Reihenfolge nicht umstellen: erst Konto und Passwort, dann Kamera. Wer z
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "rein privat – keine Buchung"
 msgstr "rein privat – keine Buchung"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Rein privat – keine Buchung: Es entstehen keine Belege der Nutzungseinlage."
+msgstr "Rein privat – keine Buchung: Es entstehen keine Belege der Nutzungseinlage."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Reise {label} wirklich löschen?"
@@ -12600,6 +13684,10 @@ msgstr "Reverse Charge (€)"
 msgid "Rolle"
 msgstr "Rolle"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Rolle {role} entfernen"
+msgstr "Rolle {role} entfernen"
+
 #: src/ui/management/components/UserPermissionsModal.tsx
 #: src/ui/management/components/UserTable.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -12629,6 +13717,14 @@ msgstr "Rücknahme nach Jahresabschluss nicht möglich - nur Korrekturbeleg"
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Rückzahlung (€)"
 msgstr "Rückzahlung (€)"
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Rückzahlung über {refundText} gebucht ({toastMonthName} {refundYear})."
+msgstr "Rückzahlung über {refundText} gebucht ({toastMonthName} {refundYear})."
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Rückzahlungsdatum"
+msgstr "Rückzahlungsdatum"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
@@ -12663,6 +13759,10 @@ msgstr "Satz"
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Satz der Selbständigenvorsorge"
 msgstr "Satz der Selbständigenvorsorge"
+
+#: src/ui/components/IptcMetadataEditor.tsx
+msgid "Schlagwort {kw} entfernen"
+msgstr "Schlagwort {kw} entfernen"
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Schlagworte eingeben (Komma/Enter)..."
@@ -12851,13 +13951,21 @@ msgstr "Sie haben das Recht auf Auskunft, Berichtigung, Löschung oder Einschrä
 msgid "Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses."
 msgstr "Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses."
 
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Sie können Ihren Widerruf auch per E-Mail an"
+msgstr "Sie können Ihren Widerruf auch per E-Mail an"
+
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Sie können jetzt unterschreiben."
 msgstr "Sie können jetzt unterschreiben."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."
-msgstr "Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."
+#~ msgid "Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."
+#~ msgstr "Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Sie löschen „{name}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."
+msgstr "Sie löschen „{name}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."
 
 #. placeholder {0}: entry.kind_type
 #: src/ui/management/ea/EaEntriesPanel.tsx
@@ -12885,7 +13993,6 @@ msgstr "Signatur"
 msgid "Signatur (Berichtigungs-PDF)"
 msgstr "Signatur (Berichtigungs-PDF)"
 
-#: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Signatur erfassen"
 msgstr "Signatur erfassen"
@@ -12994,6 +14101,15 @@ msgstr "Signiertes PDF hochladen"
 msgid "SMTP-Verbindungstest"
 msgstr "SMTP-Verbindungstest"
 
+#. placeholder {0}: data?.signer.email
+#: src/ui/ContractSignView.tsx
+#~ msgid "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {0}."
+#~ msgstr "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {0}."
+
+#: src/ui/ContractSignView.tsx
+msgid "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
+msgstr "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Sofort (automatisch)"
@@ -13060,6 +14176,19 @@ msgstr "Soll der Entwurf „{pendingDeleteSummary}“ wirklich gelöscht werden?
 #: src/ui/McpAccessView.tsx
 msgid "Soll der Zugang „{pendingRevokeName}“ wirklich widerrufen werden?"
 msgstr "Soll der Zugang „{pendingRevokeName}“ wirklich widerrufen werden?"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Soll die Ausscheidung von {undoName} wirklich zurückgenommen werden? Der offene AfA-Plan wird wiederhergestellt."
+msgstr "Soll die Ausscheidung von {undoName} wirklich zurückgenommen werden? Der offene AfA-Plan wird wiederhergestellt."
+
+#. placeholder {0}: stmt.sequence_number
+#: src/ui/management/ManagementPayoutsView.tsx
+#~ msgid "Soll die Auszahlung an {payee} für Beleg {0} über {formattedPayout} wirklich als bezahlt markiert werden? Dieser Schritt kann nicht rückgängig gemacht werden."
+#~ msgstr "Soll die Auszahlung an {payee} für Beleg {0} über {formattedPayout} wirklich als bezahlt markiert werden? Dieser Schritt kann nicht rückgängig gemacht werden."
+
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Soll die Auszahlung an {payee} für Beleg {sequenceNumber} über {formattedPayout} wirklich als bezahlt markiert werden? Dieser Schritt kann nicht rückgängig gemacht werden."
+msgstr "Soll die Auszahlung an {payee} für Beleg {sequenceNumber} über {formattedPayout} wirklich als bezahlt markiert werden? Dieser Schritt kann nicht rückgängig gemacht werden."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Soll die Gruppe {name} wirklich gelöscht werden? Sie enthält {memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet."
@@ -13177,6 +14306,10 @@ msgstr "Sperrt kommerzielle Lizenzen im Checkout."
 msgid "Spezifischer Bild-Kontext"
 msgstr "Spezifischer Bild-Kontext"
 
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Spezifischer Bild-Kontext für {fileLabel}"
+msgstr "Spezifischer Bild-Kontext für {fileLabel}"
+
 #: src/logic/modelRegistration.ts
 msgid "Sport / Fitness"
 msgstr "Sport / Fitness"
@@ -13196,6 +14329,10 @@ msgstr "Stadt \"{detectedCity}\" wurde nicht in der Datenbank gefunden."
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Stadt / Ort"
 msgstr "Stadt / Ort"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Stadt für {fileLabel}"
+msgstr "Stadt für {fileLabel}"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Staffel entfernen"
@@ -13425,8 +14562,8 @@ msgid "Straße:"
 msgstr "Straße:"
 
 #: src/ui/Impressum.tsx
-msgid "Streitbeilegung"
-msgstr "Streitbeilegung"
+#~ msgid "Streitbeilegung"
+#~ msgstr "Streitbeilegung"
 
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 msgid "Studentenrabatt (33%)"
@@ -13676,8 +14813,8 @@ msgid "Telefon"
 msgstr "Telefon"
 
 #: src/ui/Impressum.tsx
-msgid "Telefon: [Telefonnummer]"
-msgstr "Telefon: [Telefonnummer]"
+#~ msgid "Telefon: [Telefonnummer]"
+#~ msgstr "Telefon: [Telefonnummer]"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Test"
@@ -13735,7 +14872,6 @@ msgid "Textbausteine"
 msgstr "Textbausteine"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Theoretische AfA"
 msgstr "Theoretische AfA"
 
@@ -13779,6 +14915,10 @@ msgstr "Titel & Beschreibung"
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Titel > 120 Zeichen"
 msgstr "Titel > 120 Zeichen"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Titel für {fileLabel}"
+msgstr "Titel für {fileLabel}"
 
 #: src/ui/management/components/TextSnippetModal.tsx
 #: src/ui/photographer/components/PhotoJobModal.tsx
@@ -13870,8 +15010,12 @@ msgid "Übernahme fehlgeschlagen"
 msgstr "Übernahme fehlgeschlagen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
-msgstr "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
+#~ msgid "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
+#~ msgstr "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Übernimmt für beide Verzeichnisse AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
+msgstr "Übernimmt für beide Verzeichnisse AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
 
 #: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
@@ -13974,8 +15118,12 @@ msgid "Umsatz"
 msgstr "Umsatz"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
-msgid "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet."
-msgstr "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet."
+#~ msgid "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet."
+#~ msgstr "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet."
+
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+msgid "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet. Alle Beträge sind Bruttobeträge aus dem Journal."
+msgstr "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet. Alle Beträge sind Bruttobeträge aus dem Journal."
 
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Umsatz und Reverse Charge"
@@ -14019,6 +15167,15 @@ msgstr "Unbekannte Rolle"
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Unbekannter Fehler"
 msgstr "Unbekannter Fehler"
+
+#. placeholder {0}: entry.reason
+#: src/ui/management/ea/EaSignaturePanel.tsx
+#~ msgid "Unbekannter Grund ({0})"
+#~ msgstr "Unbekannter Grund ({0})"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Unbekannter Grund ({reason})"
+msgstr "Unbekannter Grund ({reason})"
 
 #: src/ui/MyModelsView.tsx
 msgid "Unbenannt"
@@ -14064,6 +15221,7 @@ msgid "Ungültige E-Mail"
 msgstr "Ungültige E-Mail"
 
 #: src/ui/components/SidebarLoginForm.tsx
+#: src/ui/ForgotPassword.tsx
 #: src/ui/management/components/CreateUserModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Ungültige E-Mail-Adresse"
@@ -14106,8 +15264,8 @@ msgstr "Unternehmensdaten"
 #~ msgstr "Unternehmensdaten bearbeiten"
 
 #: src/ui/Impressum.tsx
-msgid "Unternehmensgegenstand"
-msgstr "Unternehmensgegenstand"
+#~ msgid "Unternehmensgegenstand"
+#~ msgstr "Unternehmensgegenstand"
 
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Unterordner ausklappen"
@@ -14138,18 +15296,35 @@ msgstr "Unterstrichen"
 msgid "Unterzeichner"
 msgstr "Unterzeichner"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
+msgstr "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
+
 #: src/ui/client/ClientCartView.tsx
 msgid "Unverbindlich anfragen"
 msgstr "Unverbindlich anfragen"
 
-#. placeholder {0}: entry.count ?? 0
+#: src/ui/client/ClientOrdersView.tsx
+#: src/ui/client/components/CartItemList.tsx
+msgid "Unverbindliche Angebotsanfrage"
+msgstr "Unverbindliche Angebotsanfrage"
+
+#. placeholder {0}: entry.count
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #~ msgid "unvollständig – {0} Beleg(e) fehlen"
 #~ msgstr "unvollständig – {0} Beleg(e) fehlen"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "unvollständig – {count} Beleg(e) fehlen"
+msgstr "unvollständig – {count} Beleg(e) fehlen"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "unvollständig – {missingCount} Beleg(e) fehlen"
 msgstr "unvollständig – {missingCount} Beleg(e) fehlen"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "unvollständig – Belege fehlen"
+msgstr "unvollständig – Belege fehlen"
 
 #: src/ui/components/GalleryModal.tsx
 msgid "Unwiderruflich löschen"
@@ -14176,8 +15351,8 @@ msgid "Urheber / Copyright"
 msgstr "Urheber / Copyright"
 
 #: src/ui/Impressum.tsx
-msgid "Urheberrecht"
-msgstr "Urheberrecht"
+#~ msgid "Urheberrecht"
+#~ msgstr "Urheberrecht"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "URL"
@@ -14223,6 +15398,10 @@ msgstr "URLs"
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Ursprungsbetrag"
 msgstr "Ursprungsbetrag"
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Ursprungsdatum"
+msgstr "Ursprungsdatum"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "USt"
@@ -14345,6 +15524,11 @@ msgstr "Vertrag unterschrieben!"
 msgid "Vertrag verbindlich abschließen"
 msgstr "Vertrag verbindlich abschließen"
 
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
+msgid "Vertrag wird geladen…"
+msgstr "Vertrag wird geladen…"
+
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertrag wurde aktualisiert."
 msgstr "Vertrag wurde aktualisiert."
@@ -14364,6 +15548,10 @@ msgstr "Vertrag wurde geschlossen."
 #: src/ui/components/Sidebar.tsx
 msgid "Verträge"
 msgstr "Verträge"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Verträge werden geladen…"
+msgstr "Verträge werden geladen…"
 
 #: src/logic/useActionDrafts.ts
 msgid "Vertragsabschluss"
@@ -14474,6 +15662,7 @@ msgstr "Verwendungszähler"
 
 #: src/ui/components/ModalConfirmContext.ts
 #: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Verwerfen"
 msgstr "Verwerfen"
 
@@ -14484,6 +15673,14 @@ msgstr "Verzeichnis wechseln"
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Verzeichnisstruktur steht auf „Kamera\" statt „Standard\""
 msgstr "Verzeichnisstruktur steht auf „Kamera\" statt „Standard\""
+
+#: src/ui/client/ClientCartView.tsx
+msgid "Verzicht auf das Widerrufsrecht"
+msgstr "Verzicht auf das Widerrufsrecht"
+
+#: src/ui/client/ClientCartView.tsx
+msgid "Verzicht auf Widerruf ist zwingend erforderlich"
+msgstr "Verzicht auf Widerruf ist zwingend erforderlich"
 
 #: src/ui/management/components/RatingStatusModal.tsx
 msgid "Via Magic Link"
@@ -14736,6 +15933,10 @@ msgstr "Warenkorb konnte nicht gespeichert werden."
 msgid "Wartet auf Freigabe"
 msgstr "Wartet auf Freigabe"
 
+#: src/ui/ContractSignView.tsx
+msgid "Warum ein Ausweis erforderlich ist"
+msgstr "Warum ein Ausweis erforderlich ist"
+
 #: src/ui/management/components/WatermarkSettingsCard.tsx
 msgid "Wasserzeichen erfolgreich generiert und gespeichert!"
 msgstr "Wasserzeichen erfolgreich generiert und gespeichert!"
@@ -14757,8 +15958,8 @@ msgid "Web & Social"
 msgstr "Web & Social"
 
 #: src/ui/Impressum.tsx
-msgid "Website: [Domain]"
-msgstr "Website: [Domain]"
+#~ msgid "Website: [Domain]"
+#~ msgstr "Website: [Domain]"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Wechsel bestätigen"
@@ -14807,8 +16008,8 @@ msgid "Weitere Person hinzufügen"
 msgstr "Weitere Person hinzufügen"
 
 #: src/ui/Impressum.tsx
-msgid "Weitere rechtliche Informationen"
-msgstr "Weitere rechtliche Informationen"
+#~ msgid "Weitere rechtliche Informationen"
+#~ msgstr "Weitere rechtliche Informationen"
 
 #: src/ui/LicenseTerms.tsx
 #: src/ui/Widerrufsbelehrung.tsx
@@ -14826,6 +16027,14 @@ msgstr "Wenig"
 #: src/ui/Privacy.tsx
 msgid "Wenn Cloudflare Turnstile für das Portal konfiguriert ist, kann bei einem erhöhten Risiko eine zusätzliche Sicherheitsprüfung angezeigt werden. Cloudflare ist dabei der eingesetzte Sicherheitsprozessor. Cloudflare verarbeitet technisch notwendige Geräte- und Aktivitätssignale; je nach Konfiguration können hierfür Cookies oder vergleichbare Technologien verwendet werden."
 msgstr "Wenn Cloudflare Turnstile für das Portal konfiguriert ist, kann bei einem erhöhten Risiko eine zusätzliche Sicherheitsprüfung angezeigt werden. Cloudflare ist dabei der eingesetzte Sicherheitsprozessor. Cloudflare verarbeitet technisch notwendige Geräte- und Aktivitätssignale; je nach Konfiguration können hierfür Cookies oder vergleichbare Technologien verwendet werden."
+
+#: src/ui/ContractSignView.tsx
+msgid "Wenn die Prüfung fehlschlägt, korrigiere das Foto (vollständig im Bild, gerade, ohne Blendung) oder wähle eine andere Datei und versuche es erneut. Wenn es weiterhin nicht klappt, wende dich an das Studio."
+msgstr "Wenn die Prüfung fehlschlägt, korrigiere das Foto (vollständig im Bild, gerade, ohne Blendung) oder wähle eine andere Datei und versuche es erneut. Wenn es weiterhin nicht klappt, wende dich an das Studio."
+
+#: src/logic/useAuth.ts
+msgid "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
+msgstr "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
 
 #: src/ui/Privacy.tsx
 msgid "Wenn Sie Bilder aus unseren Galerien herunterladen, dokumentieren wir diesen Vorgang in einer internen Datenbank (Audit-Log), um den Zugriff auf unsere urheberrechtlich geschützten Werke nachvollziehen zu können. Dabei speichern wir Ihren Namen (sofern angegeben) und den Zeitpunkt des Downloads."
@@ -14849,6 +16058,15 @@ msgstr "Wert"
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Wert darf nicht negativ sein"
 msgstr "Wert darf nicht negativ sein"
+
+#. placeholder {0}: idx + 1
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+#~ msgid "Wert für Rabatt {0}"
+#~ msgstr "Wert für Rabatt {0}"
+
+#: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
+msgid "Wert für Rabatt {position}"
+msgstr "Wert für Rabatt {position}"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Wert muss eine Zahl sein"
@@ -14882,6 +16100,7 @@ msgid "Widerrufs-, AGB- und Datenschutzinformationen finden Sie auf den folgende
 msgstr "Widerrufs-, AGB- und Datenschutzinformationen finden Sie auf den folgenden Seiten:"
 
 #: src/ui/components/Sidebar.tsx
+#: src/ui/ContractSignView.tsx
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
@@ -14933,6 +16152,18 @@ msgstr "Wird durch Meta-Galerie erzwungen"
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "Wird eine E-Mail angegeben, versenden wir den Link zusätzlich per Mail."
 msgstr "Wird eine E-Mail angegeben, versenden wir den Link zusätzlich per Mail."
+
+#: src/ui/management/ea/EaCorrectionDialog.tsx
+msgid "Wird erst mit der Abschlussvorbereitung vergeben"
+msgstr "Wird erst mit der Abschlussvorbereitung vergeben"
+
+#: src/ui/ContractJoinView.tsx
+msgid "Wird geladen…"
+msgstr "Wird geladen…"
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Wird geprüft…"
+msgstr "Wird geprüft…"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Wird gespeichert …"
@@ -15017,6 +16248,10 @@ msgstr "z.B. 100"
 msgid "z.B. 150"
 msgstr "z.B. 150"
 
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "z.B. 2.500,00"
+msgstr "z.B. 2.500,00"
+
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 msgid "z.B. 2026-08"
 msgstr "z.B. 2026-08"
@@ -15026,8 +16261,8 @@ msgid "z.B. 203.0.113.7 oder 2001:db8::/32"
 msgstr "z.B. 203.0.113.7 oder 2001:db8::/32"
 
 #: src/ui/management/ManagementPayoutsView.tsx
-msgid "z.B. 2500.00"
-msgstr "z.B. 2500.00"
+#~ msgid "z.B. 2500.00"
+#~ msgstr "z.B. 2500.00"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "z.B. 40"
@@ -15404,6 +16639,11 @@ msgstr "Zugriff..."
 msgid "Zugriffs-Status (Fotografen)"
 msgstr "Zugriffs-Status (Fotografen)"
 
+#: src/ui/ForgotPassword.tsx
+#: src/ui/ResetPassword.tsx
+msgid "Zum Login"
+msgstr "Zum Login"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Zum Stammzertifikat"
 msgstr "Zum Stammzertifikat"
@@ -15429,6 +16669,28 @@ msgstr "Zuordnung und Steuer"
 msgid "Zur fachlichen Aktion"
 msgstr "Zur fachlichen Aktion"
 
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
+msgid "Zur Startseite"
+msgstr "Zur Startseite"
+
+#: src/ui/Impressum.tsx
+msgid "Zur Startseite des Portals"
+msgstr "Zur Startseite des Portals"
+
+#. placeholder {0}: galleryCrumb.name
+#: src/ui/PhotoDetailView.tsx
+#~ msgid "Zurück zu {0}"
+#~ msgstr "Zurück zu {0}"
+
+#: src/ui/PhotoDetailView.tsx
+msgid "Zurück zu {galleryName}"
+msgstr "Zurück zu {galleryName}"
+
+#: src/ui/PhotoDetailView.tsx
+msgid "Zurück zum Dashboard"
+msgstr "Zurück zum Dashboard"
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "Zurück zum Portal"
 msgstr "Zurück zum Portal"
@@ -15441,6 +16703,14 @@ msgstr "Zurück zum Warenkorb"
 #: src/ui/ContractSignView.tsx
 msgid "Zurück zur Startseite"
 msgstr "Zurück zur Startseite"
+
+#: src/ui/PhotoDetailView.tsx
+msgid "Zurück zur vorherigen Seite"
+msgstr "Zurück zur vorherigen Seite"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Zurücknehmen"
+msgstr "Zurücknehmen"
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx

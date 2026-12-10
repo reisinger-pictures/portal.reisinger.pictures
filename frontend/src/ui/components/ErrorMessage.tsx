@@ -10,7 +10,7 @@ interface ErrorMessageProps {
 
 export default function ErrorMessage({ title = t`Ein Fehler ist aufgetreten.`, message, onRetry, className = '' }: ErrorMessageProps) {
     return (
-        <div className={`alert alert-error shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4 ${className}`}>
+        <div role="alert" className={`alert alert-error shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4 ${className}`}>
             <span className="iconify mdi--alert-circle text-4xl shrink-0 opacity-80"></span>
             <div className="flex-1">
                 <h3 className="font-bold text-lg leading-tight mb-1">{title}</h3>

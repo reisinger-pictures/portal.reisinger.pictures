@@ -36,7 +36,7 @@ export default function InvoiceDragDropZone({
 
                 {!isOffer && (
                     <div className="flex-none">
-                        <label className="btn btn-outline btn-primary shadow-sm cursor-pointer">
+                        <label className="btn btn-outline btn-primary shadow-sm cursor-pointer min-h-11">
                             <span className="iconify mdi--upload text-xl"></span> <Trans>Angebot importieren (.pdf)</Trans>
                             <input type="file" accept="application/pdf" className="hidden" onChange={onFileUpload} />
                         </label>

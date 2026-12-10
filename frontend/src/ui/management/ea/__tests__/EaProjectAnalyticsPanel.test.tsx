@@ -188,6 +188,41 @@ describe('EaProjectAnalyticsPanel', () => {
         expect(screen.getByText(/Ausgaben fehlen/)).toBeVisible();
     });
 
+    // AW-09/AW-10/AW-16: named share, screen-reader cell sentence, dash on empty total.
+    it('names the income share, describes cells in text and shows a dash on an empty total', () => {
+        renderPanel();
+
+        const panel = screen.getByTestId('ea-project-analytics-panel');
+        expect(within(panel).getByRole('columnheader', {name: 'Anteil an den Einnahmen'})).toBeVisible();
+
+        const january = within(panel).getByTestId('ea-project-cell-Projekt Alpha-1');
+        const srText = january.querySelector('.sr-only')?.textContent ?? '';
+        expect(srText).toMatch(/Einnahmen 1\.000,00/);
+        expect(srText).toMatch(/Ausgaben 400,00/);
+        expect(srText).toMatch(/Stunden 180 Min\./);
+        expect(srText).toMatch(/Ergebnis 600,00/);
+    });
+
+    it('shows a dash instead of 0,0 %/100,0 % when there are no income totals (AW-16)', () => {
+        const zeroCell: CellValues = {
+            income_cents: 0,
+            expense_cents: 0,
+            hours_minutes: 0,
+            result_cents: 0,
+            result_per_hour_cents: null,
+        };
+        renderPanel(analytics({
+            projects: [{project: 'Projekt Leer', months: monthsWith(1, zeroCell), totals: zeroCell}],
+            month_totals: monthsWith(1, zeroCell),
+            totals: {...zeroCell, result_per_hour_cents: null},
+        }));
+
+        const panel = screen.getByTestId('ea-project-analytics-panel');
+        expect(within(panel).queryByText('0,0 %')).not.toBeInTheDocument();
+        expect(within(panel).queryByText('100,0 %')).not.toBeInTheDocument();
+        expect(within(panel).getByTestId('ea-project-row-Projekt Leer')).toHaveTextContent('—');
+    });
+
     it('renders the empty state without a table when there is no data', () => {
         renderPanel(analytics({projects: [], match: true}));
 

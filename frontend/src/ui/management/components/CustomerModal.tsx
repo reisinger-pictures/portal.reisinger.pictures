@@ -15,6 +15,8 @@ import {
     type IdentityDocumentPreview,
 } from '../../../logic/identityDocumentPreview';
 import { saveDownloadedFile } from '../../../logic/saveDownloadedFile';
+import { IDENTITY_DOCUMENT_MAX_BYTES } from '../../../logic/contractIdentityUpload';
+import { selectedFileRejection } from '../../../logic/useDocumentDrop';
 import { formatGermanDate, isValidIsoDate, parseGermanDate } from './germanDateInput';
 
 const createCustomerSchema = () => z.object({
@@ -35,6 +37,11 @@ const createCustomerSchema = () => z.object({
 });
 
 type CustomerFormValues = z.infer<ReturnType<typeof createCustomerSchema>>;
+
+/** #399/R7: same types as the picker's `accept` and the server identity rules. */
+const IDENTITY_DOCUMENT_ACCEPT = [
+    'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg', 'image/webp', '.webp', 'application/pdf', '.pdf',
+];
 
 interface Props {
     isOpen: boolean;
@@ -67,6 +74,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
     const zipInputId = `${formId}-zip`;
     const cityInputId = `${formId}-city`;
     const countryInputId = `${formId}-country`;
+    const identityInputId = `${formId}-identity-document`;
     const locationGroupLabelId = `${formId}-location-group-label`;
     const customerSchema = createCustomerSchema();
     const { register, handleSubmit, reset, setValue, control, formState: { errors, isSubmitting, isDirty } } = useForm<CustomerFormValues>({
@@ -100,9 +108,13 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
     const [identityUploading, setIdentityUploading] = useState(false);
     const [identityError, setIdentityError] = useState<string | null>(null);
     const [preview, setPreview] = useState<IdentityDocumentPreview | null>(null);
+    // KV-02: a selected replacement file waits for explicit confirmation
+    // before it is uploaded; the stored document stays untouched meanwhile.
+    const [pendingIdentityFile, setPendingIdentityFile] = useState<File | null>(null);
     const [previewBusy, setPreviewBusy] = useState(false);
     const [previewError, setPreviewError] = useState<string | null>(null);
     const hasIdentityDocument = uploadedIdentityDocument || customer?.has_identity_document === true;
+    const pendingIdentityFilename = pendingIdentityFile?.name ?? '';
 
     // Reading a preview is async, so a later selection can be made while an
     // earlier one is still pending. A generation counter invalidates those
@@ -112,6 +124,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
 
     const clearPreview = () => {
         setPreview(null);
+        setPendingIdentityFile(null);
         setPreviewError(null);
     };
 
@@ -143,6 +156,18 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
     const handleIdentityFile = async (file: File) => {
         const selection = ++identitySelectionRef.current;
         clearPreview();
+        // #399/R7: accept + 10-MiB pre-check before preview/upload; the German
+        // rejection shows inline at the identity field, server stays authoritative.
+        const rejection = selectedFileRejection(file, {
+            accept: IDENTITY_DOCUMENT_ACCEPT,
+            maxBytes: IDENTITY_DOCUMENT_MAX_BYTES,
+            rejectMessage: t`Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist.`,
+        });
+        if (rejection !== null) {
+            setIdentityError(rejection);
+            return;
+        }
+        setIdentityError(null);
         const localPreview = await buildIdentityDocumentPreview({
             blob: file,
             filename: file.name,
@@ -157,7 +182,27 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
             return;
         }
         setPreview(localPreview);
+        if (hasIdentityDocument) {
+            // KV-02: replacing a stored document needs an explicit
+            // confirmation first — selecting a file alone must not overwrite
+            // the only hinterlegtes Dokument. The pending file is uploaded
+            // only via confirmIdentityReplacement below.
+            setPendingIdentityFile(file);
+            return;
+        }
         await handleIdentityUpload(file);
+    };
+
+    const confirmIdentityReplacement = async () => {
+        const file = pendingIdentityFile;
+        if (!file) return;
+        setPendingIdentityFile(null);
+        await handleIdentityUpload(file);
+    };
+
+    const cancelIdentityReplacement = () => {
+        clearPreview();
+        setIdentityError(null);
     };
 
     const openStoredPreview = async () => {
@@ -340,12 +385,17 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                     <span className={`iconify ${hasIdentityDocument ? 'mdi--check-circle text-success' : 'mdi--file-hidden text-base-content/50'}`}></span>
                                     {hasIdentityDocument ? <Trans>Ausweisdokument hinterlegt</Trans> : <Trans>Kein Ausweisdokument hinterlegt</Trans>}
                                 </span>
-                                <label className={`btn btn-sm btn-outline ${identityUploading ? 'btn-disabled' : ''}`}>
+                                {/* KV-01: the input stays a real, keyboard-focusable
+                                    control (visually hidden via sr-only, never
+                                    display:none) and the wrapping label shows the
+                                    focus ring and a 44px tap target. */}
+                                <label htmlFor={identityInputId} className={`btn btn-outline min-h-11 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${identityUploading ? 'btn-disabled' : ''}`}>
                                     {identityUploading ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--upload"></span>}
-                                    <Trans>Ausweis hochladen</Trans>
+                                    {hasIdentityDocument ? <Trans>Ausweis ersetzen</Trans> : <Trans>Ausweis hochladen</Trans>}
                                     <input
+                                        id={identityInputId}
                                         type="file"
-                                        className="hidden"
+                                        className="sr-only"
                                         accept="image/png,image/jpeg,image/webp,application/pdf"
                                         disabled={identityUploading}
                                         onChange={(e) => {
@@ -393,6 +443,21 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                             <Trans>Vorschau schließen</Trans>
                                         </button>
                                     </div>
+                                    {pendingIdentityFile && preview.source === 'local' && (
+                                        <div className="mt-3 border-t border-base-300 pt-3" data-testid="customer-identity-replace-confirm" role="group" aria-label={t`Ausweisdokument ersetzen`}>
+                                            <p className="text-sm">
+                                                <Trans>Das bisherige Ausweisdokument wird durch <strong>{pendingIdentityFilename}</strong> ersetzt und geht dabei verloren.</Trans>
+                                            </p>
+                                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                <button type="button" className="btn btn-primary min-h-11" disabled={identityUploading} onClick={() => void confirmIdentityReplacement()}>
+                                                    <Trans>Ausweis ersetzen</Trans>
+                                                </button>
+                                                <button type="button" className="btn btn-outline min-h-11" disabled={identityUploading} onClick={cancelIdentityReplacement}>
+                                                    <Trans>Abbrechen</Trans>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                             {previewError && <p className="text-error text-xs mt-2" role="alert">{previewError}</p>}

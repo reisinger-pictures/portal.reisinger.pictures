@@ -6,7 +6,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import useSWR from 'swr';
 import {
-    attachEaAssetDocument,
     createEaAsset,
     uploadEaDocument,
     useEaKinds,
@@ -58,31 +57,30 @@ const todayIso = (): string => {
 const monthOf = (isoDate: string): number => Number(isoDate.slice(5, 7));
 
 /**
- * #304: the intake file is uploaded and attached ONLY after the user has
- * confirmed the asset. The receipt number is the one the server assigned to
- * the new asset — never an OCR number. #384: a new asset has no number yet
- * (the closing preparation assigns it), so the null case skips the upload
- * entirely and asks for a later upload once the number exists. Module-level and effect-free: the
- * try/catch stays outside the component so the React Compiler keeps the dialog
- * compilable. Returns null on success or the German error to show; the asset
- * itself stays created when the attachment fails.
+ * #304/#391: the intake file is uploaded ONLY after the user has confirmed
+ * the asset — in one request with `asset_id`: the server stores
+ * `receipt_no: null` and attaches the document to the new asset. The asset's
+ * number follows with the closing preparation of the booking month (#384);
+ * the client never invents a number and never sends an OCR number.
+ * Module-level and effect-free: the try/catch stays outside the component so
+ * the React Compiler keeps the dialog compilable. Returns null on success or
+ * the German error to show; the asset itself stays created when the upload
+ * or assignment fails.
  */
 async function attachIntakeReceipt(
     file: File,
     year: number,
     month: number,
     assetId: number,
-    invoiceNo: string | null,
 ): Promise<string | null> {
-    if (invoiceNo === null || invoiceNo.trim() === '') {
-        return t`Das Anlagegut wurde angelegt. Die Belegnummer folgt mit der Abschlussvorbereitung; die Datei wurde nicht zugeordnet. Bitte laden Sie sie später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut.`;
-    }
     try {
-        const uploaded = await uploadEaDocument({file, year, month, receipt_no: invoiceNo});
-        await attachEaAssetDocument(assetId, uploaded.document.id);
+        const uploaded = await uploadEaDocument({file, year, month, asset_id: assetId});
+        if (uploaded.attached === false) {
+            return t`Das Anlagegut wurde angelegt. Die Datei wurde hochgeladen, konnte aber nicht zugeordnet werden. Sie finden sie über „Beleg anhängen" an der neuen Karte.`;
+        }
         return null;
     } catch {
-        return t`Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut.`;
+        return t`Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Falls sie hochgeladen wurde, finden Sie sie über „Beleg anhängen" an der neuen Karte.`;
     }
 }
 
@@ -169,8 +167,15 @@ export interface EaAssetCreateDialogProps {
     /** #304: tells the owner to drop the consumed draft (including its file). */
     onIntakeConsumed?: () => void;
     onClose: () => void;
-    /** Called after a successful create so the owning directory can refresh and report. */
-    onCreated: () => void;
+    /**
+     * Called after a successful create so the owning directory can refresh and
+     * report. Carries the intake outcome (#394/M8): the German error when the
+     * intake file could not be assigned, null when it was attached (or none
+     * was given) — the owner must not mask a failure with a success note.
+     * #394/M4: also carries the created business share, so the owner can keep
+     * the 0 % case (rein privat – keine Buchung) truthful.
+     */
+    onCreated: (intakeError: string | null, businessShare: number) => void;
     /** Hands the entered draft to the other directory when the share does not fit this one. */
     onSwitchScope?: (scope: EaAssetScope, draft: EaCreateAssetPayload) => void;
 }
@@ -410,19 +415,17 @@ export default function EaAssetCreateDialog({
             const created = await createEaAsset(payload);
             const intakeError = intakeFile === undefined
                 ? null
-                : await attachIntakeReceipt(
-                    intakeFile, year, month, created.asset.id, created.asset.invoice_no,
-                );
+                : await attachIntakeReceipt(intakeFile, year, month, created.asset.id);
             // The file is consumed either way: no later manual create may reuse
-            // it, even when the attachment failed and the asset still exists.
-            // The no-number case is not silent: its message above tells the
-            // user the file stayed unassigned and can be uploaded later.
+            // it, even when the assignment failed and the asset still exists.
+            // #394/M8: the outcome travels with onCreated so the owning panel
+            // shows the error instead of a success note in the same tick.
             if (intakeFile !== undefined) onIntakeConsumed?.();
             if (intakeError !== null) {
                 setCreateError(intakeError);
                 showToast('error', intakeError);
             }
-            onCreated();
+            onCreated(intakeError, Number(values.businessShare));
         } catch {
             setCreateError(t`Das Anlagegut konnte nicht angelegt werden. Prüfen Sie die Angaben und versuchen Sie es erneut.`);
         } finally {
@@ -452,6 +455,9 @@ export default function EaAssetCreateDialog({
                         <p className="text-sm opacity-70">
                             {scope === 'business' ? (
                                 <Trans>Neue betriebliche Anlagegüter erfassen. Degressive AfA ist nur für Neuware zulässig; gebrauchte Güter werden linear abgeschrieben.</Trans>
+                            ) : share === 0 ? (
+                                // #394/M4: at 0 % nothing is created — rein privat.
+                                <Trans>Nutzungseinlagen werden immer linear abgeschrieben. Rein privat – keine Buchung: Bei 0 % Betriebsanteil entsteht kein Beleg der Nutzungseinlage.</Trans>
                             ) : (
                                 <Trans>Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzungseinlage für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand.</Trans>
                             )}
@@ -542,8 +548,11 @@ export default function EaAssetCreateDialog({
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                         <input type="number" min={0} max={100} step={5} className="input input-bordered"
-                            {...register('businessShare')} required />
-                        {showError('businessShare') && errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
+                            {...register('businessShare')} required
+                            id="ea-asset-create-share"
+                            aria-invalid={showError('businessShare') && errors.businessShare ? true : undefined}
+                            aria-describedby={showError('businessShare') && errors.businessShare ? 'ea-asset-create-share-error' : undefined} />
+                        {showError('businessShare') && errors.businessShare && <span id="ea-asset-create-share-error" className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
                     {degressiveAllowed && (
                         <label className="form-control">

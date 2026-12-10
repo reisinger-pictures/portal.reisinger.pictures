@@ -8,3 +8,4 @@
 * [Internationalisierung (i18n)](06-i18n-internationalization.md)
 * [Architectural decisions](07-architectural-decisions.md)
 * [Dialog-Höhenvertrag](08-dialog-height-contract.md) - `ModalShell`/`ModalDialogShell`: opt-in `scrollableBody`, `.modal-box` als Scrollregion, offene Migrationswellen.
+* [Terminologie-Glossar](10-terminology.md) - Kanonische Fachbegriffe; append-only unter der `glossary-term-count`-Ratchet.

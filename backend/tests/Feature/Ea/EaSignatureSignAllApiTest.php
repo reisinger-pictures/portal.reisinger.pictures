@@ -234,4 +234,30 @@ class EaSignatureSignAllApiTest extends EaBookkeepingTestCase
 
         $this->assertSame(0, EaSignature::count());
     }
+
+    /** #392-F3: im Sammellauf wird der Dezember mit offener AfA übersprungen. */
+    public function test_sign_all_skips_december_with_a_pending_business_depreciation(): void
+    {
+        $this->travelTo('2026-12-15 09:00:00');
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            'name' => 'Dezember-Gate-Lauf',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+        ])->assertCreated();
+
+        $response = $this->signAll($token, ['year' => 2026])->assertOk();
+
+        $this->assertSame(11, (int) $response->json('count'));
+        $skipped = collect($response->json('skipped'))->firstWhere('month', 12);
+        $this->assertNotNull($skipped);
+        $this->assertSame('pending_afa', $skipped['reason']);
+        $this->assertSame(0, EaSignature::forCurrentBrand()->where('year', 2026)->where('month', 12)->count());
+    }
 }

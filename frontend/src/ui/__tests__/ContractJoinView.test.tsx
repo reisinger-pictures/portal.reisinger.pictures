@@ -129,4 +129,55 @@ describe('ContractJoinView token state', () => {
         expect(routerState.navigate).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Fotograf' })).toBeInTheDocument();
     });
+
+    // VT-08: labels are programmatically linked (getByLabel works, a label
+    // click focuses the field); VT-05: role/submit are 44px targets.
+    it('links labels to inputs and gives public controls 44px targets (VT-05/VT-08)', async () => {
+        vi.mocked(fetchJoinContract).mockResolvedValue(firstContract);
+
+        renderWithProviders(<ContractJoinView />);
+
+        const nameInput = await screen.findByLabelText('Dein Name');
+        expect(nameInput).toHaveAttribute('id', 'contract-join-name');
+        expect(screen.getByLabelText('Deine E-Mail')).toHaveAttribute('id', 'contract-join-email');
+        expect(screen.getByPlaceholderText('z.B. Maria Muster')).toBe(nameInput);
+
+        // jsdom does not implement label-click focusing; the htmlFor/id pair
+        // (plus getByLabelText above) is the programmatic association.
+        expect(screen.getByText('Dein Name').closest('label')).toHaveAttribute('for', 'contract-join-name');
+
+        const roleButton = screen.getByRole('button', {name: 'Model'});
+        expect(roleButton).toHaveClass('min-h-11');
+        expect(roleButton).not.toHaveClass('btn-sm');
+        expect(screen.getByRole('button', {name: 'Vertraulich ansehen & unterschreiben'})).toHaveClass('min-h-11');
+    });
+
+    // VT-01: the backend requires a non-empty role selection from
+    // `available_roles`, so a contract without roles can never be joined.
+    // The public flow must explain that instead of a dead submit button.
+    it('shows an explanatory state without a dead submit when no roles are offered', async () => {
+        vi.mocked(fetchJoinContract).mockResolvedValue({
+            ...firstContract,
+            available_roles: [],
+        });
+
+        renderWithProviders(<ContractJoinView />);
+
+        expect(await screen.findByText(
+            'Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter.',
+        )).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter.',
+        );
+        // No misleading role hint and no permanently disabled primary action.
+        expect(screen.queryByText('Bitte wähle eine Rolle')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Vertraulich ansehen & unterschreiben' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Model' })).not.toBeInTheDocument();
+        expect(submitJoin).not.toHaveBeenCalled();
+
+        // Contact/exit path: back to the start page (provider contact there).
+        fireEvent.click(screen.getByRole('button', { name: 'Zur Startseite' }));
+        expect(routerState.navigate).toHaveBeenCalledWith('/');
+        expect(submitJoin).not.toHaveBeenCalled();
+    });
 });

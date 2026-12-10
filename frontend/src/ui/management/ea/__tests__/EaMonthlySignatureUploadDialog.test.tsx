@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {fireEvent, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {apiDownload} from '../../../../api';
 import {
@@ -494,7 +494,9 @@ describe('EaMonthlySignatureUploadDialog — Berichtigung mode (D-136)', () => {
         expect(globalAlert()).toBeEmptyDOMElement();
     });
 
-    it('disables the download when the caller could not create a Berichtigung', () => {
+    // MS-05: ohne Berichtigung bleiben auch Upload-Knopf und Dropzone inaktiv,
+    // und der Grund steht als sichtbarer deutscher Text im Dialog.
+    it('disables download, upload and dropzone when the caller could not create a Berichtigung', () => {
         renderCorrection(null, {
             message: 'Keine Änderungen seit der Signatur.',
             missingReceipts: [],
@@ -502,5 +504,82 @@ describe('EaMonthlySignatureUploadDialog — Berichtigung mode (D-136)', () => {
         });
 
         expect(screen.getByTestId('ea-monthly-signature-download')).toBeDisabled();
+        expect(screen.getByTestId('ea-monthly-signature-upload')).toBeDisabled();
+        expect(screen.getByTestId('ea-monthly-signature-file')).toBeDisabled();
+        expect(screen.getByTestId('ea-monthly-signature-drop')).toHaveClass('cursor-not-allowed');
+        expect(screen.getByTestId('ea-monthly-signature-correction-missing')).toBeVisible();
+        expect(screen.getByTestId('ea-monthly-signature-correction-missing')).toHaveTextContent(
+            'Keine Berichtigung vorhanden. Bitte schließen Sie den Dialog und erzeugen Sie die Berichtigung erneut.',
+        );
+    });
+
+    // MS-05: ein Drop im blockierten Zustand zeigt den Grund statt still nichts zu tun.
+    it('shows the German reason on a drop when no Berichtigung exists', async () => {
+        renderCorrection(null, {
+            message: 'Keine Änderungen seit der Signatur.',
+            missingReceipts: [],
+            missingCount: null,
+        });
+        const signed = new File(['%PDF-1.4 signed'], 'signiert.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(screen.getByTestId('ea-monthly-signature-dialog'), {
+            dataTransfer: {files: [signed]},
+        });
+
+        expect(await screen.findByTestId('ea-monthly-signature-error')).toHaveTextContent(
+            'Keine Berichtigung vorhanden.',
+        );
+        expect(uploadSignedEaDocument).not.toHaveBeenCalled();
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+    });
+});
+
+describe('EaMonthlySignatureUploadDialog — close guard and accessible name (MS-04/MS-16)', () => {
+    beforeEach(() => {
+        vi.mocked(apiDownload).mockReset();
+        vi.mocked(revalidateEa).mockReset().mockResolvedValue(undefined);
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset();
+        vi.mocked(uploadSignedEaDocument).mockReset();
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue(preparationResponse);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('names the dialog by its visible heading via aria-labelledby', () => {
+        renderDialog();
+
+        const element = screen.getByTestId('ea-monthly-signature-dialog');
+        const heading = screen.getByRole('heading', {name: 'Monat signieren'});
+        expect(element).toHaveAttribute('aria-labelledby', heading.id);
+        expect(screen.getByRole('dialog', {name: 'Monat signieren'})).toBe(element);
+    });
+
+    // MS-04: Escape schließt während des laufenden Uploads nicht; danach direkt.
+    it('does not close on Escape while the upload runs, then closes directly', async () => {
+        const user = userEvent.setup();
+        type UploadResult = Awaited<ReturnType<typeof uploadSignedMonthlyEaDocument>>;
+        let resolveUpload: (value: UploadResult) => void = () => undefined;
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReturnValue(new Promise<UploadResult>((resolve) => {
+            resolveUpload = resolve;
+        }));
+        const {onClose, onRevalidated} = renderDialog();
+
+        chooseFile(new File(['%PDF-1.4 signed'], 'signiert.pdf', {type: 'application/pdf'}));
+
+        expect(await screen.findByTestId('ea-monthly-signature-working')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Schließen'})).toBeDisabled();
+        await user.keyboard('{Escape}');
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByTestId('ea-monthly-signature-dialog')).toBeVisible();
+
+        await act(async () => {
+            resolveUpload({} as UploadResult);
+        });
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+        expect(onRevalidated).toHaveBeenCalledOnce();
     });
 });

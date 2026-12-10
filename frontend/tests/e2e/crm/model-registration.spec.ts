@@ -4,6 +4,7 @@ import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../helpers/SidebarHelper';
 import { MailpitHelper } from '../helpers/MailpitHelper';
 import path from 'path';
+import { readFileSync } from 'fs';
 import {browserAuthHeaders} from '../helpers/BrowserAuthHeaders';
 
 interface PersonData {
@@ -217,6 +218,72 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
 
         // 4. Mock entfernen und erneut absenden → die Registrierung läuft durch.
         await page.unroute('**/api/model-registration/**');
+        await page.getByRole('button', { name: 'Registrierung absenden' }).click();
+        await expect(page.locator('main').getByRole('heading', { name: 'Registrierung erfolgreich' })).toBeVisible({ timeout: 20000 });
+
+        // 5. Cleanup: die im öffentlichen Flow erzeugte CRM-Customer entfernen.
+        const modelsRes = await request.get('/api/management/models?q=' + encodeURIComponent(unique), {
+            headers: { 'Accept': 'application/json', 'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken())},
+        });
+        const createdModels = await modelsRes.json() as Array<{ customer_id: string }>;
+        for (const model of createdModels) {
+            await helper.deleteModelCustomer(model.customer_id);
+        }
+    });
+
+    test('Mehr Fotos als das Limit gewählt: Meldung nennt Übernahme und übersprungene Dateien (MD-01)', { tag: ['@feature:model-registration'] }, async ({ page, request }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+
+        const unique = Math.random().toString(36).substring(2, 10);
+
+        // 1. Admin legt eine Einladung nur mit Label an → kopierbarer Magic Link.
+        await auth.login(adminUser.email, adminUser.password);
+        await sidebar.navigateTo('Models');
+        await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
+        await page.getByTestId('model-invite-open').click();
+
+        await page.getByLabel('Name / Notiz').fill(`FotoLimit ${unique}`);
+        await page.getByTestId('model-invite-dialog').getByRole('button', { name: 'Einladung erstellen' }).click();
+        await expect(page.locator('.toast')).toContainText('Einladung wurde angelegt');
+
+        const link = await page.getByTestId('model-invite-link').inputValue();
+        expect(link).toContain('/model-registrierung/');
+
+        await auth.logout();
+
+        // 2. Gast öffnet den Magic Link und füllt die Person aus.
+        await page.goto(link);
+        await expect(page.locator('main').getByRole('heading', { name: 'Model-Registrierung' })).toBeVisible({ timeout: 15000 });
+
+        await fillPerson(page, 0, {
+            firstName: 'Maria',
+            lastName: 'Muster',
+            birthdate: '1995-05-05',
+            email: `maria-fotos-${unique}@example.com`,
+            phone: '+43 660 1234567',
+            city: 'Linz',
+            experienceIndex: '3',
+            withAgeProof: true,
+        });
+
+        // 3. Sieben Fotos auf einmal wählen: nur fünf werden übernommen, die
+        //    beiden übrigen werden namentlich als nicht übernommen gezeigt —
+        //    keine Datei verschwindet kommentarlos (MD-01).
+        const sample = readFileSync(path.resolve(process.cwd(), '../backend/tests/Fixtures/sample.jpg'));
+        const photos = personBlock(page, 0).getByTestId('model-photos');
+        await photos.locator('input[type="file"]').first().setInputFiles(
+            Array.from({ length: 7 }, (_, i) => ({ name: `foto-${i}.jpg`, mimeType: 'image/jpeg', buffer: sample })),
+        );
+
+        const notice = photos.getByTestId('model-photos-skipped');
+        await expect(notice).toBeVisible({ timeout: 15000 });
+        await expect(notice).toContainText('Nur 5 weitere Fotos übernommen — maximal 5 pro Person.');
+        await expect(notice).toContainText('foto-5.jpg');
+        await expect(notice).toContainText('foto-6.jpg');
+        await expect(photos.getByLabel('Sichtbarkeit')).toHaveCount(5);
+
+        // 4. Absenden gelingt mit den fünf übernommenen Fotos.
         await page.getByRole('button', { name: 'Registrierung absenden' }).click();
         await expect(page.locator('main').getByRole('heading', { name: 'Registrierung erfolgreich' })).toBeVisible({ timeout: 20000 });
 

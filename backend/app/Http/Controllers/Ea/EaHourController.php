@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaHour;
 use App\Models\EaProject;
+use App\Rules\NotFutureDate;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -67,7 +68,8 @@ class EaHourController extends Controller
         $data = $request->validate([
             // D-116: Datum und Uhrzeit sind Pflicht; Monat und Tag kommen
             // nicht mehr vom Client. Das Jahr muss buchbar sein (ab 2026).
-            'date' => ['bail', 'required', 'date_format:Y-m-d', function (string $attribute, mixed $value, Closure $fail): void {
+            // #404: geleistete Stunden liegen heute oder in der Vergangenheit.
+            'date' => ['bail', 'required', 'date_format:Y-m-d', new NotFutureDate, function (string $attribute, mixed $value, Closure $fail): void {
                 try {
                     $year = (int) Carbon::createFromFormat('!Y-m-d', (string) $value)->year;
                     EaYear::assertBookable($year);

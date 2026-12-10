@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {DocumentFormData} from '../../../api';
+import {localTodayIsoDate} from '../../../logic/eaInputGuards';
 
 interface Props {
     docType: 'invoice' | 'offer';
@@ -9,10 +10,16 @@ interface Props {
     onUpdate: (field: string, value: string) => void;
     onOptionChange: (opt: string) => void;
     onServiceDateChange: (val: string) => void;
+    /** RE-10: Nummer wurde beim Generieren reserviert — fest, nicht editierbar. */
+    invoiceNumberReserved?: boolean;
+    /** RE-10: Server-Vorschau fehlgeschlagen — keine erfundene Server-Nummer behaupten. */
+    invoiceNumberPreviewFailed?: boolean;
 }
 
-export default function ManualDocumentHeader({ docType, data, dueDateOption, onUpdate, onOptionChange, onServiceDateChange }: Props) {
+export default function ManualDocumentHeader({ docType, data, dueDateOption, onUpdate, onOptionChange, onServiceDateChange, invoiceNumberReserved, invoiceNumberPreviewFailed }: Props) {
     const isOffer = docType === 'offer';
+    // #404: kein Rechnungs-/Angebotsdatum in der Zukunft (Zahlungsziel bleibt frei).
+    const todayIso = localTodayIsoDate();
 
     return (
         <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
@@ -23,18 +30,29 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
                 <div className="form-control">
                     <label className="label"><span className="label-text font-bold"><Trans>Belegnummer</Trans></span></label>
                     <input required type="text" value={data.invoice_number}
+                           readOnly={!isOffer && invoiceNumberReserved}
                            onChange={e => onUpdate('invoice_number', e.target.value)}
                            className="input input-bordered font-mono"/>
-                    {!isOffer && (
+                    {!isOffer && invoiceNumberReserved && (
                         <span className="text-xs text-base-content/60">
-                            <Trans>Die Nummer ist ein Vorschlag des Servers und nicht reserviert.</Trans>
+                            <Trans>Diese Nummer wurde beim Generieren reserviert und ist fest.</Trans>
+                        </span>
+                    )}
+                    {!isOffer && !invoiceNumberReserved && invoiceNumberPreviewFailed && (
+                        <span className="text-xs text-base-content/60">
+                            <Trans>Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert.</Trans>
+                        </span>
+                    )}
+                    {!isOffer && !invoiceNumberReserved && !invoiceNumberPreviewFailed && (
+                        <span className="text-xs text-base-content/60">
+                            <Trans>Die Nummer ist ein Vorschlag des Servers und wird erst beim Generieren reserviert.</Trans>
                         </span>
                     )}
                 </div>
                 <div className="form-control">
                     <label className="label"><span
                         className="label-text font-bold">{isOffer ? 'Angebotsdatum' : 'Rechnungsdatum'}</span></label>
-                    <input required type="date" value={data.date} onChange={e => onUpdate('date', e.target.value)}
+                    <input required type="date" max={todayIso} value={data.date} onChange={e => onUpdate('date', e.target.value)}
                            className="input input-bordered"/>
                 </div>
 

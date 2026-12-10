@@ -44,10 +44,10 @@ function MarginTable({heading, rows}: TableProps) {
                 <table className="table table-sm">
                     <thead>
                         <tr>
-                            <th><Trans>Name</Trans></th>
-                            <th className="text-right"><Trans>Umsatz</Trans></th>
-                            <th className="text-right"><Trans>Kosten</Trans></th>
-                            <th className="text-right"><Trans>Marge</Trans></th>
+                            <th scope="col"><Trans>Name</Trans></th>
+                            <th scope="col" className="text-right"><Trans>Umsatz</Trans></th>
+                            <th scope="col" className="text-right"><Trans>Kosten</Trans></th>
+                            <th scope="col" className="text-right"><Trans>Marge</Trans></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -70,6 +70,9 @@ export default function EaAnalyticsPanel({year}: Props) {
     const analytics = useEaAnalytics(year);
     const [isPreparingAnnual, setIsPreparingAnnual] = useState(false);
     const [annualError, setAnnualError] = useState<string | null>(null);
+    /** #392-F1: das Jahres-ZIP bereitet das Jahr erst vor, dann lädt es. */
+    const [isDownloadingYearZip, setIsDownloadingYearZip] = useState(false);
+    const [yearZipError, setYearZipError] = useState<string | null>(null);
 
     if (analytics.isLoading) {
         return (
@@ -124,12 +127,34 @@ export default function EaAnalyticsPanel({year}: Props) {
         }
     };
 
+    /** #392-F1: erst die Vorbereitung des Jahrs, dann der ZIP-Download (wie `downloadAnnual`). */
+    const downloadYearZip = async () => {
+        if (isDownloadingYearZip) return;
+        setIsDownloadingYearZip(true);
+        setYearZipError(null);
+        try {
+            await prepareEaClosing(year);
+            const {blob, filename} = await apiDownload(
+                eaExportYearUrl(year, 'all'),
+                {accept: 'application/zip, application/octet-stream'},
+            );
+            saveDownloadedFile(blob, filename, `EA-Jahr-${year}.zip`);
+        } catch (cause) {
+            setYearZipError(monthPdfFailure(
+                cause,
+                t`Das ZIP-Archiv konnte nicht heruntergeladen werden.`,
+            ).message);
+        } finally {
+            setIsDownloadingYearZip(false);
+        }
+    };
+
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Auswertungen</Trans></h2>
                 <p className="text-sm opacity-70">
-                    <Trans>Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet.</Trans>
+                    <Trans>Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet. Alle Beträge sind Bruttobeträge aus dem Journal.</Trans>
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" className="btn btn-outline btn-sm"
@@ -145,13 +170,31 @@ export default function EaAnalyticsPanel({year}: Props) {
                        title={t`Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
                         <Trans>Signiertes Jahres-PDF herunterladen</Trans>
                     </a>
-                    <a href={eaExportYearUrl(year, 'all')}
-                       className="btn btn-outline btn-sm"
-                       data-testid="ea-export-year-all"
-                       title={t`Jahresbericht und alle Belege als ZIP-Archiv herunterladen`}>
+                    <button type="button" className="btn btn-outline btn-sm"
+                            data-testid="ea-export-year-all"
+                            aria-busy={isDownloadingYearZip}
+                            disabled={isDownloadingYearZip}
+                            onClick={() => void downloadYearZip()}
+                            title={t`Jahresbericht und alle Belege als ZIP-Archiv herunterladen`}>
                         <Trans>Alles als ZIP herunterladen</Trans>
-                    </a>
+                    </button>
                 </div>
+                {/* AW-05: die Vorbedingung des signierten Jahres-PDFs sichtbar machen,
+                    nicht nur im title-Tooltip (auf Touchscreens unsichtbar). */}
+                <p className="text-sm opacity-70 mt-2">
+                    <Trans>Das signierte Jahres-PDF steht nur bereit, wenn eine signierte Fassung vorliegt; sonst meldet der Server einen Fehler.</Trans>
+                </p>
+                {isDownloadingYearZip && (
+                    <p className="alert alert-info text-sm mt-3" role="status" data-testid="ea-export-year-all-working">
+                        <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
+                        <Trans>Das Jahres-ZIP wird vorbereitet …</Trans>
+                    </p>
+                )}
+                {yearZipError && (
+                    <p className="alert alert-warning text-sm mt-3" role="alert" data-testid="ea-export-year-all-error">
+                        {yearZipError}
+                    </p>
+                )}
                 {isPreparingAnnual && (
                     <p className="alert alert-info text-sm" role="status" data-testid="ea-pdf-annual-working">
                         <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
@@ -178,10 +221,10 @@ export default function EaAnalyticsPanel({year}: Props) {
                             <table className="table table-sm">
                                 <thead>
                                     <tr>
-                                        <th><Trans>Monat</Trans></th>
-                                        <th className="text-right"><Trans>Einnahmen</Trans></th>
-                                        <th className="text-right"><Trans>Ausgaben</Trans></th>
-                                        <th className="text-right"><Trans>Ergebnis</Trans></th>
+                                        <th scope="col"><Trans>Monat</Trans></th>
+                                        <th scope="col" className="text-right"><Trans>Einnahmen</Trans></th>
+                                        <th scope="col" className="text-right"><Trans>Ausgaben</Trans></th>
+                                        <th scope="col" className="text-right"><Trans>Ergebnis</Trans></th>
                                     </tr>
                                 </thead>
                                 <tbody>

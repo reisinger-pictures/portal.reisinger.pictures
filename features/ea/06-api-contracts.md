@@ -223,7 +223,10 @@ bleibt die bindende Art. `description` ist seit D-104 Pflicht — fehlende Werte
 erzeugen einen 422-Feldfehler, nicht nur einen Hinweis. `#80`: `day`
 (1–31) und `receipt_no` (1–64 Zeichen, nicht leer) sind bei jeder Buchung und
 auch beim CSV-Import **Pflicht**. Eine Zeile ohne diese Werte wird mit Grund
-übersprungen, nicht still angelegt. Der Entity-Header einer Buchung trägt den
+übersprungen, nicht still angelegt. **Ausnahme (#393-HIGH1, nur Update):** eine
+gespeicherte Buchung ohne Nummer (`receipt_no = null`, vor der
+Abschlussvorbereitung) darf im `PUT` leer/`null` bleiben; mit gespeicherter
+Nummer bleibt sie Pflicht. Der Entity-Header einer Buchung trägt den
 Tag, nicht den Monatsersten.
 
 `POST /ea/entries` und `PUT /ea/entries/{id}` nehmen seit #172 zusätzlich das
@@ -401,11 +404,21 @@ Endpunkts. Siehe
 ## Belege, Stunden, Wareneingang, Anträge, Signaturen
 
 - `GET/POST /ea/documents` — Upload als `multipart/form-data` mit `file`,
-  `year`, `month`, `receipt_no`. **Beide Zuordnungsfelder sind Pflicht**
+  `year`, `month`, `receipt_no` und optional `asset_id` (die ID eines Guts
+  desselben Brands). **Beide Zuordnungsfelder sind Pflicht**
   ([D-106](06-api-contracts.md#d-106-kein-beleg-upload-ohne-monat-und-belegnummer));
   fehlt eines, antwortet die API mit 422 und deutschem `{message, error}`. Die
   UI prüft interaktiv vor dem Absenden. Es gibt keinen zuordnungsfreien
-  „Inbox"-Beleg. Antwort `{document: {...}}` ohne Storage-Pfad. Jeder Upload
+  „Inbox"-Beleg. **Ausnahme für asset-gebundene Belege** (Owner-Entscheidung
+  2026-12-10): Mit `asset_id` bleibt `month` Pflicht, `receipt_no` wird
+  optional und ohne Wert nummerlos als `null` gespeichert — die Systemnummer
+  folgt erst der `ANG`-Nummer des Guts in der Abschlussvorbereitung des
+  Buchungsjahrs; eine mitgeschickte `receipt_no` bleibt unverändert. Ein
+  unbekanntes oder fremdes `asset_id` antwortet mit deutscher 422
+  (`{message, error, errors}`), nie mit 404 und ohne Belegzeile oder Pivot.
+  Antwort `{document: {...}}` ohne Storage-Pfad; mit `asset_id` kommen
+  additiv `attached: true` und `already_linked: bool` hinzu (sonst abwesend).
+  Jeder Upload
   legt ein eigenes Dokument an: der SHA-256 wird gespeichert, aber nicht
   ausgewertet, es gibt keinen 409 und keine Wiederverwendung
   ([D-123](04-data-model.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads));
@@ -428,12 +441,15 @@ Endpunkts. Siehe
   leere Werte; das ist eine Lese-Projektion, die Belegliste schreibt sie
   nicht.
 - `POST /ea/documents/ocr` — Beleg anlegen **und** im selben Request prüfen
-  (#183). Dieselben Pflichtfelder wie `POST /ea/documents`; einen SHA-Abgleich
+  (#183). Dieselben Pflichtfelder wie `POST /ea/documents` — einschließlich
+  der `asset_id`-Ausnahme (nummerloser, ans Gut gebundener Beleg); einen
+  SHA-Abgleich
   gibt es nicht ([D-123](04-data-model.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)),
   jeder Upload legt ein eigenes Dokument mit eigenem Speicherpfad an.
   Zusätzlich optional `expected_amount_cents` (Cent), `expected_date`
   (`Y-m-d`) und `draft_kind` als reine **Vergleichsgrößen**. Antwort `201`
-  `{document, ocr}`. Ein OCR-Problem ist **kein** Upload-Fehler: der Beleg
+  `{document, ocr}` (mit `asset_id` additiv `attached`/`already_linked`).
+  Ein OCR-Problem ist **kein** Upload-Fehler: der Beleg
   bleibt gespeichert und `ocr.status` ist `unsupported` mit typisiertem
   `reason_code` und deutschem `reason`. Nichts wird gebucht.
 - `POST /ea/documents/{id}/ocr` — erneute Analyse desselben Belegs (#183,
@@ -610,7 +626,11 @@ Endpunkts. Siehe
   Monat)`, bei einem vergangenen Jahr bis 12. Für jeden Monat ohne vorhandene
   Signatur gilt dieselbe Vollständigkeitsprüfung wie bei `POST /signatures`.
   Antwort `{created: [{year, month}], skipped: [{year, month, reason,
-  missing_receipts}], count}`. Unvollständige Monate werden mit
+  missing_receipts?, count?}], count}` — `count` und `missing_receipts` stehen
+  nur bei `reason: missing_receipts`. Die UI mappt die englischen Reason-Codes
+  (`missing_receipts`, `pending_afa`, `already_signed`) auf deutsche Sätze; nur
+  ein unbekannter Code wird mit seinem Code als Fallback gezeigt.
+  Unvollständige Monate werden mit
   `reason: missing_receipts` übersprungen, nicht als Fehler; bereits vorhandene
   Signaturen bleiben unangetastet. Pro neu erstellter Signatur entsteht ein
   `signed`-Audit-Eintrag. Der Aufruf ist idempotent (zweiter Aufruf: `count: 0`)
@@ -1178,10 +1198,12 @@ Wareneingang, Reisen, Anlagen, Rechnungsvorbereitung) laufen über denselben
 Guard; Rechnungskorrekturen behalten ihre eigene, idempotente Sperre im
 `EaInvoiceCorrectionService`. Bewusst frei bleiben Monatsverwaltung,
 Signatur-Erfassung inklusive Sammelaktion, Berichtigungs-PDFs, reine
-Berechnungen und Einstellungen. Nicht vollständig abgedeckt sind `POST
-/entries/import` (Monate stehen in den CSV-Zeilen), `POST /assets`
-(Zielmonat in `purchase_date`), `POST /assets/carry-over` und Pfade ohne
-Monatsbezug; hier greifen die jeweils bestehenden fachlichen Prüfungen.
+Berechnungen und Einstellungen. Der CSV-Import ist vom Guard ausgenommen und
+markiert die Monate der tatsächlich erstellten Zeilen selbst (#392-F5);
+`POST /assets/carry-over` markiert den Dezember des Zieljahrs und die
+Gruppenmonate (#392-F7). Nicht vollständig abgedeckt sind `POST /assets`
+(Zielmonat in `purchase_date`) und Pfade ohne Monatsbezug; hier greifen die
+jeweils bestehenden fachlichen Prüfungen.
 
 Bei `scope = nutzungseinlage` erzeugt das Portal den Beleg der Nutzungseinlage **automatisch** mit dem
 AfA-Plan (beim Anlegen und beim Jahreswechsel, `EaNutzungseinlageBelegService`);
@@ -1380,13 +1402,20 @@ byte-identisch; nur die übrigen offenen Zeilen werden für das Zielverzeichnis
 neu geplant, und die Entnahme folgt dem Zielverzeichnis (EUE-055). Vorhandene
 Belege und vergebene Nummern werden nicht umgenummert.
 
-`POST /ea/assets/{id}/book-depreciation` mit `{year}` erzeugt die
-Jahresabschlussbuchung über den bereits im AfA-Plan enthaltenen
-`business_use_cents`. Die Buchung ist über `ea_asset_years.ea_entry_id`
-idempotent (zweiter Aufruf: 200 mit `already_booked: true`). Für
-Nutzungseinlagen ist der Endpunkt weiterhin ein gültiger, idempotenter
-Buchungsweg (z. B. für den täglichen Befehl); die UI löst die Buchung seit #377
-automatisch über `PUT /ea/assets/{id}` aus und bietet keinen eigenen Button mehr.
+`POST /ea/assets/{id}/book-depreciation` mit `{year}` ist seit #396
+(Owner-Entscheidung 2026-12-10) nur noch der dokumentierte, idempotente
+Buchungsweg für Nutzungseinlagen (Absatz oben zu D-133; z. B. für den
+täglichen Befehl). Für betriebliche Güter antwortet der Endpunkt mit der
+deutschen 422 „Die betriebliche AfA wird ausschließlich in der
+Abschlussvorbereitung gebucht. Ein manueller Buchungsweg besteht nicht."
+und erzeugt keine Buchung — auch nicht als Replay auf ein bereits gebuchtes
+Jahr. Die betriebliche 31.12.-Buchung entsteht ausschließlich in der
+Abschlussvorbereitung des Jahrs aus dem im AfA-Plan enthaltenen
+`business_use_cents` (08 §4; idempotent über `ea_asset_years.ea_entry_id`,
+der `afa`-Zähler zählt nur neu erzeugte Buchungen, ein zweiter Lauf ändert
+nichts). Die UI bietet auf keiner Anlagegut-Karte eine manuelle
+Buchungsaktion mehr (#396, konsistent zu #377/#385); der gespeicherte
+Buchungszustand („Buchung gespeichert" samt Nummer) bleibt sichtbar.
 
 **#348 — Ausscheidung mit Stichtag (Owner 2026-12-07).** Gewählt wurden zwei
 POST-Endpunkte statt eines PUT-Teils, weil beide einen fachlichen Vorgang mit
@@ -1509,6 +1538,8 @@ Fachliche Prüfungen gehören in das Eingabeformular und müssen dort das Speich
 
 Ein hochgeladener Beleg muss `month` und `receipt_no` tragen — interaktiv vor dem Absenden geprüft, in der API mit 422 —, damit jeder Beleg die Belegnummer einer Buchung im selben Monat erfüllen kann; einen zuordnungsfreien „Inbox"-Beleg gibt es nicht, und OCR läuft erst nach dem Upload. Issue [#130](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/130).
 
+**Ausnahme (Owner-Entscheidung 2026-12-10):** Ein Beleg, der mit seinem Gut erstellt und über `asset_id` an das Gut gebunden wird, wird ohne Systemnummer hochgeladen (`receipt_no` ist optional und wird als `null` gespeichert; eine mitgeschickte Nummer bleibt unverändert). `month` bleibt Pflicht, und der Beleg wird über die Pivot `ea_asset_documents` direkt am Gut verknüpft — ein unbekanntes oder fremdes `asset_id` ist eine deutsche 422 ohne Belegzeile. Die Nummer erhält der Beleg erst in der Abschlussvorbereitung des Buchungsjahrs, als `ANG`-Nummer seines Guts (siehe [08](08-belegnummern-im-abschluss.md#2-lebenszyklus)); für ungebundene Belege bleibt diese Entscheidung unverändert Pflichtprogramm.
+
 ### D-107: Kategorie ist der Name der Einnahmen-/Ausgabenart
 
 Eine **Kategorie** ist der menschenlesbare Name der gewählten Einnahmen- oder Ausgabenart aus dem gepflegten Katalog (Zeile „Bezeichnung → E1A/E1B-Kennzahl → Standard-Betriebsanteil", EUE-007/008/009) und damit **kein Freitext und keine Belegart**: sie darf nie leer sein, wird beim Wählen der Art gesetzt, bleibt als Namens-Snapshot gespeichert, und die Kennzahl wird ausschließlich aus derselben Katalogzeile abgeleitet, niemals aus `category` allein; Systembuchungen (`AfA`, `Entnahme`, `Eigenbeleg`, `Rechnung`, `Rechnungskorrektur`) sind eine geschlossene zweite Namensklasse, alte Freitexte werden nicht still umgeschrieben, sondern mit „aus der Art übernehmen" angeboten, und D-119 korrigiert die Formulierung „ein einziges Pflichtfeld" — das Art-Select `kind_type` bleibt. Issue [#128](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/128).
@@ -1539,7 +1570,9 @@ Der Monatsabschluss ist blockiert, solange ein Journal-Check `ok === false` meld
 
 ### D-120: Beleg-Upload verlangt Monat und Belegnummer
 
-`month` und `receipt_no` sind bei jedem Upload beide Pflicht (422 bei Fehlen); im gebündelten Upload läuft OCR nach denselben Pflichtfeldern, und zuordnungsfreie Inbox-Uploads gibt es nicht — das bestätigt D-106 unverändert. Issue [#130](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/130).
+`month` und `receipt_no` sind bei jedem ungebundenen Upload beide Pflicht (422 bei Fehlen); im gebündelten Upload läuft OCR nach denselben Pflichtfeldern, und zuordnungsfreie Inbox-Uploads gibt es nicht — das bestätigt D-106 unverändert. Issue [#130](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/130).
+
+**Ausnahme (Owner-Entscheidung 2026-12-10, präzisiert D-106):** Beim Upload mit `asset_id` (Beleg wird mit seinem Gut erstellt) ist nur `month` Pflicht; `receipt_no` darf fehlen und wird nummerlos als `null` gespeichert. Die Belegnummer wird in der Abschlussvorbereitung des Buchungsjahrs gesetzt und folgt der `ANG`-Nummer des Guts — nie einer Lieferanten- oder Dateinummer. Ohne `asset_id` bleibt es bei beiden Pflichtfeldern.
 
 ### D-121: Jede Wareneingangszeile braucht eine Ausgaben-Art
 

@@ -645,6 +645,9 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
 
     public function test_the_number_year_follows_the_invoice_date_and_not_the_panel_year(): void
     {
+        // #404: das Rechnungsdatum (2027-01-02) darf nur mit einem
+        // eingefrorenen „heute“ im Jahr 2027 gebucht werden.
+        $this->travelTo('2027-01-02 09:00:00');
         $token = $this->tokenFor();
 
         $response = $this->withHeaders($this->bearer($token))

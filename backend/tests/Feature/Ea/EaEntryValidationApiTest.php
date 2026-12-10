@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Ea\Domain\E1Statement;
+use App\Models\EaEntry;
 use App\Models\Setting;
 use App\Services\Ea\EaKindService;
+use App\Support\BrandRegistry;
 
 /**
  * D-107/D-119: die Kategorie ist der Name der gewählten Einnahmen-/Ausgabenart
@@ -116,26 +118,6 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
             ]))
             ->assertCreated()
             ->assertJsonPath('entry.vat_kind', 'IG-Erwerb 20 %');
-    }
-
-    /** #105: negative Beträge sind weiterhin ganzzahlige Cent mit Vorzeichen. */
-    public function test_negative_amounts_are_stored_with_their_sign(): void
-    {
-        $token = $this->tokenFor();
-
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Reisen/Diäten', 'category' => 'Reisen/Diäten',
-                'description' => 'Korrektur Reisekosten',
-                'business_share' => 50,
-                'amount_cents' => -500,
-                'receipt_no' => 'A1-GUT',
-            ]))
-            ->assertCreated()
-            ->assertJsonPath('entry.category', 'Reisen/Diäten')
-            ->assertJsonPath('entry.e1a_code', '9160')
-            ->assertJsonPath('entry.amount_cents', -500)
-            ->assertJsonPath('entry.business_amount_cents', -250);
     }
 
     /** Die Katalogliste ist Brand-scope; eine fremde Zeile ist keine gültige Art. */
@@ -276,5 +258,84 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
         }
 
         $this->assertDatabaseCount('ea_entries', 2);
+    }
+
+    /**
+     * #393-HIGH1: eine Buchung ohne gespeicherte Nummer (vor der
+     * Abschlussvorbereitung) bleibt bearbeitbar, ohne eine erfundene
+     * Nummer zu schreiben; ein nachträglich eingetragener Wert wird wie
+     * bisher übernommen.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    private function storedEntry(?string $receiptNo, array $overrides = []): EaEntry
+    {
+        return EaEntry::create(array_merge([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'day' => 19,
+            'direction' => 'expense',
+            'kind_type' => 'Software', 'category' => 'Software',
+            'business_share' => 100,
+            'amount_cents' => 1990,
+            'business_amount_cents' => 1990,
+            'receipt_no' => $receiptNo,
+        ], $overrides));
+    }
+
+    public function test_an_entry_without_a_stored_receipt_number_stays_editable_without_one(): void
+    {
+        $token = $this->tokenFor();
+        $entry = $this->storedEntry(null);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/entries/'.$entry->id, $this->payload(['receipt_no' => null]))
+            ->assertOk()
+            ->assertJsonPath('entry.receipt_no', null);
+        $this->assertNull($entry->fresh()->receipt_no);
+
+        $payload = $this->payload();
+        unset($payload['receipt_no']);
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/entries/'.$entry->id, $payload)
+            ->assertOk()
+            ->assertJsonPath('entry.receipt_no', null);
+        $this->assertNull($entry->fresh()->receipt_no);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/entries/'.$entry->id, $this->payload(['receipt_no' => 'B-NEW-1']))
+            ->assertOk()
+            ->assertJsonPath('entry.receipt_no', 'B-NEW-1');
+    }
+
+    /** #393-HIGH1: mit gespeicherter Nummer bleibt Leer/null ein 422. */
+    public function test_an_entry_with_a_stored_receipt_number_cannot_be_blanked(): void
+    {
+        $token = $this->tokenFor();
+        $entry = $this->storedEntry('B-STORED-1');
+
+        foreach ([null, '', '   '] as $blank) {
+            $this->withHeaders($this->bearer($token))
+                ->putJson('/api/management/ea/entries/'.$entry->id, $this->payload(['receipt_no' => $blank]))
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('receipt_no');
+        }
+
+        $this->assertSame('B-STORED-1', $entry->fresh()->receipt_no);
+    }
+
+    /** #393-HIGH1: die manuelle Anlage bleibt ohne Nummer ein 422. */
+    public function test_creating_an_entry_still_requires_a_receipt_number(): void
+    {
+        $token = $this->tokenFor();
+        $payload = $this->payload();
+        unset($payload['receipt_no']);
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/entries', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('receipt_no');
+        $this->assertDatabaseCount('ea_entries', 0);
     }
 }

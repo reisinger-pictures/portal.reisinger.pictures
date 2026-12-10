@@ -116,6 +116,17 @@ final class EaClosingPreparationService
             'afa' => 0,
         ];
 
+        // #393-HIGH2: revisitable Backfills. Die `ang`/`r`-Vergabe oben
+        // schreibt die Nummer nur in offene Buchungsmonate; eine Buchung in
+        // einem damals gesperrten Monat bliebe sonst für immer ohne Nummer,
+        // weil die Kandidatenfilter nur unnummerierte Stammzeilen sehen.
+        // Dieser Pass zieht die bereits vergebene Stammnummer auf
+        // nummernlose Buchungen nach, sobald deren Monat offen ist — ohne
+        // Zähler zu verbrauchen (die Nummer wurde bei der Vergabe schon
+        // gezählt und auditiert).
+        $this->backfillEntnahmeReceiptNos($year);
+        $this->backfillInvoiceReceiptNos($year);
+
         // Die betriebliche AfA gehört immer am 31.12.; ohne Monat oder mit
         // Dezember als Zielmonat ist sie Teil der Vorbereitung.
         if ($month === null || $month === 12) {
@@ -322,9 +333,10 @@ final class EaClosingPreparationService
 
     private function pendingBetrieblicheAfa(int $year): bool
     {
+        // #396: auch gruppierte Betriebsgüter buchen ihre AfA hier — der
+        // manuelle Endpunkt lehnt sie ab; ihr Einzelplan trägt den Betrag.
         $assets = EaAsset::forCurrentBrand()
             ->where('scope', 'business')
-            ->whereNull('ea_asset_group_id')
             ->get();
 
         foreach ($assets as $asset) {
@@ -350,8 +362,9 @@ final class EaClosingPreparationService
         EaYear::assertBookable($year);
 
         // Die Sperre prüft prepare() vor allen Schreibzugriffen. Der direkte
-        // Buchungs-Endpunkt bleibt wie bisher auch in geschlossenen Monaten
-        // erlaubt (D-136) und markiert den Monat anschließend als dirty.
+        // Buchungs-Endpunkt lehnt betriebliche Güter seit #396 ab (#396,
+        // Option (b): 422 mit Verweis auf die Abschlussvorbereitung) — dieser
+        // Allokator läuft nur noch über die Vorbereitung.
         $plan = $asset->years()->where('year', $year)->firstOrFail();
 
         return DB::transaction(function () use ($asset, $plan, $year): array {
@@ -490,6 +503,43 @@ final class EaClosingPreparationService
      * Vergabe nie eine belegte Nummer wiederholt. Die Entnahme-Buchung
      * erhält dieselbe Nummer an `receipt_no` nachgezogen (ihr `external_id`
      * ist stabil und bleibt unverändert).
+     *
+     * Jahrbasis: Die `ANG`-Jahreszahl und der Sequenzkreis sind das
+     * **Kaufjahr** des Guts (Gruppierung oben, Catch-up für
+     * Kaufjahr ≤ Vorbereitungsjahr). Die Beleg-Füllung unten richtet sich
+     * dagegen nach dem **Vorbereitungsjahr** (`$year`): `ea_documents.year`
+     * ist das Buchungsjahr des Belegs aus dem Upload, und die Nummer wird
+     * in der Abschlussvorbereitung genau dieses Buchungsjahrs festgelegt
+     * (Owner-Entscheidung 2026-12-10).
+     *
+     * Beleg-Nachzug (Owner-Entscheidung 2026-12-10): Ein mit dem Gut
+     * erstellter, über die Pivot `ea_asset_documents` verknüpfter Beleg
+     * wird nummerlos hochgeladen. Hat das Gut nach diesem Pass eine
+     * `ANG`-Nummer — frisch hier vergeben oder aus dem Bestand —, erhalten
+     * seine mit dem Gut verknüpften Belege des Vorbereitungsjahrs mit noch
+     * leerer `receipt_no` genau diese Nummer: die Belegnummer folgt der
+     * Gutnummer, nie einer Lieferanten- oder Dateinummer. Der Nachzug
+     * läuft zweistufig wie die Buchungs-Nachzüge (#393-HIGH2): atomar in der
+     * Vergabe-Transaktion für frische Nummern und als revisitable Pass
+     * ({@see self::backfillAssetDocumentReceiptNos()}) für Bestandsnummern —
+     * ein später zu einem längst nummerierten Gut hochgeladener nummerloser
+     * Beleg erhält seine Nummer damit beim nächsten Lauf des
+     * Buchungsjahrs, ohne dass ein Zähler verbraucht wird. Nur `null`-
+     * Nummern werden gefüllt (idempotent, Bestand bleibt byte-identisch),
+     * nur brand-scoped; `ea_asset_years`-Nummern und die Gutnummer selbst
+     * werden davon nicht berührt. Der Pass hat keinen Scope-Filter und
+     * umfasst daher auch Nutzungseinlage-Güter — ihre `ANG`-Nummer entsteht
+     * in genau diesem Pass (die separate `NE`-Serie bleibt unberührt). Ein
+     * eigener Audit-Eintrag je Beleg entsteht nicht: die `ANG`-Vergabe
+     * auditiert bereits je Gut (`receipt_number_assigned`), ein Muster für
+     * Beleg-Metadatenänderungen existiert daneben nicht.
+     *
+     * Sperre: Die Monats-Sperre wird für diese Füllung bewusst **nicht**
+     * geprüft. Sie gilt für Buchungen — ein gesperrter Monat wird nie als
+     * Buchung (`ea_entries`) geschrieben (die Entnahme-Füllung oben hält
+     * das weiter ein). Das Füllen der eigenen Nummer des Belegs ist kein
+     * Buchungsschreibzugriff; der Sperr-Guard von {@see prepare()} für den
+     * Zielmonat bleibt davon unberührt.
      */
     private function prepareAng(int $year): int
     {
@@ -501,10 +551,6 @@ final class EaClosingPreparationService
             })
             ->orderBy('id')
             ->get();
-
-        if ($assets->isEmpty()) {
-            return 0;
-        }
 
         $purchaseYearOf = static fn (EaAsset $asset): int => (int) substr((string) $asset->purchase_date, 0, 4);
         $count = 0;
@@ -518,7 +564,7 @@ final class EaClosingPreparationService
             $this->raiseToExistingFloor($brand, 'ang', $purchaseYear, $prefix, $existing);
 
             foreach ($yearAssets as $asset) {
-                $number = DB::transaction(function () use ($asset, $brand, $purchaseYear): ?string {
+                $number = DB::transaction(function () use ($asset, $brand, $purchaseYear, $year): ?string {
                     $locked = EaAsset::forCurrentBrand()
                         ->whereKey($asset->getKey())
                         ->lockForUpdate()
@@ -551,6 +597,13 @@ final class EaClosingPreparationService
                         $entnahmeEntry->forceFill(['receipt_no' => $receiptNo])->save();
                     }
 
+                    // Owner-Entscheidung 2026-12-10: nummerlose, mit dem Gut
+                    // verknüpfte Belege des Vorbereitungsjahrs erhalten die
+                    // frisch vergebene Gutnummer — atomar mit der Vergabe;
+                    // Bestandsnummern deckt der revisitable Pass unten ab.
+                    // Bewusst ohne Monats-Sperre (s. Docblock).
+                    $this->fillAssetDocumentReceiptNos($locked, $receiptNo, $year);
+
                     return $receiptNo;
                 });
 
@@ -563,7 +616,52 @@ final class EaClosingPreparationService
             }
         }
 
+        // Revisitable Nachzug für Güter, die ihre Nummer bereits hatten
+        // (s. Docblock): läuft auch ohne frische Vergabe in diesem Lauf.
+        $this->backfillAssetDocumentReceiptNos($year);
+
         return $count;
+    }
+
+    /**
+     * Revisitable Beleg-Nachzug (Owner-Entscheidung 2026-12-10, Spiegel der
+     * Buchungs-Nachzüge #393-HIGH2): Jedes Gut mit `ANG`-Nummer — frisch in
+     * diesem Lauf vergeben oder aus dem Bestand — füllt seine nummerlosen
+     * verknüpften Belege des Vorbereitungsjahrs. Ein später hochgeladener
+     * nummerloser Beleg eines längst nummerierten Guts erhält seine Nummer
+     * damit beim nächsten Lauf; der Pass verbraucht keinen Zähler und
+     * schreibt weder `ea_assets.invoice_no` noch Jahreszeilen.
+     */
+    private function backfillAssetDocumentReceiptNos(int $year): void
+    {
+        $assets = EaAsset::forCurrentBrand()
+            ->whereYear('purchase_date', '<=', $year)
+            ->whereNotNull('invoice_no')
+            ->where('invoice_no', '!=', '')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($assets as $asset) {
+            $this->fillAssetDocumentReceiptNos($asset, (string) $asset->invoice_no, $year);
+        }
+    }
+
+    /**
+     * Füllt nur leere `receipt_no` der mit dem Gut verknüpften Belege des
+     * Jahrs (s. Docblock von {@see self::prepareAng()}).
+     */
+    private function fillAssetDocumentReceiptNos(EaAsset $asset, string $number, int $year): void
+    {
+        EaDocument::forCurrentBrand()
+            ->where('year', $year)
+            ->whereHas('assetDocuments', static function ($query) use ($asset): void {
+                $query->where('brand', BrandRegistry::currentId())
+                    ->where('ea_asset_id', $asset->id);
+            })
+            ->where(static function ($query): void {
+                $query->whereNull('receipt_no')->orWhere('receipt_no', '');
+            })
+            ->update(['receipt_no' => $number]);
     }
 
     /**
@@ -857,6 +955,79 @@ final class EaClosingPreparationService
     }
 
     /**
+     * #393-HIGH2: Entnahme-Buchungen (`entnahme:<assetId>:%`) ohne Nummer
+     * erhalten die `ANG`-Nummer ihres Guts nachträglich, sobald der
+     * Buchungsmonat offen ist. Spiegelt exakt den Backfill in
+     * {@see self::prepareAng()}; gesperrte Monate bleiben unberührt.
+     */
+    private function backfillEntnahmeReceiptNos(int $year): void
+    {
+        $assets = EaAsset::forCurrentBrand()
+            ->whereYear('purchase_date', '<=', $year)
+            ->whereNotNull('invoice_no')
+            ->where('invoice_no', '!=', '')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($assets as $asset) {
+            $entries = EaEntry::forCurrentBrand()
+                ->where('external_id', 'like', EaEntnahmeService::EXTERNAL_PREFIX.$asset->id.':%')
+                ->where(static function ($query): void {
+                    $query->whereNull('receipt_no')->orWhere('receipt_no', '');
+                })
+                ->get();
+
+            foreach ($entries as $entry) {
+                if ($this->isMonthLocked((int) $entry->year, (int) $entry->month)) {
+                    continue;
+                }
+
+                $entry->forceFill(['receipt_no' => (string) $asset->invoice_no])->save();
+            }
+        }
+    }
+
+    /**
+     * #393-HIGH2: bezahlte Rechnungsbuchungen (`invoice-preparation:<id>`)
+     * ohne Nummer erhalten die `invoice_number` ihrer Vorbereitung
+     * nachträglich, sobald der Buchungsmonat offen ist. Spiegelt exakt den
+     * Backfill in {@see self::prepareRechnungen()}.
+     */
+    private function backfillInvoiceReceiptNos(int $year): void
+    {
+        $preparations = EaInvoicePreparation::forCurrentBrand()
+            ->where('year', $year)
+            ->whereNotNull('invoice_number')
+            ->where('invoice_number', '!=', '')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($preparations as $preparation) {
+            $entries = EaEntry::query()
+                ->where('brand', BrandRegistry::normalizeId($preparation->brand) ?? BrandRegistry::currentId())
+                ->where('external_id', EaInvoicePreparationService::externalIdFor($preparation))
+                ->where(static function ($query): void {
+                    $query->whereNull('receipt_no')->orWhere('receipt_no', '');
+                })
+                ->get();
+
+            foreach ($entries as $entry) {
+                if ($this->isMonthLocked((int) $entry->year, (int) $entry->month)) {
+                    continue;
+                }
+
+                $entry->forceFill(['receipt_no' => (string) $preparation->invoice_number])->save();
+            }
+        }
+    }
+
+    /** #393/F3: ob für das Jahr noch eine betriebliche AfA ungebucht ist (Signatur-Gate, Monat 12). */
+    public function hasPendingBusinessDepreciation(int $year): bool
+    {
+        return $this->pendingBetrieblicheAfa($year);
+    }
+
+    /**
      * Zähler auf die höchste vorhandene Nummer desselben Kreises anheben,
      * ohne eine Nummer zu verbrauchen (`raiseTo` senkt nie ab).
      *
@@ -923,9 +1094,10 @@ final class EaClosingPreparationService
     private function prepareBetrieblicheAfa(int $year): int
     {
         $count = 0;
+        // #396: Spiegel zu pendingBetrieblicheAfa — gruppierte Betriebsgüter
+        // eingeschlossen, sonst entfiele ihre AfA-Buchung ersatzlos.
         $assets = EaAsset::forCurrentBrand()
             ->where('scope', 'business')
-            ->whereNull('ea_asset_group_id')
             ->orderBy('id')
             ->get();
 

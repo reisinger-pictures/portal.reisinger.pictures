@@ -12,8 +12,8 @@ import InvoiceDiscountsSection from './components/invoice/InvoiceDiscountsSectio
 import InvoiceTotalSummary from './components/invoice/InvoiceTotalSummary';
 import InvoiceDragDropZone from './components/invoice/InvoiceDragDropZone';
 import {useInvoiceDraft} from '../../logic/useInvoiceDraft';
-import {useInvoiceDragDrop} from '../../logic/useInvoiceDragDrop';
-import {usePdfExtraction} from '../../logic/usePdfExtraction';
+import {useDocumentDrop} from '../../logic/useDocumentDrop';
+import {OFFER_PDF_ACCEPT, OFFER_PDF_MAX_BYTES, usePdfExtraction} from '../../logic/usePdfExtraction';
 
 export interface ManagementManualInvoiceViewProps {
     type?: 'invoice' | 'offer';
@@ -52,10 +52,22 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
         subtotal,
         total,
         isFormValid,
+        isInvoiceNumberReserved,
+        invoiceNumberPreviewFailed,
     } = draft;
 
     const {processPdfFile, handleFileUpload} = usePdfExtraction(loadExtractedData);
-    const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useInvoiceDragDrop(isOffer, processPdfFile);
+    // #399/R6: the shared document drop instead of a surface-local drag hook;
+    // an offer document itself takes no import drop (picker hidden there too).
+    const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
+        accept: OFFER_PDF_ACCEPT,
+        onFile: (file) => {
+            void processPdfFile(file);
+        },
+        maxBytes: OFFER_PDF_MAX_BYTES,
+        disabled: isOffer,
+        rejectMessage: t`Bitte lade eine gültige PDF-Datei hoch.`,
+    });
 
     const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
 
@@ -93,6 +105,8 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
                     onUpdate={handleUpdateField}
                     onOptionChange={handleOptionChange}
                     onServiceDateChange={handleServiceDateManualChange}
+                    invoiceNumberReserved={isInvoiceNumberReserved}
+                    invoiceNumberPreviewFailed={invoiceNumberPreviewFailed}
                 />
 
                 <RecipientFormSection formData={formData} onUpdate={handleUpdateField}

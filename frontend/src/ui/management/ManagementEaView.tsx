@@ -62,8 +62,8 @@ import EaTravelPanel from './ea/EaTravelPanel';
 import EaVatPanel from './ea/EaVatPanel';
 import EaWarehousePanel from './ea/EaWarehousePanel';
 
+import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES} from '../../logic/eaUpload';
 import {
-    EA_DOCUMENT_MAX_BYTES,
     findSignedDocumentForFingerprint,
     readIntakeError,
     useEaDocumentIntake,
@@ -155,10 +155,8 @@ function signatureStatusLabel(status: string): string {
     }
 }
 
-/** #298: exactly the types the intake classifier accepts, for drag & drop too. */
-const EA_BOOKINGS_DROP_ACCEPT = [
-    'application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg',
-] as const;
+/** #298/#399-R3: exactly the types the intake classifier accepts, for drag & drop too. */
+const EA_BOOKINGS_DROP_ACCEPT = EA_DOCUMENT_ACCEPT;
 
 /**
  * #298: the whole bookings tab is a drop target, not only the small visible
@@ -377,6 +375,9 @@ export default function ManagementEaView() {
         scope: 'business' | 'nutzungseinlage';
         message: string;
     } | null>(null);
+    /** #392-F1: das Monats-ZIP bereitet den Monat erst vor, dann lädt es. */
+    const [isDownloadingMonthZip, setIsDownloadingMonthZip] = useState(false);
+    const [monthZipError, setMonthZipError] = useState<string | null>(null);
     /**
      * A wrong-share entry in one directory hands its draft to the other one.
      * The version forces a remount so the target form picks up the prefill.
@@ -403,6 +404,8 @@ export default function ManagementEaView() {
      */
     const [isMonthListOpen, setIsMonthListOpen] = useState(false);
     const monthToggleRef = useRef<HTMLButtonElement | null>(null);
+    /** #400: sichtbarer Picker-Einstieg für den ganzseitigen Drop im Kopfbereich. */
+    const eaHeaderInputRef = useRef<HTMLInputElement | null>(null);
 
     /** The tab strip scrolls on narrow viewports; these flags gate the arrows. */
     const tabStripRef = useRef<HTMLDivElement | null>(null);
@@ -769,6 +772,28 @@ export default function ManagementEaView() {
         }
     };
 
+    /** #392-F1: erst die Vorbereitung des Monats, dann der ZIP-Download (wie `downloadAssetsPdf`). */
+    const downloadMonthZip = async () => {
+        if (isDownloadingMonthZip) return;
+        setIsDownloadingMonthZip(true);
+        setMonthZipError(null);
+        try {
+            await prepareEaClosing(year, month);
+            const {blob, filename} = await apiDownload(
+                eaExportMonthUrl(year, month, 'all'),
+                {accept: 'application/zip, application/octet-stream'},
+            );
+            saveDownloadedFile(blob, filename, `EA-Monat-${year}-${String(month).padStart(2, '0')}.zip`);
+        } catch (cause) {
+            setMonthZipError(monthPdfFailure(
+                cause,
+                t`Das ZIP-Archiv konnte nicht heruntergeladen werden.`,
+            ).message);
+        } finally {
+            setIsDownloadingMonthZip(false);
+        }
+    };
+
     const intake = useEaDocumentIntake({
         documents: documents.data?.documents ?? [],
         onPreview: setIntakePreview,
@@ -885,6 +910,28 @@ export default function ManagementEaView() {
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 md:gap-3">
+                        {/* #400: der ganzseitige Drop ist ohne Drag & Drop nur über
+                            diesen Kopf-Button erreichbar (mobil der primäre Weg);
+                            er startet denselben Intake wie der Drop. */}
+                        <input
+                            ref={eaHeaderInputRef}
+                            type="file"
+                            accept={EA_DOCUMENT_ACCEPT.join(',')}
+                            className="peer sr-only"
+                            aria-label={t`Beleg für die Gesamtansicht auswählen`}
+                            data-testid="ea-header-file-input"
+                            onChange={(event) => {
+                                const pickedFile = event.target.files?.[0];
+                                event.target.value = '';
+                                if (pickedFile) void intake.start(pickedFile);
+                            }}
+                        />
+                        <button type="button" className="btn btn-primary btn-sm min-h-11"
+                                data-testid="ea-header-upload-button"
+                                onClick={() => eaHeaderInputRef.current?.click()}>
+                            <span className="iconify mdi--upload" aria-hidden="true"/>
+                            <Trans>Beleg hochladen</Trans>
+                        </button>
                         <label className="flex items-center gap-2 text-sm">
                             <span><Trans>Jahr</Trans></span>
                             <select className="select select-bordered select-sm" value={year}
@@ -1128,13 +1175,20 @@ export default function ManagementEaView() {
                                             : <Trans>Monat signieren</Trans>}
                                     </button>
                                 )}
-                                <a href={eaExportMonthUrl(year, month, 'all')}
-                                   className="btn btn-outline btn-sm"
-                                   data-testid="ea-export-month-all"
-                                   title={t`Monatsbericht und alle Belege als ZIP-Archiv herunterladen`}>
+                                <button type="button" className="btn btn-outline btn-sm"
+                                        data-testid="ea-export-month-all"
+                                        aria-busy={isDownloadingMonthZip}
+                                        disabled={isDownloadingMonthZip}
+                                        onClick={() => void downloadMonthZip()}
+                                        title={t`Monatsbericht und alle Belege als ZIP-Archiv herunterladen`}>
                                     <Trans>Alles als ZIP herunterladen</Trans>
-                                </a>
+                                </button>
                             </div>
+                            {monthZipError && (
+                                <p className="alert alert-warning text-sm mt-3" role="alert" data-testid="ea-export-month-all-error">
+                                    {monthZipError}
+                                </p>
+                            )}
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-5">
@@ -1314,6 +1368,7 @@ export default function ManagementEaView() {
                     {tab === 'steuer' && (
                         <>
                             <EaIncomeTaxPanel
+                                key={year}
                                 defaultProfitCents={summary.data?.profit_cents ?? 0}
                                 e1ByCode={monthData.data?.e1_by_code}
                             />
@@ -1396,6 +1451,7 @@ export default function ManagementEaView() {
                     {correctionEntry !== null && (
                         <EaCorrectionDialog
                             entry={correctionEntry}
+                            entries={allEntries}
                             onClose={() => setCorrectionEntry(null)}
                             onCreated={reloadAll}
                         />

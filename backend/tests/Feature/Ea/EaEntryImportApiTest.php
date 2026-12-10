@@ -9,6 +9,7 @@ use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Support\BrandRegistry;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Testing\TestResponse;
 
 /** Portal #31 — CSV-Import mit deutscher Kopfzeile und Zeilenfehlern. */
 class EaEntryImportApiTest extends EaBookkeepingTestCase
@@ -137,6 +138,46 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
             ->where('year', 2026)->where('month', 5)->firstOrFail()->status);
         $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
         $this->assertContains(['year' => 2026, 'month' => 5], $dirtied->payload['affected_months']);
+    }
+
+    /**
+     * #392-F5: ohne Request-Monat zählt der Zeilen-Monat. Der Import markiert
+     * ihn selbst als dirty; ein reiner Duplikat-Replay erzeugt keinen
+     * zweiten Dirty-Audit.
+     */
+    public function test_import_without_a_request_month_marks_the_row_month_dirty(): void
+    {
+        $token = $this->tokenFor();
+        $this->signedMonthlyPdf(2026, 5);
+        $report = EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'status' => 'closed',
+            'closed_at' => now(),
+        ]);
+
+        $csv = implode("\n", [
+            'Datum;Art;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
+            '05.05.2026;Einnahme;Dienstleistung;Honorar;10,00;100;R-ROW',
+        ]);
+
+        $import = fn (): TestResponse => $this->withHeaders($this->uploadHeaders($token))
+            ->post('/api/management/ea/entries/import', [
+                'file' => UploadedFile::fake()->createWithContent('buchungen.csv', $csv),
+                'year' => 2026,
+            ])
+            ->assertOk();
+
+        $import()->assertJsonPath('created', 1)->assertJsonPath('skipped', 0);
+
+        $this->assertSame('open', (string) $report->fresh()->status);
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertContains(['year' => 2026, 'month' => 5], $dirtied->payload['affected_months']);
+
+        // Derselbe Import noch einmal: nur Duplikate, kein neuer Audit.
+        $import()->assertJsonPath('created', 0)->assertJsonPath('duplicates', 1);
+        $this->assertSame(1, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     public function test_import_is_brand_scoped(): void

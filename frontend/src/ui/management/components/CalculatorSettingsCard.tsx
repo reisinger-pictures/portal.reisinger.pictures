@@ -52,12 +52,12 @@ interface CalculatorSettingsTerms {
 
 /**
  * The API serves every money field in **cents**; this form edits **euros**.
- * Both money groups of this card therefore cross the same boundary, in the
- * same two places — `mapApiToForm` divides, `mapFormToApi` multiplies back with
- * `Math.round`. That symmetry is the point: before the cents decision the
- * `calc_*` fields took the first leg but skipped the second, so one form sent
- * euros for the studio calculator and cents for the flex calculator, and a
- * silent `× 100` in either direction landed in the price of a real quote.
+ * Both money groups therefore cross the same boundary in the same two places —
+ * `mapApiToForm` divides, `mapFormToApi` multiplies back with `Math.round` —
+ * and every `DEFAULT_*` money fallback is cents too, so the same division
+ * applies whether a term is present or missing. (ES-01: the SRP fallbacks
+ * used to be euros; a missing `srp_*` term then hydrated at 1/100 of its
+ * price and saved back as that many cents.)
  */
 function mapApiToForm(terms: CalculatorSettingsTerms): CalculatorSettingsFormValues {
     const flatrateMultiplier = safeParseFloat(terms.calc_flatrate_multiplier, parseFloat(DEFAULT_FLATRATE_MULTIPLIER));
@@ -94,7 +94,7 @@ export default function CalculatorSettingsCard() {
     const {showToast} = useUI();
     const calculatorSettingsSchema = createCalculatorSettingsSchema();
 
-    const {register, handleSubmit, reset, formState: {isSubmitting}} = useForm<CalculatorSettingsFormValues>({
+    const {register, handleSubmit, reset, formState: {isSubmitting, isDirty}} = useForm<CalculatorSettingsFormValues>({
         resolver: zodResolver(calculatorSettingsSchema),
         defaultValues: {
             // The form edits euros; the fallbacks are the cent amounts the
@@ -104,16 +104,23 @@ export default function CalculatorSettingsCard() {
             calc_hourly_rate: DEFAULT_HOURLY_RATE / CENTS_PER_EURO,
             calc_images_per_hour: DEFAULT_IMAGES_PER_HOUR,
             calc_outdoor_images_per_hour: parseFloat(DEFAULT_OUTDOOR_IMAGES_PER_HOUR), calc_flatrate_surcharge: 20,
-            srp_base_price: DEFAULT_SRP_BASE_PRICE, srp_setup_fee: DEFAULT_SRP_SETUP_FEE,
-            srp_privacy_fee: DEFAULT_SRP_PRIVACY_FEE, srp_extra_image_fee: DEFAULT_SRP_EXTRA_IMAGE_FEE
+            srp_base_price: DEFAULT_SRP_BASE_PRICE / CENTS_PER_EURO, srp_setup_fee: DEFAULT_SRP_SETUP_FEE / CENTS_PER_EURO,
+            srp_privacy_fee: DEFAULT_SRP_PRIVACY_FEE / CENTS_PER_EURO, srp_extra_image_fee: DEFAULT_SRP_EXTRA_IMAGE_FEE / CENTS_PER_EURO
         }
     });
 
+    // Until the terms are real the fields stay disabled (below) instead of
+    // presenting the invented defaults above as editable, savable values.
+    const termsPending = !terms;
+
     useEffect(() => {
-        if (terms) {
+        // Never overwrite what the admin is typing: a terms answer (or a later
+        // revalidation) landing after edits must not silently discard them and
+        // save the stale values instead (ES-02, pattern Brand/Profile cards).
+        if (terms && !isDirty) {
             reset(mapApiToForm(terms));
         }
-    }, [terms, reset]);
+    }, [terms, isDirty, reset]);
 
     const onSubmit = async (data: CalculatorSettingsFormValues) => {
         try {
@@ -138,6 +145,7 @@ export default function CalculatorSettingsCard() {
                 <p className="text-sm opacity-70 mb-6">
                     <Trans>Definiere die Parameter für den manuellen "Paket-Kalkulator" in Angeboten und Rechnungen.</Trans>
                 </p>
+                {termsPending && <span className="loading loading-spinner loading-md"></span>}
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <div className="mb-4 font-bold border-b border-base-300 pb-2 text-primary"><Trans>Standard Tarif</Trans></div>
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
@@ -145,7 +153,7 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold"><Trans>Grundpreis</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('calc_base_price', {valueAsNumber: true})} />
+                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('calc_base_price', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
                         </div>
@@ -153,7 +161,7 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold"><Trans>Stundensatz</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('calc_hourly_rate', {valueAsNumber: true})} />
+                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('calc_hourly_rate', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
                         </div>
@@ -161,7 +169,7 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold">Bilder pro Stunde</span></label>
                             <div className="join w-full">
-                                <input type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_images_per_hour', {valueAsNumber: true})} />
+                                <input type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_images_per_hour', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">Stk</span>
                             </div>
                         </div>
@@ -169,7 +177,7 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold"><Trans>Outdoor-Bilder/Std.</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_outdoor_images_per_hour', {valueAsNumber: true})} />
+                                <input type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_outdoor_images_per_hour', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">Stk</span>
                             </div>
                         </div>
@@ -177,7 +185,7 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold"><Trans>Reportage-Aufschlag</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="1" min="0" max="900" className="input input-bordered join-item w-full" {...register('calc_flatrate_surcharge', {valueAsNumber: true})} />
+                                <input type="number" step="1" min="0" max="900" className="input input-bordered join-item w-full" {...register('calc_flatrate_surcharge', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">%</span>
                             </div>
                         </div>
@@ -189,14 +197,14 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold"><Trans>Basispreis</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_base_price', {valueAsNumber: true})} />
+                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_base_price', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
                         </div>
                         <div className="form-control">
                             <label className="label"><span className="label-text font-bold"><Trans>Setup-Fee</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_setup_fee', {valueAsNumber: true})} />
+                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_setup_fee', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
                         </div>
@@ -204,7 +212,7 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold"><Trans>Extra-Bild</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_extra_image_fee', {valueAsNumber: true})} />
+                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_extra_image_fee', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
                         </div>
@@ -212,14 +220,14 @@ export default function CalculatorSettingsCard() {
                             <label className="label"><span
                                 className="label-text font-bold"><Trans>Privacy-Fee</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_privacy_fee', {valueAsNumber: true})} />
+                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_privacy_fee', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
                         </div>
                     </div>
 
                     <div className="mt-6 border-t border-base-300 pt-6">
-                        <button type="submit" disabled={isSubmitting} className="btn btn-primary px-8"><Trans>Einstellungen anwenden</Trans>
+                        <button type="submit" disabled={isSubmitting || termsPending} className="btn btn-primary px-8"><Trans>Einstellungen anwenden</Trans>
                         </button>
                     </div>
                 </form>

@@ -8,6 +8,7 @@ Owner-Entscheidung vom 2026-12-10. Dieses Dokument ist der bindende Vertrag; die
 
 Ausnahmen, die ausdrücklich entschieden sind:
 
+- **Manuelle Rechnung beim Erzeugen (RE-10, Owner 2026-12-10).** Das auf dem Kundendokument gedruckte `R-<Jahr>-<Ziffern>` wird nicht erst in der Abschlussvorbereitung, sondern atomar bei der PDF-Erzeugung reserviert (`InvoiceController`, `reserveManualInvoiceNumber`): Die Reservierung hebt den Kreis `r` in derselben Transaktion an und schreibt die Reservierungszeile (`manual_invoice_number_reservations`). Die Vorschau bleibt `peek` ohne Verbrauch. Die Abschlussvorbereitung vergibt ihre `R-`Nummern weiter aus demselben Kreis (`next()`) und setzt daher hinter jeder gedruckten manuellen Nummer fort — sie kann eine reservierte Nummer nie erneut vergeben. Vertrag: `features/ecommerce/05-manual-invoices.md`, Abschnitt 8.
 - **Genau 0 % Betriebsanteil** erzeugt dauerhaft keinen Eigenbeleg und keine Nummer (#383). Rein privat genutzte Güter haben keine fiktive AfA.
 - Ein **Änderungsbeleg `NEÄ-…`** entsteht bei einer Anteilsänderung nach Abschluss des Dezembers. Er gilt als Abschlussvorbereitung der *Berichtigung*: die Nummernvergabe gehört in die Vorbereitung der Berichtigungs-PDF, nicht in die Zeit nach `close()`.
 
@@ -19,6 +20,8 @@ Ausnahmen, die ausdrücklich entschieden sind:
 4. **Abschluss** — `EaMonthCloseService::close()` übernimmt den vorbereiteten Stand; er ist idempotent und selbst kein Nummernauslöser. `blockingClose()` bleibt lesend.
 
 Die PDF-Download-URL ist heute ein GET-Link. Weil eine Nummernvergabe auf GET die Idempotenz bricht, führt die Abschlussvorbereitung über einen eigenen `POST`-Endpunkt (`POST /management/ea/closing-preparation`), den die UI vor jedem Monats-, Jahres- und Anlagen-PDF sowie vor dem Signaturdialog aufruft. Die GET-Endpunkte `EaPdfController::monthly()`, `annual()` und `assets()` bleiben dadurch ohne Schreibzugriff; nur `EaDocumentController::createCorrection()` (selbst ein POST) ruft die Vorbereitung serverseitig auf, bevor er die Berichtigungs-PDF rendert.
+
+Asset-gebundene Belege (Owner-Entscheidung 2026-12-10): Ein Beleg wird immer mit seinem Gut erstellt und ohne Systemnummer hochgeladen (`month` Pflicht, `receipt_no` als `null` gespeichert, Verknüpfung über `ea_asset_documents`). Erst die Abschlussvorbereitung des Buchungsjahrs des Belegs setzt seine Nummer — mit der in dieser Vorbereitung vergebenen `ANG`-Nummer des Guts. Die Belegnummer folgt damit immer der Gutnummer, nie einer Lieferanten- oder Dateinummer; das Füllen der Belegnummer ist kein Buchungsschreibzugriff und schreibt nie eine Buchung in einen gesperrten Monat.
 
 ## 3. Geltungsbereich — alle sieben Nummernkreise
 

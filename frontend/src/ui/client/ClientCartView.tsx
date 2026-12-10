@@ -123,6 +123,9 @@ const couponScopeContextForCart = (
 export default function ClientCartView() {
     "use no memo";
     const {items, quoteToken, setQuoteToken, removeFromCart, totalAmount, clearCart, addToCart, volumeLicensing, unresolvedItemCount} = useCart();
+    // Server rule (CheckoutService::validateItems): one isQuote item turns
+    // the whole order into a quote request — no payment is taken for any
+    // item in the cart. The cart UI mirrors this exactly (KK-04).
     const hasQuotes = items.some(i => i.isQuote);
     const hasVolumePricing = volumeLicensing?.isVolumePricing ?? true;
     const volumeSubtotalCents = volumeLicensing?.volumeSubtotalCents;
@@ -285,6 +288,26 @@ export default function ClientCartView() {
         }
     }, [user, reset, isDirty]);
 
+    // KK-01: every required-field error is rendered as German text tied to
+    // its control (stable id + aria-describedby) and listed in a summary at
+    // the top of the form whose links focus the offending field — including
+    // the AGB/Widerruf checkboxes, which can sit below the fold.
+    const checkoutFieldErrors = ([
+        {field: 'billing_name', inputId: 'checkout-billing-name', label: t`Vor- & Nachname`},
+        {field: 'billing_street', inputId: 'checkout-billing-street', label: t`Straße & Hausnummer`},
+        {field: 'billing_zip', inputId: 'checkout-billing-zip', label: t`PLZ`},
+        {field: 'billing_city', inputId: 'checkout-billing-city', label: t`Ort`},
+        {field: 'agb_accepted', inputId: 'checkout-agb-accepted', label: t`Allgemeine Geschäftsbedingungen und Lizenzvereinbarungen`},
+        {field: 'withdrawal_waived', inputId: 'checkout-withdrawal-waived', label: t`Verzicht auf das Widerrufsrecht`},
+    ] as const).flatMap(entry => {
+        const message = errors[entry.field]?.message;
+        return message ? [{...entry, message}] : [];
+    });
+
+    const focusCheckoutField = (inputId: string) => {
+        document.getElementById(inputId)?.focus();
+    };
+
     const handleUpdateItem = (item: CartItem, field: string, value: string) => {
         const updatedItem = {...item, [field]: value};
         addToCart(updatedItem);
@@ -292,7 +315,8 @@ export default function ClientCartView() {
 
     const onCheckout = async (data: CheckoutFormValues) => {
         if (!hasQuotes && !data.withdrawal_waived) {
-            setError('withdrawal_waived', {type: 'manual', message: 'Verzicht auf Widerruf ist zwingend erforderlich'});
+            setError('withdrawal_waived', {type: 'manual', message: t`Verzicht auf Widerruf ist zwingend erforderlich`});
+            focusCheckoutField('checkout-withdrawal-waived');
             showToast('error', t`Bitte bestätige den Verzicht auf das Widerrufsrecht.`);
             return;
         }
@@ -450,6 +474,28 @@ export default function ClientCartView() {
                                             className="iconify mdi--card-account-details text-primary"></span> <Trans>Rechnungsadresse</Trans>
                                     </h2>
 
+                                    {checkoutFieldErrors.length > 0 && (
+                                        <div data-testid="checkout-error-summary"
+                                             className="alert alert-error mb-6">
+                                            <div>
+                                                <p className="font-bold"><Trans>Bitte korrigiere die folgenden Angaben:</Trans></p>
+                                                <ul className="list-disc pl-5 mt-1 space-y-1">
+                                                    {checkoutFieldErrors.map(entry => (
+                                                        <li key={entry.inputId}>
+                                                            <a href={`#${entry.inputId}`} className="link"
+                                                               onClick={(event) => {
+                                                                   event.preventDefault();
+                                                                   focusCheckoutField(entry.inputId);
+                                                               }}>
+                                                                {entry.label}: {entry.message}
+                                                            </a>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {paymentRecoveryPending && (
                                         <div role="status"
                                              className="alert alert-info mb-6">
@@ -469,7 +515,9 @@ export default function ClientCartView() {
                                             <label className="label py-1" htmlFor="checkout-billing-name"><span
                                                 className="label-text text-sm font-bold"><Trans>Vor- & Nachname</Trans></span></label>
                                             <input id="checkout-billing-name" type="text" required {...register('billing_name')} disabled={paymentRecoveryPending}
+                                                   aria-invalid={errors.billing_name ? true : undefined} aria-describedby={errors.billing_name ? 'checkout-billing-name-error' : undefined}
                                                    className={`input input-bordered ${errors.billing_name ? 'input-error' : ''}`}/>
+                                            {errors.billing_name && <p id="checkout-billing-name-error" role="alert" className="text-sm text-error mt-1">{errors.billing_name.message}</p>}
                                         </div>
                                         <div className="form-control">
                                             <label className="label py-1" htmlFor="checkout-billing-company"><span
@@ -481,20 +529,26 @@ export default function ClientCartView() {
                                             <label className="label py-1" htmlFor="checkout-billing-street"><span
                                                 className="label-text text-sm font-bold"><Trans>Straße & Hausnummer</Trans></span></label>
                                             <input id="checkout-billing-street" type="text" required {...register('billing_street')} disabled={paymentRecoveryPending}
+                                                   aria-invalid={errors.billing_street ? true : undefined} aria-describedby={errors.billing_street ? 'checkout-billing-street-error' : undefined}
                                                    className={`input input-bordered ${errors.billing_street ? 'input-error' : ''}`}/>
+                                            {errors.billing_street && <p id="checkout-billing-street-error" role="alert" className="text-sm text-error mt-1">{errors.billing_street.message}</p>}
                                         </div>
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                             <div className="form-control sm:col-span-1">
                                                 <label className="label py-1" htmlFor="checkout-billing-zip"><span
                                                     className="label-text text-sm font-bold"><Trans>PLZ</Trans></span></label>
                                                 <input id="checkout-billing-zip" type="text" required {...register('billing_zip')} disabled={paymentRecoveryPending}
+                                                       aria-invalid={errors.billing_zip ? true : undefined} aria-describedby={errors.billing_zip ? 'checkout-billing-zip-error' : undefined}
                                                        className={`input input-bordered ${errors.billing_zip ? 'input-error' : ''}`}/>
+                                                {errors.billing_zip && <p id="checkout-billing-zip-error" role="alert" className="text-sm text-error mt-1">{errors.billing_zip.message}</p>}
                                             </div>
                                             <div className="form-control sm:col-span-2">
                                                 <label className="label py-1" htmlFor="checkout-billing-city"><span
                                                     className="label-text text-sm font-bold"><Trans>Ort</Trans></span></label>
                                                 <input id="checkout-billing-city" type="text" required {...register('billing_city')} disabled={paymentRecoveryPending}
+                                                       aria-invalid={errors.billing_city ? true : undefined} aria-describedby={errors.billing_city ? 'checkout-billing-city-error' : undefined}
                                                        className={`input input-bordered ${errors.billing_city ? 'input-error' : ''}`}/>
+                                                {errors.billing_city && <p id="checkout-billing-city-error" role="alert" className="text-sm text-error mt-1">{errors.billing_city.message}</p>}
                                             </div>
                                         </div>
                                         <div className="form-control">
@@ -578,22 +632,30 @@ export default function ClientCartView() {
                                      )}
 
                                     <div className="space-y-4 mb-8">
-                                        <label className="cursor-pointer flex items-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors" htmlFor="checkout-agb-accepted">
-                                            <input id="checkout-agb-accepted" type="checkbox" required {...register('agb_accepted')} disabled={paymentRecoveryPending}
-                                                   className={`checkbox mt-0.5 shrink-0 ${errors.agb_accepted ? 'checkbox-error' : 'checkbox-primary'}`}/>
-                                            <span className="label-text text-sm leading-tight">
-                                                <Trans>Ich akzeptiere die <a href="/license-terms" target="_blank" rel="noopener noreferrer"
-                                                                      className="link link-primary">Allgemeinen Geschäftsbedingungen und Lizenzvereinbarungen</a>.</Trans>
-                                            </span>
-                                        </label>
-                                        {!hasQuotes && (
-                                            <label className="cursor-pointer flex items-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors" htmlFor="checkout-withdrawal-waived">
-                                                <input id="checkout-withdrawal-waived" type="checkbox" required {...register('withdrawal_waived')} disabled={paymentRecoveryPending}
-                                                       className={`checkbox mt-0.5 shrink-0 ${errors.withdrawal_waived ? 'checkbox-error' : 'checkbox-primary'}`}/>
+                                        <div>
+                                            <label className="cursor-pointer flex items-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors" htmlFor="checkout-agb-accepted">
+                                                <input id="checkout-agb-accepted" type="checkbox" required {...register('agb_accepted')} disabled={paymentRecoveryPending}
+                                                       aria-invalid={errors.agb_accepted ? true : undefined} aria-describedby={errors.agb_accepted ? 'checkout-agb-accepted-error' : undefined}
+                                                       className={`checkbox mt-0.5 shrink-0 ${errors.agb_accepted ? 'checkbox-error' : 'checkbox-primary'}`}/>
                                                 <span className="label-text text-sm leading-tight">
-                                                    <Trans>Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt.</Trans>
+                                                    <Trans>Ich akzeptiere die <a href="/license-terms" target="_blank" rel="noopener noreferrer"
+                                                                          className="link link-primary">Allgemeinen Geschäftsbedingungen und Lizenzvereinbarungen</a>.</Trans>
                                                 </span>
                                             </label>
+                                            {errors.agb_accepted && <p id="checkout-agb-accepted-error" role="alert" className="text-sm text-error mt-1 pl-3">{errors.agb_accepted.message}</p>}
+                                        </div>
+                                        {!hasQuotes && (
+                                            <div>
+                                                <label className="cursor-pointer flex items-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors" htmlFor="checkout-withdrawal-waived">
+                                                    <input id="checkout-withdrawal-waived" type="checkbox" required {...register('withdrawal_waived')} disabled={paymentRecoveryPending}
+                                                           aria-invalid={errors.withdrawal_waived ? true : undefined} aria-describedby={errors.withdrawal_waived ? 'checkout-withdrawal-waived-error' : undefined}
+                                                           className={`checkbox mt-0.5 shrink-0 ${errors.withdrawal_waived ? 'checkbox-error' : 'checkbox-primary'}`}/>
+                                                    <span className="label-text text-sm leading-tight">
+                                                        <Trans>Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt.</Trans>
+                                                    </span>
+                                                </label>
+                                                {errors.withdrawal_waived && <p id="checkout-withdrawal-waived-error" role="alert" className="text-sm text-error mt-1 pl-3">{errors.withdrawal_waived.message}</p>}
+                                            </div>
                                         )}
                                     </div>
 
@@ -636,6 +698,11 @@ export default function ClientCartView() {
                                         {isSubmitting ? <span
                                             className="loading loading-spinner"></span> : paymentRecoveryPending ? <Trans>Zahlung erneut prüfen</Trans> : (hasQuotes ? <Trans>Unverbindlich anfragen</Trans> : isFreeCheckout ? <Trans>Kostenlos bestellen</Trans> : <Trans>Zahlungspflichtig bestellen</Trans>)}
                                     </button>
+                                    {hasQuotes && !paymentRecoveryPending && (
+                                        <p className="text-sm opacity-70 mt-3 text-center">
+                                            <Trans>Es wird keine Zahlung abgebucht – der gesamte Warenkorb wird als unverbindliche Angebotsanfrage übermittelt.</Trans>
+                                        </p>
+                                    )}
                                 </form>
                         </div>
                     </div>

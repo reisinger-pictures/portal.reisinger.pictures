@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test-setup';
+
+const routerMocks = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock('react-router-dom', () => ({
     useParams: () => ({ id: 'p1' }),
-    useNavigate: () => vi.fn(),
+    useNavigate: () => routerMocks.navigate,
+    // FS-02: breadcrumbs are real links now; render the href so tests can
+    // assert the target instead of a click handler.
+    Link: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => (
+        <a href={to} {...props}>{children}</a>
+    ),
 }));
 
 vi.mock('swr', () => ({ default: vi.fn() }));
@@ -43,24 +51,31 @@ import { usePermissions } from '../../logic/usePermissions';
 import { usePhoto } from '../../logic/usePhoto';
 import PhotoDetailView from '../PhotoDetailView';
 
+function setPhotoContext(breadcrumbs: unknown[]) {
+    vi.mocked(useSWR).mockReturnValue({
+        data: {
+            photo: {
+                id: 'p1',
+                gallery_id: 'g1',
+                url: '/photos/p1.jpg',
+                title: 'Foto',
+                gallery: { type: 'portfolio', allow_client_metadata_edit: false },
+            },
+            breadcrumbs,
+            downloads_count: 0,
+        },
+        error: undefined,
+        isLoading: false,
+        mutate: vi.fn(),
+    } as never);
+}
+
 describe('PhotoDetailView action grid', () => {
     beforeEach(() => {
-        vi.mocked(useSWR).mockReturnValue({
-            data: {
-                photo: {
-                    id: 'p1',
-                    gallery_id: 'g1',
-                    url: '/photos/p1.jpg',
-                    title: 'Foto',
-                    gallery: { type: 'portfolio', allow_client_metadata_edit: false },
-                },
-                breadcrumbs: [],
-                downloads_count: 0,
-            },
-            error: undefined,
-            isLoading: false,
-            mutate: vi.fn(),
-        } as never);
+        routerMocks.navigate.mockClear();
+        // Deep-link entry: no in-app history unless a test sets idx > 0.
+        window.history.pushState({ idx: 0 }, '');
+        setPhotoContext([]);
         vi.mocked(useAuth).mockReturnValue({
             user: { my_galleries: [], photographer_galleries: [], transient_meta_galleries: [] },
         } as never);
@@ -85,5 +100,46 @@ describe('PhotoDetailView action grid', () => {
         // the grid contract supplies the width, so neither utility belongs here.
         expect(button).not.toHaveClass('w-full');
         expect(button).not.toHaveClass('sm:w-auto');
+    });
+
+    // FS-02: breadcrumbs/back must be keyboard- and SR-reachable real targets.
+    it('renders breadcrumbs as links with hrefs and names the back target (deep-link fallback to the gallery)', async () => {
+        const user = userEvent.setup();
+        setPhotoContext([{ type: 'gallery', name: 'Sommerfest', full_path: 'brand/sommerfest' }]);
+
+        renderWithProviders(<PhotoDetailView />);
+
+        expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/');
+        expect(screen.getByRole('link', { name: 'Sommerfest' })).toHaveAttribute('href', '/brand/sommerfest');
+
+        const back = screen.getByRole('button', { name: 'Zurück zu Sommerfest' });
+        await user.click(back);
+        expect(routerMocks.navigate).toHaveBeenCalledWith('/brand/sommerfest');
+    });
+
+    it('falls back to the dashboard when there is no history and no gallery breadcrumb', async () => {
+        const user = userEvent.setup();
+
+        renderWithProviders(<PhotoDetailView />);
+
+        await user.click(screen.getByRole('button', { name: 'Zurück zum Dashboard' }));
+        expect(routerMocks.navigate).toHaveBeenCalledWith('/');
+    });
+
+    it('goes back in history when an in-app previous entry exists', async () => {
+        const user = userEvent.setup();
+        window.history.pushState({ idx: 2 }, '');
+
+        renderWithProviders(<PhotoDetailView />);
+
+        await user.click(screen.getByRole('button', { name: 'Zurück zur vorherigen Seite' }));
+        expect(routerMocks.navigate).toHaveBeenCalledWith(-1);
+    });
+
+    // FS-05: the AI context field carries a real (sr-only) label, not only a placeholder.
+    it('labels the AI context field', () => {
+        renderWithProviders(<PhotoDetailView />);
+
+        expect(screen.getByLabelText('Zusätzlicher Kontext für KI')).toBeInTheDocument();
     });
 });

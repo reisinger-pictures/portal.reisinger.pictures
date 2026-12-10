@@ -1,14 +1,26 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import { MemoryRouter } from 'react-router-dom';
 import Privacy from '../Privacy';
+import { useBrand } from '../../logic/useBrand';
 
 vi.mock('../components/PageLayout', () => ({
     default: ({ children }: { children: React.ReactNode }) => (
         <div data-testid="page-layout">{children}</div>
     ),
 }));
+
+vi.mock('../../logic/useBrand', () => ({
+    useBrand: vi.fn(),
+    useBrandConfig: vi.fn(),
+}));
+
+function mockImpressumUrl(impressumUrl: string | null) {
+    vi.mocked(useBrand).mockReturnValue({
+        impressumUrl,
+    } as unknown as ReturnType<typeof useBrand>);
+}
 
 const renderPrivacy = () => renderWithProviders(
     <MemoryRouter>
@@ -17,6 +29,10 @@ const renderPrivacy = () => renderWithProviders(
 );
 
 describe('Privacy', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockImpressumUrl(null);
+    });
     // D-16 splits this page in two: the technical description of the stored
     // identifiers is complete and documented here, the legal layer (legal
     // ground, concrete retention, deletion/anonymization rules) is a named gap
@@ -116,5 +132,24 @@ describe('Privacy', () => {
             /\d+\s*(Tag|Tage|Tagen|Woche|Wochen|Monat|Monate|Monaten|Jahr|Jahre|Jahren)\b/
         );
         expect(text).not.toMatch(/(Art\.|§)\s*\d+\s*DSGVO/);
+    });
+
+    // RT-01/RT-13(a): the footer Impressum link must never lead to rendered
+    // placeholder data — it points at the configured external Impressum, or
+    // at the internal route whose component redirects there.
+    it('links the footer Impressum entry to the configured external URL', () => {
+        mockImpressumUrl('https://reisinger.pictures/impressum/');
+
+        renderPrivacy();
+
+        expect(screen.getByRole('link', { name: 'Impressum' }))
+            .toHaveAttribute('href', 'https://reisinger.pictures/impressum/');
+    });
+
+    it('falls back to the internal /impressum route when no external URL is configured', () => {
+        const { container } = renderPrivacy();
+
+        expect(screen.getByRole('link', { name: 'Impressum' })).toHaveAttribute('href', '/impressum');
+        expect(container.textContent ?? '').not.toMatch(/\[[^\]]+\]/);
     });
 });

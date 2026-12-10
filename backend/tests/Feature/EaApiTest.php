@@ -251,25 +251,32 @@ class EaApiTest extends TestCase
         $base = [
             'year' => 2026,
             'month' => 5,
+            'day' => 5,
             'direction' => 'expense',
             'kind_type' => 'Software',
             'category' => 'Software',
             'description' => 'Software-Abo',
             'business_share' => 60,
             'amount_cents' => 10000,
+            'receipt_no' => 'B-VALIDATION-1',
         ];
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', array_merge($base, ['year' => 2025]))
-            ->assertUnprocessable();
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('year');
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', array_merge($base, ['business_share' => 53]))
-            ->assertUnprocessable();
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('business_share');
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', array_merge($base, ['amount_cents' => 12.5]))
-            ->assertUnprocessable();
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('amount_cents');
+
+        $this->assertDatabaseCount('ea_entries', 0);
     }
 
     public function test_updating_and_deleting_an_entry_write_their_audit_actions(): void

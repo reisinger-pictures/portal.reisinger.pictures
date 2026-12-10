@@ -45,7 +45,7 @@ export default function ManagementTrashView() {
 
     if (!isManagement) return <Navigate to="/" replace/>;
 
-    const visibleItems = items.filter(item => !restoredIds.includes(String(item.id)));
+    const visibleItems = items.filter(item => !restoredIds.includes(`${item.domain}:${item.id}`));
     const pendingLabel = pendingRestore?.label ?? '';
 
     /** The row leaves the table only after the server has confirmed the restore. */
@@ -57,7 +57,7 @@ export default function ManagementTrashView() {
         setActionError(null);
         try {
             await restoreItem(item);
-            setRestoredIds(previous => [...previous, String(item.id)]);
+            setRestoredIds(previous => [...previous, `${item.domain}:${item.id}`]);
             showToast('success', t`„${label}“ wurde wiederhergestellt.`);
             setPendingRestore(null);
         } catch (cause) {

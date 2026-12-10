@@ -82,7 +82,7 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
             await dialog.getByTestId('ea-dispose-confirm').click();
 
             await expect(row.getByTestId('ea-asset-disposed-badge'))
-                .toContainText('ausgeschieden am 2026-06-30', {timeout: 20_000});
+                .toContainText('ausgeschieden am 30.06.2026', {timeout: 20_000});
             const disposed = await page.request.get(`/api/management/ea/assets/${assetId}/plan`, {headers});
             expect(disposed.ok(), await disposed.text()).toBe(true);
             const plan = (await disposed.json()) as {asset: {status: string; years: Array<{year: number}>}};
@@ -130,7 +130,7 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
             await dialog.getByTestId('ea-dispose-confirm').click();
 
             const badge = row.getByTestId('ea-asset-disposed-badge');
-            await expect(badge).toContainText('ausgeschieden am 2026-06-30', {timeout: 20_000});
+            await expect(badge).toContainText('ausgeschieden am 30.06.2026', {timeout: 20_000});
             await expect(badge).not.toContainText('Erlös');
         });
 });

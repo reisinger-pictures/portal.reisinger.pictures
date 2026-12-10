@@ -8,6 +8,7 @@ import { formatEuro } from '../../../logic/formatCurrency';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { disposeEaAsset, type EaAsset, type EaAssetDisposalResult } from '../../../logic/useEa';
 import EaDialogHeader from './EaDialogHeader';
 
@@ -59,11 +60,10 @@ export interface EaAssetDisposeDialogProps {
 export default function EaAssetDisposeDialog({
     asset, istNutzungseinlage, onClose, onDisposed, onError,
 }: EaAssetDisposeDialogProps) {
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const schema = createSchema();
-    const {register, control, handleSubmit, formState: {errors}} = useForm<DisposeFormValues>({
+    const {register, control, handleSubmit, formState: {errors, isDirty}} = useForm<DisposeFormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
             disposedOn: todayIso(),
@@ -72,6 +72,10 @@ export default function EaAssetDisposeDialog({
         },
         mode: 'onTouched',
     });
+    // #394/M9: same guarded close as the edit dialog — Escape/✕ ask before
+    // discarding a changed disposal form; the footer has no second close.
+    const requestClose = useGuardedClose(onClose, isDirty);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
     const proceedsInput = useWatch({control, name: 'proceedsEuro'});
     const proceedsPreview = formatEuro(proceedsCents(proceedsInput ?? '') / 100);
 
@@ -113,7 +117,7 @@ export default function EaAssetDisposeDialog({
                     intro={istNutzungseinlage
                         ? <Trans>{assetName} · Stichtag und Begründung</Trans>
                         : <Trans>{assetName} · Stichtag und Erlös</Trans>}
-                    onClose={onClose}
+                    onClose={requestClose}
                 />
 
                 {!istNutzungseinlage && (
@@ -166,9 +170,6 @@ export default function EaAssetDisposeDialog({
                 )}
 
                 <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-outline" onClick={onClose}>
-                        <Trans>Abbrechen</Trans>
-                    </button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                             disabled={isSaving} data-testid="ea-dispose-confirm">
                         <Trans>Ausscheiden bestätigen</Trans>

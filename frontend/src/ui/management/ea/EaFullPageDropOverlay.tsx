@@ -15,7 +15,7 @@ export default function EaFullPageDropOverlay({isDragging}: {isDragging: boolean
             <div className="rounded-box border-4 border-dashed border-primary bg-base-100 p-6 text-center text-primary md:p-10">
                 <span className="iconify mdi--upload text-6xl mb-2" aria-hidden="true"/>
                 <h2 className="text-2xl font-bold"><Trans>Datei hier ablegen</Trans></h2>
-                <p><Trans>Die Datei wird automatisch erkannt und hochgeladen.</Trans></p>
+                <p><Trans>Die Datei wird zuerst geprüft und als Vorschau gezeigt — sie wird noch nicht hochgeladen oder gebucht.</Trans></p>
             </div>
         </div>
     );

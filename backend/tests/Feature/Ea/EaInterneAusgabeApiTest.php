@@ -352,9 +352,11 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
     /** #267/#384: mit dem Jahr beginnt ein neuer Zähler bei 001 — in der Vorbereitung. */
     public function test_a_new_year_starts_again_at_one(): void
     {
-        $token = $this->tokenFor();
-
         foreach ([2026 => 'IA-2026-001', 2027 => 'IA-2027-001'] as $year => $expected) {
+            // #404: die 2027er Ausgabe (Mai) braucht ein „heute“ im Mai 2027;
+            // der Token wird erst nach dem Reisen erzeugt (JWT-Zeitstempel).
+            $this->travelTo(sprintf('%d-05-17 09:00:00', $year));
+            $token = $this->tokenFor();
             $this->withHeaders($this->bearer($token))
                 ->postJson('/api/management/ea/interne-ausgaben', array_merge($this->monthPayload(), ['year' => $year]))
                 ->assertCreated()
@@ -464,5 +466,32 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseMissing('ea_number_sequences', [
             'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026,
         ]);
+    }
+
+    /**
+     * #393-HIGH1: die neue interne Ausgabe trägt noch keine Nummer; ihr
+     * Beleg liegt unter `ia-<entryId>.pdf`. Die Belegliste muss die Buchung
+     * darüber als verknüpft ausweisen, damit der Bearbeiten-Dialog den
+     * Eigenbeleg findet.
+     */
+    public function test_the_numberless_voucher_is_serialized_with_its_entry_as_linked(): void
+    {
+        $token = $this->tokenFor();
+
+        $created = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/interne-ausgaben', $this->monthPayload())
+            ->assertCreated();
+        $entryId = (int) $created->json('entry.id');
+        $documentId = (int) $created->json('document.id');
+        $this->assertNull($created->json('document.receipt_no'));
+
+        $documents = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/documents?year=2026&month=5')
+            ->assertOk()
+            ->json('documents');
+
+        $document = collect($documents)->firstWhere('id', $documentId);
+        $this->assertNotNull($document);
+        $this->assertContains($entryId, $document['linked_entry_ids']);
     }
 }

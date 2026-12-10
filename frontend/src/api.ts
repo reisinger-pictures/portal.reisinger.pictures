@@ -504,6 +504,9 @@ export interface User {
     is_admin: boolean;
     is_photographer: boolean;
     is_org_admin?: boolean;
+    /** The actor's own organization (#429), for display only; both null without one. The delegation scope in `AuthMeUser.org_scope` stays org-admin-only. */
+    org_id?: string | null;
+    org_name?: string | null;
     is_power_user?: boolean;
     is_pending: boolean;
     can_edit_metadata: boolean;

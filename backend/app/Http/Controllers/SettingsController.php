@@ -125,15 +125,32 @@ class SettingsController extends Controller
 
     public function updateWatermark(Request $request, SettingResolver $resolver)
     {
+        // The buckets are stored under fixed `.png` names and decoded as PNG
+        // on delivery, so they are held to PNG + a ceiling: the largest bucket
+        // is a 2000px canvas render, and 10 MiB matches the portal-wide upload
+        // ceiling while staying inside the 20 MiB raster-inspect budget.
         $request->validate([
             'opacity' => 'nullable|numeric|min:0.05|max:1.0',
             'svg' => 'nullable|file|mimes:svg|max:512',
-            'bucket_500' => 'nullable|file',
-            'bucket_1000' => 'nullable|file',
-            'bucket_2000' => 'nullable|file',
-            'bucket_500_sel' => 'nullable|file',
-            'bucket_1000_sel' => 'nullable|file',
-            'bucket_2000_sel' => 'nullable|file',
+            'bucket_500' => 'nullable|file|mimes:png|max:10240',
+            'bucket_1000' => 'nullable|file|mimes:png|max:10240',
+            'bucket_2000' => 'nullable|file|mimes:png|max:10240',
+            'bucket_500_sel' => 'nullable|file|mimes:png|max:10240',
+            'bucket_1000_sel' => 'nullable|file|mimes:png|max:10240',
+            'bucket_2000_sel' => 'nullable|file|mimes:png|max:10240',
+        ], [
+            'bucket_500.mimes' => 'Bitte laden Sie eine PNG-Datei hoch.',
+            'bucket_500.max' => 'Die Datei darf maximal 10 MB groß sein.',
+            'bucket_1000.mimes' => 'Bitte laden Sie eine PNG-Datei hoch.',
+            'bucket_1000.max' => 'Die Datei darf maximal 10 MB groß sein.',
+            'bucket_2000.mimes' => 'Bitte laden Sie eine PNG-Datei hoch.',
+            'bucket_2000.max' => 'Die Datei darf maximal 10 MB groß sein.',
+            'bucket_500_sel.mimes' => 'Bitte laden Sie eine PNG-Datei hoch.',
+            'bucket_500_sel.max' => 'Die Datei darf maximal 10 MB groß sein.',
+            'bucket_1000_sel.mimes' => 'Bitte laden Sie eine PNG-Datei hoch.',
+            'bucket_1000_sel.max' => 'Die Datei darf maximal 10 MB groß sein.',
+            'bucket_2000_sel.mimes' => 'Bitte laden Sie eine PNG-Datei hoch.',
+            'bucket_2000_sel.max' => 'Die Datei darf maximal 10 MB groß sein.',
         ]);
 
         if ($request->has('opacity')) {
@@ -192,6 +209,10 @@ class SettingsController extends Controller
             'theme' => $config->theme,
             'portal_name' => $config->portalName,
             'impressum_url' => $config->impressumUrl,
+            // Öffentlicher Kontaktweg für Impressum und Widerruf (RT-04):
+            // die Absenderadresse der Marke ist bereits öffentlich
+            // (Impressum-Pflichtangabe) und wird hier nur lesbar gemacht.
+            'from_address' => $config->fromAddress,
             'logo_path' => $config->logoPath,
             'features' => (object) $config->features,
             'primary_color' => $config->primaryColor,

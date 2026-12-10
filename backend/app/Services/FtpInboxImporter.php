@@ -909,7 +909,7 @@ class FtpInboxImporter
                 $originalName = pathinfo($file, PATHINFO_FILENAME);
 
                 $imageInfo = PhotoProcessingService::inspectRasterImage($temporaryPath, $maxFileBytes);
-                if ($imageInfo === null) {
+                if ($imageInfo === null || $imageInfo['mime_type'] !== 'image/jpeg') {
                     // D-37: a file that cannot be decoded blocks the walk if it
                     // stays at the head of the directory order. After the
                     // configured number of attempts it moves aside, and the run
@@ -934,11 +934,8 @@ class FtpInboxImporter
                     );
                 }
 
-                $extension = match ($imageInfo['mime_type']) {
-                    'image/jpeg' => 'jpg',
-                    'image/png' => 'png',
-                    'image/webp' => 'webp',
-                };
+                // JPEG-only policy: the inbox filter admits .jpg/.jpeg names and the check above rejects non-JPEG content.
+                $extension = 'jpg';
 
                 // Dateinamen IMMER aus UUID generieren!
                 $photoId = (string) Str::uuid();

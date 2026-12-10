@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaAsset;
 use App\Models\EaDocument;
 use App\Models\EaDocumentOcrAnalysis;
 use App\Services\Ea\EaReceiptOcrService;
@@ -451,6 +452,55 @@ class EaDocumentOcrApiTest extends EaBookkeepingTestCase
             ->assertOk()
             ->assertJsonPath('ocr.text', "Musterfirma\nGesamt 42,50 €")
             ->assertJsonPath('document.ocr.text', "Musterfirma\nGesamt 42,50 €");
+    }
+
+    /**
+     * Owner-Entscheidung 2026-12-10: Auch der gebündelte OCR-Upload darf
+     * asset-gebunden ohne `receipt_no` laufen — der Beleg wird nummerlos
+     * gespeichert, an das Gut gebunden und trotzdem geprüft.
+     */
+    public function test_an_asset_bound_ocr_upload_without_a_receipt_no_is_numberless_and_linked(): void
+    {
+        $token = $this->tokenFor();
+        $this->fakeImageOcr("Musterfirma\nGesamt 42,50 €");
+        $asset = EaAsset::create([
+            'brand' => BrandRegistry::currentId(),
+            'name' => 'Beleg-Gut',
+            'invoice_no' => null,
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+        ]);
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents/ocr', [
+            'file' => UploadedFile::fake()->image('beleg.png', 20, 20),
+            'year' => 2026,
+            'month' => 5,
+            'asset_id' => $asset->id,
+            'expected_amount_cents' => 4250,
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('document.receipt_no', null)
+            ->assertJsonPath('document.month', 5)
+            ->assertJsonPath('document.year', 2026)
+            ->assertJsonPath('ocr.status', 'ok')
+            ->assertJsonPath('attached', true)
+            ->assertJsonPath('already_linked', false);
+
+        $this->assertDatabaseHas('ea_documents', [
+            'id' => (int) $response->json('document.id'),
+            'receipt_no' => null,
+        ]);
+        $this->assertDatabaseHas('ea_asset_documents', [
+            'brand' => BrandRegistry::currentId(),
+            'ea_asset_id' => $asset->id,
+            'ea_document_id' => (int) $response->json('document.id'),
+        ]);
     }
 
     private function fakeImageOcr(string $text): void

@@ -151,4 +151,71 @@ test.describe('Customer identity document preview', () => {
         const download = await downloadPromise;
         expect(download.suggestedFilename()).toBe('ausweis.pdf');
     });
+
+    /**
+     * KV-01/KV-02 + KV-09: the real browser upload roundtrip through
+     * `api.ts` (no stubbed routes) — first upload stores the document, a
+     * second selection only replaces it after the explicit confirmation,
+     * and cancelling keeps the stored document.
+     */
+    test('Staff uploads a real identity document and confirms replacement explicitly', { tag: ['@feature:id-verification'] }, async ({ page, request }) => {
+        const admin = await helper.createIsolatedUser('super_admin');
+        const cookie = await helper.loginAs(admin.email, admin.password);
+        const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
+        const suffix = Math.random().toString(36).substring(2, 10);
+        const customerName = `Upload-Kunde-${suffix}`;
+
+        const createRes = await request.post('/api/management/customers', {
+            data: { name: customerName, email: `upload-${suffix}@example.com` },
+            headers,
+        });
+        expect(createRes.ok()).toBeTruthy();
+        const { customer } = await createRes.json() as { customer: { id: string } };
+        helper.trackCustomer(customer.id);
+
+        // A real 1x1 PNG: the preview renders the bytes as a data URL.
+        const png = Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            'base64',
+        );
+
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+        await auth.login(admin.email, admin.password);
+        await sidebar.navigateTo('Kunden (CRM)');
+
+        const main = page.locator('main');
+        await main.getByRole('row').filter({ hasText: customerName }).getByTitle('Bearbeiten').click();
+        await expect(main.getByTestId('customer-identity-document')).toContainText('Kein Ausweisdokument hinterlegt');
+
+        // KV-01: the upload is a real focusable control behind a labelled
+        // tap target of at least 44px.
+        const uploadInput = main.getByLabel('Ausweis hochladen');
+        const labelHeight = await uploadInput.evaluate((el) => el.closest('label')?.getBoundingClientRect().height ?? 0);
+        expect(labelHeight).toBeGreaterThanOrEqual(44);
+
+        // First upload reaches the real backend and flips the presence flag.
+        await uploadInput.setInputFiles({ name: 'ausweis.png', mimeType: 'image/png', buffer: png });
+        await expect(main.getByTestId('customer-identity-document')).toContainText('Ausweisdokument hinterlegt', { timeout: 15000 });
+
+        // KV-02: selecting a replacement file shows the confirmation first;
+        // cancelling keeps the stored document untouched.
+        await main.getByLabel('Ausweis ersetzen').setInputFiles({ name: 'neuer-ausweis.png', mimeType: 'image/png', buffer: png });
+        const confirmation = main.getByTestId('customer-identity-replace-confirm');
+        await expect(confirmation).toBeVisible({ timeout: 15000 });
+        await expect(confirmation).toContainText('Das bisherige Ausweisdokument wird durch neuer-ausweis.png ersetzt');
+
+        await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
+        await expect(confirmation).toHaveCount(0);
+        await expect(main.getByTestId('customer-identity-document')).toContainText('Ausweisdokument hinterlegt');
+
+        // Confirming stores the replacement; the stored preview serves it back.
+        await main.getByLabel('Ausweis ersetzen').setInputFiles({ name: 'neuer-ausweis.png', mimeType: 'image/png', buffer: png });
+        await expect(main.getByTestId('customer-identity-replace-confirm')).toBeVisible({ timeout: 15000 });
+        await main.getByTestId('customer-identity-replace-confirm').getByRole('button', { name: 'Ausweis ersetzen' }).click();
+        await expect(main.getByTestId('customer-identity-document')).toContainText('Ausweisdokument hinterlegt', { timeout: 15000 });
+
+        await main.getByRole('button', { name: 'Ausweis ansehen' }).click();
+        await expect(main.getByTestId('customer-identity-preview-image')).toHaveAttribute('src', /^data:image\/png;base64,/, { timeout: 15000 });
+    });
 });

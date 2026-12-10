@@ -46,6 +46,27 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame([$first->id, $second->id], $group['asset_ids']);
     }
 
+    /** #394/M1: die Asset-Payload serialisiert den effektiven Anteil additiv. */
+    public function test_asset_payload_serializes_effective_business_share(): void
+    {
+        $token = $this->tokenFor();
+        $solo = $this->createAsset($token, 'Solo-Gut', 80, 200000);
+        $member = $this->createAsset($token, 'Mitglied-Gut', 100, 200000);
+        $groupId = $this->createGroup($token, 'Effektiv-Set', 30);
+        $this->assign($token, $groupId, $member);
+
+        $assets = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/assets')->assertOk()->json('assets');
+        $byId = collect($assets)->keyBy('id');
+
+        // Solo: effektiv = eigen.
+        $this->assertSame(80, $byId[$solo->id]['business_share']);
+        $this->assertSame(80, $byId[$solo->id]['effective_business_share']);
+        // Mitglied: Eigenanteil bleibt Information, effektiv ist der Gruppenanteil.
+        $this->assertSame(100, $byId[$member->id]['business_share']);
+        $this->assertSame(30, $byId[$member->id]['effective_business_share']);
+    }
+
     public function test_an_issued_ebg_number_stays_byte_identical_on_resync(): void
     {
         $this->travelTo('2026-03-01 09:00:00');
@@ -239,17 +260,15 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(32000, (int) $years[2]->private_use_cents);
         $this->assertSame(47999, (int) $years[2]->business_use_cents);
 
-        $book = $this->withHeaders($this->bearer($token))->postJson(
-            '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
+        // #396: auch das gruppierte Betriebsgut bucht seine AfA in der
+        // Abschlussvorbereitung (sein Einzelplan trägt den Gruppenanteil).
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
             ['year' => 2026],
-        );
-        $book->assertCreated();
-        $book->assertJsonPath('entry.amount_cents', 48000);
-        $book->assertJsonPath('entry.business_amount_cents', 48000);
-        $this->assertSame(
-            48000,
-            (int) EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->firstOrFail()->amount_cents,
-        );
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
+        $entry = EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->firstOrFail();
+        $this->assertSame(48000, (int) $entry->amount_cents);
+        $this->assertSame(48000, (int) $entry->business_amount_cents);
     }
 
     public function test_ungrouped_asset_keeps_its_own_share_for_plan_and_booked_afa(): void
@@ -263,13 +282,14 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(16000, (int) $year->private_use_cents);
         $this->assertSame(64000, (int) $year->business_use_cents);
 
-        $book = $this->withHeaders($this->bearer($token))->postJson(
-            '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
+        // #396: die Buchung entsteht über die Abschlussvorbereitung.
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
             ['year' => 2026],
-        );
-        $book->assertCreated();
-        $book->assertJsonPath('entry.amount_cents', 64000);
-        $book->assertJsonPath('entry.business_amount_cents', 64000);
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
+        $entry = EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->firstOrFail();
+        $this->assertSame(64000, (int) $entry->amount_cents);
+        $this->assertSame(64000, (int) $entry->business_amount_cents);
     }
 
     public function test_unassign_restores_the_members_share_for_open_years(): void
@@ -296,12 +316,15 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(16000, (int) $fresh->years()->first()->private_use_cents);
         $this->assertSame(64000, (int) $fresh->years()->first()->business_use_cents);
 
-        $book = $this->withHeaders($this->bearer($token))->postJson(
-            '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
+        // #396: die Buchung entsteht über die Abschlussvorbereitung.
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
             ['year' => 2026],
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
+        $this->assertSame(
+            64000,
+            (int) EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->firstOrFail()->amount_cents,
         );
-        $book->assertCreated();
-        $book->assertJsonPath('entry.amount_cents', 64000);
     }
 
     public function test_recalculation_leaves_a_booked_year_untouched(): void

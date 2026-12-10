@@ -7,6 +7,7 @@ import {
     attachEaAssetDocument,
     bookEaAssetDepreciation,
     carryOverEaAssets,
+    classifyEaIntakeFile,
     createEaAsset,
     deleteEaAsset,
     detachEaAssetDocument,
@@ -14,6 +15,7 @@ import {
     fetchEaComparison,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
+    takeOverEaInvoice,
     undoEaAssetDisposal,
     updateEaAsset,
     uploadEaDocument,
@@ -61,6 +63,8 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         disposeEaAsset: vi.fn(),
         undoEaAssetDisposal: vi.fn(),
         carryOverEaAssets: vi.fn(),
+        classifyEaIntakeFile: vi.fn(),
+        takeOverEaInvoice: vi.fn(),
         attachEaAssetDocument: vi.fn(),
         detachEaAssetDocument: vi.fn(),
         switchEaAssetDirectory: vi.fn(),
@@ -299,6 +303,14 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         });
         vi.mocked(attachEaAssetDocument).mockReset();
         vi.mocked(uploadEaDocument).mockReset();
+        // Q5: die Datei wird vor dem Upload eingestuft; Standard ist eine
+        // harmlose Vorschau-Entscheidung, einzelne Tests schärfen das zu.
+        vi.mocked(classifyEaIntakeFile).mockReset();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview', filename: 'beleg.pdf', mime: 'application/pdf',
+            size: 8, booking_source: null,
+        } as never);
+        vi.mocked(takeOverEaInvoice).mockReset();
         vi.mocked(detachEaAssetDocument).mockReset();
         vi.mocked(carryOverEaAssets).mockReset();
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
@@ -475,6 +487,30 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent(/automatisch im Hintergrund/);
     });
 
+    // NE-02: bei genau 0 % Betriebsanteil entsteht keine Buchung — das
+    // AfA-Feld darf dann keine „Ausgabe am 31.12." behaupten.
+    it('zeigt bei 0 % kein „Ausgabe am 31.12."-Badge am AfA-Feld (NE-02)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Rein privat',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 0,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                usage_percent: 0,
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const card = assetCards().getByRole('article');
+        expect(within(card).queryByTestId('ea-afa-documentation-badge')).not.toBeInTheDocument();
+        expect(within(card).queryByText('Ausgabe am 31.12.')).not.toBeInTheDocument();
+        expect(within(card).getByTestId('ea-asset-booking-status'))
+            .toHaveTextContent('rein privat – keine Buchung');
+    });
+
     it('kennzeichnet das AfA-Feld im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
         setAssets(asset());
 
@@ -527,6 +563,51 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(attachEaAssetDocument).not.toHaveBeenCalled();
     });
 
+    // #394/M8: schlägt der Intake-Beleg fehl, zeigt das Panel den Fehler —
+    // die Erfolgsmeldung zum neuen Gut darf ihn nicht überdecken.
+    it('zeigt im Panel den Intake-Fehler statt der Erfolgsmeldung, wenn der Beleg nicht zugeordnet wird', async () => {
+        const user = userEvent.setup();
+        setAssets(asset());
+        vi.mocked(createEaAsset).mockResolvedValue({asset: asset({id: 77, invoice_no: null})});
+        vi.mocked(uploadEaDocument).mockRejectedValue(new Error('Upload fehlgeschlagen'));
+
+        renderPanel(<IntakeDraftHarness/>);
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const save = within(dialog).getByRole('button', {name: 'Linear anlegen'});
+        await waitFor(() => expect(save).toBeEnabled());
+        await user.click(save);
+
+        expect(await screen.findByTestId('ea-assets-error'))
+            .toHaveTextContent('Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden');
+        expect(screen.queryByTestId('ea-assets-message')).not.toBeInTheDocument();
+        expect(uploadEaDocument).toHaveBeenCalledWith({
+            file: expect.any(File), year: 2026, month: 2, asset_id: 77,
+        });
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+    });
+
+    // #394/M4: a private asset created at 0 % must not be reported as if a
+    // Beleg der Nutzungseinlage were created automatically.
+    it('meldet ein neu angelegtes Gut mit 0 % als rein privat statt mit Automatismus (#394/M4)', async () => {
+        const user = userEvent.setup();
+        setAssets();
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        await user.click(screen.getByTestId('ea-asset-create-open'));
+        const dialog = await screen.findByTestId('ea-asset-create-dialog');
+        await user.type(within(dialog).getByLabelText('Bezeichnung'), 'Privat-Neu');
+        await user.type(within(dialog).getByLabelText('Lieferant'), 'Händler');
+        expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(0);
+        const save = within(dialog).getByRole('button', {name: 'Linear anlegen'});
+        await waitFor(() => expect(save).toBeEnabled());
+        await user.click(save);
+
+        expect(await screen.findByTestId('ea-assets-message'))
+            .toHaveTextContent('Rein privat – keine Buchung');
+        expect(screen.getByTestId('ea-assets-panel')).not.toHaveTextContent(/erzeugt das System im Hintergrund automatisch/);
+    });
+
     it('öffnet beim Wechsel des Verzeichnisses den Dialog mit dem übernommenen Entwurf (D-85)', () => {
         setAssets(asset());
 
@@ -566,17 +647,16 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(degressiveRow).getByTestId('ea-asset-method')).not.toHaveTextContent('%');
     });
 
-    it('bucht die AfA eines offenen betrieblichen Jahres', async () => {
-        const user = userEvent.setup();
+    // #396 (Owner 2026-12-10): kein manueller Buchungsweg auf der Karte —
+    // die betriebliche 31.12.-AfA entsteht ausschließlich in der
+    // Abschlussvorbereitung. Der gespeicherte Buchungszustand bleibt lesbar.
+    it('bietet für ein offenes betriebliches Jahr keine manuelle AfA-Buchung an (#396)', () => {
         setAssets(asset());
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const panel = screen.getByTestId('ea-assets-panel');
-        await user.click(assetCards().getByRole('button', {name: 'AfA buchen'}));
-
-        expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
-        expect(within(panel).getByRole('status')).toHaveTextContent(/AV-1-2026/);
+        expect(assetCards().queryByRole('button', {name: 'AfA buchen'})).not.toBeInTheDocument();
+        expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
     });
 
     it('zeigt Bearbeiten und Löschen nur für ungebuchte Anlagen (#84)', () => {
@@ -688,6 +768,24 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(section).getByText('GWG-Gut')).toBeVisible();
         expect(within(section).queryByText('Teures Gut')).not.toBeInTheDocument();
         expect(screen.getByTestId('ea-gwg-pinned-hint')).toHaveTextContent('Unter GWG-Grenze (1000€)');
+    });
+
+    // AN-16/AN-21: der Kartenhinweis nennt die formatierte Kataloggrenze
+    // statt eines hartkodierten Betrags; die Anschaffung erscheint deutsch.
+    it('zeigt die GWG-Grenze auf der Karte dynamisch formatiert und Anschaffung deutsch (AN-16, AN-21)', () => {
+        setAssets(asset({id: 1, name: 'GWG-Gut', cost_cents: 50000, purchase_date: '2026-01-15'}));
+        vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
+            assets: {gwg_limit_cents: 80000},
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const hint = screen.getByTestId('ea-gwg-hint');
+        expect(hint).toHaveTextContent(/Unter GWG-Grenze \(800,00/);
+        expect(hint).not.toHaveTextContent('1000€');
+        const section = screen.getByTestId('ea-gwg-section');
+        expect(section).toHaveTextContent(/Anschaffung.*15\.01\.2026/);
+        expect(section).not.toHaveTextContent('2026-01-15');
     });
 
     it('führt nur Güter des Erwerbsjahres im GWG-Bereich und mit GWG-Kennzeichen (D-93)', () => {
@@ -974,30 +1072,34 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
     });
 
-    // Drop-on-card (Owner 2026-12-10): Beleg auf die Karte fallen lassen —
-    // hochladen und direkt diesem Gut zuordnen; die globalen Zonen bleiben
-    // reine Intake ohne Buchung/Zuordnung.
-    it('zeigt beim Darüberziehen den Ablage-Hinweis und blendet ihn beim Verlassen wieder aus', () => {
+    // Drop-on-card (Owner 2026-12-10, Q1/#391 korrigiert): EIN Upload mit
+    // `asset_id` lädt hoch und ordnet zu; der Monat kommt aus dem Kaufdatum,
+    // eine Nummer sendet der Client nie (sie folgt mit der
+    // Abschlussvorbereitung, #384). Die globalen Zonen bleiben reine Intake.
+    const dropTransfer = (files: File[]) => ({dataTransfer: {files, types: ['Files']}});
+
+    it('zeigt beim Darüberziehen den Ablage-Hinweis; ein Wechsel auf ein Kind-Element blendet ihn nicht aus (Zähler)', () => {
         setAssets(asset({id: 1, documents: []}));
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const card = assetCards().getByRole('article');
+        const child = card.querySelector('.card-body') as HTMLElement;
         const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
 
         expect(within(card).queryByTestId('ea-asset-drop-hint')).not.toBeInTheDocument();
-        fireEvent.dragOver(card, {dataTransfer: {files: [file]}});
+        fireEvent.dragEnter(card, dropTransfer([file]));
         expect(within(card).getByTestId('ea-asset-drop-hint'))
             .toHaveTextContent('Beleg hier ablegen — wird hochgeladen und diesem Gut zugeordnet.');
+        // Kind-Kreuzung: enter/leave auf dem Kind — der Zähler hält den Hinweis.
+        fireEvent.dragEnter(child, dropTransfer([file]));
+        fireEvent.dragLeave(child);
+        expect(within(card).getByTestId('ea-asset-drop-hint')).toBeInTheDocument();
         fireEvent.dragLeave(card);
         expect(within(card).queryByTestId('ea-asset-drop-hint')).not.toBeInTheDocument();
     });
 
-    it('lädt einen losgelassenen Beleg hoch und ordnet ihn dieser Karte zu', async () => {
+    it('lädt einen losgelassenen Beleg in EINEM Request mit asset_id hoch — ohne receipt_no und ohne Attach', async () => {
         setAssets(asset({id: 1, documents: []}));
-        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}} as never);
-        vi.mocked(attachEaAssetDocument).mockResolvedValue({
-            document: {id: 12, receipt_no: null, original_name: 'rechnung.pdf', sha256: 'abc'},
-            already_linked: false,
-        } as never);
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}, attached: true} as never);
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const card = assetCards().getByRole('article');
         const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
@@ -1005,10 +1107,394 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         fireEvent.drop(card, {dataTransfer: {files: [file]}});
 
         await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
-        expect(uploadEaDocument).toHaveBeenCalledWith({file, year: 2026});
-        await waitFor(() => expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 12));
+        expect(classifyEaIntakeFile).toHaveBeenCalledWith(file);
+        // #398: Jahr und Monat aus purchase_date 2026-01-15; der
+        // Anschaffungswert geht als erwarteter Betrag mit.
+        expect(uploadEaDocument).toHaveBeenCalledWith({
+            file, year: 2026, month: 1, asset_id: 1, expected_amount_cents: 200000,
+        });
+        expect(vi.mocked(uploadEaDocument).mock.calls[0][0]).not.toHaveProperty('receipt_no');
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
         expect(await within(card).findByTestId('ea-asset-drop-feedback'))
-            .toHaveTextContent('rechnung.pdf wurde hochgeladen und diesem Gut zugeordnet.');
+            .toHaveTextContent('rechnung.pdf wurde hochgeladen und diesem Gut zugeordnet; die Belegnummer folgt mit der Abschlussvorbereitung.');
+    });
+
+    // #400: die Karte braucht einen sichtbaren Einstieg für genau diesen
+    // Upload — der Button startet dieselbe Pipeline wie der Drop.
+    it('lädt über den sichtbaren Karten-Button denselben Upload mit asset_id hoch (#400)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}, attached: true} as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+
+        const uploadButton = within(card).getByText('Neuen Beleg hochladen');
+        expect(uploadButton).toBeVisible();
+        expect(uploadButton.closest('label')?.className).toContain('min-h-11');
+
+        const file = new File(['%PDF-1.4'], 'karten-beleg.pdf', {type: 'application/pdf'});
+        fireEvent.change(within(card).getByTestId('ea-asset-card-upload-1'), {target: {files: [file]}});
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        expect(classifyEaIntakeFile).toHaveBeenCalledWith(file);
+        expect(uploadEaDocument).toHaveBeenCalledWith({
+            file, year: 2026, month: 1, asset_id: 1, expected_amount_cents: 200000,
+        });
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('karten-beleg.pdf wurde hochgeladen und diesem Gut zugeordnet; die Belegnummer folgt mit der Abschlussvorbereitung.');
+    });
+
+    it('weist eine unzulässige Datei am Karten-Button mit deutscher Meldung in der Karte ab (#400)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+
+        const file = new File(['txt'], 'notizen.txt', {type: 'text/plain'});
+        fireEvent.change(within(card).getByTestId('ea-asset-card-upload-1'), {target: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
+    });
+
+    it('leitet Jahr und Monat aus dem Kaufdatum ab und meldet das Kaufjahr (#398)', async () => {
+        // invoice_no/supplier_invoice_no existieren am Gut, dürfen aber nie
+        // als receipt_no oder gar als Systemnummer gesendet werden (#384).
+        setAssets(asset({
+            id: 1, documents: [], purchase_date: '2024-03-15',
+            invoice_no: 'ANG-2026-1', supplier_invoice_no: 'R-99',
+        }));
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}, attached: true} as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        // #398: Kaufjahr 2024 statt Ansichtsjahr 2026, Monat 3 aus dem Kaufdatum.
+        expect(uploadEaDocument).toHaveBeenCalledWith({
+            file, year: 2024, month: 3, asset_id: 1, expected_amount_cents: 200000,
+        });
+        expect(vi.mocked(uploadEaDocument).mock.calls[0][0]).not.toHaveProperty('receipt_no');
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Der Beleg wird dem Kaufjahr 2024 zugeordnet.');
+    });
+
+    it('startet ohne gültiges Kaufdatum keinen Upload und meldet das in der Karte', async () => {
+        setAssets(asset({id: 1, documents: [], purchase_date: 'kein-datum'}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Das Kaufdatum des Guts ist ungültig; die Datei wurde nicht hochgeladen.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('bucht eine markierte Einnahmen-Rechnung automatisch als Einnahme statt sie anzuhängen (#398/Q1)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'manual_invoice', invoice_number: 'RE-1', date: '2026-01-01',
+            amount_cents: 10000, brand: 'test',
+        } as never);
+        vi.mocked(takeOverEaInvoice).mockResolvedValue({
+            status: 'booked', entry_id: 5, document_id: 9, invoice_number: 'RE-1',
+            amount_cents: 10000, year: 2026, month: 1, day: 1,
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        await waitFor(() => expect(takeOverEaInvoice).toHaveBeenCalledWith(file));
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        const feedback = await within(card).findByTestId('ea-asset-drop-feedback');
+        expect(feedback).toHaveTextContent('Die markierte Rechnung RE-1');
+        expect(feedback).toHaveTextContent('wurde als Einnahme gebucht und nicht diesem Gut zugeordnet.');
+    });
+
+    it('meldet ein Replay der markierten Rechnung ehrlich in der Karte (#398)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'manual_invoice', invoice_number: 'RE-2', date: '2026-01-01',
+            amount_cents: 5000, brand: 'test',
+        } as never);
+        vi.mocked(takeOverEaInvoice).mockResolvedValue({
+            status: 'replay', entry_id: 5, document_id: 9, invoice_number: 'RE-2',
+            amount_cents: 5000, year: 2026, month: 1, day: 1,
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Die Rechnung RE-2 war bereits als Einnahme gebucht; sie wurde nicht diesem Gut zugeordnet.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('zeigt den deutschen Serverfehler, wenn die Übernahme fehlschlägt (#398)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'manual_invoice', invoice_number: 'RE-3', date: '2026-01-01',
+            amount_cents: 5000, brand: 'test',
+        } as never);
+        vi.mocked(takeOverEaInvoice).mockRejectedValue(new Error(
+            'doppelte Nummer mit abweichenden Daten: Die bestehende Buchung bleibt unverändert.',
+        ));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('doppelte Nummer mit abweichenden Daten');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('weist ein signiertes Portal-Dokument in der Karte ab (#398)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'signed_document',
+            reason: 'fremder Beleg: Diese Datei ist ein signiertes Portal-Dokument und keine Rechnung.',
+            fingerprint: {kind: 'monthly', year: 2026, month: 1, sha256: 'a'.repeat(64), pre_marker_sha256: 'b'.repeat(64)},
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'monatsbericht.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+    });
+
+    it('weist eine Vorschau mit Marker-Fehler ab und zeigt den Grund (#398)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview', filename: 'rechnung.pdf', mime: 'application/pdf', size: 8,
+            booking_source: null,
+            reason_code: 'marker_modified',
+            reason: 'Signatur verändert: Der Rechnungsmarker ist verändert oder nicht mehr gültig.',
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Signatur verändert: Der Rechnungsmarker ist verändert oder nicht mehr gültig.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+    });
+
+    it('warnt bei abweichendem OCR-Betrag, meldet den Beleg aber als zugeordnet (#398)', async () => {
+        setAssets(asset({id: 1, documents: [], cost_cents: 200000}));
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 12}, attached: true,
+            ocr: {status: 'deviation', amount_cents: 150000, expected_amount_cents: 200000},
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        const feedback = await within(card).findByTestId('ea-asset-drop-feedback');
+        expect(feedback).toHaveTextContent('rechnung.pdf wurde hochgeladen und diesem Gut zugeordnet');
+        expect(feedback).toHaveTextContent('Der erkannte Betrag weicht vom Anschaffungswert ab.');
+    });
+
+    it('warnt auch bei unklarer OCR mit abweichendem Gesamtbetrag (#398)', async () => {
+        setAssets(asset({id: 1, documents: [], cost_cents: 200000}));
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 12}, attached: true,
+            ocr: {status: 'unclear', amount_cents: 150000, expected_amount_cents: 200000},
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        const feedback = await within(card).findByTestId('ea-asset-drop-feedback');
+        expect(feedback).toHaveTextContent('wurde hochgeladen und diesem Gut zugeordnet');
+        expect(feedback).toHaveTextContent('Der erkannte Betrag weicht vom Anschaffungswert ab.');
+    });
+
+    it('sagt bei einem Gruppen-Gut, dass der Beleg dem Gut innerhalb der Gruppe zugeordnet ist (#398)', async () => {
+        setAssets(asset({id: 1, documents: [], ea_asset_group_id: 7}));
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}, attached: true} as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        const feedback = await within(card).findByTestId('ea-asset-drop-feedback');
+        expect(feedback).toHaveTextContent('wurde hochgeladen und diesem Gut zugeordnet');
+        expect(feedback).toHaveTextContent('Der Beleg ist dem Gut innerhalb der Gruppe zugeordnet.');
+        expect(feedback).not.toHaveTextContent('als Einnahme gebucht');
+    });
+
+    it('lehnt einen Drop auf einem ausgeschiedenen Gut ab — ohne Einstufung und Upload (#398)', async () => {
+        setAssets(asset({id: 1, documents: [], status: 'disposed', disposed_on: '2026-06-30'}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.');
+        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+    });
+
+    it('sperrt den Anhänge-Picker bei einem ausgeschiedenen Gut (#398)', () => {
+        setAssets(asset({id: 1, documents: [], status: 'disposed', disposed_on: '2026-06-30'}));
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [receiptDocument],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByRole('article');
+        expect(within(card).getByRole('combobox', {name: 'Beleg zum Anhängen wählen'})).toBeDisabled();
+        expect(within(card).getByRole('button', {name: 'Beleg anhängen'})).toBeDisabled();
+        expect(within(card).getByText('Ausgeschiedene Güter erhalten keine Belege.')).toBeVisible();
+    });
+
+    it('lädt nicht hoch, wenn die Einstufung selbst fehlschlägt (Q5, sicherer Standard)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockRejectedValue(new Error('Netzfehler'));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Die Datei konnte nicht geprüft werden und wurde nicht hochgeladen.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('übergibt den Drop an den Fullpage-Ahnen: Overlay endet, kein zweiter Intake (R2/R4)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}, attached: true} as never);
+        const rootEvents: string[] = [];
+        const rootDropDefaultPrevented: boolean[] = [];
+        renderPanel(
+            <div
+                onDragEnter={() => rootEvents.push('enter')}
+                onDragOver={() => rootEvents.push('over')}
+                onDragLeave={() => rootEvents.push('leave')}
+                onDrop={(event) => {
+                    rootEvents.push('drop');
+                    rootDropDefaultPrevented.push(event.defaultPrevented);
+                }}>
+                <EaAssetsPanel year={2026} scope="business"/>
+            </div>,
+        );
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.dragEnter(card, dropTransfer([file]));
+        fireEvent.dragOver(card, dropTransfer([file]));
+        fireEvent.dragLeave(card);
+        // R4: die Karte stoppt Enter/Over/Leave — die Wurzel zählt nichts mit.
+        expect(rootEvents).toEqual([]);
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        // R2: der Drop läuft weiter zum Ahnen, der ihn per defaultPrevented
+        // als erledigt erkennt (kein zusätzlicher Intake).
+        expect(rootEvents).toEqual(['drop']);
+        expect(rootDropDefaultPrevented).toEqual([true]);
+    });
+
+    it('droppt innerhalb eines Dialogs in der Karte nicht hoch (R3)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, documents: [receiptDocument]}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+
+        await user.click(within(card).getByTestId('ea-asset-document-preview-open'));
+        const dialog = within(card).getByRole('dialog');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.dragOver(dialog, dropTransfer([file]));
+        expect(within(card).queryByTestId('ea-asset-drop-hint')).not.toBeInTheDocument();
+        fireEvent.drop(dialog, {dataTransfer: {files: [file]}});
+
+        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(within(card).queryByTestId('ea-asset-drop-feedback')).not.toBeInTheDocument();
+    });
+
+    it('startet während eines laufenden Uploads keinen zweiten (R6)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        let resolveUpload: ((value: never) => void) | undefined;
+        vi.mocked(uploadEaDocument).mockReturnValue(new Promise<never>((resolvePromise) => {
+            resolveUpload = resolvePromise;
+        }));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const first = new File(['%PDF-1.4'], 'eins.pdf', {type: 'application/pdf'});
+        const second = new File(['%PDF-1.4'], 'zwei.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [first]}});
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        fireEvent.drop(card, {dataTransfer: {files: [second]}});
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(classifyEaIntakeFile).toHaveBeenCalledTimes(1);
+
+        resolveUpload?.({document: {id: 12}, attached: true} as never);
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('eins.pdf wurde hochgeladen und diesem Gut zugeordnet');
+    });
+
+    it('weist mehr als eine Datei in der Karte ab, ohne hochzuladen (R8)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const files = [
+            new File(['%PDF-1.4'], 'eins.pdf', {type: 'application/pdf'}),
+            new File(['%PDF-1.4'], 'zwei.pdf', {type: 'application/pdf'}),
+        ];
+
+        fireEvent.drop(card, {dataTransfer: {files}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Bitte legen Sie nur eine Datei ab.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('meldet attached:false ehrlich — hochgeladen, über „Beleg anhängen" zuordenbar (R7)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}, attached: false} as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Die Datei wurde hochgeladen, konnte aber nicht zugeordnet werden.');
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
     });
 
     it('weist eine Datei mit falschem Typ in der Karte ab, ohne hochzuladen', async () => {
@@ -1022,7 +1508,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(await within(card).findByTestId('ea-asset-drop-feedback'))
             .toHaveTextContent('Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.');
         expect(uploadEaDocument).not.toHaveBeenCalled();
-        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
     });
 
     it('meldet einen fehlgeschlagenen Upload in der Karte, statt die Datei zu verschlucken', async () => {
@@ -1035,7 +1521,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         fireEvent.drop(card, {dataTransfer: {files: [file]}});
 
         expect(await within(card).findByTestId('ea-asset-drop-feedback'))
-            .toHaveTextContent('Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden.');
+            .toHaveTextContent('Die Datei konnte nicht hochgeladen werden.');
         expect(attachEaAssetDocument).not.toHaveBeenCalled();
     });
 
@@ -1215,7 +1701,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(assetCards().getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
-        expect(assetCards().getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
+        // #396: die Erinnerung blockiert nichts — und es gibt keinen
+        // manuellen AfA-Buchungsknopf mehr, der blockiert werden könnte.
+        expect(assetCards().queryByRole('button', {name: 'AfA buchen'})).not.toBeInTheDocument();
     });
 
     it('zeigt die DEG-Ausschlussmerkmale (DEG-006/007/008)', () => {
@@ -1255,24 +1743,106 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const share = screen.getByTestId('ea-batch-share');
         await user.clear(share);
-        await user.type(share, '40');
+        await user.type(share, '80');
         await user.click(screen.getByTestId('ea-batch-apply'));
 
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
             title: 'Betriebsanteil für 2 Anlagen setzen?',
         }));
-        expect(confirmMock.mock.calls[0][0].message).toContain('40 %');
+        // #394/H2: the confirm promises only the in-directory set — no
+        // fictitious directory move.
+        expect(confirmMock.mock.calls[0][0].message).toContain('80 %');
+        expect(confirmMock.mock.calls[0][0].message).toContain('bleibt im Anlagenverzeichnis (50–100 %)');
+        expect(confirmMock.mock.calls[0][0].message).not.toContain('gehören ins Anlagenverzeichnis');
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2));
         expect(updateEaAsset).toHaveBeenNthCalledWith(1, 1, expect.objectContaining({
-            business_share: 40,
-            is_nutzungseinlage: true,
+            business_share: 80,
+            is_nutzungseinlage: false,
         }));
         expect(updateEaAsset).toHaveBeenNthCalledWith(2, 2, expect.objectContaining({
-            business_share: 40,
-            is_nutzungseinlage: true,
+            business_share: 80,
+            is_nutzungseinlage: false,
         }));
-        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/auf 40 % gesetzt/);
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/auf 80 % gesetzt/);
+    });
+
+    // #394/H2: a cross-directory batch value is clamped out before it can be
+    // applied — the apply button stays disabled and the band hint applies.
+    it('klemmt den Batch auf das Verzeichnis-Band und nennt die Grenzen (#394/H2)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Kamera A'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
+        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
+
+        const share = screen.getByTestId('ea-batch-share');
+        expect(share).toHaveAttribute('min', '50');
+        expect(share).toHaveAttribute('max', '100');
+        await user.clear(share);
+        await user.type(share, '40');
+
+        expect(screen.getByTestId('ea-batch-apply')).toBeDisabled();
+        expect(screen.getByTestId('ea-batch-share-hint')).toHaveTextContent('50–100 %');
+        expect(share).toHaveAttribute('aria-invalid', 'true');
+        expect(share).toHaveAttribute('aria-describedby', 'ea-batch-share-hint');
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    // #394/H1: exactly 50 % via batch sends the stored directory with it.
+    it('sendet beim Batch auf genau 50 % den gespeicherten Verzeichniswert (#394/H1)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        setAssets(asset({id: 1, name: 'Grenz-Gut', business_share: 80, scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = assetCards().getByText('Grenz-Gut').closest('article') as HTMLElement;
+        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
+        const share = screen.getByTestId('ea-batch-share');
+        await user.clear(share);
+        await user.type(share, '50');
+        await user.click(screen.getByTestId('ea-batch-apply'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 50,
+            scope: 'business',
+            is_nutzungseinlage: false,
+        })));
+    });
+
+    // #394/M4: at 0 % the batch says rein privat — no automatic Beleg claim.
+    it('meldet beim Batch auf 0 % „rein privat – keine Buchung“ statt eines Belegs (#394/M4)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        setAssets(asset({
+            id: 1, name: 'Privat-Gut', business_share: 30,
+            scope: 'nutzungseinlage', is_nutzungseinlage: true,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = assetCards().getByText('Privat-Gut').closest('article') as HTMLElement;
+        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
+        const share = screen.getByTestId('ea-batch-share');
+        expect(share).toHaveAttribute('min', '0');
+        expect(share).toHaveAttribute('max', '50');
+        await user.clear(share);
+        await user.type(share, '0');
+        await user.click(screen.getByTestId('ea-batch-apply'));
+
+        expect(confirmMock.mock.calls[0][0].message).toContain('Rein privat – keine Buchung');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 0,
+            is_nutzungseinlage: true,
+        })));
+        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
+            .toHaveTextContent(/Rein privat – keine Buchung/));
+        expect(screen.getByTestId('ea-assets-panel')).not.toHaveTextContent(/automatisch im Hintergrund erzeugt/);
     });
 
     it('setzt den Betriebsanteil nicht ohne Bestätigung (Owner 2026-11-28)', async () => {
@@ -1419,6 +1989,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toHaveAttribute('type', 'button');
         expect(assetCards().getByRole('button', {name: 'Beleg der Nutzungseinlage EB-2026-123456'})).toBe(badge);
         expect(badge).toHaveClass('btn', 'btn-outline', 'btn-success', 'btn-xs');
+        // NE-06: das 44-px-Tap-Target unter md ist gepinnt — fiele `min-h-11`
+        // weg, muss dieser Test rot werden.
+        expect(badge).toHaveClass('min-h-11', 'md:min-h-0');
         expect(badge).not.toHaveClass('badge', 'badge-success', 'whitespace-nowrap', 'w-16', 'max-w-20', 'break-words', 'truncate');
         expect(badge.querySelector('.truncate')).toBeNull();
         // Führendes Icon ist dekorativ und ändert den Namen nicht.
@@ -1548,6 +2121,67 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByRole('button', {name: 'Änderungen speichern'})).not.toBeInTheDocument();
     });
 
+    // #394/H1: a business asset reaching exactly 50 % via the card input
+    // sends its stored directory, or the backend derives Nutzungseinlage
+    // and 422s the save.
+    it('sendet beim Kartenwechsel auf genau 50 % den Verzeichniswert (#394/H1)', async () => {
+        const user = userEvent.setup();
+        serveStatefulAssets([asset({id: 1, name: 'Grenz-Kamera', scope: 'business', business_share: 80})]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Grenz-Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 50,
+            scope: 'business',
+            is_nutzungseinlage: false,
+        }));
+    });
+
+    // #394/M3: a per-field share save still in flight when the switch to
+    // linear lands must not reclaim the saved baseline afterwards — its
+    // snapshot carries the old degressive method. Re-entering the same
+    // value after the switch must save again.
+    it('lässt einen veralteten Anteils-Flug nach dem Wechsel zu linear nicht den Speicherstand übernehmen (#394/M3)', async () => {
+        const user = userEvent.setup();
+        const {calls} = serveDeferredAssets([asset({
+            id: 1, name: 'Degressiv-Gut', scope: 'business',
+            method: 'degressive', degressive_rate: 3000,
+        })]);
+        vi.mocked(switchEaAssetToLinear).mockResolvedValue({asset: asset()});
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Degressiv-Gut').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '60');
+
+        // Leaving the field flushes the save — the PUT is in flight (deferred).
+        await user.click(within(card).getByRole('button', {name: 'Zu linear wechseln'}));
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toMatchObject({id: 1, businessShare: 60});
+
+        await user.type(within(card).getByRole('textbox', {name: 'Begründung'}), 'Wirtschaftlichkeitsprüfung');
+        await user.click(within(card).getByRole('button', {name: 'Bestätigen'}));
+        await waitFor(() => expect(switchEaAssetToLinear).toHaveBeenCalledWith(1, 2026, 'Wirtschaftlichkeitsprüfung'));
+
+        // The stale flight settles only now, after the switch reconciled.
+        calls[0]!.settle();
+        await new Promise<void>((resolve) => { setTimeout(resolve, 50); });
+
+        // Baseline is the pre-switch share again: 60 must save once more.
+        await user.clear(input);
+        await user.type(input, '60');
+        await waitFor(() => expect(calls).toHaveLength(2), {timeout: 3000});
+        expect(calls[1]).toMatchObject({id: 1, businessShare: 60});
+    });
+
     // #388 F5: überschreibt der Bearbeiten-Dialog den Anteil, darf die Karte
     // den älteren per-field-Stand nicht weiter als „Gespeichert" behaupten —
     // und der alte Wert muss danach wieder speichern können.
@@ -1609,6 +2243,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             business_share: 50,
+            scope: 'nutzungseinlage',
             is_nutzungseinlage: true,
         }));
         await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
@@ -2344,6 +2979,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const withoutRow = assetCards().getByText('Ohne Zeile').closest('article') as HTMLElement;
         const badge = within(withRow).getByTestId('ea-asset-status-badge');
         expect(badge).toHaveTextContent('Beleg der Nutzungseinlage offen');
+        // NE-03: die Erklärung ist sichtbar in der Karte — nicht nur Hover-`title`.
+        const openHint = within(withRow).getByTestId('ea-asset-status-open-hint');
+        expect(openHint).toBeVisible();
+        expect(openHint).toHaveTextContent(/automatisch/);
+        expect(openHint).toHaveTextContent(/Betriebsanteil/);
         expect(badge).not.toHaveAttribute('type', 'button');
         expect(badge).toHaveAttribute('title',
             'Der Beleg der Nutzungseinlage für 2026 wird beim Ändern des Anteils automatisch erzeugt');
@@ -2360,7 +3000,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(panel).not.toHaveTextContent('Beleg der Nutzungseinlage erzeugen');
     });
 
-    it('zeigt bei angelegtem Beleg ohne Nummer den offenen Zustand statt eines leeren Buttons (#384)', () => {
+    // NE-01: der nummerlose, aber angelegte Beleg ist dieselbe Schaltfläche
+    // wie der nummerierte — sein Detaildialog ist erreichbar, statt als
+    // nicht-interaktives Badge zu enden (#384).
+    it('öffnet bei angelegtem Beleg ohne Nummer den Detaildialog per Schaltfläche (NE-01, #384)', async () => {
+        const user = userEvent.setup();
         setAssets(asset({
             id: 1,
             name: 'Ohne Nummer',
@@ -2378,10 +3022,24 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const row = assetCards().getByText('Ohne Nummer').closest('article') as HTMLElement;
         const badge = within(row).getByTestId('ea-asset-status-badge');
-        expect(badge.tagName).toBe('SPAN');
+        expect(badge.tagName).toBe('BUTTON');
+        expect(badge).toHaveAttribute('type', 'button');
         expect(badge).toHaveTextContent('Nummer folgt mit der Abschlussvorbereitung');
-        expect(badge).toHaveAttribute('title', 'Die Belegnummer wird mit der Abschlussvorbereitung vergeben');
+        expect(badge).toHaveAttribute('title', expect.stringContaining('Nummer folgt mit der Abschlussvorbereitung'));
+        // Zugänglicher Name ohne implizierte Nummer (NE-01) und gepinntes
+        // 44-px-Tap-Target unter md (NE-06).
+        expect(within(row).getByRole('button', {
+            name: 'Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung',
+        })).toBe(badge);
+        expect(badge).toHaveClass('min-h-11', 'md:min-h-0');
         expect(badge).not.toHaveTextContent(/^Beleg der Nutzungseinlage$/);
+
+        await user.click(badge);
+
+        const detail = await screen.findByTestId('ea-nutzungseinlage-beleg-detail-dialog');
+        expect(within(detail).getByRole('heading', {
+            name: /Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/,
+        })).toBeVisible();
     });
 
     it('nennt bei Grund und Boden den sachlichen Grund statt einer offenen Aufgabe (#217)', () => {
@@ -2461,6 +3119,54 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
     });
 
+    // #394/M2: a business group member's cleared/booked member row must not
+    // render Gebucht/Offen — the single booking lives on the group year.
+    it('zeigt Gruppenmitgliedern den Gruppenhinweis statt eines Status aus der Member-Zeile (#394/M2)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Gruppen-Gut',
+            scope: 'business',
+            ea_asset_group_id: 5,
+            effective_business_share: 80,
+            years: [plan({ea_entry_id: 9})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = assetCards().getByText('Gruppen-Gut').closest('article') as HTMLElement;
+        expect(within(row).getByTestId('ea-asset-status-hint'))
+            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+        expect(within(row).getByTestId('ea-asset-group-booking-hint'))
+            .toHaveTextContent('Gruppenjahr');
+        expect(within(row).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
+        expect(within(row).queryByTestId('ea-asset-booking-status')).not.toBeInTheDocument();
+        expect(within(row).queryByText('Gebucht')).not.toBeInTheDocument();
+        expect(within(row).queryByText('Offen')).not.toBeInTheDocument();
+    });
+
+    // #394/M1: the private-share hint uses the effective (group) share,
+    // not the member's own share.
+    it('nutzt für die mögliche Privateinlage den effektiven Gruppenanteil (#394/M1)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Gruppen-Gut',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            ea_asset_group_id: 5,
+            business_share: 100,
+            effective_business_share: 30,
+            years: [plan({scope: 'nutzungseinlage'})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = assetCards().getByText('Gruppen-Gut').closest('article') as HTMLElement;
+        expect(within(row).getByTestId('ea-asset-private-share-hint'))
+            .toHaveTextContent('mögliche Privateinlage 70 %');
+        expect(within(row).getByTestId('ea-asset-private-share-hint'))
+            .not.toHaveTextContent('Privateinlage 0 %');
+    });
+
     // D-131/#289: genau 50 % bietet den bewusst aufwendigen Wechselpfad.
     it('erklärt den Verzeichniswechsel und verlangt eine Begründung mit zehn Zeichen', async () => {
         const user = userEvent.setup();
@@ -2473,6 +3179,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const dialog = screen.getByTestId('ea-directory-switch-dialog');
         expect(dialog).toHaveAttribute('role', 'dialog');
+        // AN-02: echter modaler Dialog — die Begründung erhält sofort Fokus.
+        expect(dialog).toHaveAttribute('aria-modal', 'true');
+        expect(within(dialog).getByTestId('ea-directory-switch-reason')).toHaveFocus();
         expect(within(dialog).getByTestId('ea-directory-switch-explanation'))
             .toHaveTextContent(/dokumentiert nur und bucht selbst nichts/);
         expect(within(dialog).getByTestId('ea-directory-switch-explanation'))
@@ -2564,6 +3273,39 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent(/Bereits gebuchte Jahre bleiben unverändert/);
     });
 
+    // AN-02: Escape schließt den Dialog; mit eingegebener Begründung nur
+    // nach ausdrücklichem Verwerfen — Abbrechen des Discards hält ihn offen.
+    it('schließt den Verzeichniswechsel per Escape und bewacht ihn bei Eingaben (AN-02)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        setAssets(asset({id: 1, name: 'Grenz-Gut', business_share: 50, scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = assetCards().getByText('Grenz-Gut').closest('article') as HTMLElement;
+        await user.click(within(row).getByTestId('ea-asset-directory-switch-open'));
+        expect(screen.getByTestId('ea-directory-switch-reason')).toHaveFocus();
+
+        // Ohne Eingabe schließt Escape unmittelbar und ohne Rückfrage.
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByTestId('ea-directory-switch-dialog')).not.toBeInTheDocument());
+        expect(confirmMock).not.toHaveBeenCalled();
+
+        // Mit Eingabe fragt der bewachte Schließpfad nach; ein Nein hält offen.
+        await user.click(within(row).getByTestId('ea-asset-directory-switch-open'));
+        await user.type(screen.getByTestId('ea-directory-switch-reason'), 'Begründungstext');
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Begründung verwerfen?',
+        })));
+        expect(screen.getByTestId('ea-directory-switch-dialog')).toBeVisible();
+        expect(screen.getByTestId('ea-directory-switch-reason')).toHaveValue('Begründungstext');
+
+        confirmMock.mockResolvedValue(true);
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByTestId('ea-directory-switch-dialog')).not.toBeInTheDocument());
+    });
+
     it('bietet den Wechsel nur bei genau 50 % und nicht für Gruppenmitglieder', () => {
         setAssets(
             asset({id: 1, name: 'Normales Gut', business_share: 25, scope: 'nutzungseinlage'}),
@@ -2610,7 +3352,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('keine Buchung erzeugt');
         expect(within(dialog).getByTestId('ea-dispose-date')).toBeVisible();
         expect(within(dialog).getByTestId('ea-dispose-reason')).toBeVisible();
-        expect(within(dialog).getByRole('button', {name: 'Abbrechen'})).toBeVisible();
+        // #394/M9: single close pattern — header ✕ only, no footer Abbrechen.
+        expect(within(dialog).queryByRole('button', {name: 'Abbrechen'})).not.toBeInTheDocument();
+        expect(within(dialog).getByRole('button', {name: 'Schließen'})).toBeVisible();
         expect(within(dialog).getByTestId('ea-dispose-confirm')).toBeVisible();
         // #370: keine AfA-Halbierung, kein Erlös-Feld, kein Erlös-Fußtext.
         expect(within(dialog).queryByText(/Jahres-AfA des Ausscheidungsjahres halbiert/)).not.toBeInTheDocument();
@@ -2628,7 +3372,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             disposal_proceeds_cents: 0,
         })));
         await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
-            .toHaveTextContent('Privat-Objektiv wurde am 2026-06-30 ausgeschieden'));
+            .toHaveTextContent('Privat-Objektiv wurde am 30.06.2026 ausgeschieden'));
     });
 
     it('zeigt bei einer ausgeschiedenen Nutzungseinlage nur den Stichtag ohne Erlös (#370)', () => {
@@ -2647,7 +3391,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const badge = assetCards().getByTestId('ea-asset-disposed-badge');
-        expect(badge).toHaveTextContent('ausgeschieden am 2026-06-30');
+        expect(badge).toHaveTextContent('ausgeschieden am 30.06.2026');
         expect(badge).not.toHaveTextContent('Erlös');
         expect(badge).toHaveAttribute('title', 'Letztes Nutzungsjahr 2026');
     });
@@ -2665,7 +3409,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const badge = assetCards().getByTestId('ea-asset-disposed-badge');
-        expect(badge).toHaveTextContent('ausgeschieden am 2026-06-30');
+        expect(badge).toHaveTextContent('ausgeschieden am 30.06.2026');
         expect(badge).toHaveTextContent('Erlös');
         expect(badge.getAttribute('title')).toContain('Letztes Nutzungsjahr 2026');
         expect(assetCards().getByTestId('ea-asset-dispose-undo')).toBeVisible();
@@ -2673,6 +3417,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
     it('zeigt die 409-Meldung der Rücknahme ohne Erfolgsmeldung (#348)', async () => {
         const user = userEvent.setup();
+        // #394/L3: undoing a disposal confirms first, like delete.
+        confirmMock.mockResolvedValue(true);
         vi.mocked(undoEaAssetDisposal).mockRejectedValue(new Error(
             'Die Ausscheidung dieses Anlageguts ist nach dem Jahresabschluss nicht mehr zurücknehmbar. Korrekturen erfolgen über einen Korrekturbeleg.',
         ));
@@ -2689,6 +3435,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.click(assetCards().getByTestId('ea-asset-dispose-undo'));
 
         await waitFor(() => expect(undoEaAssetDisposal).toHaveBeenCalledWith(1));
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ausscheidung zurücknehmen?',
+            confirmText: 'Zurücknehmen',
+        }));
         const error = screen.getByTestId('ea-assets-error');
         expect(error).toHaveTextContent(/nach dem Jahresabschluss nicht mehr zurücknehmbar/);
         // Der UI-Vertrag verlangt einen Fehler, keinen Erfolgshinweis.
@@ -2773,6 +3523,35 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }
     });
 
+    // NE-04: 0 % mit noch gespeicherter Buchung zeigt beide Wahrheiten —
+    // die vorhandene Buchung und dass aktuell keine neue Buchung entsteht.
+    it('zeigt bei 0 % mit gespeicherter Buchung beide Wahrheiten (NE-04)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Null mit Altbuchung',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 0,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                usage_percent: 0,
+                ea_entry_id: 42,
+                booked_at: '2026-12-31T12:00:00+01:00',
+                status: 'booked',
+                nutzungseinlage_beleg_no: 'NE-2026-001',
+                nutzungseinlage_beleg_created_at: '2026-12-31T10:00:00+01:00',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = assetCards().getByText('Null mit Altbuchung').closest('article') as HTMLElement;
+        const status = within(row).getByTestId('ea-asset-booking-status');
+        expect(status).toHaveTextContent(/Buchung gespeichert · NE-2026-001/);
+        expect(status).toHaveTextContent(/rein privat – keine neue Buchung/);
+        expect(within(row).queryByTestId('ea-afa-documentation-badge')).not.toBeInTheDocument();
+    });
+
     it('bewertet ein Gruppenmitglied nicht über den eigenen 0-%-Anteil (#383 Review)', () => {
         setAssets(asset({
             id: 1,
@@ -2795,8 +3574,14 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const row = assetCards().getByText('Gruppenmitglied').closest('article') as HTMLElement;
-        // Der Gruppenanteil ist maßgeblich: Beleg und Buchung bleiben sichtbar.
-        expect(within(row).getByTestId('ea-asset-status-badge')).toHaveTextContent('NE-2026-002');
+        // #394/M2: der Gruppenanteil ist maßgeblich — aber den Status zeigt
+        // die Gruppe (Gruppenjahr), nicht die Member-Zeile: kein Beleg-Badge
+        // und kein „rein privat" aus dem eigenen 0-%-Anteil.
+        expect(within(row).getByTestId('ea-asset-status-hint'))
+            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+        expect(within(row).getByTestId('ea-asset-group-booking-hint'))
+            .toHaveTextContent('Gruppenjahr');
+        expect(within(row).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
         expect(within(row).queryByText('rein privat – keine Buchung')).not.toBeInTheDocument();
     });
 

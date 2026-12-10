@@ -4,6 +4,7 @@ import {Trans} from '@lingui/react/macro';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useForm} from 'react-hook-form';
 import {z} from 'zod';
+import { firstServerValidationError } from '../../../logic/eaInputGuards';
 import {formatEuro} from '../../../logic/formatCurrency';
 import { sortGerman } from '../../../logic/sortGerman';
 import {
@@ -13,6 +14,19 @@ import {
     type EaKind,
     type EaWarehouseEntry,
 } from '../../../logic/useEa';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** #404: die deutsche Servermeldung (422) unverändert zeigen, Feldmeldung zuerst. */
+const readServerError = (cause: unknown, fallback: string): string => {
+    const fieldError = firstServerValidationError(cause);
+    if (fieldError !== null) return fieldError;
+    const info = isRecord(cause) && 'info' in cause ? cause.info : null;
+    if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
+    if (isRecord(info) && typeof info.message === 'string' && info.message.length > 0) return info.message;
+    return fallback;
+};
 
 const cents = (value: number): string => formatEuro(value / 100);
 const centsOf = (value: string): number => Math.round(Number(value.replace(',', '.')) * 100);
@@ -72,6 +86,9 @@ interface FormProps {
 function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProps) {
     // #235: sorted render copy; the reference list itself is never mutated.
     const sortedExpenseKinds = sortGerman(expenseKinds, (kind) => kind.type);
+    // #404: im laufenden Monat endet der Tag heute (wie in der internen Ausgabe).
+    const now = new Date();
+    const dayMax = now.getFullYear() === year && now.getMonth() + 1 === month ? now.getDate() : 31;
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const initial = defaults(entries);
@@ -113,8 +130,11 @@ function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProp
                 expenseKind: values.expenseKind.trim(),
             });
             onSaved();
-        } catch {
-            setSaveError(t`Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut.`);
+        } catch (cause) {
+            setSaveError(readServerError(
+                cause,
+                t`Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut.`,
+            ));
         } finally {
             setIsSaving(false);
         }
@@ -129,7 +149,7 @@ function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProp
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                 <label className="form-control">
                     <span className="label-text"><Trans>Tag</Trans></span>
-                    <input type="number" min={1} max={31} step={1} className="input input-bordered"
+                    <input type="number" min={1} max={dayMax} step={1} className="input input-bordered"
                         {...register('day')} required/>
                     {errors.day && <span className="text-error-strong text-xs mt-1" role="alert">{errors.day.message}</span>}
                 </label>

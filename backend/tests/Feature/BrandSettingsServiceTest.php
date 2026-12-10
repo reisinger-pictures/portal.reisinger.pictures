@@ -165,5 +165,13 @@ class BrandSettingsServiceTest extends TestCase
             'name' => 'Overridden Portal',
             'primary_color' => '#ABCDEF',
         ]);
+        // RT-04: der öffentliche Kontaktweg (Absenderadresse der Marke) ist
+        // Teil der Brand-Config, damit Impressum und Widerruf ihn verlinken
+        // können. Der Wert stammt aus der Marken-Konfiguration, nicht aus
+        // dem Request.
+        $response->assertJsonPath(
+            'from_address',
+            config('brands.rp.from_address'),
+        );
     }
 }

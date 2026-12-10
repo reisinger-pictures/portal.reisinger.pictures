@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Rules\NotFutureDate;
 use App\Services\Ea\EaPdfService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
@@ -75,7 +76,13 @@ class EaInterneAusgabeController extends Controller
         $data = $request->validate([
             'year' => $this->yearRule(),
             'month' => 'required|integer|min:1|max:12',
-            'day' => 'required|integer|min:1|max:31',
+            // #404: das Datum der internen Ausgabe darf nicht in der Zukunft liegen.
+            'day' => [
+                'required', 'integer', 'min:1', 'max:31',
+                NotFutureDate::splitRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                ),
+            ],
             'description' => 'required|string|max:190',
             'amount_cents' => 'required|integer|min:1',
             'business_share' => 'nullable|integer|min:0|max:100|multiple_of:5',
@@ -296,6 +303,13 @@ class EaInterneAusgabeController extends Controller
             'payment_method' => $entry->payment_method,
             'receipt_no' => $entry->receipt_no,
             'own_receipt_no' => $entry->own_receipt_no,
+            // #392-LOW (Serializer-Drift): Spiegel von `EaEntryController`.
+            'external_id' => $entry->external_id,
+            'correctable' => $entry->direction === 'income'
+                && is_string($entry->receipt_no) && trim($entry->receipt_no) !== ''
+                && is_string($entry->external_id)
+                && (str_starts_with($entry->external_id, 'invoice:')
+                    || str_starts_with($entry->external_id, 'invoice-preparation:')),
             'note' => $entry->note,
             'checks' => JournalRules::checks(array_merge($entry->toArray(), ['kind' => $entry->direction])),
         ];

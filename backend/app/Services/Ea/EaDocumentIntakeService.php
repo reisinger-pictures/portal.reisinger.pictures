@@ -9,6 +9,7 @@ use App\Http\Controllers\Ea\EaDocumentController;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Rules\NotFutureDate;
 use App\Support\BrandRegistry;
 use App\Support\PersistedMoney;
 use Illuminate\Http\JsonResponse;
@@ -137,6 +138,13 @@ final class EaDocumentIntakeService
         $year = (int) $matches[1];
         $month = (int) $matches[2];
         $day = (int) $matches[3];
+
+        // #404: eine Übernahme bucht das Rechnungsdatum — Zukunft wird vor
+        // dem Speichern des Belegs abgewiesen (kein verwaister Beleg).
+        if (NotFutureDate::isFuture($year, $month, $day)) {
+            throw new InvalidArgumentException(NotFutureDate::MESSAGE);
+        }
+
         $amountCents = (int) $decision['amount_cents'];
         $brand = (string) $decision['brand'];
 

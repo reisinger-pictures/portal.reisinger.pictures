@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {useState} from 'react';
 import {useAdminPayouts} from '../../logic/usePayouts';
+import {parseGermanEuroCents} from '../../logic/eaPaymentBalancesApi';
 import {formatMoney} from '../../logic/utils';
 import {useUI} from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
@@ -13,6 +14,7 @@ export default function ManagementPayoutsView() {
     const [year, setYear] = useState(new Date().getFullYear());
     const [netPool, setNetPool] = useState('');
     const [isCalculating, setIsCalculating] = useState(false);
+    const [pendingStatusId, setPendingStatusId] = useState<string | null>(null);
 
     if (isLoading) return <div className="p-10 flex justify-center"><span
         className="loading loading-spinner loading-lg"></span></div>;
@@ -20,9 +22,9 @@ export default function ManagementPayoutsView() {
 
     const handleCalculate = async (e: React.FormEvent) => {
         e.preventDefault();
-        const cents = Math.round(parseFloat(netPool.replace(',', '.')) * 100);
-        if (isNaN(cents) || cents < 0) {
-            showToast('error', t`Bitte einen gültigen Betrag eingeben.`);
+        const cents = parseGermanEuroCents(netPool);
+        if (cents === null || cents < 0) {
+            showToast('error', t`Bitte einen Betrag in Euro angeben, z. B. 1.234,56.`);
             return;
         }
         const formattedPayout = formatMoney(cents);
@@ -40,6 +42,38 @@ export default function ManagementPayoutsView() {
             showToast('error', error instanceof Error ? error.message : t`Fehler bei der Berechnung`);
         }
         setIsCalculating(false);
+    };
+
+    const handleApprove = async (id: string) => {
+        setPendingStatusId(id);
+        try {
+            await updateStatus(id, 'approve');
+        } catch (error: unknown) {
+            showToast('error', error instanceof Error ? error.message : t`Fehler beim Freigeben`);
+        } finally {
+            setPendingStatusId(null);
+        }
+    };
+
+    const handlePay = async (stmt: {id: string; sequence_number: string; total_payable_cents: number; user?: {name?: string; email?: string}}) => {
+        const payee = stmt.user?.name || stmt.user?.email || t`Unbekannt`;
+        const sequenceNumber = stmt.sequence_number;
+        const formattedPayout = formatMoney(stmt.total_payable_cents);
+        if (!(await confirm({
+            title: t`Als bezahlt markieren?`,
+            message: t`Soll die Auszahlung an ${payee} für Beleg ${sequenceNumber} über ${formattedPayout} wirklich als bezahlt markiert werden? Dieser Schritt kann nicht rückgängig gemacht werden.`,
+            confirmText: t`Als bezahlt markieren`,
+            confirmColor: 'warning'
+        }))) return;
+
+        setPendingStatusId(stmt.id);
+        try {
+            await updateStatus(stmt.id, 'pay');
+        } catch (error: unknown) {
+            showToast('error', error instanceof Error ? error.message : t`Fehler beim Bezahlen`);
+        } finally {
+            setPendingStatusId(null);
+        }
     };
 
     const statusBadge = (status: string) => {
@@ -86,8 +120,8 @@ export default function ManagementPayoutsView() {
                             <span className="label-text font-bold"><Trans>Flatrate</Trans></span>
                         </label>
                         <div className="join w-full">
-                            <input type="number" step="0.01" value={netPool} onChange={e => setNetPool(e.target.value)}
-                                    placeholder={t`z.B. 2500.00`} className="input input-bordered join-item w-full font-mono" required/>
+                            <input type="text" inputMode="decimal" value={netPool} onChange={e => setNetPool(e.target.value)}
+                                    placeholder={t`z.B. 2.500,00`} className="input input-bordered join-item w-full font-mono" required/>
                             <span className="btn btn-disabled join-item px-3 text-sm no-animation">€</span>
                         </div>
                     </div>
@@ -174,13 +208,13 @@ export default function ManagementPayoutsView() {
                                         <div className="flex flex-col gap-1 items-start">
                                             {statusBadge(stmt.status)}
                                             {stmt.status === 'pending' && (
-                                                <button onClick={() => updateStatus(stmt.id, 'approve')}
-                                                        className="btn btn-xs btn-outline mt-1"><Trans>Freigeben</Trans></button>
+                                                <button disabled={pendingStatusId === stmt.id} onClick={() => void handleApprove(stmt.id)}
+                                                        className="btn btn-xs btn-outline mt-1">{pendingStatusId === stmt.id ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Freigeben</Trans>}</button>
                                             )}
                                             {stmt.status === 'approved' && (
-                                                <button onClick={() => updateStatus(stmt.id, 'pay')}
-                                                        className="btn btn-xs btn-success text-white mt-1"><Trans>Als Bezahlt
-                                                    markieren</Trans></button>
+                                                <button disabled={pendingStatusId === stmt.id} onClick={() => void handlePay(stmt)}
+                                                        className="btn btn-xs btn-success text-white mt-1">{pendingStatusId === stmt.id ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Als Bezahlt
+                                                    markieren</Trans>}</button>
                                             )}
                                         </div>
                                     </td>

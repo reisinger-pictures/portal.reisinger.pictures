@@ -1,8 +1,11 @@
 import { Trans } from "@lingui/react/macro";
 import { Link } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
+import { useBrand } from '../logic/useBrand';
 
 export default function Widerrufsbelehrung() {
+    const { config } = useBrand();
+    const contactEmail = config?.from_address ?? null;
     return (
         <PageLayout>
             <div className="container mx-auto p-8 max-w-4xl">
@@ -22,6 +25,13 @@ export default function Widerrufsbelehrung() {
                     <p>
                         <Trans>Um Ihr Widerrufsrecht auszuüben, müssen Sie uns (den Betreiber dieses Portals) mittels einer eindeutigen Erklärung über Ihren Entschluss, diesen Vertrag zu widerrufen, informieren. Sie können dafür das unten beschriebene Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben ist. Zur Wahrung der Widerrufsfrist genügt es, dass Sie die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absenden.</Trans>
                     </p>
+                    {contactEmail && (
+                        <p>
+                            <Trans>Sie können Ihren Widerruf auch per E-Mail an</Trans>{' '}
+                            <a href={`mailto:${contactEmail}`} className="link link-primary">{contactEmail}</a>{' '}
+                            <Trans>erklären.</Trans>
+                        </p>
+                    )}
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>Folgen des Widerrufs</Trans></h2>
                     <p>

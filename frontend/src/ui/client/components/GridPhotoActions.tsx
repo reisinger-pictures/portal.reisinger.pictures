@@ -15,18 +15,22 @@ export default function GridPhotoActions({ photo, ratePhoto }: GridPhotoActionsP
         setComment(photo.comment || '');
     }
 
+    const photoLabel = photo.title || photo.filename || photo.id;
+
     return (
         <div className="card-body p-4 bg-base-100 flex flex-col items-center gap-3">
-            <div className="rating rating-sm">
-                <input type="radio" name={`grid_rating_${photo.id}`} className="rating-hidden" checked={Number(photo.rating || 0) === 0} onChange={() => ratePhoto(photo.id, 0, comment)} />
+            <div className="rating rating-sm" role="radiogroup" aria-label={t`Bewertung für ${photoLabel}`}>
+                <input type="radio" name={`grid_rating_${photo.id}`} className="rating-hidden" checked={Number(photo.rating || 0) === 0} aria-label={t`Nicht bewerten`} onChange={() => ratePhoto(photo.id, 0, comment)} />
                 {[1, 2, 3, 4, 5].map(star => (
                     <input key={star} type="radio" name={`grid_rating_${photo.id}`}
                            className="mask mask-star-2 bg-primary"
+                           aria-label={star === 1 ? t`1 Stern` : t`${star} Sterne`}
                            checked={Number(photo.rating) === star}
                            onChange={() => ratePhoto(photo.id, star, comment)} />
                 ))}
             </div>
-            <input type="text" placeholder={t`Kommentar...`}
+            <label htmlFor={`grid-comment-${photo.id}`} className="sr-only">{t`Kommentar für ${photoLabel}`}</label>
+            <input id={`grid-comment-${photo.id}`} type="text" placeholder={t`Kommentar...`}
                    value={comment}
                    onChange={e => setComment(e.target.value)}
                    onBlur={() => { if (comment !== (photo.comment || '')) ratePhoto(photo.id, Number(photo.rating || 0), comment); }}

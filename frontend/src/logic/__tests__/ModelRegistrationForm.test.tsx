@@ -172,6 +172,21 @@ describe('RegistrationForm person state', () => {
         expect(input).toBeDisabled();
     });
 
+    it('names the skipped files when more photos than the cap are selected at once (MD-01)', () => {
+        renderForm({ submit });
+        const input = screen.getByTestId('model-photos').querySelector('input[type="file"]') as HTMLInputElement;
+        const files = Array.from({ length: 7 }, (_, i) => new File(['x'], `foto-${i}.jpg`, { type: 'image/jpeg' }));
+        fireEvent.change(input, { target: { files } });
+
+        expect(screen.getAllByLabelText('Sichtbarkeit')).toHaveLength(5);
+        const notice = screen.getByTestId('model-photos-skipped');
+        expect(notice).toHaveTextContent('Nur 5 weitere Fotos übernommen — maximal 5 pro Person.');
+        expect(notice).toHaveTextContent('Nicht übernommen:');
+        expect(notice).toHaveTextContent('foto-5.jpg');
+        expect(notice).toHaveTextContent('foto-6.jpg');
+        expect(notice).not.toHaveTextContent('foto-0.jpg');
+    });
+
     it('renders the act notes only for a multi-person act', async () => {
         const user = userEvent.setup();
         renderForm({ submit });

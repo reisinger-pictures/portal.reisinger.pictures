@@ -116,8 +116,9 @@ describe('EaAnalyticsPanel months empty state', () => {
         expect(apiDownload).not.toHaveBeenCalled();
     });
 
-    it('links both year exports with the selected year and the correct scope (#317)', () => {
+    it('links the signed year export and prepares before the ZIP download (#317/#392-F1)', async () => {
         vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
+        const click = stubFileSave();
 
         renderWithProviders(<EaAnalyticsPanel year={2027}/>);
 
@@ -126,10 +127,20 @@ describe('EaAnalyticsPanel months empty state', () => {
         expect(signed).toHaveAttribute('title', expect.stringContaining('Signierten Jahresbericht'));
         expect(signed).not.toHaveAttribute('target');
 
-        const all = screen.getByRole('link', {name: 'Alles als ZIP herunterladen'});
-        expect(all).toHaveAttribute('href', '/api/management/ea/export/year?year=2027&scope=all');
+        // #392-F1: das ZIP ist kein reiner href mehr — erst Vorbereitung,
+        // dann der Download der scope=all-URL.
+        const all = screen.getByRole('button', {name: 'Alles als ZIP herunterladen'});
         expect(all).toHaveAttribute('title', expect.stringContaining('ZIP-Archiv'));
-        expect(all).not.toHaveAttribute('target');
+        await userEvent.click(all);
+
+        await waitFor(() => expect(apiDownload).toHaveBeenCalledWith(
+            '/api/management/ea/export/year?year=2027&scope=all',
+            {accept: 'application/zip, application/octet-stream'},
+        ));
+        expect(prepareEaClosing).toHaveBeenCalledWith(2027);
+        expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(apiDownload).mock.invocationCallOrder[0]);
+        expect(click).toHaveBeenCalledOnce();
     });
 
     it('renders the months table once at least one month has a non-zero value', () => {
@@ -145,5 +156,34 @@ describe('EaAnalyticsPanel months empty state', () => {
         expect(within(table).getByText('Mai')).toBeVisible();
         expect(within(table).getByText(/125,00/)).toBeVisible();
         expect(within(table).getByText(/100,00/)).toBeVisible();
+    });
+
+    // AW-05/AW-10: precondition and gross amounts are visible text, not title-only.
+    it('shows the signed-PDF precondition and the gross-amount hint as visible text', () => {
+        vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
+
+        renderWithProviders(<EaAnalyticsPanel year={2026}/>);
+
+        expect(screen.getByText(/signierte Fassung vorliegt/)).toBeVisible();
+        expect(screen.getByText(/Bruttobeträge aus dem Journal/)).toBeVisible();
+    });
+
+    // AW-04: the year ZIP shows a visible working status while preparing.
+    it('shows a working status while the year ZIP is prepared (AW-04)', async () => {
+        vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
+        stubFileSave();
+        let resolvePreparation: ((value: unknown) => void) | undefined;
+        vi.mocked(prepareEaClosing).mockImplementation(() => new Promise((resolve) => {
+            resolvePreparation = resolve as (value: unknown) => void;
+        }));
+
+        renderWithProviders(<EaAnalyticsPanel year={2027}/>);
+        await userEvent.click(screen.getByRole('button', {name: 'Alles als ZIP herunterladen'}));
+
+        expect(await screen.findByTestId('ea-export-year-all-working'))
+            .toHaveTextContent(/Jahres-ZIP wird vorbereitet/);
+
+        resolvePreparation?.(preparationResponse);
+        await waitFor(() => expect(screen.queryByTestId('ea-export-year-all-working')).not.toBeInTheDocument());
     });
 });

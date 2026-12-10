@@ -1,7 +1,8 @@
 import {useState} from 'react';
 import {t} from '@lingui/core/macro';
 import {useUI} from '../ui/components/UIContext';
-import {documentTooLargeMessage} from './useDocumentDrop';
+import {documentTooLargeMessage, isAcceptedDocumentFile} from './useDocumentDrop';
+import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES, EA_INTAKE_ACCEPT, isEaDocumentTooLarge} from './eaUpload';
 import {
     classifyEaIntakeFile,
     revalidateEa,
@@ -13,20 +14,11 @@ import {
     type EaIntakeTakeoverResult,
 } from './useEa';
 
-/** Genau die Typen, die der Backend-Validator `mimes:pdf,png,jpeg` zulässt. */
-export const EA_INTAKE_ACCEPT = 'application/pdf,image/png,image/jpeg';
-/** Serverseitig `max:10240` KiB — vor dem Request prüfen, statt eine 422 zu provozieren. */
-export const EA_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
-export const isEaDocumentTooLarge = (file: File): boolean => file.size > EA_DOCUMENT_MAX_BYTES;
-const ACCEPTED_MIMES = ['application/pdf', 'image/png', 'image/jpeg'];
-const ACCEPTED_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg'];
-
-/** Browsers may report an empty MIME type for dragged files; the suffix then decides. */
-export function isAcceptedIntakeFile(file: File): boolean {
-    if (file.type !== '') return ACCEPTED_MIMES.includes(file.type);
-    const name = file.name.toLowerCase();
-    return ACCEPTED_EXTENSIONS.some((extension) => name.endsWith(extension));
-}
+/**
+ * #399/R3: the accept/size source lives in `eaUpload`; re-exported here so
+ * existing importers (including the entry-edit dialog) keep their path.
+ */
+export {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES, EA_INTAKE_ACCEPT, isEaDocumentTooLarge};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -187,7 +179,7 @@ export function useEaDocumentIntake({documents, onPreview, onBooked}: EaDocument
 
     const start = async (file: File): Promise<void> => {
         if (isClassifying) return;
-        if (!isAcceptedIntakeFile(file)) {
+        if (!isAcceptedDocumentFile(file, EA_DOCUMENT_ACCEPT)) {
             const message = t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`;
             setError(message);
             showToast('error', message);

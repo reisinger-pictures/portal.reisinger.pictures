@@ -41,6 +41,13 @@ const sentDraft: ActionDraft = {
     status: 'sent',
     sent_at: '2026-01-03T10:00:00Z',
 };
+const cancelledDraft: ActionDraft = {
+    ...draft,
+    id: 'draft-3',
+    summary: 'Angebot 43 verworfen',
+    status: 'cancelled',
+    sent_at: null,
+};
 
 const actions = {
     loadDraft: vi.fn(async (id: string) => ({ ...draft, id, payload: { order_id: 7 } })),
@@ -142,6 +149,18 @@ describe('ManagementActionDraftsView (action drafts)', () => {
         const dialog = within(screen.getByTestId('action-draft-delete-dialog'));
         await user.click(dialog.getByRole('button', { name: 'Löschen' }));
         await waitFor(() => expect(actions.deleteDraft).toHaveBeenCalledWith(draft.id));
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('keeps cancelled rows read-only apart from the detail link', () => {
+        mockDrafts([cancelledDraft]);
+        renderView();
+        const row = within(screen.getByTestId('action-draft-row'));
+        expect(row.getAllByText('Abgebrochen')).toHaveLength(2);
+        expect(row.getByTestId('action-draft-cancelled-hint')).toHaveTextContent('Abgebrochen');
+        expect(row.getByTestId('action-draft-open-link')).toBeInTheDocument();
+        expect(row.queryByRole('button', { name: /löschen/i })).not.toBeInTheDocument();
+        expect(row.queryByRole('button', { name: /bearbeiten/i })).not.toBeInTheDocument();
         expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 

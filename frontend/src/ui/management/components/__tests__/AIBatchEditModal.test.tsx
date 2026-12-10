@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test-setup';
 import userEvent from '@testing-library/user-event';
 import AIBatchEditModal from '../AIBatchEditModal';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 
 vi.mock('../../../../logic/useAI', () => ({
     useAI: vi.fn(),
@@ -292,5 +293,107 @@ describe('AIBatchEditModal', () => {
         // The reason sits in the button column, not only in the field counter.
         expect(reason.parentElement).toContainElement(saveButton);
         expect(screen.getAllByText('Titel > 120 Zeichen')).toHaveLength(1);
+    });
+
+    // FS-05: global context and every per-row field carry a programmatic label
+    // naming its photo, so identical placeholders per row are distinguishable.
+    it('labels the global context and all per-row fields (FS-05)', () => {
+        setupMocks();
+
+        renderWithProviders(<AIBatchEditModal isOpen={true} onClose={vi.fn()} photos={mockPhotos} galleryId="g1" />);
+
+        expect(screen.getByLabelText('Globaler Kontext (Für alle Bilder)')).toBeInTheDocument();
+        expect(screen.getByLabelText('Spezifischer Bild-Kontext für p1.jpg')).toBeInTheDocument();
+        expect(screen.getByLabelText('Titel für p1.jpg')).toBeInTheDocument();
+        expect(screen.getByLabelText('Titel für p2.jpg')).toBeInTheDocument();
+        expect(screen.getByLabelText('Keywords für p1.jpg')).toBeInTheDocument();
+        expect(screen.getByLabelText('Beschreibung für p3.jpg')).toBeInTheDocument();
+        expect(screen.getByLabelText('Ort/Gebäude für p1.jpg')).toBeInTheDocument();
+        expect(screen.getByLabelText('Stadt für p2.jpg')).toBeInTheDocument();
+    });
+
+    // FS-11: closing with unsaved (generated/edited) rows asks first; cancelling
+    // the discard confirmation keeps the rows and does not close.
+    it('asks before discarding dirty rows and keeps them on cancel (FS-11)', async () => {
+        const user = userEvent.setup();
+        setupMocks();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{ confirm }}>
+                <AIBatchEditModal isOpen={true} onClose={onClose} photos={mockPhotos} galleryId="g1" />
+            </ModalConfirmContext.Provider>,
+        );
+
+        const titleInput = screen.getByLabelText('Titel für p1.jpg');
+        await user.type(titleInput, 'Neuer Titel');
+
+        await user.click(screen.getByRole('button', { name: 'Schließen' }));
+
+        await vi.waitFor(() => {
+            expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+                title: 'Ungespeicherte Änderungen',
+                confirmText: 'Verwerfen',
+            }));
+        });
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Titel für p1.jpg')).toHaveValue('Neuer Titel');
+    });
+
+    it('closes immediately without asking when no row is dirty (FS-11)', async () => {
+        const user = userEvent.setup();
+        setupMocks();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{ confirm }}>
+                <AIBatchEditModal isOpen={true} onClose={onClose} photos={mockPhotos} galleryId="g1" />
+            </ModalConfirmContext.Provider>,
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Schließen' }));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
+    // FS-11: "Alle speichern" saves exactly the dirty rows with the per-row
+    // payload, and afterwards the dialog is clean again (no discard prompt).
+    it('Alle speichern saves only dirty rows and clears the dirty state (FS-11)', async () => {
+        const user = userEvent.setup();
+        const { mockUpdateMetadata, showToast } = setupMocks();
+        mockUpdateMetadata.mockResolvedValue(undefined);
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{ confirm }}>
+                <AIBatchEditModal isOpen={true} onClose={onClose} photos={mockPhotos} galleryId="g1" />
+            </ModalConfirmContext.Provider>,
+        );
+
+        const saveAll = screen.getByRole('button', { name: /Alle speichern/ });
+        expect(saveAll).toBeDisabled();
+
+        await user.type(screen.getByLabelText('Titel für p1.jpg'), 'Titel eins');
+        await user.type(screen.getByLabelText('Titel für p2.jpg'), 'Titel zwei');
+        expect(saveAll).toBeEnabled();
+
+        await user.click(saveAll);
+
+        await vi.waitFor(() => {
+            expect(mockUpdateMetadata).toHaveBeenCalledTimes(2);
+        });
+        expect(mockUpdateMetadata).toHaveBeenCalledWith('p1', expect.objectContaining({ title: 'Titel eins' }));
+        expect(mockUpdateMetadata).toHaveBeenCalledWith('p2', expect.objectContaining({ title: 'Titel zwei' }));
+        expect(mockUpdateMetadata).not.toHaveBeenCalledWith('p3', expect.anything());
+        expect(showToast).toHaveBeenCalledWith('success', 'Alle Bilder gespeichert.');
+        expect(saveAll).toBeDisabled();
+
+        await user.click(screen.getByRole('button', { name: 'Schließen' }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(confirm).not.toHaveBeenCalled();
     });
 });

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {InvoiceItem, Product} from '../../../../api';
 import AutocompleteInput from '../../../components/AutocompleteInput';
 import {calculateEditorItemTotal, fixedPointToMajorUnits} from '../../../../logic/contractPricing';
+import {formatGermanEuroInput, parseGermanEuroCents} from '../../../../logic/eaPaymentBalancesApi';
 import {formatEuro} from '../../../../logic/formatCurrency';
 
 interface InvoiceItemsTableProps {
@@ -14,6 +16,66 @@ interface InvoiceItemsTableProps {
     onRemoveItem: (index: number) => void;
     onMoveItemUp: (index: number) => void;
     onMoveItemDown: (index: number) => void;
+}
+
+/**
+ * RE-15: the editor model keeps the price in major units (euros), but the
+ * input is German euro text. The text is parsed to whole cents first
+ * (`1.234,56` → 123456 cents → 1234.56 major units for the wire serializer,
+ * which converts back to whole cents); invalid or negative text shows a
+ * German error and is never propagated as a bogus number. The raw draft is
+ * kept while typing and formatted canonically on blur.
+ */
+function GermanPriceInput({
+    value,
+    onCommit,
+    ariaLabel,
+    errorId,
+    testId,
+}: {
+    value: number;
+    onCommit: (majorUnits: number) => void;
+    ariaLabel: string;
+    errorId: string;
+    testId: string;
+}) {
+    const [draft, setDraft] = useState<string | null>(null);
+    const shown = draft ?? (Number.isFinite(value) ? formatGermanEuroInput(Math.round(value * 100)) : '');
+    const cents = shown.trim() === '' ? null : parseGermanEuroCents(shown);
+    const invalid = shown.trim() !== '' && (cents === null || cents < 0);
+
+    return (
+        <>
+            <div className="join w-full">
+                <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={ariaLabel}
+                    aria-invalid={invalid}
+                    aria-describedby={invalid ? errorId : undefined}
+                    data-testid={testId}
+                    value={shown}
+                    onChange={(event) => {
+                        const raw = event.target.value;
+                        setDraft(raw);
+                        const parsed = raw.trim() === '' ? 0 : parseGermanEuroCents(raw);
+                        if (parsed !== null && parsed >= 0) onCommit(parsed / 100);
+                    }}
+                    onBlur={() => {
+                        if (!invalid) setDraft(null);
+                    }}
+                    className="input input-sm input-bordered join-item w-full font-mono text-right"
+                />
+                <span className="join-badge">€</span>
+            </div>
+            {invalid && (
+                <span id={errorId} className="text-sm text-error-strong" role="alert">
+                    <Trans>Bitte einen Betrag in Euro angeben, z. B. 1.234,56.</Trans>
+                </span>
+            )}
+        </>
+    );
 }
 
 export default function InvoiceItemsTable({
@@ -35,13 +97,23 @@ export default function InvoiceItemsTable({
             </div>
 
             <div className="space-y-4">
-                {items.map((item, idx) => (
+                {items.map((item, idx) => {
+                    const position = idx + 1;
+                    const description = item.description;
+                    const moveUpLabel = t`Position ${position} nach oben verschieben`;
+                    const moveDownLabel = t`Position ${position} nach unten verschieben`;
+                    const deleteLabel = description.trim() !== ''
+                        ? t`Position ${position} „${description}“ löschen`
+                        : t`Position ${position} löschen`;
+                    const priceLabel = t`Preis pro Stück für Position ${position}`;
+                    return (
                     <div key={idx} className="flex flex-col xl:flex-row flex-wrap gap-3 items-start p-3 bg-base-200 rounded-box border border-base-300">
                         <div className="flex flex-col gap-1 self-center shrink-0 mr-2">
                             <button
                                 type="button"
                                 onClick={() => onMoveItemUp(idx)}
                                 disabled={idx === 0}
+                                aria-label={moveUpLabel}
                                 className="btn btn-xs btn-ghost btn-square"
                             >
                                 <span className="iconify mdi--arrow-up text-lg opacity-50"></span>
@@ -50,6 +122,7 @@ export default function InvoiceItemsTable({
                                 type="button"
                                 onClick={() => onMoveItemDown(idx)}
                                 disabled={idx === items.length - 1}
+                                aria-label={moveDownLabel}
                                 className="btn btn-xs btn-ghost btn-square"
                             >
                                 <span className="iconify mdi--arrow-down text-lg opacity-50"></span>
@@ -112,18 +185,13 @@ export default function InvoiceItemsTable({
                                 <label className="label py-1">
                                     <span className="label-text text-sm font-bold"><Trans>Preis / Stück</Trans></span>
                                 </label>
-                                <div className="join w-full">
-                                    <input
-                                        required
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        value={item.price}
-                                        onChange={(e) => onItemChange(idx, 'price', parseFloat(e.target.value) || 0)}
-                                        className="input input-sm input-bordered join-item w-full font-mono text-right"
-                                    />
-                                    <span className="join-badge">€</span>
-                                </div>
+                                <GermanPriceInput
+                                    value={item.price}
+                                    onCommit={(majorUnits) => onItemChange(idx, 'price', majorUnits)}
+                                    ariaLabel={priceLabel}
+                                    errorId={`invoice-item-price-${idx}-error`}
+                                    testId={`invoice-item-price-${idx}`}
+                                />
                             </div>
                         </div>
 
@@ -139,12 +207,14 @@ export default function InvoiceItemsTable({
                         <button
                             type="button"
                             onClick={() => onRemoveItem(idx)}
+                            aria-label={deleteLabel}
                             className="btn btn-sm btn-ghost text-error shrink-0 mt-7 ml-auto"
                         >
                             <span className="iconify mdi--trash-can text-lg"></span>
                         </button>
                     </div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );

@@ -18,6 +18,7 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
     const stopProp = (e: React.SyntheticEvent) => e.stopPropagation();
 
     const currentRating = Number(photo.rating) || 0;
+    const photoLabel = photo.title || photo.filename || photo.id;
 
     const handleRatingClick = (rating: number) => {
         ratePhoto(photo.id, rating, comment);
@@ -28,8 +29,8 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
              onPointerDown={stopProp} onMouseDown={stopProp} onTouchStart={stopProp}>
 
             <div className="bg-base-100/90 backdrop-blur-md px-6 py-3 rounded-full shadow-2xl pointer-events-auto border border-base-content/10 flex items-center justify-center">
-                <div className="rating rating-lg gap-1">
-                    <input type="radio" name={`lightbox_rating_${photo.id}`} className="rating-hidden" checked={currentRating === 0} readOnly onClick={() => handleRatingClick(0)} />
+                <div className="rating rating-lg gap-1" role="radiogroup" aria-label={t`Bewertung für ${photoLabel}`}>
+                    <input type="radio" name={`lightbox_rating_${photo.id}`} className="rating-hidden" checked={currentRating === 0} readOnly aria-label={t`Nicht bewerten`} onClick={() => handleRatingClick(0)} />
                     {[1, 2, 3, 4, 5].map(star => {
                         const starSuffix = star > 1 ? 'e' : '';
                         return (
@@ -40,6 +41,7 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
                             className="mask mask-star-2 bg-primary"
                             checked={currentRating === star}
                             readOnly
+                            aria-label={star === 1 ? t`1 Stern` : t`${star} Sterne`}
                             onClick={() => handleRatingClick(star)}
                             title={t`${star} Stern${starSuffix} (Shortcut: ${star})`}
                         />
@@ -48,7 +50,9 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
                 </div>
             </div>
 
+            <label htmlFor={`lightbox-comment-${photo.id}`} className="sr-only">{t`Kommentar für ${photoLabel}`}</label>
             <input
+                id={`lightbox-comment-${photo.id}`}
                 type="text"
                 className="input input-bordered w-full bg-base-100/90 backdrop-blur-md shadow-2xl pointer-events-auto text-center placeholder-base-content/50 border-base-content/10"
                 placeholder={t`Kommentar hinzufügen... (Speichert automatisch)`}

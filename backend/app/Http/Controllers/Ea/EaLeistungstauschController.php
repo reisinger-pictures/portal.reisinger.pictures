@@ -9,6 +9,7 @@ use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
 use App\Models\EaEntry;
 use App\Models\EaWarehouseEntry;
+use App\Rules\NotFutureDate;
 use App\Services\Ea\EaLeistungstauschService;
 use App\Services\SettingResolver;
 use Closure;
@@ -42,6 +43,10 @@ class EaLeistungstauschController extends Controller
                 'integer',
                 'min:1',
                 'max:31',
+                // #404: beide Buchungszeilen tragen dieses Datum — keine Zukunft.
+                NotFutureDate::splitRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                ),
                 function (string $attribute, mixed $value, Closure $fail) use ($request): void {
                     $year = (int) $request->input('year');
                     $month = (int) $request->input('month');
@@ -108,10 +113,15 @@ class EaLeistungstauschController extends Controller
             'project' => $entry->project?->name,
             'customer' => $entry->customer?->name,
             'receipt_no' => $entry->receipt_no,
+            // #392-LOW (Serializer-Drift): Spiegel von `EaEntryController`.
+            'own_receipt_no' => $entry->own_receipt_no,
             'external_id' => $entry->external_id,
             // #384: Spiegel von `EaEntryController::serialize()` — Altbuchungen
             // `invoice:<nummer>`, Vorbereitungsbuchungen `invoice-preparation:<id>`.
+            // #393-LOW: ohne (nicht-leere) Nummer ist die Ursprungsbuchung
+            // nicht zuordenbar — dann ist nichts korrigierbar.
             'correctable' => $entry->direction === 'income'
+                && is_string($entry->receipt_no) && trim($entry->receipt_no) !== ''
                 && is_string($entry->external_id)
                 && (str_starts_with($entry->external_id, 'invoice:')
                     || str_starts_with($entry->external_id, 'invoice-preparation:')),

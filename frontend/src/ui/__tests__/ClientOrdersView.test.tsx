@@ -90,6 +90,35 @@ describe('ClientOrdersView', () => {
         expect(within(paidCard as HTMLElement).getByRole('button', { name: 'Bilder ZIP' })).toBeInTheDocument();
     });
 
+    // #428: eine Angebotsanfrage hat keine Summe — „--- €" wäre eine falsche
+    // Euro-Aussage, obwohl die Einzelpreise unten informatorisch stehen.
+    it('shows no fake euro total for a quote request but keeps the order total (#428)', () => {
+        vi.mocked(useSWR).mockReturnValue({
+            data: [
+                {...makeOrder('quote', 'pending'), is_quote_request: true},
+                makeOrder('paid', 'paid'),
+            ],
+            error: undefined,
+            isLoading: false,
+        } as never);
+
+        renderView();
+
+        expect(screen.queryAllByText('--- €')).toHaveLength(0);
+        expect(screen.queryByText(/---\s*€/)).not.toBeInTheDocument();
+
+        const quoteCard = screen.getByText(/INV-QUOTE/).closest('.card');
+        expect(quoteCard).not.toBeNull();
+        expect(within(quoteCard as HTMLElement).getByText('Unverbindliche Angebotsanfrage')).toBeVisible();
+        expect(within(quoteCard as HTMLElement).getByText('Keine Zahlung fällig')).toBeVisible();
+        expect(within(quoteCard as HTMLElement).getByText('(nur zur Information)')).toBeVisible();
+
+        const paidCard = screen.getByText(/INV-PAID/).closest('.card');
+        expect(paidCard).not.toBeNull();
+        expect(within(paidCard as HTMLElement).queryByText('Unverbindliche Angebotsanfrage')).not.toBeInTheDocument();
+        expect(within(paidCard as HTMLElement).getAllByText(/15,00\s*€/).length).toBeGreaterThan(0);
+    });
+
     it('opens order documents without exposing the opener', () => {
         vi.mocked(useSWR).mockReturnValue({
             data: [makeOrder('paid', 'paid')],

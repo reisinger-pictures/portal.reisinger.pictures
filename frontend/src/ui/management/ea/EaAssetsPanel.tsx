@@ -2,17 +2,20 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useUI } from '../../components/UIContext';
+import { formatGermanDate } from '../components/germanDateInput';
+import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { gwgEligible } from '../../../logic/eaAssetGwg';
 import { sortGerman } from '../../../logic/sortGerman';
 import {
     attachEaAssetDocument,
-    bookEaAssetDepreciation,
     carryOverEaAssets,
+    classifyEaIntakeFile,
     deleteEaAsset,
     detachEaAssetDocument,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
+    takeOverEaInvoice,
     undoEaAssetDisposal,
     updateEaAsset,
     uploadEaDocument,
@@ -26,19 +29,41 @@ import {
     type EaPlanYear,
 } from '../../../logic/useEa';
 import { documentTooLargeMessage, isAcceptedDocumentFile } from '../../../logic/useDocumentDrop';
-import { EA_DOCUMENT_MAX_BYTES, isEaDocumentTooLarge } from '../../../logic/useEaDocumentIntake';
+import { EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES, isEaDocumentTooLarge } from '../../../logic/eaUpload';
+import { readIntakeError } from '../../../logic/useEaDocumentIntake';
+import { isDropInsideDialog } from '../../../logic/useEaFullPageDrop';
+import EaDialogHeader from './EaDialogHeader';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
 import EaAssetDisposeDialog from './EaAssetDisposeDialog';
 import EaAssetEditDialog from './EaAssetEditDialog';
 import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import EaNutzungseinlageBelegDetailDialog from './EaNutzungseinlageBelegDetailDialog';
 
-/** #298: dieselben Dateitypen wie die Intake-Dropzonen des Cockpits. */
-const ASSET_DROP_ACCEPT = [
-    'application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg',
-] as const;
+/** #298/#399-R3: dieselben Dateitypen wie die Intake-Dropzonen des Cockpits. */
+const ASSET_DROP_ACCEPT = EA_DOCUMENT_ACCEPT;
 
 interface AssetDropFeedback {kind: 'busy' | 'success' | 'error'; text: string}
+
+/**
+ * Q1/#391 (Owner 2026-12-10): der Karten-Drop lädt mit `asset_id` hoch — der
+ * Server speichert `receipt_no: null` und ordnet das Dokument dem Gut zu; die
+ * Belegnummer folgt erst mit der Abschlussvorbereitung des Buchungsmonats
+ * (#384). Der Client erfindet nie eine Nummer. #398: Jahr UND Monat kommen
+ * aus dem Kaufdatum — der Beleg gehört ins Kaufjahr, in dem die
+ * Abschlussvorbereitung die ANG-Nummer vergibt; ohne gültiges Kaufdatum
+ * startet kein Upload.
+ */
+const purchaseYearMonth = (purchaseDate: string | null | undefined): {year: number; month: number} | null => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(purchaseDate?.trim() ?? '');
+    const year = Number(match?.[1]);
+    const month = Number(match?.[2]);
+    const day = Number(match?.[3]);
+    if (match === null || month < 1 || month > 12 || day < 1 || day > 31) return null;
+    return {year, month};
+};
+
+/** #398: Vorschau-Entscheidungen mit diesen Marker-Fehlern werden nicht angehängt. */
+const MARKER_ERROR_CODES = new Set(['marker_modified', 'marker_foreign', 'payload_invalid']);
 
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -173,13 +198,11 @@ const remainingCostCents = (asset: EaAsset): number =>
 
 interface AssetActionsProps {
     asset: EaAsset;
-    plan: EaPlanYear | undefined;
     istNutzungseinlage: boolean;
     booked: boolean;
     busy: boolean;
     switching: boolean;
     reason: string;
-    onBook: (plan: EaPlanYear) => void;
     onEdit: () => void;
     onRemove: () => void;
     onStartSwitch: () => void;
@@ -216,17 +239,18 @@ function DisabledReason({busy, booked, id, wide = false}: {busy: boolean, booked
  * out in a wrapping row.
  */
 function AssetActions({
-    asset, plan, istNutzungseinlage, booked, busy, switching, reason,
-    onBook, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
+    asset, istNutzungseinlage, booked, busy, switching, reason,
+    onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
     onStartDirectorySwitch, onStartDispose, onUndoDispose,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
     const reasonPlaceholder = t`Mindestens 5 Zeichen`;
     const reasonHint = t`Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft.`;
     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
-    // #377: only the business directory keeps the explicit booking action; the
-    // private directory's Beleg and 31.12. booking are created automatically.
-    const bookLabel = t`AfA buchen`;
+    // #396 (Owner 2026-12-10): keine manuelle Buchungsaktion auf der Karte —
+    // weder betrieblich noch privat. Die betriebliche 31.12.-AfA entsteht
+    // ausschließlich in der Abschlussvorbereitung; der gespeicherte
+    // Buchungszustand bleibt im Status sichtbar.
     const switched = asset.switched_to_linear_at != null;
     const reasonId = `reason-card-${asset.id}`;
     const reasonHintId = `${reasonId}-hint`;
@@ -239,14 +263,6 @@ function AssetActions({
         <div className="flex flex-row flex-wrap items-stretch gap-1 hyphens-auto"
             data-testid="ea-asset-actions">
             <DisabledReason busy={busy} booked={booked} id={disabledReasonId} wide />
-            {!istNutzungseinlage && plan && plan.ea_entry_id == null && (
-                <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
-                    disabled={busy}
-                    aria-describedby={disabledDescription}
-                    onClick={() => onBook(plan)}>
-                    {bookLabel}
-                </button>
-            )}
             <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
@@ -283,10 +299,11 @@ function AssetActions({
                 Gruppenmitglieder haben keinen eigenen Scope (D-89). Gebuchte
                 Jahre bleiben byte-identisch und sperren den Wechsel nicht —
                 nur offene Jahre werden für das Ziel neu geplant. */}
+            {/* #394/L4: no booked-years title on the switch button — booked
+                years do not disable it, so that title would lie. */}
             {asset.business_share === 50 && asset.ea_asset_group_id == null && (
                 <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                     disabled={busy}
-                    title={bookedTitle}
                     aria-describedby={busy ? disabledReasonId : undefined}
                     onClick={onStartDirectorySwitch}
                     data-testid="ea-asset-directory-switch-open">
@@ -328,10 +345,11 @@ interface AssetFlagsProps {
     asset: EaAsset;
     scope: EaAssetScope;
     isGwg: boolean;
+    gwgLimitCents: number;
 }
 
 /** Name-cell flags and warnings, shared by the desktop table and the mobile card. */
-function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
+function AssetFlags({ asset, scope, isGwg, gwgLimitCents }: AssetFlagsProps) {
     const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
     const hint = asset.switch_hint;
     const hintYear = hint?.year ?? 0;
@@ -343,7 +361,9 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
     return (
         <>
             {isGwg && <span className="badge badge-info badge-outline ml-2"><Trans>GWG</Trans></span>}
-            {isGwg && <span className="ml-2 text-xs text-info" data-testid="ea-gwg-hint">{GWG_HINT}</span>}
+            {/* AN-16: die Kartenangabe nennt dieselbe formatierte Grenze wie
+                der GWG-Bereich statt eines hartkodierten Werts. */}
+            {isGwg && <span className="ml-2 text-xs text-info" data-testid="ea-gwg-hint">{`• Unter GWG-Grenze (${cents(gwgLimitCents)}) - evtl. sofort im A-Blatt erfassen`}</span>}
             {scope === 'business' && istNutzungseinlage && <span className="badge badge-warning ml-2"><Trans>Privat</Trans></span>}
             {asset.is_used && <span className="badge badge-warning ml-2"><Trans>Gebraucht</Trans></span>}
             {asset.is_immaterial && <span className="badge badge-info badge-outline ml-2"><Trans>Immateriell</Trans></span>}
@@ -391,33 +411,51 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     const gap = shareGapReason(asset, year, hasShareBlockingBookedYear(asset, year));
     // #217: a missing year row, land and group membership are documented facts.
     // Only an existing row with a missing Beleg der Nutzungseinlage is an open action.
-    const showPlanHint = plan === undefined || gap === 'land' || gap === 'group';
+    // #394/M2: a group member's own (cleared) plan row never derives a
+    // NE-Beleg/„Offen"-status — the single booking lives on the group year,
+    // so the member card always shows the factual group hint.
+    const showPlanHint = plan === undefined || gap === 'land' || gap === 'group'
+        || asset.ea_asset_group_id != null;
     // Ein gebuchtes Jahr erklärt nicht, warum das gewählte Jahr keine Zeile hat.
-    const statusHint = plan === undefined && gap !== 'land' && gap !== 'group'
-        ? t`keine AfA-Zeile für ${year}`
-        : gap !== null
-            ? shareGapHint(gap, year)
-            : '';
+    const statusHint = asset.ea_asset_group_id != null
+        ? shareGapHint('group', year)
+        : plan === undefined && gap !== 'land' && gap !== 'group'
+            ? t`keine AfA-Zeile für ${year}`
+            : gap !== null
+                ? shareGapHint(gap, year)
+                : '';
     const remaining = Math.max(remainingCostCents(asset), 0);
     const remainingText = cents(remaining);
-    const privateShareText = `${100 - asset.business_share} %`;
+    // #394/M1: the effective share (group share for members) decides the
+    // private hint — the member's own share says nothing about the booking.
+    const effectiveShare = asset.effective_business_share ?? asset.business_share;
+    const privateShareText = `${100 - effectiveShare} %`;
+    const isGroupMember = asset.ea_asset_group_id != null;
     const nutzungseinlageBelegNo = plan?.nutzungseinlage_beleg_no ?? '';
     const nutzungseinlageBelegDone = plan?.nutzungseinlage_beleg_no != null || plan?.nutzungseinlage_beleg_created_at != null;
     // #383/#385: genau 0 % hat keinen Beleg. Der Speicherzustand kommt aus der
     // Jahreszeile (data), nicht aus einer vergänglichen Meldung. Für ein
     // Gruppenmitglied ist der effektive Anteil der Gruppenanteil; der eigene
     // Anteil 0 % sagt dort nichts über den Beleg.
-    const zeroShare = asset.ea_asset_group_id == null && asset.business_share === 0;
-    const bookingSaved = plan?.ea_entry_id != null || plan?.booked_at != null;
-    const bookingStatus = bookingSaved
+    const zeroShare = !isGroupMember && effectiveShare === 0;
+    const bookingSaved = !isGroupMember && (plan?.ea_entry_id != null || plan?.booked_at != null);
+    // NE-04: eine 0-%-Zeile kann noch eine gespeicherte (historische) Buchung
+    // tragen. Beide Wahrheiten stehen dann nebeneinander — die vorhandene
+    // Buchung und dass bei effektiv 0 % keine neue entsteht — statt die
+    // 0-%-Wahrheit hinter „Buchung gespeichert" zu verstecken.
+    const bookingStatus = bookingSaved && zeroShare
         ? nutzungseinlageBelegNo !== ''
-            ? t`Buchung gespeichert · ${nutzungseinlageBelegNo}`
-            : t`Buchung gespeichert`
-        : zeroShare ? t`rein privat – keine Buchung` : '';
+            ? t`Buchung gespeichert · ${nutzungseinlageBelegNo} · aktuell rein privat – keine neue Buchung`
+            : t`Buchung gespeichert · aktuell rein privat – keine neue Buchung`
+        : bookingSaved
+            ? nutzungseinlageBelegNo !== ''
+                ? t`Buchung gespeichert · ${nutzungseinlageBelegNo}`
+                : t`Buchung gespeichert`
+            : zeroShare ? t`rein privat – keine Buchung` : '';
     const switched = asset.switched_to_linear_at != null;
     // #348: der Stichtag bleibt am Stamm, die Jahreszeile des Stichtags ist das
     // letzte Nutzungsjahr. Beides bleibt im Verzeichnis sichtbar.
-    const disposedOn = asset.disposed_on ?? '';
+    const disposedOn = formatGermanDate(asset.disposed_on ?? '');
     const proceedsText = cents(asset.disposal_proceeds_cents ?? 0);
     const lastUsageYear = asset.years.length > 0
         ? Math.max(...asset.years.map((row) => row.year))
@@ -440,11 +478,13 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     // `w-16 max-w-20` cap wrapped it over three lines at 720 px; the badge now
     // keeps its natural width and stays on one line in cards and the table.
     const nutzungseinlageBelegBadgeLabel = t`Beleg der Nutzungseinlage ${nutzungseinlageBelegNo}`;
+    // NE-01: der zugängliche Name des nummerlosen, aber angelegten Belegs
+    // impliziert keine Nummer — er nennt den Folgezeitpunkt statt einer Leere.
+    const nutzungseinlageBelegNumberOpenLabel = t`Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung`;
     const nutzungseinlageBelegTitle = `${nutzungseinlageBelegBadgeLabel} · ${nutzungseinlageBelegDetail}`;
     const nutzungseinlageBelegOpenTitle = t`Der Beleg der Nutzungseinlage für ${year} wird beim Ändern des Anteils automatisch erzeugt`;
     // #384: der Beleg ist angelegt (Zeitstempel), seine Nummer folgt aber
     // erst mit der Abschlussvorbereitung — kein Erfolg-Button mit leerer Nummer.
-    const nutzungseinlageBelegNumberOpenTitle = t`Die Belegnummer wird mit der Abschlussvorbereitung vergeben`;
     const switchTitle = t`Der Wechsel zur linearen AfA ist dauerhaft.`;
 
     return (
@@ -464,15 +504,29 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                             <Trans>mögliche Privateinlage {privateShareText}</Trans>
                         </span>
                     )}
+                    {isGroupMember && (
+                        <span className="block break-words" data-testid="ea-asset-group-booking-hint">
+                            <Trans>Die Buchung erfolgt am Gruppenjahr der Anlagegruppe.</Trans>
+                        </span>
+                    )}
                 </span>
             ) : istNutzungseinlage ? (
                 // #383: bei genau 0 % gibt es weder Badge noch Detailaktion.
                 zeroShare ? null : nutzungseinlageBelegDone && nutzungseinlageBelegNo === '' ? (
-                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
-                        title={nutzungseinlageBelegNumberOpenTitle}
+                    // NE-01: auch der nummerlose angelegte Beleg ist dieselbe
+                    // interaktive Schaltfläche wie der nummerierte — der
+                    // lesende Detaildialog kann den Zustand bereits. Ohne
+                    // Erfolgsgrün, denn eine gespeicherte Buchung ist damit
+                    // nicht behauptet; `min-h-11` hält das 44-px-Tap-Target.
+                    <button type="button"
+                        className="btn btn-outline btn-xs h-auto min-h-11 md:min-h-0 whitespace-normal normal-case"
+                        aria-label={nutzungseinlageBelegNumberOpenLabel}
+                        title={`${nutzungseinlageBelegNumberOpenLabel} · ${nutzungseinlageBelegDetail}`}
+                        onClick={onShowNutzungseinlageBeleg}
                         data-testid="ea-asset-status-badge">
-                        <Trans>Nummer folgt mit der Abschlussvorbereitung</Trans>
-                    </span>
+                        <span className="iconify mdi--file-document-outline shrink-0" aria-hidden="true"></span>
+                        <Trans>Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung</Trans>
+                    </button>
                 ) : nutzungseinlageBelegDone ? (
                     // D-130: der Plan läuft bis zum Verbrauch der Belege der Nutzungseinlage.
                     // #385/UI-Review: kompakte Aktions-Schaltfläche im btn-outline-Stil
@@ -493,11 +547,20 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                     // #377: without a Beleg there is no manual action any more — the
                     // share change creates it in the background. No plan year is
                     // already covered by the factual hint above.
-                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
-                        title={nutzungseinlageBelegOpenTitle}
-                        data-testid="ea-asset-status-badge">
-                        <Trans>Beleg der Nutzungseinlage offen</Trans>
-                    </span>
+                    // NE-03: die Erklärung steht sichtbar in der Karte —
+                    // nicht nur im Hover-`title`, der auf Touch und für
+                    // Screenreader-Nutzer:innen unerreichbar ist.
+                    <>
+                        <span className="badge badge-ghost badge-outline whitespace-nowrap"
+                            title={nutzungseinlageBelegOpenTitle}
+                            data-testid="ea-asset-status-badge">
+                            <Trans>Beleg der Nutzungseinlage offen</Trans>
+                        </span>
+                        <span className="block basis-full break-words text-xs opacity-70"
+                            data-testid="ea-asset-status-open-hint">
+                            <Trans>Entsteht automatisch, sobald sich der Betriebsanteil ändert.</Trans>
+                        </span>
+                    </>
                 )
             ) : (
                 plan && plan.ea_entry_id != null ? (
@@ -517,7 +580,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                     {bookingStatus}
                 </span>
             )}
-            {plan && !istNutzungseinlage && withdrawalHint(plan) && (
+            {plan && !isGroupMember && !istNutzungseinlage && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
                     <span className="badge badge-success ml-1 whitespace-nowrap"
                         title={withdrawalTitle}>
@@ -573,6 +636,8 @@ interface AssetDocumentsProps {
     onSelectionChange: (value: string) => void;
     onAttach: () => void;
     onDetach: (document: EaAssetDocument) => void;
+    /** #400: Karten-Button — dieselbe Pipeline wie der Karten-Drop. */
+    onUploadFile: (file: File) => void;
 }
 
 /**
@@ -581,7 +646,7 @@ interface AssetDocumentsProps {
  * the viewport. Both are capped; the full filename stays in the `title`.
  */
 function AssetDocuments({
-    asset, documents, selection, busy, onSelectionChange, onAttach, onDetach,
+    asset, documents, selection, busy, onSelectionChange, onAttach, onDetach, onUploadFile,
 }: AssetDocumentsProps) {
     // #214: the filename opens the same same-origin preview the document tab
     // uses; detach and attach stay separate actions next to/below it.
@@ -593,6 +658,9 @@ function AssetDocuments({
     const selectId = `document-card-${asset.id}`;
     const sharedHintId = `document-shared-hint-card-${asset.id}`;
     const attachedIds = new Set((asset.documents ?? []).map((document) => document.id));
+    // #398: ein ausgeschiedenes Gut nimmt keine Belege mehr an — der Picker
+    // ist gesperrt, konsistent zum Karten-Drop.
+    const isDisposed = asset.disposed_on != null;
     // #235: sorted by receipt/filename only; the "(bereits zugeordnet)" suffix is display-only.
     const sortedDocuments = sortGerman(documents, (document) => document.receipt_no ?? document.original_name);
 
@@ -601,7 +669,7 @@ function AssetDocuments({
             <ul className="text-xs" data-testid="ea-asset-documents">
                 {(asset.documents ?? []).map((document) => (
                     <li key={document.id} className="flex items-center gap-1">
-                        <button type="button" className="link link-hover text-left max-w-40 min-w-0 truncate"
+                        <button type="button" className="link link-hover inline-flex min-h-11 md:min-h-0 items-center text-left max-w-40 min-w-0 truncate"
                             title={document.original_name}
                             data-testid="ea-asset-document-preview-open"
                             onClick={() => setPreviewDocument(document)}>
@@ -620,6 +688,7 @@ function AssetDocuments({
                 <div className="flex flex-wrap items-center gap-1">
                     <select id={selectId} className="select select-bordered select-xs max-w-56"
                         value={selection}
+                        disabled={isDisposed}
                         aria-describedby={sharedHintId}
                         onChange={(event) => onSelectionChange(event.target.value)}>
                         <option value=""><Trans>Beleg zum Anhängen wählen</Trans></option>
@@ -635,13 +704,34 @@ function AssetDocuments({
                         })}
                     </select>
                     <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
-                        disabled={busy || selection === ''}
+                        disabled={busy || selection === '' || isDisposed}
                         onClick={onAttach}>
                         <Trans>Beleg anhängen</Trans>
                     </button>
+                    {/* #400: sichtbarer Einstieg für den Karten-Drop — öffnet
+                        denselben Picker und startet `handleAssetFiles`, also
+                        exakt die Drop-Pipeline (Upload + Zuordnung). */}
+                    <label className={`btn btn-outline btn-xs whitespace-normal h-auto min-h-11 cursor-pointer ${busy || isDisposed ? 'btn-disabled' : ''}`}>
+                        <Trans>Neuen Beleg hochladen</Trans>
+                        <input
+                            type="file"
+                            accept={EA_DOCUMENT_ACCEPT.join(',')}
+                            className="hidden"
+                            data-testid={`ea-asset-card-upload-${asset.id}`}
+                            aria-label={t`Neuen Beleg hochladen`}
+                            disabled={busy || isDisposed}
+                            onChange={(event) => {
+                                const pickedFile = event.target.files?.[0];
+                                event.target.value = '';
+                                if (pickedFile) onUploadFile(pickedFile);
+                            }}
+                        />
+                    </label>
                 </div>
                 <span id={sharedHintId} className="block max-w-40 break-words text-xs opacity-70">
-                    <Trans>Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.</Trans>
+                    {isDisposed
+                        ? <Trans>Ausgeschiedene Güter erhalten keine Belege.</Trans>
+                        : <Trans>Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.</Trans>}
                 </span>
             </div>
             {previewDocument && (
@@ -713,6 +803,26 @@ export default function EaAssetsPanel({
     const [directorySwitchAsset, setDirectorySwitchAsset] = useState<EaAsset | null>(null);
     const [directoryReason, setDirectoryReason] = useState('');
     const [directorySwitchBusy, setDirectorySwitchBusy] = useState(false);
+    // AN-02: der Verzeichniswechsel ist ein echter modaler Dialog — Fokus-
+    // Falle, Escape und ein bewachter Schließpfad, wenn die Begründung
+    // bereits Eingaben trägt.
+    const closeDirectorySwitch = async () => {
+        if (directorySwitchBusy) return;
+        if (directoryReason.trim() !== '') {
+            const confirmed = await confirm({
+                title: t`Begründung verwerfen?`,
+                message: t`Die eingegebene Begründung geht verloren. Soll der Verzeichniswechsel wirklich abgebrochen werden?`,
+                confirmText: t`Verwerfen`,
+                confirmColor: 'error',
+            });
+            if (!confirmed) return;
+        }
+        setDirectorySwitchAsset(null);
+        setDirectoryReason('');
+    };
+    const directoryDialogRef = useFocusTrap<HTMLDivElement>(directorySwitchAsset !== null, {
+        onEscape: () => { void closeDirectorySwitch(); },
+    });
     // #348: Ausscheidung im bestehenden Verzeichnis; der Dialog ist eine
     // isolierte Aktion je Gut und erzeugt keine zweite Ansicht.
     const [disposeTarget, setDisposeTarget] = useState<{asset: EaAsset; istNutzungseinlage: boolean} | null>(null);
@@ -725,7 +835,8 @@ export default function EaAssetsPanel({
     // reachable from this panel any more.
     const [nutzungseinlageBelegDetail, setNutzungseinlageBelegDetail] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
-    const [batchShare, setBatchShare] = useState('100');
+    // #394/H2: the batch starts inside this directory's band.
+    const [batchShare, setBatchShare] = useState(scope === 'nutzungseinlage' ? '50' : '100');
     const [isBatchBusy, setIsBatchBusy] = useState(false);
     // #113, Owner 2026-12-10: je Anlagegut ein eigener Anteil, der während
     // der Eingabe gespeichert wird — kurz nach der letzten Änderung (600 ms),
@@ -774,9 +885,15 @@ export default function EaAssetsPanel({
     const [documentBusyId, setDocumentBusyId] = useState<number | null>(null);
     const [linkSelection, setLinkSelection] = useState<Record<number, string>>({});
     // Drop-on-card: je Karte genau ein markiertes Ziel; Rückmeldung je Gut
-    // in der Karte (hochladen + zuordnen), nie nur Toast.
+    // in der Karte (hochladen + zuordnen), nie nur Toast. Das Feedback trägt
+    // sein Jahr wie der Anteil-Speicherstand (#388) — nach einem Jahreswechsel
+    // wird es beim Lesen verworfen (R9).
     const [dropHoverId, setDropHoverId] = useState<number | null>(null);
-    const [dropFeedback, setDropFeedback] = useState<Record<number, AssetDropFeedback>>({});
+    const [dropFeedbackState, setDropFeedbackState] = useState<{year: number; entries: Record<number, AssetDropFeedback>}>(
+        () => ({year, entries: {}}),
+    );
+    const dropDepthRef = useRef<{assetId: number | null; depth: number}>({assetId: null, depth: 0});
+    const dropBusyRef = useRef(false);
 
     const all = assets.data?.assets ?? [];
     const shown = all.filter((asset) => scopeOf(asset) === scope);
@@ -805,8 +922,15 @@ export default function EaAssetsPanel({
     // deshalb nicht auswählbar. #377/D-136: der automatisch gebuchte aktuelle
     // NE-Beleg ist kein finales AfA-Jahr und bleibt für Anteile auswählbar.
     const batchShareNumber = Number(batchShare);
-    const batchShareValid = Number.isInteger(batchShareNumber)
-        && batchShareNumber >= 0 && batchShareNumber <= 100 && batchShareNumber % 5 === 0;
+    // #394/H2: the batch is clamped to this directory's band, like the
+    // per-card field — a cross-directory value could never save (the backend
+    // rejects a scope change outside the dedicated switch path). Selected
+    // assets are by construction only this directory's shown assets, so no
+    // asset in the other directory is touched by the batch.
+    const batchBounds = shareBounds(scope);
+    const batchMin = batchBounds.min;
+    const batchMax = batchBounds.max;
+    const batchShareValid = isDirectoryShare(batchShareNumber, scope);
     const selectableAssets = shown.filter((asset) => !hasShareBlockingBookedYear(asset, year));
     const selectedAssets = shown.filter((asset) => selectedIds.includes(asset.id));
     const selectedCount = selectedAssets.length;
@@ -886,6 +1010,24 @@ export default function EaAssetsPanel({
         delete shareQueuedRef.current[assetId];
     };
 
+    /**
+     * #394/M3: one reconciliation for every deliberate overwrite or structural
+     * mutation of an asset (edit dialog, batch, dispose/undo, switch to
+     * linear, directory switch): the pending debounce timer, the value queued
+     * behind a flight, the flight marker and the save entry give way, and the
+     * saved baseline (`shareSavedRef`) becomes the externally persisted share.
+     * Without it a debounced `saveShare` from a stale snapshot (old method or
+     * scope) could replay after the mutation. An unsaved card draft is left
+     * untouched — it stays visible and reads as „Nicht gespeichert".
+     */
+    const reconcileShareSaveState = (assetId: number, savedShare: number) => {
+        cancelShareTimer(assetId);
+        clearQueuedShareSave(assetId);
+        delete shareInFlightRef.current[assetId];
+        clearShareSaveEntry(assetId);
+        shareSavedRef.current[assetId] = savedShare;
+    };
+
     const saveShare = async (asset: EaAsset, value: number) => {
         if (shareInFlightRef.current[asset.id]?.value === value) {
             // The incoming value is the one already in flight; a queued
@@ -915,7 +1057,13 @@ export default function EaAssetsPanel({
                 method: asset.method === 'degressive' ? 'degressive' : 'linear',
                 degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
                 category: asset.category ?? '',
-                is_nutzungseinlage: value <= 50,
+                // #394/H1: at exactly 50 % the stored directory is authoritative
+                // (mirrors the edit/create dialogs); without `scope` the
+                // backend derives Nutzungseinlage and 422s a business asset.
+                is_nutzungseinlage: value === 50
+                    ? scopeOf(asset) === 'nutzungseinlage'
+                    : value <= 50,
+                ...(value === 50 ? {scope: scopeOf(asset)} : {}),
             });
             await assets.mutate();
             // A batch overwrite during the flight supersedes this save: it
@@ -1041,9 +1189,17 @@ export default function EaAssetsPanel({
         if (!batchShareValid || selectedAssets.length === 0 || isBatchBusy) return;
         const count = selectedAssets.length;
         const nextShare = batchShareNumber;
+        // #394/H2+M4: the value stays in this directory (50–100 % betrieblich,
+        // 0–50 % privat). At 0 % nothing is created — rein privat, no booking;
+        // only a positive Nutzungseinlage share creates Beleg + Buchung.
+        const confirmText = nextShare === 0
+            ? t`Der Betriebsanteil von ${count} Anlagen wird auf 0 % gesetzt. Rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung.`
+            : scope === 'nutzungseinlage'
+                ? t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt und bleibt in den Nutzungseinlagen (${batchMin}–${batchMax} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`
+                : t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt und bleibt im Anlagenverzeichnis (${batchMin}–${batchMax} %).`;
         const confirmed = await confirm({
             title: t`Betriebsanteil für ${count} Anlagen setzen?`,
-            message: t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`,
+            message: confirmText,
             confirmText: t`Betriebsanteil setzen`,
             confirmColor: 'primary',
         });
@@ -1083,7 +1239,11 @@ export default function EaAssetsPanel({
                     method: asset.method === 'degressive' ? 'degressive' : 'linear',
                     degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
                     category: asset.category ?? '',
-                    is_nutzungseinlage: nextShare <= 50,
+                    // #394/H1: at exactly 50 % send the asset's stored scope.
+                    is_nutzungseinlage: nextShare === 50
+                        ? scopeOf(asset) === 'nutzungseinlage'
+                        : nextShare <= 50,
+                    ...(nextShare === 50 ? {scope: scopeOf(asset)} : {}),
                 });
                 // The batch value is the persisted baseline from here on
                 // (#388 NEW-6): re-entering an older per-field value must
@@ -1093,37 +1253,23 @@ export default function EaAssetsPanel({
                 updated += 1;
             }
             setSelectedIds([]);
-            setMessage(t`Der Betriebsanteil von ${updated} Anlagen wurde auf ${nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig.`);
+            // #394/M4: the automatic Beleg+Buchung claim only holds above 0 %.
+            setMessage(nextShare === 0
+                ? t`Der Betriebsanteil von ${updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung.`
+                : scope === 'nutzungseinlage'
+                    ? t`Der Betriebsanteil von ${updated} Anlagen wurde auf ${nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig.`
+                    : t`Der Betriebsanteil von ${updated} Anlagen wurde auf ${nextShare} % gesetzt.`);
             void assets.mutate();
         } catch {
             setSelectedIds([]);
-            setErrorMessage(t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
+            setErrorMessage(nextShare === 0
+                ? t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Rein privat – keine Buchung entsteht erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`
+                : scope === 'nutzungseinlage'
+                    ? t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`
+                    : t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
             void assets.mutate();
         } finally {
             setIsBatchBusy(false);
-        }
-    };
-
-    const bookAfA = async (asset: EaAsset, plan: EaPlanYear) => {
-        setBusyId(asset.id);
-        setMessage(null);
-        try {
-            const result = await bookEaAssetDepreciation(asset.id, plan.year);
-            const name = asset.name;
-            const planYear = plan.year;
-            const receipt = result.entry?.receipt_no ?? '';
-            setMessage(result.already_booked
-                ? t`AfA ${name} ${planYear} ist bereits gebucht.`
-                : scopeOf(asset) === 'nutzungseinlage'
-                    ? t`Höhe der Nutzungseinlage ${name} ${planYear} wurde mit Beleg ${receipt} gebucht.`
-                    : t`AfA ${name} ${planYear} wurde gebucht (${receipt}).`);
-            void assets.mutate();
-        } catch {
-            setErrorMessage(scopeOf(asset) === 'nutzungseinlage'
-                ? t`Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen.`
-                : t`Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.`);
-        } finally {
-            setBusyId(null);
         }
     };
 
@@ -1154,8 +1300,11 @@ export default function EaAssetsPanel({
     };
 
     const disposeCreated = (result: EaAssetDisposalResult) => {
+        // #394/M3: a pending per-field share save must not replay against the
+        // disposed snapshot.
+        reconcileShareSaveState(result.asset.id, result.asset.business_share);
         const name = result.asset.name;
-        const disposedOn = result.asset.disposed_on ?? '';
+        const disposedOn = formatGermanDate(result.asset.disposed_on ?? '');
         const booked = result.bookings.length;
         setMessage(booked > 0
             ? t`${name} wurde am ${disposedOn} ausgeschieden. ${booked} Buchungen wurden erzeugt; das letzte Nutzungsjahr bleibt sichtbar.`
@@ -1164,6 +1313,18 @@ export default function EaAssetsPanel({
     };
 
     const undoDispose = async (asset: EaAsset) => {
+        // #394/L3: undoing a disposal restores bookings — confirm like delete.
+        const undoName = asset.name;
+        const confirmed = await confirm({
+            title: t`Ausscheidung zurücknehmen?`,
+            message: t`Soll die Ausscheidung von ${undoName} wirklich zurückgenommen werden? Der offene AfA-Plan wird wiederhergestellt.`,
+            confirmText: t`Zurücknehmen`,
+            confirmColor: 'primary',
+        });
+        if (!confirmed) return;
+        // #394/M3: no stale per-field share save may replay against the
+        // pre-undo snapshot.
+        reconcileShareSaveState(asset.id, asset.business_share);
         setBusyId(asset.id);
         setMessage(null);
         try {
@@ -1206,6 +1367,9 @@ export default function EaAssetsPanel({
         const selection = linkSelection[asset.id] ?? '';
         const documentId = Number(selection);
         if (selection === '' || !Number.isInteger(documentId)) return;
+        // #398: Verteidigung in der Tiefe — der Picker ist für ausgeschiedene
+        // Güter gesperrt; hier bleibt der Aufruf zusätzlich ohne Wirkung.
+        if (asset.disposed_on != null) return;
         setDocumentBusyId(asset.id);
         setMessage(null);
         try {
@@ -1241,33 +1405,75 @@ export default function EaAssetsPanel({
     };
 
     const setDropFeedbackFor = (assetId: number, feedback: AssetDropFeedback) => {
-        setDropFeedback((previous) => ({...previous, [assetId]: feedback}));
+        setDropFeedbackState((previous) => ({
+            year,
+            entries: {
+                ...(previous.year === year ? previous.entries : {}),
+                [assetId]: feedback,
+            },
+        }));
     };
 
-    const handleAssetDragOver = (assetId: number) => (event: DragEvent<HTMLElement>) => {
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    // R4: Enter/Over/Leave der Karte stoppen die Ausbreitung — die Wurzel-
+    // Zählung des Fullpage-Drops bleibt unberührt, kein Overlay über Karten.
+    // R3: Ziele in einem Dialog (sitzt in der Karte) nur preventDefault.
+    const handleAssetDragEnter = (assetId: number) => (event: DragEvent<HTMLElement>) => {
+        if (isDropInsideDialog(event.target)) {
+            event.preventDefault();
+            return;
+        }
+        event.stopPropagation();
+        if (!event.dataTransfer?.types.includes('Files')) return;
+        // R5: Tiefenzähler wie useEaFullPageDrop — Asset-Wechsel setzt auf 1.
+        if (dropDepthRef.current.assetId !== assetId) {
+            dropDepthRef.current = {assetId, depth: 1};
+        } else {
+            dropDepthRef.current.depth += 1;
+        }
         setDropHoverId(assetId);
     };
 
-    const handleAssetDragLeave = (event: DragEvent<HTMLElement>) => {
-        // Dragleave feuert auch beim Wechsel zwischen Kind-Elementen der
-        // Karte — die Markierung fällt erst außerhalb der Karte selbst.
-        const related = event.relatedTarget;
-        if (!(related instanceof Node) || !event.currentTarget.contains(related)) {
-            setDropHoverId(null);
+    const handleAssetDragOver = (assetId: number) => (event: DragEvent<HTMLElement>) => {
+        if (isDropInsideDialog(event.target)) {
+            event.preventDefault();
+            return;
         }
-    };
-
-    // Drop auf die Karte: hochladen wie im Intake, dann diesem Gut zuordnen.
-    // preventDefault + stopPropagation, damit die globalen Zonen dieselbe
-    // Datei nicht zusätzlich als Intake aufnehmen.
-    const handleAssetDrop = (asset: EaAsset) => async (event: DragEvent<HTMLElement>) => {
         event.preventDefault();
         event.stopPropagation();
-        setDropHoverId(null);
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        if (!event.dataTransfer?.types.includes('Files')) return;
+        if (dropDepthRef.current.assetId !== assetId || dropDepthRef.current.depth === 0) {
+            dropDepthRef.current = {assetId, depth: 1};
+        }
+        setDropHoverId(assetId);
+    };
 
-        const file = event.dataTransfer.files?.[0];
+    const handleAssetDragLeave = (assetId: number) => (event: DragEvent<HTMLElement>) => {
+        if (isDropInsideDialog(event.target)) {
+            event.preventDefault();
+            return;
+        }
+        event.stopPropagation();
+        if (dropDepthRef.current.assetId !== assetId) return;
+        dropDepthRef.current.depth = Math.max(0, dropDepthRef.current.depth - 1);
+        if (dropDepthRef.current.depth === 0) setDropHoverId(null);
+    };
+
+    // Karten-Pipeline (#400): Drop und der sichtbare Karten-Button laufen
+    // exakt hierüber — hochladen wie im Intake, dann diesem Gut zuordnen.
+    // Keine zweite Logik für den Picker-Weg.
+    const handleAssetFiles = async (asset: EaAsset, files: readonly File[]) => {
+        if (files.length === 0) return;
+        // R6: Single-Flight — kein zweiter Upload, kein Feedback-Klobber.
+        if (dropBusyRef.current) return;
+        if (files.length > 1) {
+            setDropFeedbackFor(asset.id, {
+                kind: 'error',
+                text: t`Bitte legen Sie nur eine Datei ab.`,
+            });
+            return;
+        }
+        const file = files[0];
         if (!file) return;
         if (!isAcceptedDocumentFile(file, ASSET_DROP_ACCEPT)) {
             setDropFeedbackFor(asset.id, {
@@ -1283,26 +1489,163 @@ export default function EaAssetsPanel({
             });
             return;
         }
+        // #398: ein ausgeschiedenes Gut nimmt keine Belege mehr an — kein
+        // Einstufen, kein Upload, keine Übernahme.
+        if (asset.disposed_on != null) {
+            setDropFeedbackFor(asset.id, {
+                kind: 'error',
+                text: t`Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.`,
+            });
+            return;
+        }
+        // #398/Q7: Jahr UND Monat aus dem Kaufdatum. Eine Nummer sendet der
+        // Client nie — sie folgt mit der Abschlussvorbereitung des Kaufjahrs.
+        const purchase = purchaseYearMonth(asset.purchase_date);
+        if (purchase === null) {
+            setDropFeedbackFor(asset.id, {
+                kind: 'error',
+                text: t`Das Kaufdatum des Guts ist ungültig; die Datei wurde nicht hochgeladen.`,
+            });
+            return;
+        }
 
+        dropBusyRef.current = true;
         setDocumentBusyId(asset.id);
         setDropFeedbackFor(asset.id, {kind: 'busy', text: t`Wird hochgeladen …`});
         try {
-            const uploaded = await uploadEaDocument({file, year});
-            await attachEaAssetDocument(asset.id, uploaded.document.id);
+            // Q5: eine markierte Einnahmen-Rechnung gehört in den Intake, nicht
+            // an eine Karte — sonst entstünde eine unverknüpfte Buchung.
+            let decision: Awaited<ReturnType<typeof classifyEaIntakeFile>>;
+            try {
+                decision = await classifyEaIntakeFile(file);
+            } catch {
+                setDropFeedbackFor(asset.id, {
+                    kind: 'error',
+                    text: t`Die Datei konnte nicht geprüft werden und wurde nicht hochgeladen.`,
+                });
+                return;
+            }
+            if (decision.kind === 'manual_invoice') {
+                // #398/Q1 (Owner): eine markierte Einnahmen-Rechnung wird
+                // automatisch richtig verarbeitet — die Übernahme braucht
+                // nur die Datei und bucht die Einnahme serverseitig; es wird
+                // nichts an der Karte angehängt und kein Schritt fehlt.
+                try {
+                    const result = await takeOverEaInvoice(file);
+                    const invoiceNumber = result.invoice_number;
+                    const takeoverAmount = cents(result.amount_cents);
+                    setDropFeedbackFor(asset.id, {
+                        kind: 'success',
+                        text: result.status === 'replay'
+                            ? t`Die Rechnung ${invoiceNumber} war bereits als Einnahme gebucht; sie wurde nicht diesem Gut zugeordnet.`
+                            : t`Die markierte Rechnung ${invoiceNumber} über ${takeoverAmount} wurde als Einnahme gebucht und nicht diesem Gut zugeordnet.`,
+                    });
+                    void documents.mutate();
+                } catch (cause) {
+                    setDropFeedbackFor(asset.id, {
+                        kind: 'error',
+                        text: readIntakeError(cause, t`Die Rechnung konnte nicht als Einnahme übernommen werden.`),
+                    });
+                }
+                return;
+            }
+            if (decision.kind === 'signed_document') {
+                setDropFeedbackFor(asset.id, {
+                    kind: 'error',
+                    text: t`Das ist ein signiertes Portal-Dokument; bitte im Belege-Bereich hochladen, damit die Signatur zugeordnet wird.`,
+                });
+                return;
+            }
+            if (decision.kind === 'preview'
+                && decision.reason_code !== undefined
+                && MARKER_ERROR_CODES.has(decision.reason_code)) {
+                setDropFeedbackFor(asset.id, {
+                    kind: 'error',
+                    text: decision.reason ?? t`Die Datei enthält einen ungültigen oder fremden Marker und wurde nicht hochgeladen.`,
+                });
+                return;
+            }
+            // Q1: ein Request lädt hoch und ordnet zu (`asset_id`) — kein
+            // separates Attach, keine clientseitige Nummer. Es gibt daher nur
+            // einen Upload-Fehler; ein unerwartetes `attached: false` bleibt
+            // als ehrliche Zuordnungs-Meldung stehen (Datei ist im Jahr).
+            let uploaded: Awaited<ReturnType<typeof uploadEaDocument>>;
+            try {
+                uploaded = await uploadEaDocument({
+                    file,
+                    year: purchase.year,
+                    month: purchase.month,
+                    asset_id: asset.id,
+                    // #398: der Anschaffungswert ist die Erwartung für die
+                    // Betragsprüfung der OCR-Analyse.
+                    expected_amount_cents: asset.cost_cents,
+                });
+            } catch {
+                setDropFeedbackFor(asset.id, {
+                    kind: 'error',
+                    text: t`Die Datei konnte nicht hochgeladen werden. Bitte versuchen Sie es erneut.`,
+                });
+                return;
+            }
+            if (uploaded.attached === false) {
+                setDropFeedbackFor(asset.id, {
+                    kind: 'error',
+                    text: t`Die Datei wurde hochgeladen, konnte aber nicht zugeordnet werden. Sie finden sie über „Beleg anhängen" in dieser Karte.`,
+                });
+                void assets.mutate();
+                void documents.mutate();
+                return;
+            }
             const fileName = file.name;
+            const feedbackParts = [
+                t`${fileName} wurde hochgeladen und diesem Gut zugeordnet; die Belegnummer folgt mit der Abschlussvorbereitung.`,
+            ];
+            if (purchase.year !== year) {
+                const purchaseYear = purchase.year;
+                feedbackParts.push(t`Der Beleg wird dem Kaufjahr ${purchaseYear} zugeordnet.`);
+            }
+            if (asset.ea_asset_group_id != null) {
+                // #398: Gruppenmitglied — der Beleg hängt am einzelnen Gut
+                // innerhalb der Gruppe; keine gesonderte Buchungsbehauptung.
+                feedbackParts.push(t`Der Beleg ist dem Gut innerhalb der Gruppe zugeordnet.`);
+            }
+            // #398: Betragssanität — der Beleg bleibt zugeordnet; eine
+            // Abweichung wird in derselben Karten-Rückmeldung gewarnt.
+            const ocrStatus = uploaded.ocr?.status;
+            const ocrAmountCents = uploaded.ocr?.amount_cents;
+            if (ocrStatus === 'deviation'
+                || (ocrStatus === 'unclear'
+                    && ocrAmountCents !== null
+                    && ocrAmountCents !== undefined
+                    && ocrAmountCents !== asset.cost_cents)) {
+                feedbackParts.push(t`Der erkannte Betrag weicht vom Anschaffungswert ab.`);
+            }
             setDropFeedbackFor(asset.id, {
                 kind: 'success',
-                text: t`${fileName} wurde hochgeladen und diesem Gut zugeordnet.`,
+                text: feedbackParts.join(' '),
             });
             void assets.mutate();
-        } catch {
-            setDropFeedbackFor(asset.id, {
-                kind: 'error',
-                text: t`Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut.`,
-            });
+            void documents.mutate();
         } finally {
-            setDocumentBusyId(null);
+            dropBusyRef.current = false;
+            // R6: nur den eigenen Busy-Eintrag räumen.
+            setDocumentBusyId((previous) => previous === asset.id ? null : previous);
         }
+    };
+
+    // Drop auf die Karte: nur preventDefault, KEIN stopPropagation — der
+    // Fullpage-Drop an der Wurzel setzt sein Overlay danach zurück und
+    // überspringt den Intake per defaultPrevented (DocumentDropZone-Vertrag);
+    // im Dialog nur abbrechen. Die Verarbeitung selbst ist `handleAssetFiles`.
+    const handleAssetDrop = (asset: EaAsset) => async (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        if (isDropInsideDialog(event.target)) return;
+        dropDepthRef.current = {assetId: null, depth: 0};
+        setDropHoverId(null);
+
+        const files = event.dataTransfer.files;
+        if (!files || files.length === 0) return;
+        await handleAssetFiles(asset, Array.from(files));
     };
 
     const switchToLinear = async (asset: EaAsset) => {
@@ -1310,6 +1653,9 @@ export default function EaAssetsPanel({
             setErrorMessage(t`Bitte eine Begründung mit mindestens fünf Zeichen angeben.`);
             return;
         }
+        // #394/M3: reconcile before the mutation, so a debounced share save
+        // from the degressive snapshot can never replay after the switch.
+        reconcileShareSaveState(asset.id, asset.business_share);
         setBusyId(asset.id);
         setMessage(null);
         try {
@@ -1329,6 +1675,9 @@ export default function EaAssetsPanel({
     const switchDirectory = async () => {
         if (directorySwitchAsset === null || directorySwitchBusy || !directoryReasonValid) return;
         const asset = directorySwitchAsset;
+        // #394/M3: reconcile before the mutation, so a debounced share save
+        // from the pre-switch scope snapshot can never replay afterwards.
+        reconcileShareSaveState(asset.id, asset.business_share);
         setDirectorySwitchBusy(true);
         setMessage(null);
         try {
@@ -1360,7 +1709,9 @@ export default function EaAssetsPanel({
     // #171: der Ein-Klick-Button sagte nicht, was er kopiert. Der Hinweis nennt
     // die übernommenen Werte und das Vorjahr; er steht sichtbar unter der
     // Kopfzeile und zusätzlich als Tooltip am Knopf.
-    const carryOverTitle = t`Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus ${previousYear}; vorhandene und gebuchte Jahre bleiben unverändert.`;
+    // #394/L5: die Übernahme ist global (beide Verzeichnisse, kein Scope-Filter
+    // im Backend) — der Knopf steht in beiden Panels, der Text sagt es jetzt.
+    const carryOverTitle = t`Übernimmt für beide Verzeichnisse AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus ${previousYear}; vorhandene und gebuchte Jahre bleiben unverändert.`;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm" data-testid="ea-assets-panel" data-scope={scope}>
@@ -1384,11 +1735,11 @@ export default function EaAssetsPanel({
                     {scope === 'business' ? (
                         <Trans>Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft.</Trans>
                     ) : (
-                        <Trans>Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg.</Trans>
+                        <Trans>Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert – bei 0 % Betriebsanteil entsteht kein Beleg (rein privat – keine Buchung). Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg.</Trans>
                     )}
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
-                    <Trans>„Aus Vorjahr übernehmen" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert.</Trans>
+                    <Trans>„Aus Vorjahr übernehmen" ergänzt global für beide Verzeichnisse aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert.</Trans>
                     {!isAssetsPending && shown.length === 0 && (
                         <span className="block break-words" data-testid="ea-carry-over-empty-reason">
                             <Trans>Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr übernommen werden könnte. Legen Sie zuerst ein Anlagegut an.</Trans>
@@ -1414,7 +1765,8 @@ export default function EaAssetsPanel({
                 {shown.length > 0 && (
                     <div className="mt-4 flex flex-wrap items-end gap-3 rounded-box border border-base-300 p-3"
                          data-testid="ea-batch-bar">
-                        <label className="flex items-center gap-2 text-sm">
+                        {/* #394/a11y: same 44-px label target as the card checkbox. */}
+                        <label className="flex min-h-11 items-center gap-2 text-sm">
                             <input type="checkbox" className="checkbox checkbox-sm"
                                 checked={allSelectableSelected}
                                 onChange={toggleAll}
@@ -1423,11 +1775,16 @@ export default function EaAssetsPanel({
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Betriebsanteil setzen (%)</Trans></span>
-                            <input type="number" min={0} max={100} step={5}
+                            <input type="number" min={batchBounds.min} max={batchBounds.max} step={5}
                                 className="input input-bordered input-sm w-24"
+                                aria-invalid={!batchShareValid}
+                                aria-describedby={!batchShareValid ? 'ea-batch-share-hint' : undefined}
                                 value={batchShare}
                                 onChange={(event) => setBatchShare(event.target.value)}
                                 disabled={isBatchBusy} required data-testid="ea-batch-share" />
+                            <span id="ea-batch-share-hint" className="text-xs opacity-70 mt-1" data-testid="ea-batch-share-hint">
+                                <Trans>{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis</Trans>
+                            </span>
                         </label>
                         <button type="button" className="btn btn-sm btn-primary"
                             disabled={selectedCount === 0 || !batchShareValid || isBatchBusy}
@@ -1463,7 +1820,7 @@ export default function EaAssetsPanel({
                                 <li key={asset.id} className="flex flex-wrap items-center gap-2">
                                     <span className="font-medium">{asset.name}</span>
                                     <span>{cents(asset.cost_cents)}</span>
-                                    <span className="opacity-70"><Trans>Anschaffung</Trans> {asset.purchase_date.slice(0, 10)}</span>
+                                    <span className="opacity-70"><Trans>Anschaffung</Trans> {formatGermanDate(asset.purchase_date.slice(0, 10))}</span>
                                 </li>
                             ))}
                         </ul>
@@ -1498,12 +1855,19 @@ export default function EaAssetsPanel({
                                 const shareBound = shareBounds(scopeOf(asset));
                                 const shareMin = shareBound.min;
                                 const shareMax = shareBound.max;
+                                // NE-02: maßgeblich ist der effektive Anteil
+                                // (Gruppenanteil bei Mitgliedern); bei genau
+                                // 0 % entsteht keine Buchung, also kein
+                                // „Ausgabe am 31.12."-Versprechen am AfA-Feld.
+                                const effectiveBusinessShare = asset.effective_business_share ?? asset.business_share;
                                 const assetName = asset.name;
                                 const draftShare = draftShareValue(asset);
                                 const draftShareIsValid = draftShareValid(asset);
                                 const shareErrorId = `ea-asset-share-error-card-${asset.id}`;
                                 const shareEntry = shareSaveEntries[asset.id];
-                                const dropFeedbackForAsset = dropFeedback[asset.id];
+                                const dropFeedbackForAsset = dropFeedbackState.year === year
+                                    ? dropFeedbackState.entries[asset.id]
+                                    : undefined;
                                 const shareStateText = shareStateFor(asset);
                                 const shareStateClass = shareEntry?.kind === 'error' && shareStateText === shareEntry.message
                                     ? 'text-error-strong'
@@ -1518,10 +1882,11 @@ export default function EaAssetsPanel({
                                 const methodText = depreciationLabel(asset);
                                 return (
                                     <article key={asset.id}
-                                             className={`card card-compact bg-base-200 ${dropHoverId === asset.id ? 'border-2 border-dashed border-primary' : 'border border-base-300'}`}
+                                             className={`card card-compact bg-base-200 border-2 ${dropHoverId === asset.id ? 'border-dashed border-primary' : 'border-base-300'}`}
                                              data-testid="ea-asset-card"
+                                             onDragEnter={handleAssetDragEnter(asset.id)}
                                              onDragOver={handleAssetDragOver(asset.id)}
-                                             onDragLeave={handleAssetDragLeave}
+                                             onDragLeave={handleAssetDragLeave(asset.id)}
                                              onDrop={(event) => void handleAssetDrop(asset)(event)}>
                                         <div className="card-body gap-3">
                                             <div className="flex items-start justify-between gap-2">
@@ -1530,7 +1895,7 @@ export default function EaAssetsPanel({
                                                     <span className="block break-words text-xs opacity-70" data-testid="ea-asset-invoice-no">
                                                         <Trans>Belegnummer</Trans> {asset.invoice_no ?? t`noch keine Belegnummer`}
                                                     </span>
-                                                    <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
+                                                    <AssetFlags asset={asset} scope={scope} isGwg={isGwg} gwgLimitCents={gwgLimitCents} />
                                                 </div>
                                                 <div className="shrink-0 flex flex-col items-end gap-1">
                                                     {/* F3: 44-px tap target around the 20-px box;
@@ -1553,7 +1918,7 @@ export default function EaAssetsPanel({
                                                 <dd className="text-right">{cents(asset.cost_cents)}</dd>
                                                 <dt className="flex flex-wrap items-center gap-1">
                                                     <span className="opacity-60"><Trans>AfA {year}</Trans></span>
-                                                    {scope === 'nutzungseinlage' && <AfaDocumentationBadge />}
+                                                    {scope === 'nutzungseinlage' && effectiveBusinessShare > 0 && <AfaDocumentationBadge />}
                                                 </dt>
                                                 <dd className="text-right">{plan ? cents(plan.depreciation_cents) : '—'}</dd>
                                                 {scope === 'business' && (
@@ -1622,13 +1987,11 @@ export default function EaAssetsPanel({
                                             </div>
                                             <AssetActions
                                                 asset={asset}
-                                                plan={plan}
                                                 istNutzungseinlage={istNutzungseinlage}
                                                 booked={booked}
                                                 busy={busyId === asset.id}
                                                 switching={switchingId === asset.id}
                                                 reason={reason}
-                                                onBook={(target) => void bookAfA(asset, target)}
                                                 onEdit={() => setEditing(asset)}
                                                 onRemove={() => void remove(asset)}
                                                 onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
@@ -1667,6 +2030,9 @@ export default function EaAssetsPanel({
                                                 }))}
                                                 onAttach={() => void attach(asset)}
                                                 onDetach={(document) => void detach(asset, document)}
+                                                onUploadFile={(file) => {
+                                                    void handleAssetFiles(asset, [file]);
+                                                }}
                                             />
                                         </div>
                                     </article>
@@ -1678,39 +2044,52 @@ export default function EaAssetsPanel({
                 )}
 
                 {directorySwitchAsset !== null && (
-                    <section className="mt-4 rounded-box border border-warning/40 bg-base-200 p-4"
-                        role="dialog" aria-modal="false" aria-labelledby="ea-directory-switch-title"
-                        data-testid="ea-directory-switch-dialog">
-                        <h3 id="ea-directory-switch-title" className="font-semibold">
-                            <Trans>Verzeichnis wechseln</Trans>
-                        </h3>
-                        <p className="text-sm opacity-70 mt-1" data-testid="ea-directory-switch-explanation">
-                            <Trans>Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit der Höhe der Nutzungseinlage als Beleg und automatischer 31.12.-Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant.</Trans>
-                        </p>
-                        <label className="form-control mt-3">
-                            <span className="label-text"><Trans>Begründung</Trans></span>
-                            <textarea className="textarea textarea-bordered" required minLength={10} maxLength={2000}
-                                aria-describedby="ea-directory-switch-reason-hint"
-                                data-testid="ea-directory-switch-reason"
-                                value={directoryReason}
-                                onChange={(event) => setDirectoryReason(event.target.value)} />
-                            <span id="ea-directory-switch-reason-hint" className="text-xs opacity-70 mt-1">
-                                <Trans>Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig.</Trans>
-                            </span>
-                        </label>
-                        <div className="form-actions mt-3">
-                            <button type="button" className="btn btn-primary btn-sm"
-                                disabled={directorySwitchBusy || !directoryReasonValid}
-                                onClick={() => void switchDirectory()}
-                                data-testid="ea-directory-switch-confirm">
-                                <Trans>Wechsel bestätigen</Trans>
-                            </button>
-                            <button type="button" className="btn btn-ghost btn-sm" disabled={directorySwitchBusy}
-                                onClick={() => { setDirectorySwitchAsset(null); setDirectoryReason(''); }}>
-                                <Trans>Abbrechen</Trans>
-                            </button>
+                    // AN-02: ein echter modaler Dialog statt eines Formulars
+                    // nach dem Kartenraster — sichtbar, ohne Scrollen, mit
+                    // Fokus auf der Begründung (`autoFocus` respektiert die
+                    // Fokus-Falle) und bewachtem Schließen bei Eingaben.
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                        <div ref={directoryDialogRef}
+                            className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl"
+                            role="dialog" aria-modal="true" aria-labelledby="ea-directory-switch-title"
+                            data-testid="ea-directory-switch-dialog">
+                            <EaDialogHeader
+                                titleId="ea-directory-switch-title"
+                                headingLevel="h3"
+                                titleClassName="font-semibold"
+                                closeDisabled={directorySwitchBusy}
+                                title={<Trans>Verzeichnis wechseln</Trans>}
+                                onClose={() => { void closeDirectorySwitch(); }}
+                            />
+                            <p className="text-sm opacity-70 mt-1" data-testid="ea-directory-switch-explanation">
+                                <Trans>Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit der Höhe der Nutzungseinlage als Beleg und automatischer 31.12.-Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant.</Trans>
+                            </p>
+                            <label className="form-control mt-3">
+                                <span className="label-text"><Trans>Begründung</Trans></span>
+                                <textarea className="textarea textarea-bordered" required minLength={10} maxLength={2000}
+                                    autoFocus
+                                    aria-describedby="ea-directory-switch-reason-hint"
+                                    data-testid="ea-directory-switch-reason"
+                                    value={directoryReason}
+                                    onChange={(event) => setDirectoryReason(event.target.value)} />
+                                <span id="ea-directory-switch-reason-hint" className="text-xs opacity-70 mt-1">
+                                    <Trans>Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig.</Trans>
+                                </span>
+                            </label>
+                            <div className="form-actions mt-3">
+                                <button type="button" className="btn btn-primary btn-sm"
+                                    disabled={directorySwitchBusy || !directoryReasonValid}
+                                    onClick={() => void switchDirectory()}
+                                    data-testid="ea-directory-switch-confirm">
+                                    <Trans>Wechsel bestätigen</Trans>
+                                </button>
+                                <button type="button" className="btn btn-ghost btn-sm" disabled={directorySwitchBusy}
+                                    onClick={() => { void closeDirectorySwitch(); }}>
+                                    <Trans>Abbrechen</Trans>
+                                </button>
+                            </div>
                         </div>
-                    </section>
+                    </div>
                 )}
 
                 {isCreateOpen && (
@@ -1731,13 +2110,24 @@ export default function EaAssetsPanel({
                                 onSwitchScope(target, draft);
                             }
                             : undefined}
-                        onCreated={() => {
+                        onCreated={(intakeError, createdShare) => {
                             setIsCreateOpen(false);
                             onDraftHandled?.();
-                            setMessage(scope === 'nutzungseinlage'
-                                ? t`Das Anlagegut wurde angelegt. Den Beleg der Nutzungseinlage erzeugt das System im Hintergrund automatisch.`
-                                : t`Das Anlagegut wurde angelegt.`);
+                            // #394/M8: ein fehlgeschlagener Intake-Beleg wird
+                            // hier als Fehler gezeigt, nie hinter der
+                            // Erfolgsmeldung zum neuen Gut versteckt.
+                            // #394/M4: bei 0 % entsteht kein Beleg — rein privat.
+                            if (intakeError !== null) {
+                                setErrorMessage(intakeError);
+                            } else if (scope === 'nutzungseinlage' && createdShare === 0) {
+                                setMessage(t`Das Anlagegut wurde angelegt. Rein privat – keine Buchung.`);
+                            } else {
+                                setMessage(scope === 'nutzungseinlage'
+                                    ? t`Das Anlagegut wurde angelegt. Den Beleg der Nutzungseinlage erzeugt das System im Hintergrund automatisch.`
+                                    : t`Das Anlagegut wurde angelegt.`);
+                            }
                             void assets.mutate();
+                            void documents.mutate();
                         }}
                     />
                 )}
@@ -1765,11 +2155,8 @@ export default function EaAssetsPanel({
                             // the dialog value — re-entering the older per-field
                             // value must save again instead of reading as saved.
                             // An unsaved card draft stays visible and honest.
-                            cancelShareTimer(saved.id);
-                            clearQueuedShareSave(saved.id);
-                            delete shareInFlightRef.current[saved.id];
-                            clearShareSaveEntry(saved.id);
-                            shareSavedRef.current[saved.id] = saved.business_share;
+                            // #394/M3: the shared reconciliation helper.
+                            reconcileShareSaveState(saved.id, saved.business_share);
                             setMessage(t`${name} wurde gespeichert.`);
                             void assets.mutate();
                         }}

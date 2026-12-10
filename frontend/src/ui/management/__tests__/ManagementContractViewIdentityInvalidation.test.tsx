@@ -107,7 +107,9 @@ describe('ManagementContractView identity invalidation', () => {
         });
     });
 
-    it('shows the document status and the re-sign deadline for a super-admin', async () => {
+    // VT-10: an already invalidated document cannot be invalidated again —
+    // the UI says so instead of offering a button that must fail.
+    it('shows the document status and the re-sign deadline without a repeat invalidation offer (VT-10)', async () => {
         mocks.contracts = [activeContract([signer('signer-1', 'Anna Müller', true)])];
         mocks.contracts[0].resign_deadline_at = DEADLINE;
 
@@ -116,7 +118,24 @@ describe('ManagementContractView identity invalidation', () => {
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
         expect(screen.getAllByTestId('identity-status')[0]).toHaveTextContent('Für ungültig erklärt');
         expect(screen.getByText(new Date(DEADLINE).toLocaleString('de-DE'))).toBeInTheDocument();
-        expect(screen.getByTestId('identity-invalidate-button')).toBeInTheDocument();
+        expect(screen.getByTestId('identity-invalidate-unavailable')).toHaveTextContent('Bereits für ungültig erklärt');
+        expect(screen.queryByTestId('identity-invalidate-button')).not.toBeInTheDocument();
+    });
+
+    it('explains instead of offering invalidation when no valid document exists (VT-10)', async () => {
+        const noDocument: ContractSigner = {
+            ...signer('signer-3', 'Clara Frisch'),
+            identity_document_valid: false,
+            identity_document_status: 'none',
+        };
+        mocks.contracts = [activeContract([noDocument])];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getByTestId('identity-status')).toHaveTextContent('Kein gültiger Nachweis');
+        expect(screen.getByTestId('identity-invalidate-unavailable')).toHaveTextContent('Kein gültiges Ausweisdokument vorhanden');
+        expect(screen.queryByTestId('identity-invalidate-button')).not.toBeInTheDocument();
     });
 
     it('shows the re-sign deadline only on the invalidated signer row', async () => {

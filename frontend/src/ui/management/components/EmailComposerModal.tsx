@@ -11,13 +11,15 @@ interface EmailComposerModalProps {
     isOpen: boolean;
     onClose: () => void;
     galleryId: string;
+    galleryName?: string;
+    notifiedCount?: number;
     initialSubject?: string;
     initialBody?: string;
     onSent?: () => void;
 }
 
 export default function EmailComposerModal({
-    isOpen, onClose, galleryId, initialSubject, initialBody, onSent,
+    isOpen, onClose, galleryId, galleryName, notifiedCount, initialSubject, initialBody, onSent,
 }: EmailComposerModalProps) {
     const [mailSubject, setMailSubject] = useState(
         initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}',
@@ -26,12 +28,24 @@ export default function EmailComposerModal({
         initialBody ?? '<p>Hallo {user_name},</p><p>Es gibt Neuigkeiten in deiner Galerie <strong>{gallery_name}</strong>.</p><p><a href="{link}">Hier geht es zur Galerie</a></p>',
     );
     const [sendingMail, setSendingMail] = useState(false);
-    const { showToast } = useUI();
+    const { showToast, confirm } = useUI();
 
     if (!isOpen) return null;
 
     const handleSendCustomMail = async () => {
         if (!galleryId || !mailSubject || !mailBody) return;
+        const hasRecipientCount = typeof notifiedCount === 'number' && Number.isFinite(notifiedCount);
+        const confirmMessage = hasRecipientCount && galleryName
+            ? t`An ${notifiedCount} Abonnent:innen der Galerie ‚${galleryName}‘ senden? Betreff: ‚${mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden.`
+            : hasRecipientCount
+                ? t`An ${notifiedCount} Abonnent:innen senden? Betreff: ‚${mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden.`
+                : t`An alle Abonnent:innen dieser Galerie senden? Betreff: ‚${mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden.`;
+        if (!(await confirm({
+            title: t`Nachricht endgültig senden?`,
+            message: confirmMessage,
+            confirmText: t`Endgültig senden`,
+            confirmColor: 'warning',
+        }))) return;
         setSendingMail(true);
         try {
             const data = await apiMutate<SendMailResponse>(

@@ -240,6 +240,8 @@ export default function ManagementGalleryView() {
                     isOpen={isMailModalOpen || mailPrefillActive}
                     onClose={closeMailModal}
                     galleryId={gallery.id}
+                    galleryName={gallery.name}
+                    notifiedCount={notified_count}
                     initialSubject={mailPrefillActive ? draftText(mailPrefill.payload.subject) || undefined : undefined}
                     initialBody={mailPrefillActive ? draftText(mailPrefill.payload.body) || undefined : undefined}
                     onSent={mailPrefillActive ? () => {

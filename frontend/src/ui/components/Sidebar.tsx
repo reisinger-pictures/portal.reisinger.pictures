@@ -180,9 +180,14 @@ export default function Sidebar(props: SidebarProps) {
 
             <div className="mt-auto border-t border-base-300 bg-base-200 shrink-0">
                 <div className="p-3 text-center">
-                    <a href={impressumUrl ?? undefined} target="_blank" rel="noopener noreferrer" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
-                        <span className="iconify mdi--open-in-new"></span> <Trans>Impressum & Datenschutz</Trans>
-                    </a>
+                    <div className="flex flex-col gap-1">
+                        {impressumUrl && (
+                            <a href={impressumUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+                                <span className="iconify mdi--open-in-new"></span> <Trans>Impressum</Trans>
+                            </a>
+                        )}
+                        <Link to="/privacy" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex items-center justify-center gap-1"><Trans>Datenschutz</Trans></Link>
+                    </div>
                     <div className="mt-2 flex flex-col gap-1">
                         <Link to="/widerruf" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity"><Trans>Widerrufsbelehrung</Trans></Link>
                         <Link to="/license-terms" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity"><Trans>AGB & Lizenzbedingungen</Trans></Link>

@@ -311,6 +311,33 @@ class ContractJoinTest extends TestCase
         $response->assertStatus(422);
     }
 
+    public function test_join_without_offered_roles_is_rejected(): void
+    {
+        // VT-01 backend pin: the join check exposes the empty role list and
+        // joining stays impossible (roles are `required|array|min:1` and must
+        // be a subset of `available_roles`), so the public join view shows
+        // its explanatory state instead of a dead submit button.
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'join_token' => 'no-roles-offered',
+            'available_roles' => [],
+            'brand' => Brand::B2B,
+        ]);
+
+        $this->getJson('/api/contracts/join/no-roles-offered')
+            ->assertOk()
+            ->assertJsonPath('available_roles', []);
+
+        $response = $this->postJson('/api/contracts/join/no-roles-offered', [
+            'name' => 'Test',
+            'email' => 'test@test.com',
+            'roles' => [],
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertDatabaseCount('contract_signers', 0);
+    }
+
     public function test_view_contract_content(): void
     {
         $contract = Contract::factory()->create([

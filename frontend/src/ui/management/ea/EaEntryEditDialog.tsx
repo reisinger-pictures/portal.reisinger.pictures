@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
-import { euroTextToCents, isCalendarIsoDate } from '../../../logic/eaInputGuards';
+import { firstServerValidationError, isCalendarIsoDate, localTodayIsoDate } from '../../../logic/eaInputGuards';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useUI } from '../../components/UIContext';
 import {
     deleteEaDocument, eaDocumentPreviewUrl, revalidateEa, updateEaEntry, uploadEaDocument,
@@ -49,11 +50,16 @@ const entryDate = (entry: EaEntry): string => {
     return `${entry.year}-${pad(entry.month)}-${pad(day)}`;
 };
 
-const euroText = (centsValue: number): string => (centsValue / 100).toFixed(2).replace('.', ',');
+// BE-01: Vorbelegung und Parsen laufen über dasselbe deutsche Formatpaar
+// (`formatGermanEuroInput`/`parseGermanEuroCents`) wie Anlegen und Liste —
+// Beträge ab 1.000 € erscheinen mit Tausenderpunkt und bleiben speicherbar.
 
 // Factory called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
-const createEditSchema = () => z.object({
+// #393-HIGH1: eine Buchung ohne gespeicherte Nummer (vor der
+// Abschlussvorbereitung) darf leer bleiben; mit gespeicherter Nummer bleibt
+// die Belegnummer Pflicht.
+const createEditSchema = (entry: EaEntry) => z.object({
     date: z.string().refine(isCalendarIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
     // D-107: die Kategorie ist der Pflicht-Name der Art aus dem Katalog.
     kindType: z.string().trim().min(1, t`Bitte eine Kategorie auswählen`),
@@ -64,11 +70,13 @@ const createEditSchema = () => z.object({
         .max(190, t`Kategorie darf höchstens 190 Zeichen lang sein`),
     description: z.string().trim().min(1, t`Bitte eine Beschreibung angeben`)
         .max(190, t`Beschreibung darf höchstens 190 Zeichen lang sein`),
-    amountEuro: z.string().refine((value) => euroTextToCents(value) !== null,
-        t`Bitte einen gültigen Betrag angeben`),
+    amountEuro: z.string().refine((value) => parseGermanEuroCents(value) !== null,
+        t`Bitte einen gültigen Betrag in Euro angeben, z. B. 1.234,56.`),
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
-    receiptNo: z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
+    receiptNo: entry.receipt_no === null
+        ? z.string().trim().max(64, t`Belegnummer darf höchstens 64 Zeichen lang sein`)
+        : z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
     // #172: optional own reference; 64 characters mirror the server rule.
     ownReceiptNo: z.string().trim().max(64, t`Eigene Belegnummer darf höchstens 64 Zeichen lang sein`),
     paymentMethod: z.string(),
@@ -86,8 +94,14 @@ const catalogName = (e1a: string | null | undefined): string =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Reads the server's German reason from `ApiError.info`, never from raw JSON. */
+/**
+ * Reads the server's German reason from `ApiError.info`, never from raw JSON.
+ * #404: zuerst die Feldmeldung aus `errors.*` (z. B. das Zukunftsdatum),
+ * damit sie unverändert erscheint statt als generische Validierungszeile.
+ */
 const readServerError = (cause: unknown, fallback: string): string => {
+    const fieldError = firstServerValidationError(cause);
+    if (fieldError !== null) return fieldError;
     const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
     if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
     if (isRecord(info) && typeof info.message === 'string' && info.message.length > 0) return info.message;
@@ -101,12 +115,13 @@ const readServerError = (cause: unknown, fallback: string): string => {
  * receipts carry the same number, the newest one is the relevant preview.
  */
 const linkedDocument = (documents: EaDocument[] | undefined, entry: EaEntry): EaDocument | null => {
-    if (documents === undefined || entry.receipt_no === null) return null;
-    const receiptNo = entry.receipt_no.trim();
-    if (receiptNo === '') return null;
+    if (documents === undefined) return null;
+    // #393-HIGH1: auch ohne Nummer findet die Buchung ihren Beleg über die
+    // serverseitige Projektion (`linked_entry_ids`, IA-Pfad `ia-<entryId>.pdf`).
+    const receiptNo = entry.receipt_no?.trim() ?? '';
     const matches = documents
         .filter((document) => document.linked_entry_ids.includes(entry.id)
-            || (document.receipt_no?.trim() === receiptNo && document.month === entry.month))
+            || (receiptNo !== '' && document.receipt_no?.trim() === receiptNo && document.month === entry.month))
         .sort((left, right) => right.id - left.id);
     return matches[0] ?? null;
 };
@@ -118,7 +133,7 @@ const linkedDocument = (documents: EaDocument[] | undefined, entry: EaEntry): Ea
  */
 export default function EaEntryEditDialog({entry, onClose}: Props) {
     const titleId = useId();
-    const {confirm} = useUI();
+    const {confirm, showToast} = useUI();
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     // #233: Die Belegänderung gehört zum selben Speichern wie die Buchung.
@@ -132,7 +147,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const {data: reference} = useEaReference();
     const {data: documentsData} = useEaDocuments(entry.year);
     const currentDocument = linkedDocument(documentsData?.documents, entry);
-    const editSchema = createEditSchema();
+    const editSchema = createEditSchema(entry);
 
     const kinds = entry.direction === 'income'
         ? (reference?.income_kinds ?? [])
@@ -157,7 +172,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
             kindType: entry.kind_type,
             category: entry.category ?? '',
             description: entry.description ?? '',
-            amountEuro: euroText(entry.amount_cents),
+            amountEuro: formatGermanEuroInput(entry.amount_cents),
             businessShare: String(entry.business_share),
             receiptNo: entry.receipt_no ?? '',
             ownReceiptNo: entry.own_receipt_no ?? '',
@@ -239,7 +254,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
 
     const submit = async (values: EditFormValues) => {
         if (isSaving) return;
-        const amountCents = euroTextToCents(values.amountEuro);
+        const amountCents = parseGermanEuroCents(values.amountEuro);
         if (amountCents === null) return;
 
         // #231: removing a receipt deletes a stored file, not just a form value.
@@ -270,7 +285,8 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
             e1a_code: share === 0 ? null : kzFromE1a(kind?.e1a),
             business_share: share,
             amount_cents: amountCents,
-            receipt_no: values.receiptNo,
+            // #393-HIGH1: leer bleibt null, wenn die Buchung keine Nummer trägt.
+            receipt_no: values.receiptNo.trim() === '' ? null : values.receiptNo,
             own_receipt_no: values.ownReceiptNo.trim() === '' ? null : values.ownReceiptNo.trim(),
             payment_method: values.paymentMethod === '' ? null : values.paymentMethod,
             ea_project_id: values.projectId === '' ? null : Number(values.projectId),
@@ -281,48 +297,82 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         setIsSaving(true);
         setSaveError(null);
 
-        // #233: ein Klick speichert Buchung und Belegänderung. Der neue Beleg
-        // wird zuerst geschrieben — mit der Belegnummer und dem Monat aus dem
-        // Formular — damit eine gespeicherte Nummer nie ohne zugehörigen Beleg
-        // zurückbleibt. Danach weicht der alte Beleg, wenn er ersetzt oder
-        // ausdrücklich entfernt wird. Scheitert ein Belegschritt, wird die
-        // Buchung nicht angefasst und der Servergrund angezeigt.
-        let documentStep = false;
+        // BE-04: Reihenfolge Upload → Buchung speichern → alten Beleg löschen.
+        // Der neue Beleg wird mit Belegnummer und Monat aus dem Formular
+        // geschrieben, damit eine gespeicherte Nummer nie ohne zugehörigen
+        // Beleg zurückbleibt. Der alte Beleg wird erst gelöscht, wenn die
+        // Buchung erfolgreich gespeichert ist — scheitert der Save (z. B. 422
+        // im geschlossenen Monat), bleibt das Original erhalten statt still
+        // verloren zu gehen. Ein serverseitig atomarer Austausch (Upload,
+        // Buchungs-Update und Löschen in einer Transaktion) wäre der Ersatz
+        // für diese Reihenfolge; bis dahin gilt: nie löschen vor dem Save.
+        let uploading = false;
+        let uploadedDocumentId: number | null = null;
         try {
             if (receiptFile !== null) {
-                documentStep = true;
+                uploading = true;
                 const month = Number(values.date.slice(5, 7));
-                await uploadEaDocument({
+                const uploaded = await uploadEaDocument({
                     file: receiptFile,
                     year: entry.year,
                     month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : entry.month,
                     receipt_no: values.receiptNo.trim(),
                 });
+                uploadedDocumentId = uploaded.document.id;
+                uploading = false;
             }
-            if (currentDocument !== null && (removeReceipt || receiptFile !== null)) {
-                documentStep = true;
-                await deleteEaDocument(currentDocument.id);
-            }
-            documentStep = false;
             await updateEaEntry(entry.id, payload);
-            // The written entry feeds the journal, the summary and the month
-            // view; a failed refetch must not turn a successful save into an error.
-            await revalidateEa().catch(() => undefined);
-            revokePreviewUrl(receiptPreviewUrl);
-            onClose();
         } catch (cause) {
-            setSaveError(readServerError(
+            const reason = readServerError(
                 cause,
-                documentStep
+                uploading
                     ? t`Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut.`
                     : t`Die Buchung konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und den Betriebsanteil in 5-%-Schritten.`,
-            ));
-        } finally {
+            );
+            // BE-04: der neue Beleg liegt bereits im Dokumentenspeicher, die
+            // Buchung zeigt aber weiter aufs Original — beides ehrlich sagen
+            // statt zu behaupten, der Beleg sei ersetzt worden.
+            setSaveError(
+                uploadedDocumentId !== null
+                    ? t`${reason} Der neue Beleg (Dokument ${uploadedDocumentId}) wurde bereits hochgeladen; die Buchung wurde nicht gespeichert und der bisherige Beleg bleibt erhalten.`
+                    : reason,
+            );
             setIsSaving(false);
+            return;
         }
+
+        // Die Buchung ist gespeichert — erst jetzt darf der alte Beleg weichen.
+        // Schlägt dieses Löschen fehl, ist die Buchung trotzdem gültig: als
+        // Warnung mit beiden Dokument-IDs melden statt den Erfolg zu widerrufen.
+        if (currentDocument !== null && (removeReceipt || receiptFile !== null)) {
+            const oldDocumentId = currentDocument.id;
+            try {
+                await deleteEaDocument(oldDocumentId);
+            } catch {
+                showToast(
+                    'error',
+                    uploadedDocumentId !== null
+                        ? t`Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID ${uploadedDocumentId}. Der bisherige Beleg (Dokument ${oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht.`
+                        : t`Die Buchung wurde gespeichert. Der bisherige Beleg (Dokument ${oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht.`,
+                );
+            }
+        }
+
+        // The written entry feeds the journal, the summary and the month
+        // view; a failed refetch must not turn a successful save into an error.
+        await revalidateEa().catch(() => undefined);
+        setIsSaving(false);
+        revokePreviewUrl(receiptPreviewUrl);
+        onClose();
     };
 
     const directionLabel = entry.direction === 'income' ? t`Einnahme` : t`Ausgabe`;
+    // #404: Obergrenze ist heute — außer die gespeicherte Buchung liegt
+    // (Bestand vor der Regel) danach; dann bleibt ihr Datum als Grenze
+    // stehen, damit sie korrigierbar bleibt.
+    const todayIso = localTodayIsoDate();
+    const storedDate = entryDate(entry);
+    const dateMax = storedDate > todayIso ? storedDate : todayIso;
     // Lingui-Makros brauchen eine einfache Variable, keinen Property-Zugriff.
     const currentDocumentName = currentDocument?.original_name ?? '';
     const selectedReceiptFileName = receiptFile?.name ?? '';
@@ -370,7 +420,8 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 items-start">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Datum</Trans></span>
-                                <input type="date" className="input input-bordered" {...register('date')} required/>
+                                {/* #404: keine Zukunftsdaten; ein künftiges Bestandsdatum bleibt als Obergrenze stehen, damit die Buchung korrigierbar bleibt. */}
+                                <input type="date" className="input input-bordered" max={dateMax} {...register('date')} required/>
                                 {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
                             </label>
                             <div>
@@ -446,7 +497,8 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             </label>
                             <label className="form-control">
                                 <span className="label-text"><Trans>Belegnummer</Trans></span>
-                                <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
+                                <input type="text" className="input input-bordered" {...register('receiptNo')}
+                                    required={entry.receipt_no !== null}/>
                                 {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                             </label>
                             {/* #172: die eigene Nummer steht neben der Belegnummer und

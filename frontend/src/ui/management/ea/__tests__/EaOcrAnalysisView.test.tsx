@@ -42,7 +42,7 @@ describe('EaOcrAnalysisView (#180)', () => {
         expect(segments[1].candidate?.cents).toBe(1000);
     });
 
-    it('markiert passende Beträge grün und abweichende gelb', () => {
+    it('markiert passende Beträge grün und abweichende gelb — plus Unterstreichung und Textalternative (BV-11)', () => {
         const text = 'Gesamt 10,00 und 20,00';
         const first = text.indexOf('10,00');
         const second = text.indexOf('20,00');
@@ -61,8 +61,19 @@ describe('EaOcrAnalysisView (#180)', () => {
         expect(marks).toHaveLength(2);
         expect(marks[0]).toHaveTextContent('10,00');
         expect(marks[0].className).toContain('bg-success/25');
+        expect(marks[0].className).toContain('underline');
+        expect(marks[0].className).toContain('decoration-solid');
+        expect(marks[0].getAttribute('data-ocr-match')).toBe('true');
+        expect(marks[0].querySelector('.sr-only')).toHaveTextContent('(entspricht dem Entwurf)');
         expect(marks[1]).toHaveTextContent('20,00');
         expect(marks[1].className).toContain('bg-warning/25');
+        expect(marks[1].className).toContain('underline');
+        expect(marks[1].className).toContain('decoration-wavy');
+        expect(marks[1].getAttribute('data-ocr-match')).toBe('false');
+        expect(marks[1].querySelector('.sr-only')).toHaveTextContent('(Abweichung zum Entwurf)');
+        // BV-11: no nested scroll box inside the scrolling dialog.
+        expect(screen.getByTestId('ea-ocr-text').className).not.toContain('max-h-48');
+        expect(screen.getByTestId('ea-ocr-text').className).not.toContain('overflow-y-auto');
     });
 
     it('verwirft überlappende Kandidaten statt Zeichen doppelt zu zeigen', () => {

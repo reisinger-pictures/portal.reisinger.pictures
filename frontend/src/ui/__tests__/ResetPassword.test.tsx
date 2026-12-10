@@ -42,6 +42,17 @@ describe('ResetPassword', () => {
 
         renderResetPassword();
         expect(screen.getByText('Ungültiger Link. Token oder E-Mail fehlen.')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Ungültiger Link. Token oder E-Mail fehlen.');
+        // The no-token entry point must not dead-end: it explains the
+        // mailed-link requirement and offers both a tappable way back to the
+        // login and the forgot-password page that mails a new link.
+        expect(screen.getByText(/persönlichen Link aus deiner E-Mail/)).toBeVisible();
+        const backToLogin = screen.getByRole('link', { name: 'Zum Login' });
+        expect(backToLogin).toHaveAttribute('href', '/');
+        expect(backToLogin).toHaveClass('min-h-11');
+        const forgot = screen.getByRole('link', { name: /Neuen Link anfordern/ });
+        expect(forgot).toHaveAttribute('href', '/passwort-vergessen');
+        expect(forgot).toHaveClass('min-h-11');
     });
 
     it('renders password reset form with email address', () => {

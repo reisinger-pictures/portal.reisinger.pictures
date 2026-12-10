@@ -9,6 +9,7 @@ use App\Ea\Reference\ReferenceTables;
 use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaWarehouseEntry;
+use App\Rules\NotFutureDate;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -62,7 +63,13 @@ class EaWarehouseController extends Controller
         $data = $request->validate([
             'year' => $this->yearRule(),
             'month' => 'required|integer|min:1|max:12',
-            'day' => 'required|integer|min:1|max:31',
+            // #404: ein Wareneingang wird mit seinem tatsächlichen Zugang gebucht.
+            'day' => [
+                'required', 'integer', 'min:1', 'max:31',
+                NotFutureDate::splitRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                ),
+            ],
             'description' => 'required|string|max:190',
             'supplier' => 'required|string|max:190',
             'amount_cents' => 'required|integer|min:0',

@@ -89,7 +89,7 @@ describe('ContractSignView identity document gate', () => {
 
         expect(await screen.findByText('Anna Test')).toBeInTheDocument();
         expect(screen.queryByTestId('identity-upload')).not.toBeInTheDocument();
-        expect(screen.queryByText('Für diesen Vertrag ist ein Ausweisdokument erforderlich.')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('contract-identity-required-explainer')).not.toBeInTheDocument();
         await user.click(screen.getByRole('checkbox'));
         const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
         expect(signButton).toBeEnabled();
@@ -97,7 +97,7 @@ describe('ContractSignView identity document gate', () => {
         await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
     });
 
-    it('blocks signing until the document is verified and shows the OCR warning', async () => {
+    it('blocks signing until the document is verified and explains the identity requirement (VT-02)', async () => {
         const user = userEvent.setup();
         mockFlag(true);
         vi.mocked(uploadIdentityDocument).mockResolvedValueOnce({document: verifiedDocument});
@@ -105,8 +105,19 @@ describe('ContractSignView identity document gate', () => {
 
         renderWithProviders(<ContractSignView />);
 
-        expect(await screen.findByText('Für diesen Vertrag ist ein Ausweisdokument erforderlich.')).toBeInTheDocument();
-        expect(screen.getByText('OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen.')).toBeInTheDocument();
+        const explainer = await screen.findByTestId('contract-identity-required-explainer');
+        expect(explainer).toHaveAttribute('role', 'status');
+        expect(explainer).toHaveTextContent('musst du dich mit einem gültigen Ausweisdokument ausweisen und mindestens 18 Jahre alt sein');
+        expect(explainer).toHaveTextContent('Name auf dem Ausweis mit deinem Namen als Unterzeichner übereinstimmt');
+        expect(explainer).toHaveTextContent('ersetzt keine manuelle Kontrolle durch das Studio');
+        expect(explainer).toHaveTextContent('Ein abgelehntes Dokument wird nicht gespeichert.');
+        expect(explainer).toHaveTextContent('verschlüsselt und privat gespeichert');
+        expect(explainer).toHaveTextContent('nur von berechtigten Studio-Mitarbeitenden eingesehen werden');
+        expect(explainer).toHaveTextContent('Ohne geprüften Ausweis kannst du nicht unterschreiben');
+        expect(explainer).toHaveTextContent('24 Stunden gültig');
+        expect(explainer).toHaveTextContent('Wenn die Prüfung fehlschlägt, korrigiere das Foto');
+        expect(screen.getByText('Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio.')).toBeInTheDocument();
+        expect(screen.queryByText(/OCR ist keine rechtsbindliche Altersprüfung/)).not.toBeInTheDocument();
         expect(screen.getByTestId('identity-upload')).toBeInTheDocument();
         await user.click(screen.getByRole('checkbox'));
         const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
@@ -246,7 +257,7 @@ describe('ContractSignView identity document gate', () => {
         expect(screen.queryByTestId('resign-deadline-hint')).not.toBeInTheDocument();
     });
 
-    it('rejects an oversized file in the browser before calling the API', async () => {
+    it('rejects an oversized file on selection, before preview and any API call (VT-14)', async () => {
         const user = userEvent.setup();
         mockFlag(true);
         const largeFile = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'ausweis.png', {type: 'image/png'});
@@ -255,9 +266,15 @@ describe('ContractSignView identity document gate', () => {
 
         expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
         await user.upload(screen.getByLabelText(/Ausweisdokument/), largeFile);
-        await user.click(screen.getByRole('button', {name: 'Ausweis prüfen'}));
 
+        // Feedback appears on selection — no click on "Ausweis prüfen" needed —
+        // and the check button stays disabled so no upload can be started.
         expect(await screen.findByTestId('identity-rejection')).toHaveTextContent('Die Ausweisdatei darf höchstens 10 MB groß sein.');
+        expect(screen.getByRole('button', {name: 'Ausweis prüfen'})).toBeDisabled();
+        expect(screen.queryByTestId('identity-file-ready')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('contract-identity-preview')).not.toBeInTheDocument();
+        // The choice stays visible so it can be corrected/replaced.
+        expect(screen.getByText('ausweis.png')).toBeInTheDocument();
         expect(uploadIdentityDocument).not.toHaveBeenCalled();
     });
 });

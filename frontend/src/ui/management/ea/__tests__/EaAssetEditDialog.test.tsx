@@ -214,20 +214,55 @@ describe('EaAssetEditDialog (#84)', () => {
         await user.type(within(dialog).getByLabelText('Bezeichnung'), 'Canon 16mm korrigiert');
         const share = within(dialog).getByLabelText('Betriebsanteil (%)');
         await user.clear(share);
-        await user.type(share, '30');
+        await user.type(share, '80');
 
-        expect(within(dialog).getByTestId('ea-edit-scope-hint')).toHaveTextContent(/Nutzungseinlagen/);
+        expect(within(dialog).queryByTestId('ea-edit-scope-hint')).not.toBeInTheDocument();
         await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
             name: 'Canon 16mm korrigiert',
-            business_share: 30,
-            is_nutzungseinlage: true,
+            business_share: 80,
+            is_nutzungseinlage: false,
             purchase_date: '2022-03-09',
             method: 'linear',
             degressive_rate: null,
         })));
         expect(onSaved).toHaveBeenCalledWith(asset());
+    });
+
+    // #394/H3: a cross-band share is rejected in-dialog before any submit —
+    // the hint names the truthful path (50 % first, then directory switch).
+    it('lehnt einen Anteil außerhalb des Verzeichnis-Bands im Dialog ab (#394/H3)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        expect(share).toHaveAttribute('min', '50');
+        expect(share).toHaveAttribute('max', '100');
+        await user.clear(share);
+        await user.type(share, '30');
+
+        const hint = within(dialog).getByTestId('ea-edit-scope-hint');
+        expect(hint).toHaveTextContent(/zuerst auf 50 %/);
+        expect(hint).toHaveTextContent(/dann das Verzeichnis/);
+        expect(hint).not.toHaveTextContent(/wechselt das Gut in das/);
+        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    // #394/M1: a group member's share field is disabled with the card hint.
+    it('deaktiviert den Anteil für Gruppenmitglieder mit Gruppenhinweis (#394/M1)', () => {
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({ea_asset_group_id: 5, effective_business_share: 30, scope: 'nutzungseinlage', business_share: 100})}
+            onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        // the hint sits inside the label, so query the field by its value.
+        expect(within(dialog).getByDisplayValue('100')).toBeDisabled();
+        expect(within(dialog).getByDisplayValue('100')).toHaveAttribute('id', 'ea-asset-edit-share');
+        expect(within(dialog).getByTestId('ea-edit-group-share-hint'))
+            .toHaveTextContent('Anteil folgt der Anlagegruppe');
     });
 
     it('zeigt „degressiv" ohne Satz und behält die Methode beim Speichern (#84, DEG-013)', async () => {
@@ -451,25 +486,23 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled();
     });
 
-    // #157/#293: die Ecke und die Fußzeile boten zwei gleichwertig beschriftete
-    // Verwerfen-Aktionen mit demselben `onClose`. Jetzt trägt die Kopfzeile das
-    // sichtbar beschriftete Schließen-Icon, die Fußzeile „Abbrechen".
-    it('bietet genau eine beschriftete Schließen-Aktion oben rechts (#157, #293)', async () => {
+    // #157/#293 + #394/M9: genau eine Schließen-Aktion (Kopfzeile wie im
+    // Erstellen-Dialog) — die Fußzeile „Abbrechen" duplizierte sie nur.
+    it('bietet genau eine beschriftete Schließen-Aktion oben rechts (#157, #293, #394/M9)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={onClose} onSaved={vi.fn()}/>);
 
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
         const close = within(dialog).getByRole('button', {name: 'Schließen'});
-        expect(within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/})).toHaveLength(2);
+        expect(within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/})).toHaveLength(1);
+        expect(within(dialog).queryByRole('button', {name: 'Abbrechen'})).not.toBeInTheDocument();
         expect(close).toHaveClass('shrink-0');
         expect(within(close).getByText('Schließen')).toBeVisible();
         expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 
-        await user.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
+        await user.click(close);
         expect(onClose).toHaveBeenCalledTimes(1);
-        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
-        expect(onClose).toHaveBeenCalledTimes(2);
     });
 
     // D-128 (#151): Grund und Boden hat keine Nutzungsdauer, keine Kategorie

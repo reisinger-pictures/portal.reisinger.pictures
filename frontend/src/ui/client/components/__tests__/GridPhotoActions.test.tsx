@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderWithProviders } from '../../../../test-setup';
+import type { Photo } from '../../../../logic/useGallery';
+import GridPhotoActions from '../GridPhotoActions';
+
+const photo: Photo = {
+    id: 'p1',
+    gallery_id: 'g1',
+    filename: 'sommerfest.jpg',
+    lr_uuid: 'uuid-p1',
+    width: 100,
+    height: 100,
+    url: '/full1.jpg',
+    thumb_url: '/thumb1.jpg',
+    rating: 3,
+    comment: '',
+    title: 'Sommerfest am See',
+};
+
+describe('GridPhotoActions (FS-04)', () => {
+    it('names the star group after the photo and every star by value', () => {
+        renderWithProviders(<GridPhotoActions photo={photo} ratePhoto={vi.fn()} />);
+
+        expect(screen.getByRole('radiogroup', { name: 'Bewertung für Sommerfest am See' })).toBeInTheDocument();
+        expect(screen.getByRole('radio', { name: 'Nicht bewerten' })).toBeInTheDocument();
+        expect(screen.getByRole('radio', { name: '1 Stern' })).toBeInTheDocument();
+        expect(screen.getByRole('radio', { name: '3 Sterne' })).toBeInTheDocument();
+        expect(screen.getByRole('radio', { name: '5 Sterne' })).toBeInTheDocument();
+        expect(screen.getByRole('radio', { name: '3 Sterne' })).toBeChecked();
+    });
+
+    it('labels the comment field for this photo and saves it on blur', async () => {
+        const user = userEvent.setup();
+        const ratePhoto = vi.fn();
+        renderWithProviders(<GridPhotoActions photo={photo} ratePhoto={ratePhoto} />);
+
+        const comment = screen.getByLabelText('Kommentar für Sommerfest am See');
+        await user.type(comment, 'Mein Kommentar');
+        await user.tab();
+
+        expect(ratePhoto).toHaveBeenCalledWith('p1', 3, 'Mein Kommentar');
+    });
+
+    it('rates via the labelled star control', async () => {
+        const user = userEvent.setup();
+        const ratePhoto = vi.fn();
+        renderWithProviders(<GridPhotoActions photo={photo} ratePhoto={ratePhoto} />);
+
+        await user.click(screen.getByRole('radio', { name: '5 Sterne' }));
+
+        expect(ratePhoto).toHaveBeenCalledWith('p1', 5, '');
+    });
+});

@@ -17,6 +17,8 @@ export interface BrandConfig {
     theme: string;
     portal_name: string;
     impressum_url: string | null;
+    /** Öffentlicher Kontaktweg (Impressum/Widerruf), null wenn nicht konfiguriert. */
+    from_address?: string | null;
     logo_path: string | null;
     features: BrandFeatures;
     primary_color: string;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
@@ -7,9 +7,12 @@ import { z } from 'zod';
 import {
     createEaSignature,
     EUR_MONTHS,
+    prepareEaClosing,
     type EaDocument,
 } from '../../../logic/useEa';
+import {monthPdfFailure} from '../../../logic/eaMonthlySignatureUpload';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
 import EaDialogHeader from './EaDialogHeader';
 
@@ -93,7 +96,8 @@ const readCompletenessFailure = (cause: unknown): CompletenessFailure | null => 
 
     const {message, count, missing_receipts: missingReceipts} = info;
     if (typeof message !== 'string' || message.trim() === '') return null;
-    if (typeof count !== 'number' && !Array.isArray(missingReceipts)) return null;
+    // #392-F3: auch das AfA-Gate (ohne fehlende Belege) zeigt seine Meldung.
+    if (typeof count !== 'number' && !Array.isArray(missingReceipts) && info.pending_afa !== true) return null;
 
     const missing = Array.isArray(missingReceipts)
         ? missingReceipts
@@ -131,12 +135,23 @@ export default function EaSignatureDialog({
     const [isSaving, setIsSaving] = useState(false);
     const [failure, setFailure] = useState<CompletenessFailure | null>(null);
     const [genericError, setGenericError] = useState<string | null>(null);
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
-    const {register, handleSubmit, control, formState: {errors, touchedFields, isSubmitted, isValid}} = useForm<FormValues>({
+    const titleId = useId();
+    const providerErrorId = `${titleId}-provider-error`;
+    const noteErrorId = `${titleId}-note-error`;
+    const {register, handleSubmit, control, formState: {errors, isDirty, touchedFields, isSubmitted, isValid}} = useForm<FormValues>({
         resolver: zodResolver(schema),
         defaultValues: {provider: '', documentId: '', note: ''},
         mode: 'onTouched',
     });
+    // MS-04/MS-11: Escape, ✕ und „Abbrechen" schließen weder während der
+    // Speicherung noch ohne Rückfrage bei getippter Eingabe; nach erfolgreicher
+    // Speicherung ruft `submit` `onClose` direkt.
+    const requestClose = useGuardedClose(onClose, isDirty);
+    const guardedClose = () => {
+        if (isSaving) return;
+        requestClose();
+    };
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: guardedClose});
     // #99: Fehler erst nach Berühren/Verlassen oder einem Submit-Versuch.
     const showError = (field: keyof FormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
@@ -163,6 +178,20 @@ export default function EaSignatureDialog({
         setGenericError(null);
 
         try {
+            // #392-F3: die Abschlussvorbereitung läuft vor der Signatur —
+            // sonst sperrt ein signierter Dezember die AfA für immer.
+            // Schlägt sie fehl (409), wird nicht signiert und der deutsche
+            // Servergrund erscheint hier.
+            try {
+                await prepareEaClosing(year, month);
+            } catch (cause) {
+                setGenericError(monthPdfFailure(
+                    cause,
+                    t`Die Abschlussvorbereitung konnte vor der Signatur nicht abgeschlossen werden. Die Signatur wurde nicht erfasst.`,
+                ).message);
+                return;
+            }
+
             const result = await createEaSignature({
                 year,
                 month,
@@ -188,26 +217,30 @@ export default function EaSignatureDialog({
     return (
         <div className="modal modal-open" role="presentation">
             <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
-                 aria-label={t`Signatur erfassen`} ref={dialogRef}
+                 aria-labelledby={titleId} ref={dialogRef}
                  data-testid="ea-signature-dialog">
                 <EaDialogHeader
                     title={<Trans>Signatur für {monthLabel} {year} erfassen</Trans>}
+                    titleId={titleId}
                     titleClassName="card-title text-primary"
                     intro={<Trans>Mit dem Bestätigen halten Sie die bereits erfolgte externe Signatur dieses Monats fest. Das Portal erzeugt keine Signatur, sondern dokumentiert die vorhandene.</Trans>}
-                    onClose={onClose}
+                    onClose={guardedClose}
+                    closeDisabled={isSaving}
                 />
 
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <label className="form-control">
                             <span className="label-text"><Trans>Anbieter</Trans></span>
-                            <select className="select select-bordered" {...register('provider')} required>
+                            <select className="select select-bordered" {...register('provider')} required
+                                    aria-invalid={showError('provider') && errors.provider ? true : undefined}
+                                    aria-describedby={showError('provider') && errors.provider ? providerErrorId : undefined}>
                                 <option value=""><Trans>Bitte wählen</Trans></option>
                                 <option value="signaturdienst"><Trans>Signaturdienst</Trans></option>
                                 <option value="test-signaturdienst"><Trans>Test-Signaturdienst</Trans></option>
                             </select>
                             {showError('provider') && errors.provider && (
-                                <span className="text-error-strong text-xs mt-1">{errors.provider.message}</span>
+                                <span className="text-error-strong text-xs mt-1" id={providerErrorId}>{errors.provider.message}</span>
                             )}
                         </label>
                         <label className="form-control">
@@ -225,9 +258,11 @@ export default function EaSignatureDialog({
                         <label className="form-control md:col-span-2">
                             <span className="label-text"><Trans>Notiz</Trans></span>
                             <input type="text" className="input input-bordered" maxLength={2000}
+                                   aria-invalid={showError('note') && errors.note ? true : undefined}
+                                   aria-describedby={showError('note') && errors.note ? noteErrorId : undefined}
                                    {...register('note')}/>
                             {showError('note') && errors.note && (
-                                <span className="text-error-strong text-xs mt-1">{errors.note.message}</span>
+                                <span className="text-error-strong text-xs mt-1" id={noteErrorId}>{errors.note.message}</span>
                             )}
                         </label>
                     </div>
@@ -283,7 +318,7 @@ export default function EaSignatureDialog({
                     )}
 
                     <div className="form-actions mt-6">
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isSaving}>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={guardedClose} disabled={isSaving}>
                             <Trans>Abbrechen</Trans>
                         </button>
                         <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving}

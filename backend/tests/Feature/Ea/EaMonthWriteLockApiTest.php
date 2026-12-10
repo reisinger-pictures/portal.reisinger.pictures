@@ -386,7 +386,10 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         $this->assertSame('ea_asset', $audit->payload['subject_type']);
     }
 
-    public function test_afa_booking_in_a_closed_december_is_allowed_and_marks_december_dirty(): void
+    /** #396: für Betriebsgüter gibt es keine manuelle AfA-Buchung mehr — auch
+     *  nicht (und gerade nicht) mit Wirkung in einen geschlossenen Dezember.
+     *  Die 422 schreibt nichts und markiert den Monat nicht als dirty. */
+    public function test_a_manual_business_afa_booking_is_rejected_and_does_not_dirty_a_closed_december(): void
     {
         $token = $this->tokenFor();
         $year = (int) now()->format('Y');
@@ -402,13 +405,17 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
 
         $this->closeMonth($token, $year, 12);
 
-        // Die AfA landet am 31.12. und darf nicht mehr übersprungen werden.
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/assets/'.$assetId.'/book-depreciation', ['year' => $year])
-            ->assertCreated();
+        $rejected = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/'.$assetId.'/book-depreciation', ['year' => $year]);
+        $rejected->assertUnprocessable();
+        $this->assertStringContainsString('Abschlussvorbereitung', (string) $rejected->json('error'));
 
-        $this->assertDirtied($year, 12);
-        $this->assertSame(1, EaEntry::forCurrentBrand()->where('month', 12)->count());
+        $this->assertSame(0, EaEntry::forCurrentBrand()->where('month', 12)->count());
+        $this->assertSame('closed', (string) $this->monthReport($year, 12)->status);
+        $this->assertSame(
+            0,
+            EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count(),
+        );
     }
 
     public function test_document_positions_in_a_closed_month_are_allowed_and_dirty_the_month(): void
@@ -501,14 +508,18 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
 
         $this->closeMonth($token, 2026, 5);
 
+        // #404: Zahlungsdatum am eingefrorenen „heute“ (nicht danach).
         $this->withHeaders($this->bearer($token))
-            ->putJson('/api/management/ea/invoice-preparations/'.$preparationId.'/mark-paid', ['paid_date' => '2026-05-20'])
+            ->putJson('/api/management/ea/invoice-preparations/'.$preparationId.'/mark-paid', ['paid_date' => '2026-05-10'])
             ->assertOk();
 
         $this->assertDirtied(2026, 5);
         $this->assertDatabaseCount('ea_entries', 1);
 
-        // Eine zweite Zahlung im offenen Juni bleibt möglich.
+        // Eine zweite Zahlung im offenen Juni bleibt möglich. #404: erst nach
+        // einem „heute“ im Juni sind die Juni-Daten buchbar (Token neu).
+        $this->travelTo('2026-06-10 09:00:00');
+        $token = $this->tokenFor();
         $junePreparationId = $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/invoice-preparations', [
                 'invoice_number' => 'P-2026-0094-0002',

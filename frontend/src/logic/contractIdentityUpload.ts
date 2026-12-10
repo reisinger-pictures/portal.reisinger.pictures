@@ -32,12 +32,12 @@ export function identityRejectionMessage(reason: string | undefined, fallback: s
     switch (reason) {
         case 'mime':
         case 'too_large':
-            return t`Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist.`;
+            return t`Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist. Bei einem Foto hilft oft eine kleinere Bilddatei oder ein PDF.`;
         case 'raster':
         case 'environment':
-            return t`Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut.`;
+            return t`Das Dokument konnte nicht gelesen werden. Bitte fotografieren Sie es näher, schärfer und ohne Blendung oder laden Sie ein PDF hoch.`;
         case 'no_text':
-            return t`Im Dokument wurde kein lesbarer Text gefunden.`;
+            return t`Im Dokument wurde kein lesbarer Text gefunden. Bitte fotografieren Sie den Ausweis vollständig, gerade und ohne Schatten oder Blendung und versuchen Sie es erneut.`;
         case 'name_mismatch':
             return t`Der Name auf dem Ausweis entspricht nicht dem Unterzeichner.`;
         case 'birthdate_invalid':

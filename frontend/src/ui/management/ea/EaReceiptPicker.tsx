@@ -2,15 +2,11 @@ import {useState, type ReactNode} from 'react';
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import DocumentDropZone from '../components/DocumentDropZone';
-import {
-    EA_DOCUMENT_MAX_BYTES, isEaDocumentTooLarge,
-} from '../../../logic/useEaDocumentIntake';
-import {documentTooLargeMessage} from '../../../logic/useDocumentDrop';
+import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES} from '../../../logic/eaUpload';
+import {selectedFileRejection} from '../../../logic/useDocumentDrop';
 
-/** The picker, the drop zone and the preview accept the same three file types. */
-const EA_RECEIPT_ACCEPT = [
-    'application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg',
-] as const;
+/** The picker, the drop zone and the preview accept the same three file types (#399/R3). */
+const EA_RECEIPT_ACCEPT = EA_DOCUMENT_ACCEPT;
 
 interface Props {
     file: File | null;
@@ -39,10 +35,18 @@ export default function EaReceiptPicker({
     const [sizeError, setSizeError] = useState<string | null>(null);
     const fileName = file?.name ?? '';
     const select = (file: File | null) => {
-        // #298: der native Picker darf die 10-MiB-Grenze des Drops nicht umgehen.
-        if (file !== null && isEaDocumentTooLarge(file)) {
-            setSizeError(documentTooLargeMessage(EA_DOCUMENT_MAX_BYTES));
-            return;
+        // #298/#399-R7: der native Picker darf weder die Accept-Liste noch die
+        // 10-MiB-Grenze des Drops umgehen — dieselbe deutsche Meldung inline.
+        if (file !== null) {
+            const rejection = selectedFileRejection(file, {
+                accept: EA_DOCUMENT_ACCEPT,
+                maxBytes: EA_DOCUMENT_MAX_BYTES,
+                rejectMessage: t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`,
+            });
+            if (rejection !== null) {
+                setSizeError(rejection);
+                return;
+            }
         }
         setSizeError(null);
         onSelect(file);
@@ -54,7 +58,7 @@ export default function EaReceiptPicker({
                 <input
                     id={inputId}
                     type="file"
-                    accept=".pdf,image/png,image/jpeg"
+                    accept={EA_DOCUMENT_ACCEPT.join(',')}
                     className="peer sr-only"
                     onChange={(event) => select(event.target.files?.[0] ?? null)}
                 />

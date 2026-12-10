@@ -47,6 +47,23 @@ export function useAuth() {
         await globalMutate(() => true, undefined, {revalidate: true});
     };
 
+    const forgotPassword = async (email: string): Promise<string> => {
+        const response = await fetch('/api/auth/forgot-password', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', ...csrfHeaders()},
+            credentials: 'include',
+            body: JSON.stringify({email})
+        });
+        if (!response.ok) {
+            const data = await readAuthMessage(response);
+            throw new Error(data.message || data.error || t`Passwort-Reset konnte nicht angefordert werden.`);
+        }
+        const data = await readAuthMessage(response);
+        // The backend answers every well-formed address with this same generic
+        // text, whether or not an account exists for it.
+        return data.message || t`Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt.`;
+    };
+
     const register = async (name: string, email: string): Promise<string> => {
         const response = await fetch('/api/auth/register', {
             method: 'POST',
@@ -98,5 +115,9 @@ export function useAuth() {
         await globalMutate(() => true, undefined, {revalidate: false});
     };
 
-    return {user, isLoading, isError: error, login, register, logout, mutate};
+    // `forgotPassword` is typed optional so the many pre-existing `useAuth`
+    // test doubles that never render the forgot-password page stay valid;
+    // the real hook always returns it (its page guards against absence).
+    const auth = {user, isLoading, isError: error, login, register, logout, mutate};
+    return {...auth, forgotPassword} as typeof auth & {forgotPassword?: typeof forgotPassword};
 }

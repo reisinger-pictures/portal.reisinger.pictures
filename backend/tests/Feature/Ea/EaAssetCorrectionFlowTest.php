@@ -267,9 +267,11 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'business_share' => 100,
         ]);
 
+        // #396: das gebuchte Jahr entsteht über die Abschlussvorbereitung.
         $this->withHeaders($this->bearer($this->token))
-            ->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => 2026])
-            ->assertCreated();
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
 
         $booked = EaAssetYear::forCurrentBrand()
             ->where('ea_asset_id', $asset->id)
@@ -327,9 +329,11 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'business_share' => 70,
         ]);
 
+        // #396: das gebuchte Jahr entsteht über die Abschlussvorbereitung.
         $this->withHeaders($this->bearer($this->token))
-            ->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => 2026])
-            ->assertCreated();
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
 
         $booked = EaAssetYear::forCurrentBrand()
             ->where('ea_asset_id', $asset->id)
@@ -366,9 +370,10 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $this->assertSame('business', $payload['scope']);
         $this->assertSame(2026, (int) $payload['change_year']);
         $this->assertSame(5, (int) $payload['change_month']);
-        // #384/Vertrag §7: das Audit trägt bis zur Abschlussvorbereitung
-        // keine Nummer — das Gut wurde ohne `ANG-`Nummer angelegt.
-        $this->assertNull($payload['receipt_no']);
+        // #384/Vertrag §7 + #396: das Audit trägt erst nach der
+        // Abschlussvorbereitung eine Nummer. Sie lief oben (sie bucht das
+        // Jahr) und hat dem Gut `ANG-2026-0001` gegeben — das Audit führt sie.
+        $this->assertSame('ANG-2026-0001', $payload['receipt_no']);
         $this->assertIsInt($payload['amount_delta_cents']);
         $this->assertStringContainsString('70 % auf 80 %', (string) $payload['description']);
         $this->assertContains(['year' => 2027, 'month' => 1], $payload['affected_months']);
@@ -560,9 +565,11 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'business_share' => 100,
         ]);
 
+        // #396: das gebuchte Jahr entsteht über die Abschlussvorbereitung.
         $this->withHeaders($this->bearer($this->token))
-            ->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => 2026])
-            ->assertCreated();
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
 
         $yearCount = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->count();
         $entryCount = EaEntry::forCurrentBrand()->count();
@@ -595,9 +602,11 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'business_share' => 100,
         ]);
 
+        // #396: das gebuchte Jahr entsteht über die Abschlussvorbereitung.
         $this->withHeaders($this->bearer($this->token))
-            ->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => 2026])
-            ->assertCreated();
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
 
         $year = EaAssetYear::forCurrentBrand()
             ->where('ea_asset_id', $asset->id)

@@ -771,7 +771,7 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         expect(within(entrySection('expense')).queryAllByRole('button', {name: 'Korrektur'})).toHaveLength(0);
     });
 
-    it('lehnt eine über 10 MiB große Datei am Picker ohne Request ab (#298)', async () => {
+    it('reicht eine über 10 MiB große Datei an den Intake-Hook weiter (#399/R4: eine Prüfung dort)', async () => {
         const user = userEvent.setup();
         const onIntakeFile = vi.fn();
         vi.mocked(uiValue.showToast).mockClear();
@@ -794,10 +794,10 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         );
         await user.upload(screen.getByLabelText('Datei auswählen'), tooLarge);
 
-        expect(onIntakeFile).not.toHaveBeenCalled();
-        expect(uiValue.showToast).toHaveBeenCalledWith(
-            'error', 'Die Datei ist zu groß. Maximal 10 MB erlaubt.',
-        );
+        // #399/R4: das Panel prüft nicht mehr selbst; `useEaDocumentIntake`
+        // weist die Datei mit derselben deutschen Meldung ohne Request ab
+        // (Pin in useEaDocumentIntake.test.ts).
+        expect(onIntakeFile).toHaveBeenCalledWith(tooLarge);
     });
 
     it('zeigt jeden Abschnitt auch ohne Buchungen mit Summe Null', () => {

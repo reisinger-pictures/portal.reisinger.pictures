@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { formatEuro, formatPercent } from '../../../logic/formatCurrency';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { sortGerman } from '../../../logic/sortGerman';
 import {
     calculateEaIncomeTax,
@@ -31,12 +32,14 @@ interface MoneyInput {
     invalid: boolean;
 }
 
-/** Empty stays empty (null); a non-numeric or negative amount is an inline error. */
+/** Empty stays empty (null); a non-numeric or negative amount is an inline error.
+ *  AW-02: German euro text via the shared parser (thousands points, comma
+ *  decimal, digit-assembled cents) — `1.234,56` is 123456 cents, not NaN. */
 function parseMoneyInput(raw: string): MoneyInput {
     if (raw.trim() === '') return {cents: null, invalid: false};
-    const amount = Number(raw.replace(',', '.'));
-    if (!Number.isFinite(amount) || amount < 0) return {cents: null, invalid: true};
-    return {cents: Math.round(amount * 100), invalid: false};
+    const cents = parseGermanEuroCents(raw);
+    if (cents === null || cents < 0) return {cents: null, invalid: true};
+    return {cents, invalid: false};
 }
 
 /** Known KZ codes get a descriptive German label; unknown codes stay readable. */
@@ -84,7 +87,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const help = useEaHelpTexts();
     const [ergonomicsEuro, setErgonomicsEuro] = useState('');
     const [workplaceEuro, setWorkplaceEuro] = useState('');
-    const [profitEuro, setProfitEuro] = useState(defaultProfitCents === 0 ? '' : String(defaultProfitCents / 100));
+    const [profitEuro, setProfitEuro] = useState(defaultProfitCents === 0 ? '' : formatGermanEuroInput(defaultProfitCents));
     const [mode, setMode] = useState<EaIncomeTaxMode>('total');
     const [result, setResult] = useState<EaIncomeTaxResult | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -140,6 +143,13 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
         : workplace.cents !== null && (workplace.cents < 2500 || workplace.cents > 120000)
             ? t`Für E40 sind 25 € bis 1.200 € erlaubt.`
             : null;
+    // AW-11: every money field shows its own inline error, not only a dead button.
+    const employmentError = employmentIncome.invalid ? invalidAmount : null;
+    const wageTaxError = wageTax.invalid ? invalidAmount : null;
+    const prepaymentError = prepayment.invalid ? invalidAmount : null;
+    const officeError = office.invalid ? invalidAmount : null;
+    const businessForecastError = businessForecast.invalid ? invalidAmount : null;
+    const rentalForecastError = rentalForecast.invalid ? invalidAmount : null;
     const otherInvalid = [
         office, employmentIncome, wageTax, prepayment, businessForecast, rentalForecast,
     ].some((input) => input.invalid);
@@ -150,6 +160,15 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const markStale = () => {
         setIsStale(true);
         setError(null);
+    };
+
+    /** AW-02: format a valid entry back to canonical German euro text on blur. */
+    const formatOnBlur = (raw: string, setValue: (value: string) => void) => () => {
+        const parsed = parseMoneyInput(raw);
+        if (!parsed.invalid && parsed.cents !== null) {
+            setValue(formatGermanEuroInput(parsed.cents));
+            markStale();
+        }
     };
 
     const submit = async () => {
@@ -228,6 +247,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             className="input input-bordered"
                             value={profitEuro}
                             onChange={(event) => { setProfitEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(profitEuro, setProfitEuro)}
                             required
                         />
                         {profitError !== null && (
@@ -261,10 +281,16 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={employmentLabel}
+                            aria-invalid={employmentError !== null}
+                            aria-describedby={employmentError !== null ? 'ea-income-tax-employment-error' : undefined}
                             className="input input-bordered"
                             value={employmentIncomeEuro}
                             onChange={(event) => { setEmploymentIncomeEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(employmentIncomeEuro, setEmploymentIncomeEuro)}
                         />
+                        {employmentError !== null && (
+                            <span id="ea-income-tax-employment-error" className="text-sm text-error-strong" role="alert">{employmentError}</span>
+                        )}
                     </label>
                     <label className="form-control">
                         <span className="label-text">{wageTaxLabel}</span>
@@ -272,10 +298,16 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={wageTaxLabel}
+                            aria-invalid={wageTaxError !== null}
+                            aria-describedby={wageTaxError !== null ? 'ea-income-tax-wage-tax-error' : undefined}
                             className="input input-bordered"
                             value={wageTaxEuro}
                             onChange={(event) => { setWageTaxEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(wageTaxEuro, setWageTaxEuro)}
                         />
+                        {wageTaxError !== null && (
+                            <span id="ea-income-tax-wage-tax-error" className="text-sm text-error-strong" role="alert">{wageTaxError}</span>
+                        )}
                     </label>
                     <label className="form-control">
                         <span className="label-text">{prepaymentLabel}</span>
@@ -283,10 +315,16 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={prepaymentLabel}
+                            aria-invalid={prepaymentError !== null}
+                            aria-describedby={prepaymentError !== null ? 'ea-income-tax-prepayment-error' : undefined}
                             className="input input-bordered"
                             value={prepaymentEuro}
                             onChange={(event) => { setPrepaymentEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(prepaymentEuro, setPrepaymentEuro)}
                         />
+                        {prepaymentError !== null && (
+                            <span id="ea-income-tax-prepayment-error" className="text-sm text-error-strong" role="alert">{prepaymentError}</span>
+                        )}
                     </label>
                 </div>
             </fieldset>
@@ -307,11 +345,14 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={t`Ergonomisches Mobiliar (E39)`}
+                            aria-invalid={ergonomicsError !== null}
+                            aria-describedby={ergonomicsError !== null ? 'ea-income-tax-ergonomics-error' : undefined}
                             className="input input-bordered"
                             value={ergonomicsEuro}
                             onChange={(event) => { setErgonomicsEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(ergonomicsEuro, setErgonomicsEuro)}
                         />
-                        {ergonomicsError !== null && <span className="text-sm text-error-strong" role="alert">{ergonomicsError}</span>}
+                        {ergonomicsError !== null && <span id="ea-income-tax-ergonomics-error" className="text-sm text-error-strong" role="alert">{ergonomicsError}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text flex flex-wrap items-center gap-2 min-w-0">
@@ -323,11 +364,14 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={t`Arbeitsplatzpauschale (E40)`}
+                            aria-invalid={workplaceError !== null}
+                            aria-describedby={workplaceError !== null ? 'ea-income-tax-workplace-error' : undefined}
                             className="input input-bordered"
                             value={workplaceEuro}
                             onChange={(event) => { setWorkplaceEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(workplaceEuro, setWorkplaceEuro)}
                         />
-                        {workplaceError !== null && <span className="text-sm text-error-strong" role="alert">{workplaceError}</span>}
+                        {workplaceError !== null && <span id="ea-income-tax-workplace-error" className="text-sm text-error-strong" role="alert">{workplaceError}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text">{officeLabel}</span>
@@ -335,10 +379,16 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={officeLabel}
+                            aria-invalid={officeError !== null}
+                            aria-describedby={officeError !== null ? 'ea-income-tax-office-error' : undefined}
                             className="input input-bordered"
                             value={officeEuro}
                             onChange={(event) => { setOfficeEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(officeEuro, setOfficeEuro)}
                         />
+                        {officeError !== null && (
+                            <span id="ea-income-tax-office-error" className="text-sm text-error-strong" role="alert">{officeError}</span>
+                        )}
                     </label>
                 </div>
             </fieldset>
@@ -366,10 +416,16 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={businessForecastLabel}
+                            aria-invalid={businessForecastError !== null}
+                            aria-describedby={businessForecastError !== null ? 'ea-income-tax-business-forecast-error' : undefined}
                             className="input input-bordered"
                             value={businessForecastEuro}
                             onChange={(event) => { setBusinessForecastEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(businessForecastEuro, setBusinessForecastEuro)}
                         />
+                        {businessForecastError !== null && (
+                            <span id="ea-income-tax-business-forecast-error" className="text-sm text-error-strong" role="alert">{businessForecastError}</span>
+                        )}
                     </label>
                     <label className="form-control">
                         <span className="label-text">{rentalForecastLabel}</span>
@@ -377,10 +433,16 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             type="text"
                             inputMode="decimal"
                             aria-label={rentalForecastLabel}
+                            aria-invalid={rentalForecastError !== null}
+                            aria-describedby={rentalForecastError !== null ? 'ea-income-tax-rental-forecast-error' : undefined}
                             className="input input-bordered"
                             value={rentalForecastEuro}
                             onChange={(event) => { setRentalForecastEuro(event.target.value); markStale(); }}
+                            onBlur={formatOnBlur(rentalForecastEuro, setRentalForecastEuro)}
                         />
+                        {rentalForecastError !== null && (
+                            <span id="ea-income-tax-rental-forecast-error" className="text-sm text-error-strong" role="alert">{rentalForecastError}</span>
+                        )}
                     </label>
                 </div>
             </fieldset>

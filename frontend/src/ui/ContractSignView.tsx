@@ -35,8 +35,10 @@ function resolveContractTotal(contract: SignContractResponse['contract']): numbe
 
 function ContractLoadingView() {
     return <PageLayout>
-        <div className="flex h-full items-center justify-center"><span
-            className="loading loading-spinner loading-lg text-primary"></span></div>
+        <div className="flex h-full items-center justify-center" role="status">
+            <span className="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
+            <span className="sr-only"><Trans>Vertrag wird geladen…</Trans></span>
+        </div>
     </PageLayout>;
 }
 
@@ -119,13 +121,14 @@ function ContractSignTokenView({ token }: { token: string }) {
         <PageLayout>
             <div className="flex h-full items-center justify-center p-4 flex-col">
                 <ErrorMessage message={error} className="max-w-md shadow-lg mx-auto" />
-                <button onClick={() => navigate('/')} className="btn btn-ghost mt-4"><Trans>Zurück zur Startseite</Trans></button>
+                <button onClick={() => navigate('/')} className="btn btn-ghost mt-4 min-h-11"><Trans>Zurück zur Startseite</Trans></button>
             </div>
         </PageLayout>
     );
 
     if (signed) {
         const signerName = data?.signer.name;
+        const signerEmail = data?.signer.email;
         return (
             <PageLayout>
                 <div className="flex h-full items-center justify-center p-4">
@@ -134,7 +137,11 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <span className="iconify mdi--check-circle text-success text-6xl mx-auto"></span>
                             <h2 className="card-title text-2xl justify-center mt-4"><Trans>Vertrag unterschrieben!</Trans></h2>
                             <p className="text-base-content/70"><Trans>Vielen Dank, {signerName}.</Trans></p>
-                            <p className="text-base-content/70"><Trans>Das unterschriebene Vertragsdokument wird dir nach Vertragsschluss per E-Mail zugesendet.</Trans></p>
+                            <div role="status" data-testid="contract-signed-next-step">
+                                <p className="text-base-content/70 mt-2"><Trans>Deine Unterschrift ist gespeichert.</Trans></p>
+                                <p className="text-base-content/70"><Trans>Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}.</Trans></p>
+                            </div>
+                            <button type="button" onClick={() => navigate('/')} className="btn btn-primary mt-4 min-h-11"><Trans>Zur Startseite</Trans></button>
                         </div>
                     </div>
                 </div>
@@ -149,6 +156,8 @@ function ContractSignTokenView({ token }: { token: string }) {
     // invalidated; a co-signer must not be told to re-upload (#345).
     const identityDocumentOnFile = data?.contract.identity_document_on_file === true;
     const identityGateSatisfied = identityVerified || identityDocumentOnFile;
+
+    const consentVersionLabel = contentVersion ?? '–';
 
     const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
         ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
@@ -175,10 +184,13 @@ function ContractSignTokenView({ token }: { token: string }) {
                         {/* Hinweis aus dem Sign-Payload; die Sperre ist
                             serverseitig im Sign-Endpunkt (#344). */}
                         {data?.contract.identity_document_required && (
-                            <div className="alert alert-info mt-4">
+                            <div className="alert alert-info mt-4" role="status" data-testid="contract-identity-required-explainer">
                                 <span className="iconify mdi--information-outline text-xl"></span>
                                 <div>
-                                    <span><Trans>Für diesen Vertrag ist ein Ausweisdokument erforderlich.</Trans></span>
+                                    <p className="font-bold"><Trans>Warum ein Ausweis erforderlich ist</Trans></p>
+                                    <p className="text-sm mt-1"><Trans>Für diesen Vertrag musst du dich mit einem gültigen Ausweisdokument ausweisen und mindestens 18 Jahre alt sein. Geprüft wird automatisch, ob der Name auf dem Ausweis mit deinem Namen als Unterzeichner übereinstimmt und ob ein gültiges Geburtsdatum mit einem Alter ab 18 Jahren erkannt wird. Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio.</Trans></p>
+                                    <p className="text-sm mt-1"><Trans>Ein abgelehntes Dokument wird nicht gespeichert. Ein geprüftes Dokument wird verschlüsselt und privat gespeichert und kann nur von berechtigten Studio-Mitarbeitenden eingesehen werden. Ohne geprüften Ausweis kannst du nicht unterschreiben; eine erfolgreiche Prüfung ist 24 Stunden gültig.</Trans></p>
+                                    <p className="text-sm mt-1"><Trans>Wenn die Prüfung fehlschlägt, korrigiere das Foto (vollständig im Bild, gerade, ohne Blendung) oder wähle eine andere Datei und versuche es erneut. Wenn es weiterhin nicht klappt, wende dich an das Studio.</Trans></p>
                                     {identityDocumentOnFile && !identityVerified && (
                                         <p className="text-sm mt-1"><Trans>Ein hinterlegtes Ausweisdokument wird bei der Unterschrift erneut geprüft. Du kannst stattdessen auch ein eigenes Dokument hochladen.</Trans></p>
                                     )}
@@ -196,14 +208,19 @@ function ContractSignTokenView({ token }: { token: string }) {
                     </div>
                 </div>
 
-                {data?.contract.terms_html && (
-                    <div className="card bg-base-100 shadow-xl">
-                        <div className="card-body">
-                            <h2 className="text-xl font-bold mb-4"><Trans>Vertragsinhalt</Trans></h2>
+                <div className="card bg-base-100 shadow-xl">
+                    <div className="card-body">
+                        <h2 className="text-xl font-bold mb-4"><Trans>Vertragsinhalt</Trans></h2>
+                        {data?.contract.terms_html?.trim() ? (
                             <div className="editor-content prose max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeHtml(data.contract.terms_html) }} />
-                        </div>
+                        ) : (
+                            <div className="alert alert-warning" role="status" data-testid="contract-terms-missing">
+                                <span className="iconify mdi--alert-circle text-xl"></span>
+                                <span><Trans>Für diesen Vertrag wurde kein Vertragstext hinterlegt. Bitte wende dich an das Studio, bevor du unterschreibst.</Trans></span>
+                            </div>
+                        )}
                     </div>
-                )}
+                </div>
 
                 {items.length > 0 && (
                     <div className="card bg-base-100 shadow-xl">
@@ -281,12 +298,12 @@ function ContractSignTokenView({ token }: { token: string }) {
                 )}
 
                 {isStale && (
-                    <div className="alert alert-warning shadow-xl">
+                    <div className="alert alert-warning shadow-xl" role="alert">
                         <span className="iconify mdi--alert-circle text-xl"></span>
                         <div>
                             <h3 className="font-bold"><Trans>Vertrag wurde geändert</Trans></h3>
                             <p className="text-sm"><Trans>Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben.</Trans></p>
-                            <button onClick={() => window.location.reload()} className="btn btn-warning btn-sm mt-2">
+                            <button onClick={() => window.location.reload()} className="btn btn-warning mt-2 min-h-11">
                                 <Trans>Seite neu laden</Trans>
                             </button>
                         </div>
@@ -306,16 +323,26 @@ function ContractSignTokenView({ token }: { token: string }) {
 
                         {error && <ErrorMessage message={error} className="mb-4" />}
 
+                        <div className="mb-4" data-testid="contract-legal-links">
+                            <h3 className="font-bold mb-1"><Trans>Rechtliche Texte</Trans></h3>
+                            <p className="text-sm text-base-content/70"><Trans>Bitte lies diese Texte, bevor du unterschreibst:</Trans></p>
+                            <ul className="list-none p-0 m-0">
+                                <li><a href="/license-terms" target="_blank" rel="noopener noreferrer" className="link link-primary inline-flex items-center min-h-11"><Trans>AGB &amp; Lizenzbedingungen</Trans></a></li>
+                                <li><a href="/widerruf" target="_blank" rel="noopener noreferrer" className="link link-primary inline-flex items-center min-h-11"><Trans>Widerrufsbelehrung</Trans></a></li>
+                                <li><a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary inline-flex items-center min-h-11"><Trans>Datenschutzerklärung</Trans></a></li>
+                            </ul>
+                        </div>
+
                         <div className="alert alert-info mb-4">
                             <span className="iconify mdi--information-outline text-xl"></span>
-                            <span><Trans>Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert.</Trans></span>
+                            <span><Trans>Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert. Details stehen in der </Trans><a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary"><Trans>Datenschutzerklärung</Trans></a><Trans>.</Trans></span>
                         </div>
 
                         <div className="form-control">
                             <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
                                 <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptContract} onChange={e => setAcceptContract(e.target.checked)} />
                                 <span className="label-text font-medium">
-                                    <Trans>Ich habe den Vertrag gelesen und stimme allen Bedingungen verbindlich zu.</Trans>
+                                    <Trans>Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB &amp; Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu.</Trans>
                                 </span>
                             </label>
                         </div>
@@ -329,7 +356,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                                 onClick={handleSign}
                                 disabled={isSigning || !acceptContract || isStale
                                     || (data?.contract.identity_document_required === true && !identityGateSatisfied)}
-                                className="btn btn-primary btn-lg"
+                                className="btn btn-primary btn-lg min-h-11"
                             >
                                 {isSigning ? <span className="loading loading-spinner"></span> : ''}
                                 {(data?.contract.items?.length ?? 0) > 0 ? t`Zahlungspflichtig abschließen` : t`Vertrag verbindlich abschließen`}

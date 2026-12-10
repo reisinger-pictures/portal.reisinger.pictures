@@ -5,8 +5,10 @@ import {
     createEaCorrectionDocument,
     deleteEaDocument,
     ocrEaDocument,
+    prepareEaClosing,
     revalidateEa,
     setEaDocumentGroup,
+    uploadEaDocument,
     uploadSignedEaDocument,
     useEaAssetGroups,
     useEaDocuments,
@@ -24,12 +26,15 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         useEaDocuments: vi.fn(),
         useEaAssetGroups: vi.fn(),
         createEaCorrectionDocument: vi.fn(),
+        // #392-F4: die Vorbereitung läuft vor monthly/annual/assets.
+        prepareEaClosing: vi.fn(),
         createEaDocumentPositions: vi.fn(),
         deleteEaDocument: vi.fn(),
         deleteEaDocumentPosition: vi.fn(),
         setEaDocumentGroup: vi.fn(),
         ocrEaDocument: vi.fn(),
         revalidateEa: vi.fn(),
+        uploadEaDocument: vi.fn(),
         uploadSignedEaDocument: vi.fn(),
     };
 });
@@ -117,6 +122,12 @@ describe('EaDocumentsPanel upload control', () => {
         const input = screen.getByLabelText('Datei auswählen');
         expect(input).toHaveAttribute('type', 'file');
         expect(input).toBeRequired();
+        // BV-03/owner decision: native accept mirror of the drop rules, and
+        // several files can be picked for the sequential batch.
+        expect(input.getAttribute('accept')).toContain('application/pdf');
+        expect(input.getAttribute('accept')).toContain('image/png');
+        expect(input.getAttribute('accept')).toContain('image/jpeg');
+        expect(input).toHaveProperty('multiple', true);
     });
 
     it('shows the selected file name instead of the empty-state text after choosing a file', async () => {
@@ -156,6 +167,48 @@ describe('EaDocumentsPanel upload control', () => {
         expect(screen.getByText('Keine Datei ausgewählt')).toBeVisible();
         expect(screen.getByTestId('ea-document-upload-submit')).toBeDisabled();
     });
+
+    // #399/R7: der Formular-Picker hatte weder accept noch Größenprüfung —
+    // jetzt derselbe Guard wie die Drop-Zone, Meldung inline am Feld.
+    it('weist eine unzulässige Datei am Formular-Picker inline ab (#399/R7)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        fireEvent.change(screen.getByLabelText('Datei auswählen'), {
+            target: {files: [new File(['x'], 'notizen.txt', {type: 'text/plain'})]},
+        });
+
+        expect(await screen.findByText('Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.')).toBeVisible();
+        expect(screen.getByText('Keine Datei ausgewählt')).toBeVisible();
+        expect(screen.getByTestId('ea-document-upload-submit')).toBeDisabled();
+    });
+
+    it('weist eine über 10 MiB große Datei am Formular-Picker inline ab (#399/R7)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const tooLarge = new File(['beleg'], 'gross.pdf', {type: 'application/pdf'});
+        Object.defineProperty(tooLarge, 'size', {value: 10 * 1024 * 1024 + 1});
+        fireEvent.change(screen.getByLabelText('Datei auswählen'), {target: {files: [tooLarge]}});
+
+        expect(await screen.findByText('Die Datei ist zu groß. Maximal 10 MB erlaubt.')).toBeVisible();
+        expect(screen.getByText('Keine Datei ausgewählt')).toBeVisible();
+    });
+
+    it('weist eine über 2 MiB große CSV am Picker inline ab (#399/R7)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const tooLarge = new File(['a;b'], 'import.csv', {type: 'text/csv'});
+        Object.defineProperty(tooLarge, 'size', {value: 2 * 1024 * 1024 + 1});
+        fireEvent.change(screen.getByLabelText('CSV-Datei auswählen'), {target: {files: [tooLarge]}});
+
+        expect(await screen.findByText('Die Datei ist zu groß. Maximal 2 MB erlaubt.')).toBeVisible();
+        expect(screen.getByText('Keine CSV-Datei ausgewählt')).toBeVisible();
+    });
 });
 
 describe('EaDocumentsPanel Korrektur-PDF', () => {
@@ -170,6 +223,8 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
 
         expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'monthly', year: 2026, month: 3});
+        // #392-F4: erst die Monatsvorbereitung, dann das Korrektur-PDF.
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 3);
         const link = await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'});
         expect(link).toHaveAttribute('href', '/api/management/ea/documents/7/download');
         // #232: every download link in this panel is marked as an external file.
@@ -188,6 +243,7 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
 
         expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'assets', year: 2026});
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026);
     });
 
     it('omits the month for an annual report', async () => {
@@ -202,6 +258,7 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
 
         expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'annual', year: 2026});
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026);
         const link = await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'});
         expect(link).toHaveAttribute('href', '/api/management/ea/documents/9/download');
     });
@@ -238,6 +295,8 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
 
         expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'berichtigung', year: 2026, month: 3});
+        // #392-F4: die Berichtigung bleibt ohne Vorbereitung (NEÄ-Hook serverseitig).
+        expect(prepareEaClosing).not.toHaveBeenCalled();
         expect(await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'}))
             .toHaveAttribute('href', '/api/management/ea/documents/10/download');
     });
@@ -579,6 +638,26 @@ describe('EaDocumentsPanel delete confirmation', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
+    // BV-07: same dialog pattern as its siblings — focus trap, Escape, close.
+    it('traps focus inside the dialog, closes on Escape and via its close button', async () => {
+        const user = userEvent.setup();
+        const row = renderLinkedDocument();
+        await user.click(within(row).getByRole('button', {name: 'Löschen'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
+        expect(dialog.contains(document.activeElement)).toBe(true);
+
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('dialog', {name: 'Beleg löschen?'})).not.toBeInTheDocument();
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+
+        await user.click(within(row).getByRole('button', {name: 'Löschen'}));
+        const reopened = screen.getByRole('dialog', {name: 'Beleg löschen?'});
+        await user.click(within(reopened).getByRole('button', {name: 'Schließen'}));
+        expect(screen.queryByRole('dialog', {name: 'Beleg löschen?'})).not.toBeInTheDocument();
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+    });
+
     it('renders the German 422 message instead of raw JSON and keeps the dialog open', async () => {
         vi.mocked(deleteEaDocument).mockRejectedValue(Object.assign(new Error('unprocessable'), {
             status: 422,
@@ -741,6 +820,8 @@ describe('EaDocumentsPanel Gruppe lösen (#259)', () => {
         setGroups([groupFixture()]);
 
         const dialog = await openPositionsDialog();
+        // BV-06: without a group the dialog says so instead of hiding it.
+        expect(dialog.getByTestId('ea-document-current-group')).toHaveTextContent('Keine Gruppe zugeordnet.');
         const detach = dialog.getByRole('button', {name: 'Gruppe lösen'});
         expect(detach).toBeDisabled();
         await userEvent.click(detach);
@@ -754,6 +835,12 @@ describe('EaDocumentsPanel Gruppe lösen (#259)', () => {
 
         const dialog = await openPositionsDialog();
         expect(dialog.getByRole('button', {name: 'Gruppe lösen'})).toBeEnabled();
+        // BV-06: the current group is named and marked in the select.
+        expect(dialog.getByTestId('ea-document-current-group')).toHaveTextContent('Aktuelle Gruppe: Kamera-Set');
+        const select = dialog.getByRole('combobox', {name: 'Beleg einer Gruppe zuordnen'});
+        expect(within(select).getByRole('option', {name: 'Kamera-Set (aktuell)'})).toBeVisible();
+        await userEvent.selectOptions(select, '1');
+        expect(dialog.getByRole('button', {name: 'Zuordnen'})).toBeDisabled();
     });
 
     it('meldet Zuordnung und Lösung nur nach einem tatsächlichen Wechsel', async () => {
@@ -865,5 +952,117 @@ describe('EaDocumentsPanel Monats- und Jahresumfang (#264)', () => {
         // prop is still `false`. A controlled input would undo the click here.
         expect(onScopeChange).toHaveBeenCalledWith(true);
         expect(toggle).toBeChecked();
+    });
+});
+
+/** BV-02/owner decision 2026-12-10: per-file success with month; BV-03: `info.errors`. */
+describe('EaDocumentsPanel Beleg-Upload mit Ergebnisliste (BV-02/BV-03)', () => {
+    function uploadOk(id: number, name: string, month: number) {
+        return {
+            document: {...unsignedDocument, id, original_name: name, month},
+            ocr: okAnalysis,
+        };
+    }
+
+    async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>, receiptNo = 'R-2026-7') {
+        await user.type(screen.getByRole('textbox', {name: 'Belegnummer'}), receiptNo);
+        await user.click(screen.getByTestId('ea-document-upload-submit'));
+    }
+
+    it('meldet den gespeicherten Beleg mit Namen und Monat', async () => {
+        const user = userEvent.setup();
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(uploadEaDocument).mockResolvedValue(uploadOk(77, 'beleg-2026.pdf', 3));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+        await user.upload(screen.getByLabelText('Datei auswählen'),
+            new File(['beleg'], 'beleg-2026.pdf', {type: 'application/pdf'}));
+        await fillAndSubmit(user);
+
+        const result = await screen.findByTestId('ea-document-upload-result-0');
+        expect(result).toHaveTextContent('Beleg „beleg-2026.pdf“ wurde für März 2026 gespeichert.');
+        expect(result).not.toHaveTextContent('nicht sichtbar');
+        expect(screen.queryByTestId('ea-document-upload-show-year')).not.toBeInTheDocument();
+    });
+
+    it('sagt bei einem anderen Monat als im Scope, dass der Beleg hier nicht sichtbar ist — und bietet das ganze Jahr an', async () => {
+        const user = userEvent.setup();
+        const onScopeChange = vi.fn();
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(uploadEaDocument).mockResolvedValue(uploadOk(78, 'anderer-monat.pdf', 3));
+
+        renderWithProviders(
+            <EaDocumentsPanel
+                year={2026} month={1} visibleDocuments={[]} scopeLabel="Jänner 2026"
+                isYearScope={false} onScopeChange={onScopeChange}
+            />,
+        );
+
+        // The form month can differ from the cockpit month and must stick.
+        const monthSelect = screen.getByRole('combobox', {name: 'Monat'});
+        await user.selectOptions(monthSelect, '3');
+        expect(monthSelect).toHaveValue('3');
+
+        await user.upload(screen.getByLabelText('Datei auswählen'),
+            new File(['beleg'], 'anderer-monat.pdf', {type: 'application/pdf'}));
+        await fillAndSubmit(user);
+
+        const result = await screen.findByTestId('ea-document-upload-result-0');
+        expect(result).toHaveTextContent('wurde für März 2026 gespeichert.');
+        expect(result).toHaveTextContent('Aktuell angezeigt: Jänner 2026. Der Beleg ist in dieser Ansicht nicht sichtbar.');
+
+        await user.click(screen.getByTestId('ea-document-upload-show-year'));
+        expect(onScopeChange).toHaveBeenCalledWith(true);
+    });
+
+    it('verarbeitet zwei abgelegte Dateien nacheinander mit je einem Ergebnis', async () => {
+        const user = userEvent.setup();
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(uploadEaDocument).mockImplementation(async ({file}) => {
+            if (file.name === 'zweite.pdf') {
+                throw Object.assign(new Error('422'), {
+                    status: 422,
+                    info: {errors: {receipt_no: ['Die Belegnummer wurde vom Server abgelehnt.']}},
+                });
+            }
+            return uploadOk(79, file.name, 3);
+        });
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+        fireEvent.drop(screen.getByTestId('ea-document-upload-dropzone'), {
+            dataTransfer: {files: [
+                new File(['a'], 'erste.pdf', {type: 'application/pdf'}),
+                new File(['b'], 'zweite.pdf', {type: 'application/pdf'}),
+            ]},
+        });
+        await fillAndSubmit(user);
+
+        const second = await screen.findByTestId('ea-document-upload-result-1');
+        expect(vi.mocked(uploadEaDocument).mock.calls.map(([input]) => input.file.name))
+            .toEqual(['erste.pdf', 'zweite.pdf']);
+        expect(screen.getByTestId('ea-document-upload-result-0'))
+            .toHaveTextContent('Beleg „erste.pdf“ wurde für März 2026 gespeichert.');
+        expect(second).toHaveTextContent('zweite.pdf');
+        expect(second).toHaveTextContent('März 2026');
+        expect(second).toHaveTextContent('Die Belegnummer wurde vom Server abgelehnt.');
+    });
+
+    it('zeigt die deutschen Feldfehler eines 422 aus info.errors je Datei (BV-03)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(uploadEaDocument).mockRejectedValue(Object.assign(new Error('422'), {
+            status: 422,
+            info: {errors: {file: ['Die Datei wurde vom Server wegen ihres Formats abgelehnt.']}},
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+        await user.upload(screen.getByLabelText('Datei auswählen'),
+            new File(['beleg'], 'format.pdf', {type: 'application/pdf'}));
+        await fillAndSubmit(user);
+
+        const result = await screen.findByTestId('ea-document-upload-result-0');
+        expect(result).toHaveTextContent('format.pdf');
+        expect(result).toHaveTextContent('Die Datei wurde vom Server wegen ihres Formats abgelehnt.');
+        expect(result).not.toHaveTextContent('Prüfen Sie die Datei und die Belegnummer');
     });
 });

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { createEaHour, useEaHours, useEaReference } from '../../../logic/useEa';
+import { firstServerValidationError, localTodayIsoDate } from '../../../logic/eaInputGuards';
+import { createEaHour, EUR_MONTHS as MONTHS, useEaHours, useEaReference } from '../../../logic/useEa';
 import { sortGerman } from '../../../logic/sortGerman';
 
 interface Props {
@@ -36,6 +37,19 @@ const createHoursSchema = () => z.object({
 
 type HoursFormValues = z.infer<ReturnType<typeof createHoursSchema>>;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** #404: die deutsche Servermeldung (422) unverändert zeigen, Feldmeldung zuerst. */
+const readServerError = (cause: unknown, fallback: string): string => {
+    const fieldError = firstServerValidationError(cause);
+    if (fieldError !== null) return fieldError;
+    const info = isRecord(cause) && 'info' in cause ? cause.info : null;
+    if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
+    if (isRecord(info) && typeof info.message === 'string' && info.message.length > 0) return info.message;
+    return fallback;
+};
+
 const minutesOf = (value: string): number => Math.round(Number(value.replace(',', '.')) * 60);
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -57,6 +71,15 @@ const initialValues = (year: number, month: number): HoursFormValues => {
     };
 };
 
+/** SB-15: the calendar period a valid `YYYY-MM-DD` date belongs to. */
+const datePeriod = (value: string): {year: number; month: number} | null => {
+    const [year, month, day] = value.split('-').map(Number);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+    const parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
+    return {year, month};
+};
+
 const formatDate = (date: string): string => {
     const [year, month, day] = date.split('-');
     return year && month && day ? `${day}.${month}.${year}` : date;
@@ -69,7 +92,14 @@ const formatDuration = (minutes: number): string => {
 };
 
 export default function EaHoursPanel({year, month}: Props) {
-    const hours = useEaHours(year, month);
+    // SB-15 (option a): the panel displays its own period, seeded from the
+    // cockpit props. A save whose date lies in another month switches the
+    // display to that month instead of silently booking into an invisible
+    // list; a cockpit change re-seeds the display (effect below).
+    const [displayYear, setDisplayYear] = useState(year);
+    const [displayMonth, setDisplayMonth] = useState(month);
+    const [savedNotice, setSavedNotice] = useState<string | null>(null);
+    const hours = useEaHours(displayYear, displayMonth);
     // #145: EUE-006 allows only the brand-scoped project catalogue
     // (`reference.ea_projects`); free text no longer reaches the API.
     const reference = useEaReference();
@@ -77,7 +107,7 @@ export default function EaHoursPanel({year, month}: Props) {
     const projects = sortGerman(reference.data?.ea_projects ?? [], (project) => project.name);
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    const {register, handleSubmit, reset, formState: {errors, isValid}} = useForm<HoursFormValues>({
+    const {register, handleSubmit, reset, control, formState: {errors, isValid}} = useForm<HoursFormValues>({
         resolver: zodResolver(createHoursSchema()),
         defaultValues: initialValues(year, month),
         // `onChange` keeps `isValid` live for the disabled save button. With
@@ -89,15 +119,34 @@ export default function EaHoursPanel({year, month}: Props) {
     // #257: the cockpit keeps this panel mounted when the month changes inside
     // the page; `defaultValues` alone would leave the date in the previous
     // month. Re-deriving it from the same props makes an in-page switch and a
-    // direct URL load follow the identical path.
+    // direct URL load follow the identical path. The display period follows
+    // the props during render (React's adjust-state-on-prop-change pattern);
+    // the effect below only re-seeds the RHF form.
+    const [propPeriod, setPropPeriod] = useState({year, month});
+    if (propPeriod.year !== year || propPeriod.month !== month) {
+        setPropPeriod({year, month});
+        setDisplayYear(year);
+        setDisplayMonth(month);
+        setSavedNotice(null);
+    }
+
     useEffect(() => {
         reset(initialValues(year, month));
     }, [year, month, reset]);
+
+    // SB-15: warn before saving when the entered date leaves the displayed month.
+    const watchedDate = useWatch({control, name: 'date'}) ?? '';
+    const enteredPeriod = datePeriod(watchedDate);
+    const crossMonthPeriod = enteredPeriod !== null
+        && (enteredPeriod.year !== displayYear || enteredPeriod.month !== displayMonth)
+        ? enteredPeriod
+        : null;
 
     const submit = async (values: HoursFormValues) => {
         if (isSaving) return;
         setIsSaving(true);
         setSaveError(null);
+        setSavedNotice(null);
 
         try {
             await createEaHour({
@@ -107,10 +156,27 @@ export default function EaHoursPanel({year, month}: Props) {
                 project: values.project.trim() === '' ? null : values.project.trim(),
                 description: values.description.trim() === '' ? null : values.description.trim(),
             });
-            reset(initialValues(year, month));
-            void hours.mutate();
-        } catch {
-            setSaveError(t`Die Stunden konnten nicht gespeichert werden. Prüfen Sie den Zeitraum und versuchen Sie es erneut.`);
+            // SB-15: land where the user typed, and show that month — the row
+            // must not vanish into a list the panel is not displaying.
+            const target = datePeriod(values.date) ?? {year: displayYear, month: displayMonth};
+            if (target.year !== displayYear || target.month !== displayMonth) {
+                const targetMonthName = MONTHS[target.month - 1];
+                const targetYear = target.year;
+                setDisplayYear(target.year);
+                setDisplayMonth(target.month);
+                reset(initialValues(target.year, target.month));
+                setSavedNotice(t`Die Stunde wurde im Monat ${targetMonthName} ${targetYear} gespeichert.`);
+                // The new SWR key fetches its list on subscription.
+            } else {
+                reset(initialValues(displayYear, displayMonth));
+                setSavedNotice(t`Die Stunde wurde gespeichert.`);
+                void hours.mutate();
+            }
+        } catch (cause) {
+            setSaveError(readServerError(
+                cause,
+                t`Die Stunden konnten nicht gespeichert werden. Prüfen Sie den Zeitraum und versuchen Sie es erneut.`,
+            ));
         } finally {
             setIsSaving(false);
         }
@@ -146,6 +212,11 @@ export default function EaHoursPanel({year, month}: Props) {
     }
 
     const entries = hours.data.hours;
+    const crossMonthName = crossMonthPeriod !== null ? MONTHS[crossMonthPeriod.month - 1] : '';
+    const crossMonthYear = crossMonthPeriod?.year ?? 0;
+    const crossMonthHint = crossMonthPeriod !== null
+        ? t`Das Datum liegt im Monat ${crossMonthName} ${crossMonthYear} und wird dort gespeichert. Nach dem Speichern zeigt die Liste diesen Monat.`
+        : null;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -153,6 +224,10 @@ export default function EaHoursPanel({year, month}: Props) {
                 <h2 className="card-title text-primary"><Trans>Stundenbuch</Trans></h2>
                 <p className="text-sm opacity-70">
                     <Trans>Geleistete Stunden im Monat. Zeiten werden als Stunden und Minuten angezeigt.</Trans>
+                </p>
+                <p className="text-sm mt-1" data-testid="ea-hours-displayed-month">
+                    <Trans>Angezeigter Monat</Trans>:{' '}
+                    <span className="font-semibold">{MONTHS[displayMonth - 1]} {displayYear}</span>
                 </p>
 
                 <div className="rounded-box border border-base-300 p-4 mt-4">
@@ -197,9 +272,14 @@ export default function EaHoursPanel({year, month}: Props) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                     <label className="form-control">
                         <span className="label-text"><Trans>Datum</Trans></span>
-                        <input type="date" className="input input-bordered"
+                        <input type="date" className="input input-bordered" max={localTodayIsoDate()}
                             {...register('date')} required/>
                         {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
+                        {crossMonthHint !== null && (
+                            <span className="text-warning-strong text-xs mt-1" role="status" data-testid="ea-hours-cross-month-hint">
+                                {crossMonthHint}
+                            </span>
+                        )}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Uhrzeit</Trans></span>
@@ -230,6 +310,12 @@ export default function EaHoursPanel({year, month}: Props) {
 
                 {saveError && (
                     <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
+                )}
+
+                {savedNotice !== null && (
+                    <div className="alert alert-success mt-4" role="status" data-testid="ea-hours-saved-notice">
+                        <span>{savedNotice}</span>
+                    </div>
                 )}
 
                 <div className="form-actions mt-4">

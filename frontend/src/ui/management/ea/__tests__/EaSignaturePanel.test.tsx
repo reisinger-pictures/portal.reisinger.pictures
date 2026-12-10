@@ -3,8 +3,10 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     createEaSignature,
+    prepareEaClosing,
     useEaDocuments,
     useEaSignatures,
+    type EaClosingPreparationResponse,
     type EaSignature,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -15,10 +17,18 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
     return {
         ...actual,
         createEaSignature: vi.fn(),
+        // #392-F3: die Vorbereitung läuft vor Signatur und Sammellauf.
+        prepareEaClosing: vi.fn(),
         useEaSignatures: vi.fn(),
         useEaDocuments: vi.fn(),
     };
 });
+
+const preparationResponse: EaClosingPreparationResponse = {
+    prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0},
+    year: 2026,
+    month: null,
+};
 
 function swrResult<R>(data: unknown, mutate: () => void = vi.fn()): R {
     return {data, error: undefined, isLoading: false, mutate} as unknown as R;
@@ -49,13 +59,14 @@ describe('EaSignaturePanel (#91)', () => {
     beforeEach(() => {
         vi.mocked(createEaSignature).mockReset();
         vi.mocked(createEaSignature).mockResolvedValue({signature: signature(), is_test: false});
+        vi.mocked(prepareEaClosing).mockReset().mockResolvedValue(preparationResponse);
     });
 
     it('bleibt eine Übersicht ohne eingebettete Eingabemaske', () => {
         renderPanel(vi.fn());
 
         expect(screen.getByRole('heading', {name: 'Signatur', level: 2})).toBeVisible();
-        expect(screen.getByText('signaturdienst')).toBeVisible();
+        expect(screen.getByText('Signaturdienst')).toBeVisible();
         expect(screen.queryByLabelText(/Anbieter/)).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: /Signatur speichern/})).not.toBeInTheDocument();
     });
@@ -73,6 +84,25 @@ describe('EaSignaturePanel (#91)', () => {
         expect(screen.getByText('unbekannt')).toBeVisible();
         expect(screen.queryByText('signed')).not.toBeInTheDocument();
         expect(screen.queryByText('2026-05-31T10:00:00+02:00')).not.toBeInTheDocument();
+    });
+
+    // MS-14: Monatsname und deutsches Anbieter-Label statt Monatszahl/Rohcode.
+    it('zeigt Monatsnamen und deutsche Anbieter-Labels statt Rohwerten', () => {
+        renderPanel(vi.fn(), [
+            signature(),
+            signature({id: 8, month: 6, provider: 'test-signaturdienst', status: 'pending', signed_at: null}),
+            signature({id: 9, month: 7, provider: 'eID-Partner', status: 'pending', signed_at: null}),
+        ]);
+
+        expect(screen.getByText('Mai')).toBeVisible();
+        expect(screen.getByText('Juni')).toBeVisible();
+        expect(screen.getByText('Juli')).toBeVisible();
+        expect(screen.getByText('Signaturdienst')).toBeVisible();
+        expect(screen.getByText('Test-Signaturdienst')).toBeVisible();
+        // Unbekannte Anbieter behalten ihren Namen; Rohcodes erscheinen nicht.
+        expect(screen.getByText('eID-Partner')).toBeVisible();
+        expect(screen.queryByText('signaturdienst')).not.toBeInTheDocument();
+        expect(screen.queryByText('test-signaturdienst')).not.toBeInTheDocument();
     });
 
     it('öffnet den Dialog über die Schaltfläche und schließt ihn mit Abbrechen sowie Escape', async () => {

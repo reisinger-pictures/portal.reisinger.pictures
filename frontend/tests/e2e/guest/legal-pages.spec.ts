@@ -8,6 +8,14 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
         // Schlüssel-Inhalte: 14-tägige Frist + Erlöschen bei digitalen Inhalten
         await expect(page.locator('main')).toContainText('vierzehn Tagen');
         await expect(page.locator('main').getByRole('heading', { name: 'Erlöschen des Rücktrittsrechts bei digitalen Inhalten' })).toBeVisible();
+        // RT-04: the withdrawal is exercisable via a mailto link to the
+        // brand's configured sender address from the real brand-config
+        // payload (`from_address`) — strict on purpose: the rp brand always
+        // configures one, so a dropped field must fail here, not pass
+        // silently via a fallback branch.
+        const mailtoLink = page.getByRole('main').locator('a[href^="mailto:"]');
+        await expect(mailtoLink).toBeVisible();
+        await expect(mailtoLink).toHaveAttribute('href', /^mailto:[^@\s]+@[^@\s]+\.[^@\s]+$/);
     });
 
     test('Guest can access /license-terms page', { tag: ['@feature:legal'] }, async ({ page }) => {
@@ -19,19 +27,20 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
         await expect(page.locator('main')).toContainText('sofortiger Download');
     });
 
-    test('Impressum page links to the Widerrufsbelehrung', { tag: ['@feature:legal'] }, async ({ page }) => {
-        await page.goto('/impressum');
+    // RT-01: /impressum redirects to the external Impressum, so the
+    // Widerrufsbelehrung is reached from the sidebar instead of that page.
+    test('Widerrufsbelehrung is reachable from the sidebar', { tag: ['@feature:legal'] }, async ({ page }) => {
+        await page.goto('/');
 
-        await page.getByRole('main').getByRole('link', { name: 'Widerrufsbelehrung' }).click();
+        await page.locator('aside').getByRole('link', { name: 'Widerrufsbelehrung', exact: true }).click();
         await expect(page).toHaveURL(/\/widerruf$/);
         await expect(page.getByRole('main').getByRole('heading', { name: 'Widerrufsbelehrung' })).toBeVisible({ timeout: 10000 });
     });
 
     test('Datenschutzerklärung discloses card-testing defenses and processor roles', { tag: ['@feature:legal'] }, async ({ page }) => {
-        await page.goto('/impressum');
+        await page.goto('/privacy');
 
         const main = page.getByRole('main');
-        await main.getByRole('link', { name: 'Datenschutzerklärung' }).click();
 
         await expect(main.getByRole('heading', { name: 'Datenschutzerklärung' })).toBeVisible({ timeout: 10000 });
         await expect(main.getByRole('heading', { name: '1. IP-Adressen und technische Protokolle' })).toBeVisible();

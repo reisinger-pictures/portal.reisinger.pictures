@@ -11,6 +11,8 @@ use App\Models\ActionDraft;
 use App\Models\Contract;
 use App\Models\Coupon;
 use App\Models\Customer;
+use App\Models\EaAsset;
+use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Models\Gallery;
@@ -296,6 +298,54 @@ final class McpEveryToolCoverageTest extends TestCase
                 return ['id' => $this->fixture('entry', fn (): EaEntry => EaEntry::create(
                     ['brand' => 'rp', 'business_amount_cents' => 1000] + $this->entryPayload(),
                 ))->id];
+            case 'ea.entry.invoice_correction':
+                // Booked invoice the correction service can find by external_id.
+                $this->fixture('corr_invoice', fn (): EaEntry => EaEntry::create([
+                    'brand' => 'rp', 'year' => 2026, 'month' => 5, 'day' => 4,
+                    'direction' => 'income', 'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
+                    'description' => 'MCP Rechnung', 'e1a_code' => '9040',
+                    'business_share' => 100, 'amount_cents' => 10000, 'business_amount_cents' => 10000,
+                    'receipt_no' => 'MCP-CORR-1', 'external_id' => 'invoice:MCP-CORR-1',
+                ]));
+
+                return [
+                    'invoice_number' => 'MCP-CORR-1', 'refund_cents' => 1000,
+                    'reason' => 'MCP Teilrückzahlung', 'year' => 2026, 'month' => 5, 'day' => 6,
+                ];
+            case 'ea.entry.barter':
+                return [
+                    'year' => 2026, 'month' => 5, 'day' => 5,
+                    'description' => 'MCP Leistungstausch', 'receipt_no' => 'MCP-LT-1',
+                    'income' => ['type' => 'Leistungstausch', 'amount_cents' => 10000, 'business_share' => 100],
+                    'expense' => ['type' => 'Leistungstausch', 'amount_cents' => 7000, 'business_share' => 60],
+                ];
+            case 'ea.entry.internal_expense':
+                return [
+                    'year' => 2026, 'month' => 5, 'day' => 5,
+                    'description' => 'MCP interne Ausgabe', 'amount_cents' => 1000, 'business_share' => 100,
+                ];
+            case 'ea.asset.book_depreciation':
+                // NE asset only: the manual endpoint books Nutzungseinlagen;
+                // a business asset is rejected (#396) and would never be ok.
+                $neAsset = $this->fixture('ne_asset', function (): EaAsset {
+                    $asset = EaAsset::create([
+                        'brand' => 'rp', 'name' => 'MCP Nutzungseinlage', 'invoice_no' => 'MCP-NE-1',
+                        'supplier' => 'Lieferant', 'purchase_date' => '2026-01-01',
+                        'cost_cents' => 100000, 'useful_life_years' => 5,
+                        'business_share' => 10, 'scope' => 'nutzungseinlage', 'method' => 'linear',
+                    ]);
+                    EaAssetYear::create([
+                        'brand' => 'rp', 'ea_asset_id' => $asset->id, 'year' => 2026,
+                        'scope' => 'nutzungseinlage', 'method' => 'linear',
+                        'depreciation_cents' => 20000, 'book_value_cents' => 80000,
+                        'private_use_percent' => 90, 'private_use_cents' => 18000,
+                        'business_use_cents' => 2000, 'status' => 'planned',
+                    ]);
+
+                    return $asset;
+                });
+
+                return ['id' => $neAsset->id, 'year' => 2026];
             case 'ea.month.get':
                 return ['year' => 2026, 'month' => 5];
             case 'ea.export.month':
@@ -480,6 +530,49 @@ final class McpEveryToolCoverageTest extends TestCase
         $body = $response->json();
         $this->assertArrayNotHasKey('error', $body, $tool.' returned a JSON-RPC error: '.json_encode($body));
         $response->assertJsonPath('result.structuredContent.tool', $tool);
+
+        // G14: the generic assertion below cannot require `ok` for every
+        // tool — many tools legitimately return a tool error with the
+        // schema-derived fixtures above (e.g. upload tools whose tiny
+        // payload is rejected by portal validation), so `ok` there would
+        // conflate handler reach with fixture validity. These four EA
+        // write tools have real fixtures in arguments(), so they must
+        // succeed end-to-end and leave their DB row behind.
+        $strictEaWriteTools = [
+            'ea.entry.invoice_correction', 'ea.entry.barter',
+            'ea.entry.internal_expense', 'ea.asset.book_depreciation',
+        ];
+        if (in_array($tool, $strictEaWriteTools, true)) {
+            $this->assertSame('ok', $response->json('result.structuredContent.status'),
+                $tool.' did not succeed: '.json_encode($response->json()));
+            $this->assertNotTrue($response->json('result.isError'), $tool.' returned isError despite status ok.');
+
+            if ($tool === 'ea.entry.invoice_correction') {
+                $this->assertDatabaseHas('ea_entries', [
+                    'brand' => 'rp', 'category' => 'Rechnungskorrektur',
+                    'receipt_no' => 'MCP-CORR-1', 'amount_cents' => -1000,
+                ]);
+            } elseif ($tool === 'ea.entry.barter') {
+                $this->assertSame(2, EaEntry::query()->where('receipt_no', 'MCP-LT-1')->count());
+            } elseif ($tool === 'ea.entry.internal_expense') {
+                $this->assertDatabaseHas('ea_entries', [
+                    'brand' => 'rp', 'category' => 'Interne Ausgabe',
+                    'description' => 'MCP interne Ausgabe', 'amount_cents' => 1000,
+                ]);
+            } else {
+                $neAsset = $this->fixtures['ne_asset'] ?? null;
+                $this->assertInstanceOf(EaAsset::class, $neAsset);
+                $plan = EaAssetYear::query()
+                    ->where('ea_asset_id', $neAsset->id)->where('year', 2026)->firstOrFail();
+                $this->assertNotNull($plan->ea_entry_id);
+                $this->assertDatabaseHas('ea_entries', [
+                    'id' => $plan->ea_entry_id, 'kind_type' => 'AfA', 'amount_cents' => 2000,
+                ]);
+            }
+
+            return;
+        }
+
         $this->assertTrue(
             $response->json('result.structuredContent.status') === 'ok'
                 || $response->json('result.isError') === true,

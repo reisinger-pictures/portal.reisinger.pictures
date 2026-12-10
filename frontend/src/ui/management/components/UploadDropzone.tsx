@@ -3,51 +3,98 @@ import { Trans } from "@lingui/react/macro";
 import { useState } from 'react';
 import { apiUpload } from '../../../api';
 import { useUI } from '../../components/UIContext';
+import { selectedFileRejection, uploadFilesSequentially } from '../../../logic/useDocumentDrop';
+
+/** Server `mimes:jpeg,jpg|max:20480` — the picker/drop pre-check mirrors it (#399/R7). */
+const GALLERY_IMAGE_ACCEPT = ['image/jpeg', '.jpg', '.jpeg'];
+const GALLERY_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
 interface Props {
     galleryId: string;
     onUploadComplete: () => void;
 }
 
+interface GalleryUploadResult {
+    fileName: string;
+    ok: boolean;
+    error: string | null;
+}
+
 export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
     const [uploading, setUploading] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
     const [replaceExisting, setReplaceExisting] = useState(false);
+    // GA-01: every file of a batch gets its own visible result, so a failure
+    // is attributable to its file instead of hiding in a summary toast.
+    const [results, setResults] = useState<GalleryUploadResult[]>([]);
     const { showToast } = useUI();
 
-    const handleWebUpload = async (files: FileList | null) => {
-        if (!files) return;
+    const handleWebUpload = async (files: readonly File[]) => {
+        if (files.length === 0) return;
+        // #399/R7: same guard for picker and drop — invalid files never reach
+        // the request; the German rejection is shown once for the selection
+        // and reported per file in the result list.
+        const rejectedByFile = new Map<File, string>();
+        const acceptedFiles: File[] = [];
+        let rejectionMessage: string | null = null;
+        for (const file of files) {
+            const rejection = selectedFileRejection(file, {
+                accept: GALLERY_IMAGE_ACCEPT,
+                maxBytes: GALLERY_IMAGE_MAX_BYTES,
+                rejectMessage: t`Bitte laden Sie eine gültige Datei hoch.`,
+            });
+            if (rejection !== null) {
+                rejectionMessage ??= rejection;
+                rejectedByFile.set(file, rejection);
+            } else {
+                acceptedFiles.push(file);
+            }
+        }
+        if (rejectionMessage !== null) {
+            showToast('error', rejectionMessage);
+        }
+
         setUploading(true);
-        let successCount = 0;
-        let failureCount = 0;
-        let lastErrorMessage: string | null = null;
-        
-        for (const file of Array.from(files)) {
+        // Sequential (owner decision 2026-12-10): one upload after another,
+        // continuing on error, via the shared helper.
+        const uploadResults = await uploadFilesSequentially(acceptedFiles, async (file) => {
             const formData = new FormData();
             formData.append('gallery_id', galleryId);
             formData.append('lr_uuid', 'web-' + Math.random().toString(36).substring(2, 15));
             formData.append('replace', replaceExisting ? '1' : '0');
             formData.append('file', file);
-            try {
-                await apiUpload<{ success?: boolean }>('/api/management/upload', formData);
-                successCount++;
-            } catch (err) {
-                // handleApiError throws for 4xx/5xx and the global callback only
-                // covers status 0, so the failure must be surfaced here.
-                failureCount++;
-                lastErrorMessage = err instanceof Error ? err.message : null;
-            }
-        }
-        
+            // handleApiError throws for 4xx/5xx and the global callback only
+            // covers status 0, so the failure must be surfaced here.
+            return apiUpload<{ success?: boolean }>('/api/management/upload', formData);
+        });
         setUploading(false);
+
+        const uploadByFile = new Map(uploadResults.map((result) => [result.file, result]));
+        const allResults: GalleryUploadResult[] = files.map((file) => {
+            const rejection = rejectedByFile.get(file);
+            if (rejection !== undefined) return {fileName: file.name, ok: false, error: rejection};
+            const result = uploadByFile.get(file);
+            return result?.ok === true
+                ? {fileName: file.name, ok: true, error: null}
+                : {fileName: file.name, ok: false, error: result?.ok === false ? result.error : null};
+        });
+        setResults(allResults);
+
+        const successCount = allResults.filter((result) => result.ok).length;
+        const failureCount = allResults.length - successCount;
+        const uploadFailures = uploadResults.filter((result) => !result.ok);
+        const lastErrorMessage = uploadFailures.length > 0 ? uploadFailures[uploadFailures.length - 1].error : null;
         if (successCount > 0) {
             showToast('success', t`${successCount} Bild(er) hochgeladen`);
             onUploadComplete();
         }
-        if (failureCount > 0) {
+        if (uploadFailures.length > 0) {
             showToast('error', lastErrorMessage ?? t`${failureCount} Bild(er) konnten nicht hochgeladen werden.`);
         }
     };
+
+    const gallerySuccessCount = results.filter((result) => result.ok).length;
+    const galleryFailureCount = results.length - gallerySuccessCount;
 
     return (
         <div className="mb-8">
@@ -60,7 +107,7 @@ export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
                 onDrop={(e) => {
                     e.preventDefault();
                     setIsDragging(false);
-                    handleWebUpload(e.dataTransfer.files);
+                    void handleWebUpload(Array.from(e.dataTransfer.files ?? []));
                 }}
                 className={`p-6 md:p-10 border-2 border-dashed rounded-box flex flex-col items-center justify-center text-center transition-colors ${isDragging ? 'border-primary bg-primary/10' : 'border-base-content/30 bg-base-200'}`}
             >
@@ -68,16 +115,39 @@ export default function UploadDropzone({ galleryId, onUploadComplete }: Props) {
                 <h3 className="font-bold text-xl mb-1"><Trans>Bilder hierher ziehen</Trans></h3>
                 <p className="text-sm opacity-70 mb-6"><Trans>oder auf den Button klicken, um Dateien auszuwählen</Trans></p>
                 
-                <input 
-                    type="file" 
-                    multiple 
-                    accept="image/jpeg, .jpg, .jpeg" 
-                    onChange={(e) => handleWebUpload(e.target.files)}
+                <input
+                    type="file"
+                    multiple
+                    accept={GALLERY_IMAGE_ACCEPT.join(',')}
+                    onChange={(e) => {
+                        const chosen = Array.from(e.target.files ?? []);
+                        // Reset so the same file can be chosen again afterwards.
+                        e.target.value = '';
+                        void handleWebUpload(chosen);
+                    }}
                     disabled={uploading}
                     className="file-input-bordered file-input-primary file-input w-full max-w-xs"
                 />
                 {uploading && <div className="mt-4 text-primary font-bold animate-pulse"><Trans>Lade hoch... Bitte warten.</Trans></div>}
             </div>
+            {results.length > 0 && (
+                <div className="mt-3">
+                    <ul className="space-y-1 text-sm" data-testid="gallery-upload-results">
+                        {results.map((result, index) => (
+                            <li key={`${result.fileName}-${index}`} data-testid={`gallery-upload-result-${index}`}>
+                                {result.ok
+                                    ? <span>„{result.fileName}“ <Trans>hochgeladen</Trans></span>
+                                    : <span className="text-error-strong">„{result.fileName}“: {result.error}</span>}
+                            </li>
+                        ))}
+                    </ul>
+                    {(results.length > 1 || results.some((result) => !result.ok)) && (
+                        <p className="mt-2 text-sm" role="status" data-testid="gallery-upload-summary">
+                            <Trans>{gallerySuccessCount} Bild(er) hochgeladen, {galleryFailureCount} fehlgeschlagen.</Trans>
+                        </p>
+                    )}
+                </div>
+            )}
             <div className="mt-3 flex justify-center">
                 <label className="cursor-pointer label flex items-center gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
                     <input type="checkbox" checked={replaceExisting} onChange={e => setReplaceExisting(e.target.checked)} className="checkbox checkbox-primary shrink-0" />

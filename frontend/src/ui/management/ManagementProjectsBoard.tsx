@@ -6,7 +6,7 @@ import { useIsDesktop } from '../../logic/useMediaQuery';
 import { usePermissions } from '../../logic/usePermissions';
 import { useUI } from '../components/UIContext';
 import { useProjectPdfDrop } from '../../logic/useProjectPdfDrop';
-import { ExtractedData } from '../../logic/usePdfExtraction';
+import { ExtractedData, OFFER_PDF_ACCEPT } from '../../logic/usePdfExtraction';
 import { formatMoney } from '../../logic/utils';
 import KanbanBoard, { KanbanColumnDef } from '../components/KanbanBoard';
 import ErrorMessage from '../components/ErrorMessage';
@@ -52,6 +52,9 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
     const [prefill, setPrefill] = useState<{ name?: string; email?: string } | undefined>(undefined);
 
     const handlePdfExtracted = (data: ExtractedData) => {
+        // #399/R6 + #400: the shared hook maps items/discounts fully; this
+        // board intentionally prefills only the customer summary (the project
+        // form has no item fields) — nothing is discarded by the hook.
         setPrefill({
             name: data.customer_name || undefined,
             email: data.customer_email || undefined,
@@ -61,7 +64,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
         setModalOpen(true);
     };
 
-    const { isDragging, isExtracting, handleDragOver, handleDragLeave, handleDrop } = useProjectPdfDrop(handlePdfExtracted);
+    const { isDragging, isExtracting, handleDragOver, handleDragLeave, handleDrop, handleFileUpload } = useProjectPdfDrop(handlePdfExtracted);
 
     if (!canAccessProjectsBoard) {
         return <div className="p-10"><ErrorMessage message={t`Kein Zugriff auf dieses Board.`} /></div>;
@@ -198,6 +201,26 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
                     <span className="loading loading-spinner loading-md text-primary"></span>
                 </div>
             )}
+            {/* #400: sichtbarer, beschrifteter Einstieg für den Angebots-PDF-Drop
+                (mobil der primäre Weg) — derselbe Picker-/Extraktions-Pfad. */}
+            <div className={`flex flex-wrap items-center justify-end gap-2 ${embedded ? 'px-2 pt-3' : 'px-6 pt-6 md:px-10 md:pt-10'}`}>
+                <label
+                    className={`btn btn-primary btn-sm min-h-11 cursor-pointer ${isExtracting ? 'btn-disabled' : ''}`}
+                    data-testid="projects-board-offer-upload"
+                >
+                    <span className="iconify mdi--upload" aria-hidden="true"></span>
+                    <Trans>Angebot importieren (.pdf)</Trans>
+                    <input
+                        type="file"
+                        accept={OFFER_PDF_ACCEPT.join(',')}
+                        className="hidden"
+                        aria-label={t`Angebots-PDF auswählen`}
+                        data-testid="projects-board-offer-file"
+                        disabled={isExtracting}
+                        onChange={handleFileUpload}
+                    />
+                </label>
+            </div>
             <KanbanBoard
                 title={t`Projekte`}
                 icon="mdi--briefcase-outline"

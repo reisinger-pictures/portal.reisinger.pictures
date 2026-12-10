@@ -6,13 +6,18 @@ import {useDocumentDrop} from '../../../logic/useDocumentDrop';
 interface Props {
     /** MIME types and/or extensions accepted by the matching native picker. */
     accept: readonly string[];
-    onFile: (file: File) => void;
+    /** Single-file surfaces: the one taken file (files 2..n are reported, see below). */
+    onFile?: (file: File) => void;
+    /** Multi-file surfaces: every dropped file, processed sequentially by the caller. */
+    onFiles?: (files: File[]) => void;
     testId: string;
     hint?: ReactNode;
     rejectMessage?: string;
     maxBytes?: number;
     disabled?: boolean;
     className?: string;
+    /** BV-01: durable inline notice for dropped files beyond the first (single-file surfaces). */
+    onIgnoredFiles?: (ignored: File[]) => void;
 }
 
 /**
@@ -23,19 +28,23 @@ interface Props {
 export default function DocumentDropZone({
     accept,
     onFile,
+    onFiles,
     testId,
     hint,
     rejectMessage,
     maxBytes,
     disabled = false,
     className = '',
+    onIgnoredFiles,
 }: Props) {
     const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
         accept,
         onFile,
+        onFiles,
         maxBytes,
         disabled,
         rejectMessage,
+        onIgnoredFiles,
     });
 
     return (

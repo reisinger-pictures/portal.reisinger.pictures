@@ -90,7 +90,7 @@ describe('CartItemList', () => {
         expect(removeFromCart).toHaveBeenCalledWith('p1');
     });
 
-    it('displays quote items with textarea and fallback price', () => {
+    it('displays quote items with textarea and price-on-request note, without any "--- €"', () => {
         const quoteItems: CartItem[] = [
             {
                 photoId: 'q1',
@@ -105,8 +105,13 @@ describe('CartItemList', () => {
 
         expect(screen.getByText('Individuelles Angebot')).toBeInTheDocument();
         expect(screen.getByText('(Preis auf Anfrage)')).toBeInTheDocument();
-        const dashElements = screen.getAllByText('--- €');
-        expect(dashElements.length).toBe(2);
+        expect(screen.queryAllByText('--- €')).toHaveLength(0);
+        expect(screen.getByTestId('cart-quote-notice')).toHaveTextContent(
+            'unverbindliche Angebotsanfrage an den Fotografen übermittelt – es wird keine Zahlung abgebucht',
+        );
+        expect(screen.getByText('Unverbindliche Angebotsanfrage')).toBeInTheDocument();
+        expect(screen.queryByText('Gesamtsumme')).not.toBeInTheDocument();
+        expect(screen.getByTestId('cart-total')).toHaveTextContent('Keine Zahlung fällig');
 
         const textarea = screen.getByPlaceholderText(/Beschreibe deine speziellen Nutzungsanforderungen/);
         expect(textarea).toBeInTheDocument();
@@ -247,6 +252,50 @@ describe('CartItemList', () => {
         renderList({ items: mockItems, hasQuotes: true, totalAmount: 4000 });
 
         expect(screen.getByText('Deine Lizenzen & Anfragen')).toBeInTheDocument();
+    });
+
+    it('mixed cart: explains that the whole order becomes a quote request and shows no "--- €" (KK-04)', () => {
+        const mixedItems: CartItem[] = [
+            mockItems[0],
+            {
+                photoId: 'q1',
+                tier: 'original' as const,
+                price: 0,
+                isQuote: true,
+                notes: 'Exklusivrecht',
+            },
+        ];
+
+        renderList({ items: mixedItems, hasQuotes: true, totalAmount: 1500 });
+
+        // The server turns the WHOLE order into a quote request when any
+        // item is a quote (CheckoutService::validateItems) — say so plainly.
+        const notice = screen.getByTestId('cart-quote-notice');
+        expect(notice).toHaveTextContent('Du hast bezahlte Lizenzen und Angebotsanfragen gemischt.');
+        expect(notice).toHaveTextContent('gesamte Warenkorb zur unverbindlichen Angebotsanfrage');
+        expect(notice).toHaveTextContent('auch für die bezahlten Lizenzen');
+        expect(notice).toHaveTextContent('Es wird keine Zahlung abgebucht');
+        expect(notice).toHaveTextContent('nur zur Information');
+
+        // No mystery amount anywhere.
+        expect(screen.queryAllByText('--- €')).toHaveLength(0);
+
+        // The paid licence keeps its per-item price, but only as information —
+        // never as a payable-looking partial/total sum.
+        expect(screen.getByText('15,00 €')).toBeInTheDocument();
+        expect(screen.getByText('(nur zur Information)')).toBeInTheDocument();
+        expect(screen.queryByText('Gesamtsumme')).not.toBeInTheDocument();
+        expect(screen.getByTestId('cart-total')).toHaveTextContent('Keine Zahlung fällig');
+        expect(screen.getByTestId('cart-total')).not.toHaveTextContent('15,00');
+    });
+
+    it('cart without quotes keeps the exact euro total and no quote notice (KK-04)', () => {
+        renderList({ items: mockItems, totalAmount: 4000 });
+
+        expect(screen.queryByTestId('cart-quote-notice')).not.toBeInTheDocument();
+        expect(screen.getByText('Gesamtsumme')).toBeInTheDocument();
+        expect(screen.getByTestId('cart-total')).toHaveTextContent('40,00 €');
+        expect(screen.queryByText('(nur zur Information)')).not.toBeInTheDocument();
     });
 
     it('shows "Deine Lizenzen" when hasQuotes is false', () => {

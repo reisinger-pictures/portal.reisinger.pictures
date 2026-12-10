@@ -49,7 +49,8 @@ export default function ClientOrdersView() {
                                         </div>
                                         <div className="flex items-center gap-4 w-full sm:w-auto">
                                             <div className="text-right flex-1 sm:flex-none">
-                                                <div className="font-mono font-bold text-lg text-primary">{isQuote ? '--- €' : formatMoney(Number(snap?.total_gross))}</div>
+                                                <div className="font-mono font-bold text-lg text-primary">{isQuote ? <Trans>Unverbindliche Angebotsanfrage</Trans> : formatMoney(Number(snap?.total_gross))}</div>
+                                                {isQuote && <div className="text-xs opacity-70"><Trans>Keine Zahlung fällig</Trans></div>}
                                             </div>
 {isPendingQuote ? <span className="badge badge-warning font-bold p-3"><Trans>Angebot ausständig</Trans></span> : 
 isBlocked ? <span className="badge badge-error font-bold p-3"><Trans>Zugriff gesperrt ({orderStatus})</Trans></span> :
@@ -90,7 +91,7 @@ isBlocked ? <span className="badge badge-error font-bold p-3"><Trans>Zugriff ges
                                                     <tr key={idx}>
                                                         <td className="font-mono text-sm">{item.filename}</td>
                                                         <td><span className="badge badge-ghost badge-sm">{item.tier?.toUpperCase() ?? ''}</span></td>
-                                                        <td className="text-right font-mono text-sm">{formatMoney(Number(item.price))}</td>
+                                                        <td className="text-right font-mono text-sm">{formatMoney(Number(item.price))}{isQuote && <span className="text-xs opacity-60 block"><Trans>(nur zur Information)</Trans></span>}</td>
                                                     </tr>
                                                 )) : null}
                                             </tbody>

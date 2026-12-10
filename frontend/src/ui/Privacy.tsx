@@ -1,8 +1,10 @@
 import { Trans } from "@lingui/react/macro";
 import { Link } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
+import { useBrand } from '../logic/useBrand';
 
 export default function Privacy() {
+    const { impressumUrl } = useBrand();
     return (
         <PageLayout>
             <div className="container mx-auto p-8 max-w-4xl">
@@ -87,7 +89,11 @@ export default function Privacy() {
                     <p>
                         <Trans>Fragen zu Zwecken, Rechtsgrundlagen, Aufbewahrung, Löschung oder Auskunft richten Sie bitte an den verantwortlichen Betreiber oder die zuständige Datenschutz-Kontaktperson.</Trans>{' '}
                         <Trans>Die Kontaktdaten finden Sie im</Trans>{' '}
-                        <Link to="/impressum"><Trans>Impressum</Trans></Link>.
+                        {impressumUrl ? (
+                            <a href={impressumUrl} target="_blank" rel="noopener noreferrer"><Trans>Impressum</Trans></a>
+                        ) : (
+                            <Link to="/impressum"><Trans>Impressum</Trans></Link>
+                        )}.
                     </p>
                     <p>
                         <Trans>Zu den in dieser Erklärung genannten Kennungen und Signalen sind die technischen Angaben vollständig beschrieben. Die zugehörigen Rechtsgrundlagen, die konkreten Aufbewahrungsfristen sowie die Regeln zu Löschung und Anonymisierung sind noch nicht abschließend festgelegt; der Betreiber teilt sie Ihnen auf Anfrage und mit der finalen Fassung dieser Erklärung mit.</Trans>

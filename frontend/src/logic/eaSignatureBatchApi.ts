@@ -25,7 +25,12 @@ export interface EaSignatureBatchCreated {
 
 export interface EaSignatureBatchSkipped {
     month: number;
+    /** API code: `already_signed`, `missing_receipts` or `pending_afa`. */
     reason: string;
+    /** Only for `missing_receipts`: the receipt numbers the completeness gate names. */
+    missing_receipts?: string[];
+    /** Only for `missing_receipts`: how many receipts are missing. */
+    count?: number;
 }
 
 export interface EaSignatureBatchResult {

@@ -4,8 +4,11 @@ import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { apiDownload } from '../../../api';
+import { firstServerValidationError } from '../../../logic/eaInputGuards';
 import { createEaInterneAusgabe, eaInterneAusgabePdfUrl, prepareEaClosing } from '../../../logic/useEa';
 import { monthPdfFailure } from '../../../logic/eaMonthlySignatureUpload';
+import { saveDownloadedFile } from '../../../logic/saveDownloadedFile';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaDialogHeader from './EaDialogHeader';
 
@@ -38,6 +41,22 @@ const createSchema = () => z.object({
 
 type FormValues = z.infer<ReturnType<typeof createSchema>>;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Reads the server's German reason from `ApiError.info`, never from raw JSON.
+ * #404: zuerst die Feldmeldung aus `errors.*` (z. B. das Zukunftsdatum).
+ */
+const readServerError = (cause: unknown, fallback: string): string => {
+    const fieldError = firstServerValidationError(cause);
+    if (fieldError !== null) return fieldError;
+    const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
+    if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
+    if (isRecord(info) && typeof info.message === 'string' && info.message.length > 0) return info.message;
+    return fallback;
+};
+
 export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}: Props) {
     const schema = createSchema();
     const [isSaving, setIsSaving] = useState(false);
@@ -61,9 +80,15 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
     });
     const shareValue = useWatch({control, name: 'businessShare'}) ?? '';
     const privateShare = 100 - Number(shareValue);
+    // #404: im laufenden Monat endet der Tag heute; in vergangenen Monaten
+    // bleibt 31, künftige Monate weist der Server mit der deutschen Meldung ab.
+    const now = new Date();
+    const dayMax = now.getFullYear() === year && now.getMonth() + 1 === month ? now.getDate() : 31;
 
     const submit = async (values: FormValues) => {
-        if (isSaving) return;
+        // #393-MEDIUM2: nach dem Erfolg ist diese Ausgabe gebucht — ein
+        // zweites Absenden (auch per Enter) wäre eine stille Doppelbuchung.
+        if (isSaving || created !== null) return;
         setIsSaving(true);
         setError(null);
         try {
@@ -81,17 +106,22 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
             });
             setCreated({description: values.description.trim(), amountCents});
             onCreated();
-        } catch {
-            setError(t`Die interne Ausgabe konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.`);
+        } catch (cause) {
+            setError(readServerError(
+                cause,
+                t`Die interne Ausgabe konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.`,
+            ));
         } finally {
             setIsSaving(false);
         }
     };
 
-    // #384: die IA-Nummer steht erst nach der Abschlussvorbereitung in der
-    // PDF — Vorbereitung und Download laufen nur aus diesem Klick, nie beim
-    // Rendern (wie im Signaturdialog). Schlägt die Vorbereitung fehl, bleibt
-    // der Download aus und die deutsche Meldung erscheint an der Alert-Stelle.
+    // #384/SB-01: die IA-Nummer steht erst nach der Abschlussvorbereitung in
+    // der PDF — Vorbereitung und Download laufen nur aus diesem Klick, nie
+    // beim Rendern (wie im Signaturdialog) und nie über ein sichtbares
+    // `href` (Mittelklick/Kontextmenü würden die Vorbereitung umgehen).
+    // Schlägt die Vorbereitung fehl, bleibt der Download aus und die
+    // deutsche Meldung erscheint an der Alert-Stelle.
     const downloadPdf = async () => {
         if (isPreparingPdf || created === null) return;
         const entry = created;
@@ -99,12 +129,10 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
         setError(null);
         try {
             await prepareEaClosing(year, month);
-            const link = document.createElement('a');
-            link.href = eaInterneAusgabePdfUrl(year, month, entry.description, entry.amountCents);
-            link.download = '';
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
+            const {blob, filename} = await apiDownload(
+                eaInterneAusgabePdfUrl(year, month, entry.description, entry.amountCents),
+            );
+            saveDownloadedFile(blob, filename, `Eigenbeleg-${year}-${String(month).padStart(2, '0')}.pdf`);
         } catch (cause) {
             setError(monthPdfFailure(
                 cause,
@@ -136,7 +164,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                         <div>
                             <label className="form-control">
                                 <span className="label-text"><Trans>Tag</Trans></span>
-                                <input type="number" className="input input-bordered input-sm" min={1} max={31}
+                                <input type="number" className="input input-bordered input-sm" min={1} max={dayMax}
                                        {...register('day')} required/>
                             </label>
                             {errors.day && <span className="text-error-strong text-xs mt-1">{errors.day.message}</span>}
@@ -183,19 +211,15 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                     </div>
                     <div className="form-actions mt-6">
                         {created && (
-                            <a className="btn btn-ghost btn-sm"
-                               href={eaInterneAusgabePdfUrl(year, month, created.description, created.amountCents)}
-                               download
-                               aria-busy={isPreparingPdf}
-                               onClick={(event) => {
-                                   event.preventDefault();
-                                   void downloadPdf();
-                               }}>
+                            <button type="button" className="btn btn-ghost btn-sm min-h-11"
+                                    disabled={isPreparingPdf}
+                                    aria-busy={isPreparingPdf}
+                                    onClick={() => void downloadPdf()}>
                                 <Trans>PDF der internen Ausgabe herunterladen</Trans>
-                            </a>
+                            </button>
                         )}
                         <button type="submit" className="btn btn-primary btn-sm"
-                            disabled={!isValid || isSaving} data-testid="ea-month-interne-ausgabe-save">
+                            disabled={!isValid || isSaving || created !== null} data-testid="ea-month-interne-ausgabe-save">
                             <Trans>Interne Ausgabe speichern</Trans>
                         </button>
                     </div>
