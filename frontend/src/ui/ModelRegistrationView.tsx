@@ -7,6 +7,7 @@ import { Trans } from '@lingui/react/macro';
 import GuestLayout from './components/GuestLayout';
 import ErrorMessage from './components/ErrorMessage';
 import DocumentDropZone from './management/components/DocumentDropZone';
+import { selectedFileRejection } from '../logic/useDocumentDrop';
 import { useModelRegistration } from '../logic/useModelRegistration';
 import { calcAge } from '../logic/utils';
 import {
@@ -321,11 +322,34 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
     // MD-01: files beyond the per-person cap must never disappear silently —
     // the notice names how many were taken and which files were skipped.
     const [skippedNotice, setSkippedNotice] = useState<{ acceptedCount: number; skippedNames: string[] } | null>(null);
+    // MD-02: the native picker (the mobile-primary path) runs the same
+    // type/size guard as the drop zone; rejections stay visible inline at
+    // the field instead of surfacing as a bare file-422 only at submit.
+    const [rejections, setRejections] = useState<{ fileName: string; message: string }[]>([]);
 
     const addPhotos = (files: File[]) => {
         if (files.length === 0) return;
-        const accepted = files.slice(0, Math.max(0, remaining));
-        const skipped = files.slice(accepted.length);
+        const rejected: { fileName: string; message: string }[] = [];
+        const valid: File[] = [];
+        for (const file of files) {
+            const rejection = selectedFileRejection(file, {
+                accept: PHOTO_ACCEPT,
+                maxBytes: UPLOAD_MAX_BYTES,
+                rejectMessage: t`Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln.`,
+            });
+            if (rejection !== null) {
+                rejected.push({ fileName: file.name, message: rejection });
+            } else {
+                valid.push(file);
+            }
+        }
+        setRejections(rejected);
+        if (valid.length === 0) {
+            setSkippedNotice(null);
+            return;
+        }
+        const accepted = valid.slice(0, Math.max(0, remaining));
+        const skipped = valid.slice(accepted.length);
         setSkippedNotice(skipped.length > 0
             ? { acceptedCount: accepted.length, skippedNames: skipped.map(file => file.name) }
             : null);
@@ -377,21 +401,28 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
     return (
         <div className="border-t border-base-300 pt-4" data-testid="model-photos">
             <div className="flex items-center justify-between gap-3">
-                <span className="label-text font-bold"><Trans>Fotos</Trans></span>
+                <label className="label-text font-bold" htmlFor={inputId}><Trans>Fotos</Trans></label>
                 <span className="text-xs opacity-60">{photos.length} / {MAX_PHOTOS_PER_PERSON}</span>
             </div>
             <input
                 id={inputId}
                 type="file"
                 multiple
-                accept=".jpg,.jpeg,.png,.webp"
+                accept={PHOTO_ACCEPT.join(',')}
                 disabled={remaining <= 0}
                 className="file-input file-input-bordered w-full mt-2"
                 onChange={handleFiles}
             />
-            <span className="label-text-alt opacity-70 mt-1">
-                <Trans>Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen.</Trans>
+            <span className="label-text-alt opacity-70 mt-1 block">
+                <Trans>Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen.</Trans>
             </span>
+            {rejections.length > 0 && (
+                <div className="text-error text-xs mt-1" role="alert" data-testid="model-photos-rejected">
+                    {rejections.map((rejection, rejectionIndex) => (
+                        <p key={`${rejection.fileName}-${rejectionIndex}`}>„{rejection.fileName}“: {rejection.message}</p>
+                    ))}
+                </div>
+            )}
             {error && <span className="text-error text-xs mt-1" data-testid="model-photos-error">{error}</span>}
             {skippedNotice && (
                 <p className="text-warning text-xs mt-1" role="status" data-testid="model-photos-skipped">
@@ -524,8 +555,23 @@ function PersonBlock({
     const managerId = `manager-${index}`;
     const contactPath = `persons.${index}.answers.preferred_contact` as FieldPath<RegistrationFormValues>;
     const [ageProofPreview, setAgeProofPreview] = useState<string | null>(null);
+    // MD-02: the native age-proof picker runs the same guard as the drop
+    // zone; a rejected file is reported inline here, not at submit as 422.
+    const [ageProofFileError, setAgeProofFileError] = useState<string | null>(null);
 
     const handleAgeProofChange = (file: File | null, onFieldChange: (value: File | null) => void) => {
+        if (file !== null) {
+            const rejection = selectedFileRejection(file, {
+                accept: AGE_PROOF_ACCEPT,
+                maxBytes: UPLOAD_MAX_BYTES,
+                rejectMessage: t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln.`,
+            });
+            if (rejection !== null) {
+                setAgeProofFileError(rejection);
+                return;
+            }
+        }
+        setAgeProofFileError(null);
         revokePreviewUrl(ageProofPreview);
         setAgeProofPreview(file ? createPreviewUrl(file) ?? null : null);
         onFieldChange(file);
@@ -662,10 +708,16 @@ function PersonBlock({
                                         id={`${idPrefix}-age-proof`}
                                         type="file"
                                         required={ageProofRequired}
-                                        accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                        accept={AGE_PROOF_ACCEPT.join(',')}
                                         className={`file-input file-input-bordered w-full ${fieldError(errors, `persons.${index}.age_proof`) ? 'file-input-error' : ''}`}
-                                        onChange={event => handleAgeProofChange(event.target.files?.[0] ?? null, field.onChange)}
+                                        onChange={event => {
+                                            handleAgeProofChange(event.target.files?.[0] ?? null, field.onChange);
+                                            event.target.value = '';
+                                        }}
                                     />
+                                    {ageProofFileError && (
+                                        <span className="text-error text-xs mt-1" role="alert" data-testid="model-age-proof-file-error">{ageProofFileError}</span>
+                                    )}
                                     <DocumentDropZone
                                         testId={`${idPrefix}-age-proof-dropzone`}
                                         accept={AGE_PROOF_ACCEPT}

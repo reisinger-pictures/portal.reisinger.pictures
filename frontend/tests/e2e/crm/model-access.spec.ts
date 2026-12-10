@@ -162,6 +162,29 @@ test.describe('Model-Profil-Zugang (Magic Link)', () => {
         await expect(page.getByTestId('profile-photos').getByRole('radio').nth(1)).toBeChecked();
     });
 
+    // MD-06: im Profil-Link sind die eigenen Fotos an Miniatur, Slot und
+    // Dateiname erkennbar (vorher nur der MIME-Typ).
+    test('Model erkennt seine Fotos im Profil-Link an Miniatur, Slot und Dateiname (MD-06)', { tag: ['@feature:model-access', '@mobile'] }, async ({ page }) => {
+        const model = await helper.createRegisteredModel({ photoCount: 2 });
+        if (!model.customerId) throw new Error('Registered model has no customer id');
+        const access = await helper.createModelAccessLink(model.customerId);
+        expect(access.link).toContain('/model-profil/');
+
+        await page.goto(access.link);
+        await expect(page.getByTestId('model-profile-access')).toBeVisible({ timeout: 15000 });
+
+        const photos = page.locator('main').getByTestId('profile-photos');
+        await expect(photos).toBeVisible();
+        const thumbs = photos.locator('[data-testid^="profile-photo-thumb-"]');
+        await expect(thumbs).toHaveCount(2);
+        await expect(photos.getByText('Foto 1: sample-0.jpg')).toBeVisible();
+        await expect(photos.getByText('Foto 2: sample-1.jpg')).toBeVisible();
+        const src = await thumbs.first().getAttribute('src');
+        expect(src).toContain('/api/model-profil/');
+        expect(src).toContain('/photos/');
+        await expect(photos.getByText(/Neue Fotos lassen sich über diesen Profil-Link nicht hochladen/)).toBeVisible();
+    });
+
     test('Manager gibt die Verwaltung im Profil an ein Mitglied ab', { tag: ['@feature:model-access'] }, async ({ page }) => {
         // Two-person group via the sanctioned API helper (person 0 = manager).
         const group = await helper.createRegisteredGroup();

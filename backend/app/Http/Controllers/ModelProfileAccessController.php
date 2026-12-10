@@ -54,6 +54,38 @@ class ModelProfileAccessController extends Controller
         return response()->json($this->serialize($accessToken, $profile, $customer));
     }
 
+    /**
+     * MD-06: token-authorized inline delivery of one of the owner's own
+     * photos so the profile view can show recognisable thumbnails instead
+     * of bare MIME types. The photo must belong to the token's profile —
+     * another profile's photo id is a 404, never a cross-profile leak.
+     */
+    public function photo(string $token, string $photoId)
+    {
+        $accessToken = $this->resolveToken($token);
+        $profile = $this->profileFor($accessToken);
+        $photo = $profile->photos()->findOrFail($photoId);
+
+        if (! $this->fileStore->exists($photo->path)) {
+            abort(response()->json(['error' => 'Foto nicht gefunden.'], 404));
+        }
+
+        $this->touch($accessToken);
+
+        $filename = str_replace('"', '', $photo->original_name ?? 'foto');
+
+        return response()->stream(function () use ($photo): void {
+            $this->fileStore->streamDecrypted($photo->path, function (string $chunk): void {
+                echo $chunk;
+            });
+        }, 200, [
+            'Content-Type' => $photo->mime_type ?: 'application/octet-stream',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function confirm(string $token)
     {
         $accessToken = $this->resolveToken($token);
@@ -524,6 +556,11 @@ class ModelProfileAccessController extends Controller
                 'visibility' => $photo->visibility,
                 'is_primary' => (bool) $photo->is_primary,
                 'mime_type' => $photo->mime_type,
+                // MD-06: name/position + token-authorized thumbnail URL so
+                // the owner can tell their photos apart in the profile view.
+                'original_name' => $photo->original_name,
+                'position' => $photo->position,
+                'thumbnail_url' => "/api/model-profil/{$accessToken->token}/photos/{$photo->id}",
             ])->values(),
             'expires_at' => $accessToken->expires_at?->toIso8601String(),
         ];

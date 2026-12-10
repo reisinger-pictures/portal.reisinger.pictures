@@ -187,6 +187,53 @@ describe('RegistrationForm person state', () => {
         expect(notice).not.toHaveTextContent('foto-0.jpg');
     });
 
+    // MD-02: the native photo picker (the mobile-primary path) must run the
+    // same type/size guard as the drop zone and report rejections inline —
+    // a HEIC file or an oversize file must never reach submit as a bare 422.
+    it('rejects HEIC and oversize photos inline at the picker and keeps the valid ones (MD-02)', () => {
+        renderForm({ submit });
+        const input = screen.getByTestId('model-photos').querySelector('input[type="file"]') as HTMLInputElement;
+        const files = [
+            new File(['x'], 'ok.jpg', { type: 'image/jpeg' }),
+            new File(['x'], 'IMG_0001.heic', { type: 'image/heic' }),
+            new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'riesig.png', { type: 'image/png' }),
+        ];
+        fireEvent.change(input, { target: { files } });
+
+        expect(screen.getAllByLabelText('Sichtbarkeit')).toHaveLength(1);
+        const notice = screen.getByTestId('model-photos-rejected');
+        expect(notice).toHaveTextContent('IMG_0001.heic');
+        expect(notice).toHaveTextContent('HEIC');
+        expect(notice).toHaveTextContent('riesig.png');
+        expect(notice).toHaveTextContent('zu groß');
+        expect(notice).not.toHaveTextContent('ok.jpg');
+        // The Fotos heading is a real label for the picker now (MD-02).
+        expect(screen.getByLabelText('Fotos')).toBe(input);
+    });
+
+    // MD-02: the registration age-proof picker rejects inline instead of
+    // accepting the file into the form and failing only at submit.
+    it('rejects a HEIC age proof inline and accepts a valid file afterwards (MD-02)', async () => {
+        renderForm({ submit });
+        fireEvent.change(screen.getByLabelText('Erfahrung: Bikini'), { target: { value: '1' } });
+        const input = await screen.findByLabelText('Altersnachweis');
+
+        fireEvent.change(input, {
+            target: { files: [new File(['x'], 'ausweis.heic', { type: 'image/heic' })] },
+        });
+
+        const error = screen.getByTestId('model-age-proof-file-error');
+        expect(error).toHaveTextContent('HEIC');
+        expect(screen.queryByText('ausweis.heic')).not.toBeInTheDocument();
+
+        fireEvent.change(input, {
+            target: { files: [new File(['x'], 'ausweis.jpg', { type: 'image/jpeg' })] },
+        });
+
+        expect(screen.queryByTestId('model-age-proof-file-error')).not.toBeInTheDocument();
+        expect(screen.getByText('ausweis.jpg')).toBeInTheDocument();
+    });
+
     it('renders the act notes only for a multi-person act', async () => {
         const user = userEvent.setup();
         renderForm({ submit });

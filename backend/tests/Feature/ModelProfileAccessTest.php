@@ -8,6 +8,7 @@ use App\Models\Act;
 use App\Models\ActMember;
 use App\Models\Customer;
 use App\Models\ModelAccessToken;
+use App\Models\ModelPhoto;
 use App\Models\ModelProfile;
 use App\Models\ModelRegistrationInvite;
 use App\Models\Role;
@@ -496,5 +497,86 @@ class ModelProfileAccessTest extends TestCase
             'act_id' => $act->id,
             'new_manager_customer_id' => $profile->customer_id,
         ])->assertStatus(422)->assertJsonValidationErrors(['new_manager_customer_id']);
+    }
+
+    private function storeProfilePhoto(ModelProfile $profile, string $name = 'foto.jpg', int $position = 0): ModelPhoto
+    {
+        $stored = app(ModelFileStore::class)->storeUpload(
+            "model-photos/{$profile->customer_id}",
+            UploadedFile::fake()->image($name)
+        );
+
+        return ModelPhoto::create([
+            'customer_id' => $profile->customer_id,
+            'model_profile_id' => $profile->id,
+            'path' => $stored['path'],
+            'original_name' => $name,
+            'mime_type' => $stored['mime'],
+            'size_bytes' => $stored['size'],
+            'visibility' => 'internal',
+            'is_primary' => false,
+            'position' => $position,
+        ]);
+    }
+
+    /**
+     * MD-06: the public show payload exposes a token-authorized thumbnail
+     * URL plus name/position per photo (no bare MIME types any more).
+     */
+    public function test_public_show_exposes_photo_thumbnail_data(): void
+    {
+        $profile = $this->createModel();
+        $photo = $this->storeProfilePhoto($profile, 'portrait.jpg', 2);
+        $token = $this->issueToken($profile->customer);
+
+        $this->getJson("/api/model-profil/{$token->token}")
+            ->assertOk()
+            ->assertJsonPath('photos.0.id', $photo->id)
+            ->assertJsonPath('photos.0.original_name', 'portrait.jpg')
+            ->assertJsonPath('photos.0.position', 2)
+            ->assertJsonPath('photos.0.thumbnail_url', "/api/model-profil/{$token->token}/photos/{$photo->id}");
+    }
+
+    /**
+     * MD-06: the token owner receives their own photo inline, privately.
+     */
+    public function test_token_owner_can_fetch_own_photo_thumbnail(): void
+    {
+        $profile = $this->createModel();
+        $photo = $this->storeProfilePhoto($profile);
+        $token = $this->issueToken($profile->customer);
+
+        $response = $this->get("/api/model-profil/{$token->token}/photos/{$photo->id}");
+
+        $response->assertOk();
+        $this->assertSame('image/jpeg', $response->headers->get('Content-Type'));
+        $this->assertSame('no-store, private', $response->headers->get('Cache-Control'));
+        $this->assertStringStartsWith("\xFF\xD8", $response->streamedContent());
+    }
+
+    /**
+     * MD-06: a photo id from another profile must never resolve under a
+     * foreign token (no cross-profile widening through the thumbnail URL).
+     */
+    public function test_photo_thumbnail_is_scoped_to_the_token_profile(): void
+    {
+        $profile = $this->createModel();
+        $photo = $this->storeProfilePhoto($profile);
+        $other = $this->createModel('rp', 'other@example.com');
+        $otherToken = $this->issueToken($other->customer);
+
+        $this->get("/api/model-profil/{$otherToken->token}/photos/{$photo->id}")->assertNotFound();
+    }
+
+    public function test_photo_thumbnail_returns_410_for_revoked_token_and_404_for_unknown_photo(): void
+    {
+        $profile = $this->createModel();
+        $photo = $this->storeProfilePhoto($profile);
+        $token = $this->issueToken($profile->customer);
+
+        $this->get("/api/model-profil/{$token->token}/photos/".\Illuminate\Support\Str::uuid())->assertNotFound();
+
+        $token->forceFill(['revoked_at' => now()])->save();
+        $this->get("/api/model-profil/{$token->token}/photos/{$photo->id}")->assertStatus(410);
     }
 }

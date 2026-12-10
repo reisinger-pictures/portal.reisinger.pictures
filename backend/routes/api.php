@@ -203,6 +203,7 @@ Route::middleware('throttle:model-registration')->group(function () {
 
     // Profil-Zugang (Token = Credential): einsehen, bestätigen, aktualisieren.
     Route::get('/model-profil/{token}', [ModelProfileAccessController::class, 'show'])->name('api.model-profile.show');
+    Route::get('/model-profil/{token}/photos/{photoId}', [ModelProfileAccessController::class, 'photo'])->name('api.model-profile.photo');
     Route::post('/model-profil/{token}', [ModelProfileAccessController::class, 'update'])->name('api.model-profile.update');
     Route::post('/model-profil/{token}/confirm', [ModelProfileAccessController::class, 'confirm'])->name('api.model-profile.confirm');
     Route::post('/model-profil/{token}/transfer-manager', [ModelProfileAccessController::class, 'transferManager'])->name('api.model-profile.transfer-manager');

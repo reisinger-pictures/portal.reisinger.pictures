@@ -137,6 +137,12 @@ describe('ManagementProjectsBoard', () => {
         expect(button).toBeVisible();
         expect(button).toHaveTextContent('Angebot importieren (.pdf)');
         expect(button.className).toContain('min-h-11');
+        // PB-01: the picker input stays keyboard-focusable (sr-only, never
+        // display:none) so the visible button is reachable without a mouse.
+        expect(button.className).toContain('focus-within:ring-2');
+        const input = screen.getByTestId('projects-board-offer-file');
+        expect(input).toHaveClass('sr-only');
+        expect(input).not.toHaveClass('hidden');
 
         const file = new File(['%PDF-1.4'], 'angebot.pdf', {type: 'application/pdf'});
         fireEvent.change(screen.getByTestId('projects-board-offer-file'), {target: {files: [file]}});

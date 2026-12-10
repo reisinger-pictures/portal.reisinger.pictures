@@ -325,4 +325,56 @@ test.describe('Projekte-Board (Admin)', () => {
         await modal.getByRole('button', { name: 'Abbrechen' }).click();
         await expect(modal).toHaveCount(0, { timeout: 5000 });
     });
+
+    // PB-01 (#400): the picker behind the visible "Angebot importieren"
+    // button is the mobile-primary path — prove it feeds the same
+    // extraction as the drop (the drop test above cannot reach touch).
+    test('Super-Admin importiert ein Angebots-PDF über den sichtbaren Picker-Button und das Formular wird vorbefüllt (PB-01)', { tag: ['@feature:admin:projects', '@mobile'] }, async ({ page, request }) => {
+        const superAdmin = await helper.createIsolatedUser('super_admin');
+        await setup(page, superAdmin, 'Workflow', 'Workflow');
+
+        const loginApi = await request.post('/api/auth/login', {
+            data: { email: superAdmin.email, password: superAdmin.password },
+            headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
+        });
+        if (!loginApi.ok()) throw new Error(`Admin login failed: ${await loginApi.text()}`);
+        const cookie = extractCookieHeader(loginApi);
+        if (!cookie) throw new Error('Admin login response did not contain an auth cookie');
+
+        const customerName = `Picker Kunde ${Math.random().toString(36).substring(2, 8)}`;
+        const customerEmail = `picker-kunde-${Math.random().toString(36).substring(2, 8)}@example.com`;
+
+        const pdfRes = await request.post('/api/management/invoices/manual', {
+            data: {
+                type: 'offer',
+                invoice_number: 'O-PICKER-001',
+                date: '2026-08-19',
+                due_date: '2026-12-31',
+                customer_name: customerName,
+                customer_email: customerEmail,
+                items: [{ type: 'item', description: 'Fotografie', price: 250, qty: 1 }],
+            },
+            headers: { 'Accept': 'application/pdf', 'Cookie': cookie, ...browserAuthHeaders(cookie) },
+        });
+        expect(pdfRes.status()).toBe(200);
+        const pdfBuffer = await pdfRes.body();
+
+        const upload = page.locator('main').getByTestId('projects-board-offer-upload');
+        await expect(upload).toBeVisible({ timeout: 15000 });
+        await expect(upload).toContainText('Angebot importieren (.pdf)');
+        await page.locator('main').getByTestId('projects-board-offer-file').setInputFiles({
+            name: 'angebot.pdf',
+            mimeType: 'application/pdf',
+            buffer: pdfBuffer,
+        });
+
+        const modal = page.locator('.modal-open');
+        await expect(modal).toBeVisible({ timeout: 20000 });
+        const nameInput = modal.locator('.form-control:has-text("Kundenname")').first().locator('input');
+        const emailInput = modal.locator('.form-control:has-text("E-Mail")').first().locator('input');
+        await expect(nameInput).toHaveValue(customerName, { timeout: 10000 });
+        await expect(emailInput).toHaveValue(customerEmail, { timeout: 10000 });
+        await modal.getByRole('button', { name: 'Abbrechen' }).click();
+        await expect(modal).toHaveCount(0, { timeout: 5000 });
+    });
 });

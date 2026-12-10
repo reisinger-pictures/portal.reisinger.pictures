@@ -297,6 +297,92 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
         }
     });
 
+    // MD-02 + MD-11(a): the native photo picker (mobile-primary path) rejects
+    // HEIC/wrong-type files inline instead of failing at submit, and a photo
+    // submitted with visibility + primary survives to the admin detail view.
+    test('Falsche Foto-Typen werden inline abgelehnt; gültige Fotos mit Sichtbarkeit/Hauptbild überleben den Reload (MD-02/MD-11)', { tag: ['@feature:model-registration', '@mobile'] }, async ({ page, request }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+        const unique = Math.random().toString(36).substring(2, 10);
+
+        // 1. Admin legt eine Einladung nur mit Label an → kopierbarer Magic Link.
+        await auth.login(adminUser.email, adminUser.password);
+        await sidebar.navigateTo('Models');
+        await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
+        await page.getByTestId('model-invite-open').click();
+        await page.getByLabel('Name / Notiz').fill(`PickerGuard ${unique}`);
+        await page.getByTestId('model-invite-dialog').getByRole('button', { name: 'Einladung erstellen' }).click();
+        await expect(page.locator('.toast')).toContainText('Einladung wurde angelegt');
+        const link = await page.getByTestId('model-invite-link').inputValue();
+        expect(link).toContain('/model-registrierung/');
+        await auth.logout();
+
+        // 2. Gast öffnet den Magic Link und füllt die Person aus.
+        await page.goto(link);
+        await expect(page.locator('main').getByRole('heading', { name: 'Model-Registrierung' })).toBeVisible({ timeout: 15000 });
+        await fillPerson(page, 0, {
+            firstName: 'Greta',
+            lastName: 'Picker',
+            birthdate: '1998-03-04',
+            email: `greta-picker-${unique}@example.com`,
+            phone: '+43 660 1234567',
+            city: 'Wien',
+            experienceIndex: '3',
+            withAgeProof: true,
+        });
+
+        // 3. MD-02: HEIC + falscher Typ werden sofort inline abgelehnt —
+        //    keine Foto-Zeile entsteht, kein Submit nötig.
+        const sample = readFileSync(path.resolve(process.cwd(), '../backend/tests/Fixtures/sample.jpg'));
+        const photos = personBlock(page, 0).getByTestId('model-photos');
+        await photos.locator('input[type="file"]').first().setInputFiles([
+            { name: 'IMG_0001.heic', mimeType: 'image/heic', buffer: sample },
+            { name: 'notiz.txt', mimeType: 'text/plain', buffer: Buffer.from('x') },
+        ]);
+        const rejected = photos.getByTestId('model-photos-rejected');
+        await expect(rejected).toBeVisible({ timeout: 15000 });
+        await expect(rejected).toContainText('IMG_0001.heic');
+        await expect(rejected).toContainText('HEIC');
+        await expect(rejected).toContainText('notiz.txt');
+        await expect(photos.getByLabel('Sichtbarkeit')).toHaveCount(0);
+
+        // 4. Gültige Fotos übernehmen; zweites öffentlich + Hauptbild.
+        await photos.locator('input[type="file"]').first().setInputFiles(
+            Array.from({ length: 2 }, (_, i) => ({ name: `start-${i}.jpg`, mimeType: 'image/jpeg', buffer: sample })),
+        );
+        await expect(photos.getByTestId('model-photos-rejected')).toHaveCount(0);
+        await expect(photos.getByLabel('Sichtbarkeit')).toHaveCount(2);
+        await photos.getByLabel('Sichtbarkeit').nth(1).selectOption('public');
+        await photos.getByRole('radio').nth(1).check();
+
+        await page.getByRole('button', { name: 'Registrierung absenden' }).click();
+        await expect(page.locator('main').getByRole('heading', { name: 'Registrierung erfolgreich' })).toBeVisible({ timeout: 20000 });
+
+        // 5. MD-11(a): nach Reload sieht der Admin die Fotos im Detail —
+        //    Dateiname vorhanden, Hauptbild-Stern am zweiten Foto.
+        await auth.login(adminUser.email, adminUser.password);
+        await sidebar.navigateTo('Models');
+        await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
+        await page.locator('#model-filter-q').fill(unique);
+        const card = page.locator('[data-testid^="model-card-"]').first();
+        await expect(card).toBeVisible({ timeout: 15000 });
+        await card.click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByTestId('model-photo-gallery')).toBeVisible({ timeout: 15000 });
+        await expect(dialog.locator('[data-testid^="model-photo-"]:not([data-testid="model-photo-gallery"])')).toHaveCount(2);
+        await expect(dialog.getByAltText('start-1.jpg')).toBeVisible();
+        await expect(dialog.locator('[title="Hauptbild"]')).toBeVisible();
+
+        // 6. Cleanup: die im öffentlichen Flow erzeugte CRM-Customer entfernen.
+        const modelsRes = await request.get('/api/management/models?q=' + encodeURIComponent(unique), {
+            headers: { 'Accept': 'application/json', 'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()) },
+        });
+        const createdModels = await modelsRes.json() as Array<{ customer_id: string }>;
+        for (const model of createdModels) {
+            await helper.deleteModelCustomer(model.customer_id);
+        }
+    });
+
     test('Admin erstellt Einladung nur mit Label (Magic-Link-Flow) und Gast öffnet den Link', { tag: ['@feature:model-registration'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

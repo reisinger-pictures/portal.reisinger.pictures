@@ -205,7 +205,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
                 (mobil der primäre Weg) — derselbe Picker-/Extraktions-Pfad. */}
             <div className={`flex flex-wrap items-center justify-end gap-2 ${embedded ? 'px-2 pt-3' : 'px-6 pt-6 md:px-10 md:pt-10'}`}>
                 <label
-                    className={`btn btn-primary btn-sm min-h-11 cursor-pointer ${isExtracting ? 'btn-disabled' : ''}`}
+                    className={`btn btn-primary btn-sm min-h-11 cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${isExtracting ? 'btn-disabled' : ''}`}
                     data-testid="projects-board-offer-upload"
                 >
                     <span className="iconify mdi--upload" aria-hidden="true"></span>
@@ -213,7 +213,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
                     <input
                         type="file"
                         accept={OFFER_PDF_ACCEPT.join(',')}
-                        className="hidden"
+                        className="sr-only"
                         aria-label={t`Angebots-PDF auswählen`}
                         data-testid="projects-board-offer-file"
                         disabled={isExtracting}

@@ -154,6 +154,11 @@ export interface ModelProfileAccessPhoto {
     visibility: PhotoVisibility;
     is_primary: boolean;
     mime_type: string | null;
+    /** MD-06: original filename + slot, absent on the „Meine Profile" payload. */
+    original_name?: string | null;
+    position?: number | null;
+    /** MD-06: token-authorized thumbnail URL (profile magic-link payload only). */
+    thumbnail_url?: string | null;
 }
 
 /** A member of an owner's act, as exposed by the magic-link payload. */

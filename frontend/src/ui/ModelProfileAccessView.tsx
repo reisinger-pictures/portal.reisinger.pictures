@@ -11,6 +11,7 @@ import { useModelProfileAccess } from '../logic/useModelProfileAccess';
 import { calcAge } from '../logic/utils';
 import { QuestionField } from './ModelRegistrationView';
 import DocumentDropZone from './management/components/DocumentDropZone';
+import { selectedFileRejection } from '../logic/useDocumentDrop';
 import {
     answersRecordFromSnapshot,
     buildProfilePhotoPayload,
@@ -84,6 +85,25 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
 }) {
     const [photos, setPhotos] = useState<ModelProfileAccessPhoto[]>(profile.photos);
     const [ageProof, setAgeProof] = useState<File | null>(null);
+    // MD-02: the native age-proof picker runs the same guard as the drop
+    // zone; a rejected file is reported inline here, not at save as 422.
+    const [ageProofFileError, setAgeProofFileError] = useState<string | null>(null);
+
+    const handleAgeProofSelect = (file: File | null) => {
+        if (file !== null) {
+            const rejection = selectedFileRejection(file, {
+                accept: AGE_PROOF_ACCEPT,
+                maxBytes: AGE_PROOF_MAX_BYTES,
+                rejectMessage: t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln.`,
+            });
+            if (rejection !== null) {
+                setAgeProofFileError(rejection);
+                return;
+            }
+        }
+        setAgeProofFileError(null);
+        setAgeProof(file);
+    };
     const catalog: ModelRegistrationCheck = {
         brand: profile.brand,
         status: 'open',
@@ -200,22 +220,28 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                         id="profile-age-proof"
                         type="file"
                         required
-                        accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        accept={AGE_PROOF_ACCEPT.join(',')}
                         className="file-input file-input-bordered w-full"
-                        onChange={event => setAgeProof(event.target.files?.[0] ?? null)}
+                        onChange={event => {
+                            handleAgeProofSelect(event.target.files?.[0] ?? null);
+                            event.target.value = '';
+                        }}
                     />
                     <DocumentDropZone
                         testId="profile-age-proof-dropzone"
                         accept={AGE_PROOF_ACCEPT}
                         maxBytes={AGE_PROOF_MAX_BYTES}
-                        onFile={setAgeProof}
+                        onFile={handleAgeProofSelect}
                         rejectMessage={t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch.`}
                         hint={<Trans>JPG, PNG, WebP oder PDF, max. 10 MB.</Trans>}
                         className="mt-2"
                     />
+                    {ageProofFileError && (
+                        <span className="text-error text-xs mt-1" role="alert" data-testid="profile-age-proof-file-error">{ageProofFileError}</span>
+                    )}
                     {ageProof && <span className="label-text-alt opacity-70 mt-1">{ageProof.name}</span>}
                     <span className="label-text-alt opacity-70 mt-1">
-                        <Trans>Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB.</Trans>
+                        <Trans>Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB. iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln.</Trans>
                     </span>
                     {ageProofError && (
                         <span className="text-error text-xs mt-1" data-testid="profile-age-proof-error">{ageProofError}</span>
@@ -227,9 +253,23 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                 <div className="border-t border-base-300 pt-4" data-testid="profile-photos">
                     <span className="label-text font-bold"><Trans>Meine Fotos</Trans></span>
                     <div className="flex flex-col gap-2 mt-2">
-                        {photos.map(photo => (
+                        {photos.map((photo, index) => {
+                            const slot = index + 1;
+                            return (
                             <div key={photo.id} className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-box bg-base-200 p-2">
-                                <span className="flex-1 text-sm truncate min-w-0">{photo.mime_type ?? t`Foto`}</span>
+                                {photo.thumbnail_url ? (
+                                    <img
+                                        src={photo.thumbnail_url}
+                                        alt={photo.original_name ?? t`Foto ${slot}`}
+                                        className="h-10 w-10 shrink-0 rounded object-cover bg-base-300"
+                                        data-testid={`profile-photo-thumb-${photo.id}`}
+                                    />
+                                ) : (
+                                    <span className="iconify mdi--image-outline shrink-0 text-2xl opacity-50" aria-hidden="true"></span>
+                                )}
+                                <span className="flex-1 text-sm truncate min-w-0">
+                                    {t`Foto ${slot}`}{photo.original_name ? `: ${photo.original_name}` : (photo.mime_type ? ` (${photo.mime_type})` : '')}
+                                </span>
                                 <label className="label cursor-pointer gap-2">
                                     <input
                                         type="radio"
@@ -253,10 +293,11 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
                                     <option value="public">{t`Öffentlich`}</option>
                                 </select>
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
-                    <span className="label-text-alt opacity-70 mt-1">
-                        <Trans>Nur öffentliche Fotos können als Hauptbild dienen.</Trans>
+                    <span className="label-text-alt opacity-70 mt-1 block">
+                        <Trans>Nur öffentliche Fotos können als Hauptbild dienen. Neue Fotos lassen sich über diesen Profil-Link nicht hochladen — bitte wende dich dafür an die einladende Person oder lade ein neues Profil über eine erneute Registrierung.</Trans>
                     </span>
                     {photoError && (
                         <span className="text-error text-xs mt-1" data-testid="profile-photos-error">{photoError}</span>
