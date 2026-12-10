@@ -37,6 +37,9 @@ interface Props {
     onUploadSignedMonthly?: () => void;
 }
 
+/** Linkage to an existing document is by receipt number — a numberless document cannot be selected. */
+const hasReceiptNo = (similar: EaSimilarDocument): boolean => (similar.receipt_no?.trim() ?? '') !== '';
+
 const formatSize = (bytes: number): string => {
     if (!Number.isFinite(bytes) || bytes < 0) return '—';
     if (bytes < 1024) return `${bytes} B`;
@@ -86,6 +89,9 @@ export default function EaDocumentIntakePreviewDialog({
                 ? decision.similar_documents
                 : []);
     const hasChoice = similarDocuments.some((similar) => similar.requires_choice);
+    const hasUsableExisting = similarDocuments.some(
+        (similar) => similar.requires_choice && hasReceiptNo(similar),
+    );
     const [selectedExistingId, setSelectedExistingId] = useState<number | null>(null);
     const selectedExisting = similarDocuments.find((similar) => similar.id === selectedExistingId) ?? null;
     const isSigned = decision.kind === 'signed_document';
@@ -110,6 +116,7 @@ export default function EaDocumentIntakePreviewDialog({
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: close});
 
     const chooseExisting = (similar: EaSimilarDocument) => {
+        if (!hasReceiptNo(similar)) return;
         setSelectedExistingId(similar.id);
         onUseExisting?.(similar);
     };
@@ -122,15 +129,17 @@ export default function EaDocumentIntakePreviewDialog({
     const chooseTarget = (direction: 'expense' | 'income') => {
         revokePreviewUrl(previewUrl);
         const draft = draftFromIntakePreview(payload);
-        if (selectedExisting === null) {
+        const existingReceiptNo = selectedExisting?.receipt_no?.trim() ?? '';
+        if (selectedExisting === null || existingReceiptNo === '') {
             onTarget(direction, draft);
             return;
         }
         // #403: mit dem vorhandenen Beleg buchen — keine Datei im Entwurf, also
         // lädt der Ziel-Dialog beim Speichern nichts hoch; die Buchung verknüpft
-        // über die Belegnummer des vorhandenen Belegs.
-        const receiptNo = selectedExisting.receipt_no?.trim() ? selectedExisting.receipt_no.trim() : draft.receiptNo;
-        onTarget(direction, {...draft, file: undefined, existingDocumentId: selectedExisting.id, receiptNo});
+        // über die Belegnummer des vorhandenen Belegs. Ohne Belegnummer ist
+        // diese Verknüpfung nicht möglich — dann bleibt die neue Datei der Weg
+        // (kein Fallback auf die Entwurfs-/OCR-Nummer).
+        onTarget(direction, {...draft, file: undefined, existingDocumentId: selectedExisting.id, receiptNo: existingReceiptNo});
     };
 
     const chooseTravel = () => {
@@ -294,7 +303,7 @@ export default function EaDocumentIntakePreviewDialog({
                                 ? <Trans>Ähnliche Datei bereits vorhanden</Trans>
                                 : <Trans>Hinweis: ähnlicher Betrag in einem Nachbarmonat</Trans>}
                         </p>
-                        {hasChoice && !isSignedMonthly && (
+                        {hasUsableExisting && !isSignedMonthly && (
                             <p className="opacity-70 mt-1">
                                 <Trans>Vergleichen Sie die vorhandene Datei mit der neuen. Standard ist „Neue Datei behalten“. „Bestehende verwenden“ verknüpft die neue Buchung mit dem vorhandenen Beleg, ohne eine zweite Datei zu speichern.</Trans>
                             </p>
@@ -357,15 +366,22 @@ export default function EaDocumentIntakePreviewDialog({
                                                 <p className="mt-1 text-xs opacity-70"><Trans>Keine verknüpfte Buchung</Trans></p>
                                             ) : null}
                                             {isSignedMonthly ? null : similar.requires_choice ? (
-                                                <button type="button"
-                                                        className={selectedExistingId === similar.id ? 'btn btn-primary btn-sm mt-2' : 'btn btn-outline btn-sm mt-2'}
-                                                        data-testid={`ea-intake-similar-use-${similar.id}`}
-                                                        aria-pressed={selectedExistingId === similar.id}
-                                                        onClick={() => chooseExisting(similar)}>
-                                                    {selectedExistingId === similar.id
-                                                        ? <Trans>Bestehende wird verwendet</Trans>
-                                                        : <Trans>Bestehende verwenden</Trans>}
-                                                </button>
+                                                hasReceiptNo(similar) ? (
+                                                    <button type="button"
+                                                            className={selectedExistingId === similar.id ? 'btn btn-primary btn-sm mt-2' : 'btn btn-outline btn-sm mt-2'}
+                                                            data-testid={`ea-intake-similar-use-${similar.id}`}
+                                                            aria-pressed={selectedExistingId === similar.id}
+                                                            onClick={() => chooseExisting(similar)}>
+                                                        {selectedExistingId === similar.id
+                                                            ? <Trans>Bestehende wird verwendet</Trans>
+                                                            : <Trans>Bestehende verwenden</Trans>}
+                                                    </button>
+                                                ) : (
+                                                    <p className="mt-1 text-xs opacity-70"
+                                                       data-testid={`ea-intake-similar-no-receipt-no-${similar.id}`}>
+                                                        <Trans>Der vorhandene Beleg hat noch keine Belegnummer; sie folgt mit der Abschlussvorbereitung. Die neue Datei kann behalten werden.</Trans>
+                                                    </p>
+                                                )
                                             ) : (
                                                 <p className="mt-1 text-xs opacity-70"><Trans>Nur ein Hinweis — keine Auswahl nötig.</Trans></p>
                                             )}
@@ -428,11 +444,15 @@ export default function EaDocumentIntakePreviewDialog({
                                     <Trans>Neue Datei behalten</Trans>
                                 </button>
                                 <span className="text-xs opacity-70">
-                                    <Trans>Standard: Die neue Datei bleibt erhalten. Erst „Bestehende verwenden“ verknüpft mit dem vorhandenen Beleg.</Trans>
+                                    {hasUsableExisting ? (
+                                        <Trans>Standard: Die neue Datei bleibt erhalten. Erst „Bestehende verwenden“ verknüpft mit dem vorhandenen Beleg.</Trans>
+                                    ) : (
+                                        <Trans>Die neue Datei kann behalten werden.</Trans>
+                                    )}
                                 </span>
                             </div>
                         )}
-                        {!isSignedMonthly && selectedExisting !== null && (
+                        {!isSignedMonthly && selectedExisting !== null && hasReceiptNo(selectedExisting) && (
                             <p className="alert alert-info mt-2" role="status" data-testid="ea-intake-similar-selected">
                                 <Trans>Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei.</Trans>
                             </p>

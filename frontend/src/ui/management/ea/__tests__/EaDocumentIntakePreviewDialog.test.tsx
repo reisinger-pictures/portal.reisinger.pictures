@@ -402,6 +402,30 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         expect(draft.receiptNo).toBe('R-ALT-9');
     });
 
+    it('#403 ein Treffer ohne Belegnummer bietet kein „Bestehende verwenden“ an und erklärt, dass die neue Datei bleibt', async () => {
+        const user = userEvent.setup();
+        const similar = similarDocument({id: 79, receipt_no: null});
+        const {onUseExisting, onTarget} = renderDialog(payload({similarDocuments: [similar]}));
+
+        // Die Verknüpfung folgt der Belegnummer — ohne Nummer kein Angebot,
+        // stattdessen der Hinweis mit der Abschlussvorbereitung.
+        expect(screen.queryByTestId('ea-intake-similar-use-79')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Bestehende verwenden/)).not.toBeInTheDocument();
+        const hint = screen.getByTestId('ea-intake-similar-no-receipt-no-79');
+        expect(hint).toHaveTextContent('Der vorhandene Beleg hat noch keine Belegnummer');
+        expect(hint).toHaveTextContent('Abschlussvorbereitung');
+        expect(hint).toHaveTextContent('Die neue Datei kann behalten werden.');
+        expect(screen.getByTestId('ea-intake-action-keep-new')).toBeVisible();
+        expect(screen.queryByTestId('ea-intake-similar-selected')).not.toBeInTheDocument();
+
+        await user.click(screen.getByTestId('ea-intake-action-expense'));
+
+        expect(onUseExisting).not.toHaveBeenCalled();
+        const draft = onTarget.mock.calls[0][1];
+        expect(draft.file?.name).toBe('beleg-2026-04-14.png');
+        expect(draft.existingDocumentId).toBeUndefined();
+    });
+
     it('#403 Standard ist „neue Datei behalten“ — ohne Auswahl wird die Datei wie bisher übergeben', async () => {
         const user = userEvent.setup();
         const similar = similarDocument();

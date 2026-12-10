@@ -1559,13 +1559,16 @@ export default function EaAssetsPanel({
                 return;
             }
             if (decision.kind === 'signed_monthly') {
-                // #398: eine signierte Monatsbericht-PDF ohne Marker wird
+                // #398/#403: eine signierte Monatsbericht-PDF ohne Marker wird
                 // automatisch als Monats-Dokument hochgeladen — sie gehört
-                // nicht an dieses Gut und erzeugt keine Buchung. Der
-                // #403-Hook (similar_documents) liegt wie im globalen
-                // Intake in useEaDocumentIntake; hier gilt dieselbe Regel:
-                // bei ähnlichen Belegen nicht anhängen, sondern melden.
-                if (decision.similar_documents.length > 0) {
+                // nicht an dieses Gut und erzeugt keine Buchung. Dieselbe
+                // Regel wie im globalen Intake (useEaDocumentIntake):
+                // schwache Treffer (`requires_choice: false`) blockieren den
+                // Auto-Upload nicht und werden in der Erfolgsmeldung als
+                // Hinweis genannt; verlangt ein Treffer eine Auswahl, wird
+                // hier nichts hochgeladen, sondern in den Belege-Bereich
+                // verwiesen (keine Monats-Vergleichs-Vorschau an der Karte).
+                if (decision.similar_documents.some((similar) => similar.requires_choice)) {
                     setDropFeedbackFor(asset.id, {
                         kind: 'error',
                         text: t`Für diese Monatsbericht-PDF gibt es einen ähnlichen Beleg; die Datei wurde nicht hochgeladen. Bitte laden Sie sie im Belege-Bereich hoch.`,
@@ -1576,9 +1579,13 @@ export default function EaAssetsPanel({
                     await uploadSignedMonthlyEaDocument({year: decision.year, month: decision.month, file});
                     const documentName = decision.document_name;
                     const monthLabel = `${String(decision.month).padStart(2, '0')}/${decision.year}`;
+                    const successMessage = t`Die signierte Monatsbericht-PDF ${documentName} für ${monthLabel} wurde hochgeladen und nicht diesem Gut zugeordnet.`;
+                    const similarName = decision.similar_documents[0]?.original_name;
                     setDropFeedbackFor(asset.id, {
                         kind: 'success',
-                        text: t`Die signierte Monatsbericht-PDF ${documentName} für ${monthLabel} wurde hochgeladen und nicht diesem Gut zugeordnet.`,
+                        text: similarName === undefined
+                            ? successMessage
+                            : `${successMessage} ${t`Hinweis: Die ähnliche Datei ${similarName} ist bereits vorhanden.`}`,
                     });
                     void documents.mutate();
                 } catch (cause) {

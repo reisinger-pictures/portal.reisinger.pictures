@@ -5354,6 +5354,10 @@ msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, e
 #~ msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Der vorhandene Beleg hat noch keine Belegnummer; sie folgt mit der Abschlussvorbereitung. Die neue Datei kann behalten werden."
+msgstr "Der vorhandene Beleg hat noch keine Belegnummer; sie folgt mit der Abschlussvorbereitung. Die neue Datei kann behalten werden."
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
 msgstr "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
 
@@ -5885,6 +5889,10 @@ msgstr "Die Monatsliste wird geladen. Bestätigen ist erst nach dem Laden mögli
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Die Nächte dürfen die Reisetage nicht überschreiten."
 msgstr "Die Nächte dürfen die Reisetage nicht überschreiten."
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Die neue Datei kann behalten werden."
+msgstr "Die neue Datei kann behalten werden."
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx

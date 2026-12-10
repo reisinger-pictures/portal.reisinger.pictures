@@ -1338,6 +1338,54 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(takeOverEaInvoice).not.toHaveBeenCalled();
     });
 
+    it('lädt eine signierte Monats-PDF bei ausschließlich schwachen #403-Treffern automatisch hoch und nennt die ähnliche Datei (#403)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'signed_monthly',
+            year: 2026,
+            month: 11,
+            document_name: 'Monatsbericht-2026-11.pdf',
+            similar_documents: [{id: 5, original_name: 'Monatsbericht-2026-10.pdf', requires_choice: false}],
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'Monatsbericht-2026-11.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        const feedback = await within(card).findByTestId('ea-asset-drop-feedback');
+        expect(feedback).toHaveTextContent('Die signierte Monatsbericht-PDF Monatsbericht-2026-11.pdf für 11/2026 wurde hochgeladen und nicht diesem Gut zugeordnet.');
+        expect(feedback).toHaveTextContent('Hinweis: Die ähnliche Datei Monatsbericht-2026-10.pdf ist bereits vorhanden.');
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledWith({year: 2026, month: 11, file});
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+    });
+
+    it('weist eine signierte Monats-PDF mit auswahlpflichtigem #403-Treffer in der Karte ab und verweist in den Belege-Bereich (#403)', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'signed_monthly',
+            year: 2026,
+            month: 11,
+            document_name: 'Monatsbericht-2026-11.pdf',
+            similar_documents: [
+                {id: 5, original_name: 'Monatsbericht-2026-10.pdf', requires_choice: false},
+                {id: 6, original_name: 'Monatsbericht-2026-11.pdf', requires_choice: true},
+            ],
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'Monatsbericht-2026-11.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Für diese Monatsbericht-PDF gibt es einen ähnlichen Beleg; die Datei wurde nicht hochgeladen. Bitte laden Sie sie im Belege-Bereich hoch.');
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+    });
+
     it('weist eine Vorschau mit Marker-Fehler ab und zeigt den Grund (#398)', async () => {
         setAssets(asset({id: 1, documents: []}));
         vi.mocked(classifyEaIntakeFile).mockResolvedValue({
