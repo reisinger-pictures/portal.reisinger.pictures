@@ -213,8 +213,9 @@ unvollständiger Monat meldet `allowed: true` und antwortet erst beim Klick mit
 `GET /ea/entries` liefert zusätzlich je Buchung `checks: [{code, ok, message,
 hint}]`, `external_id` und das serverseitig abgeleitete `correctable`. Letzteres
 ist nur für eine übernommene Rechnung wahr (`direction: "income"` und
-`external_id` mit Präfix `invoice:`); bearbeitet werden können jedoch **alle**
-Buchungen in einem eigenen Dialog (#93). `category` wird nach D-107 aus
+`external_id` mit Präfix `invoice:` oder — bei einer bezahlten
+Rechnungsvorbereitung seit #384 — `invoice-preparation:<id>`); bearbeitet
+werden können jedoch **alle** Buchungen in einem eigenen Dialog (#93). `category` wird nach D-107 aus
 `kind_type` abgeleitet und gespeichert; ein abweichender Wert wird mit 422
 abgewiesen. Nach
 [D-119](06-api-contracts.md#d-119-kategorie-ist-pflicht-katalogauswahl-kind_type-bleibt-bindend)
@@ -226,8 +227,10 @@ auch beim CSV-Import **Pflicht**. Eine Zeile ohne diese Werte wird mit Grund
 übersprungen, nicht still angelegt. **Ausnahme (#393-HIGH1, nur Update):** eine
 gespeicherte Buchung ohne Nummer (`receipt_no = null`, vor der
 Abschlussvorbereitung) darf im `PUT` leer/`null` bleiben; mit gespeicherter
-Nummer bleibt sie Pflicht. Der Entity-Header einer Buchung trägt den
-Tag, nicht den Monatsersten.
+Nummer bleibt sie Pflicht. Das Buchungsdatum (`year`/`month`/`day`) darf
+nicht in der Zukunft liegen — heute ist erlaubt, ein unverändertes
+Bestandsdatum bleibt im Update korrigierbar (#404). Der Entity-Header einer
+Buchung trägt den Tag, nicht den Monatsersten.
 
 `POST /ea/entries` und `PUT /ea/entries/{id}` nehmen seit #172 zusätzlich das
 **optionale** Freitextfeld `own_receipt_no` (max. 64 Zeichen) an;
@@ -375,8 +378,8 @@ bei den Snapshot-Quellen (Checkout, Sammelrechnung, Vertrag) unterscheidet das
 `P-`-Präfix Rechnung, Lieferschein (`L-`) und Angebot (`A-`); eine hier
 vorbereitete Rechnung bucht unabhängig vom Präfix, damit die Zahlung nie
 stillschweigend ungebucht bleibt. Ein `paid_date` in einem Regeljahr (vor 2026)
-wird mit 422 abgewiesen, statt die Rechnung ohne Buchung auf „bezahlt" zu
-setzen. `DELETE /ea/invoice-preparations/{id}`
+oder in der Zukunft (heute ist erlaubt, #404) wird mit 422 abgewiesen, statt
+die Rechnung ohne Buchung auf „bezahlt" zu setzen. `DELETE /ea/invoice-preparations/{id}`
 lehnt bezahlte Rechnungen mit 422 ab. Fremde IDs → 404. Beträge sind immer
 ganze Cent.
 
@@ -391,10 +394,16 @@ automatisch übernommenen Rechnung. Antwort `201 {entry: {...}}` mit `id`,
 `e1a_code`, `category`, `receipt_no`, `description`, `external_id`.
 
 Unbekannte oder fremde Rechnung → 404 (`"Rechnung nicht gefunden."`),
-ungültige Beträge/Daten, eine die Rechnungssumme überschreitende Summe der
-Teilrückzahlungen oder ein abgeschlossener Zielmonat → 422. `year`/`month`
+ungültige Beträge/Daten oder eine die Rechnungssumme überschreitende Summe
+der Teilrückzahlungen → 422. Die Ursprungsbuchung wird zweistufig gefunden:
+zuerst über `external_id = invoice:<Nummer>`, sonst über
+`receipt_no = <Nummer>` mit `external_id` im Präfix
+`invoice-preparation:` (bezahlte Rechnungsvorbereitung, #384). `year`/`month`
 bezeichnen den Rückzahlungszeitraum und dürfen vom Rechnungsdatum abweichen.
-Die externe ID `invoice-correction:<invoice_number>:<refund_cents>:<year>-<month>-<day>`
+Ein abgeschlossener oder signierter Zielmonat wird **nicht** mit 422
+abgewiesen: nach der Buchung wird er automatisch dirty markiert (D-136; die
+Route ist vom zentralen Guard ausgenommen und markiert selbst). Die externe
+ID `invoice-correction:<invoice_number>:<refund_cents>:<year>-<month>-<day>`
 macht den Aufruf idempotent: ein Replay liefert 201 mit derselben Buchung,
 ohne zweite Zeile und ohne zweiten Audit-Eintrag, auch nach Monatsabschluss.
 Es wird keine Erstattung ausgelöst; die USt-Korrektur ist nicht Teil des
@@ -428,14 +437,16 @@ Endpunkts. Siehe
 - `GET /ea/documents/{id}/download` — authentifizierter Download,
   fremde ID → 404. `DELETE /ea/documents/{id}` löscht Metadatum, Datei und
   schreibt einen Audit-Eintrag — aber nur nach der Client-Bestätigung und nur,
-  wenn der Beleg kein Nachweis ist: ein Beleg mit signierter Fassung
-  (`status: signed` oder vorhandenem `signed_storage_path`) und ein Beleg, der
-  als Nachweis (gleiche `receipt_no`, gleiches `year`/`month`) zu einer Buchung
-  in einem abgeschlossenen **oder signierten** Monat gehört, werden mit 422
-  und deutschen `{error, action}` abgewiesen. `linked_entry_ids` und diese
-  Prüfung nutzen dieselbe brand-scoped Belegnummern-Zuordnung und denselben
-  Nachweis-Helfer; fremde IDs bleiben 404. Mit dem Beleg wird auch seine
-  gespeicherte OCR-Analyse gelöscht (`cascadeOnDelete`).
+  wenn der Beleg keine signierte Fassung trägt: ein Beleg mit signierter
+  Fassung (`status: signed` oder vorhandenem `signed_storage_path`) wird mit
+  422 und deutschem `{error, action}` abgewiesen, weil er der Nachweis des
+  Monats ist. Ein Beleg zu einer Buchung in einem abgeschlossenen oder
+  signierten Monat ist dagegen löschbar (gleiche `receipt_no`, gleiches
+  `year`/`month`): das Löschen ist erlaubt, und der zentrale Guard markiert
+  den Buchungsmonat danach automatisch dirty (D-136). `linked_entry_ids`
+  nutzt dieselbe brand-scoped Belegnummern-Zuordnung; fremde IDs bleiben
+  404. Mit dem Beleg wird auch seine gespeicherte OCR-Analyse gelöscht
+  (`cascadeOnDelete`).
   Zusätzlich liefert die Liste `linked_own_receipt_nos: string[]` — die
   eigenen Nummern (#172) der verknüpften Buchungen, dedupliziert und ohne
   leere Werte; das ist eine Lese-Projektion, die Belegliste schreibt sie
@@ -500,19 +511,25 @@ Endpunkts. Siehe
   Betrag nicht aus verschiedenen Seiten stammen. Ein anderer Dateityp ergibt
   `unsupported`/`mime`. D-82 steuert die Deployment-Abhängigkeiten.
 - `POST /ea/interne-ausgaben` — interne Ausgabe (`year`, `month`, `day`,
-  `description`, `amount_cents`, `business_share?`, …). Er erzeugt die Ausgabe
-  **und** persistiert die generierte interne Ausgabe als verschlüsseltes
-  `EaDocument` (`application/pdf`, privater Disk, `sha256`) mit derselben
-  Belegnummer wie die Buchung; die Nummer vergibt der Server aus dem
-  eigenen Kreis `ia` als `IA-<Jahr>-<NNN>` (eine Serie je Brand und Jahr,
-  race-sicher, bei der Erzeugung vergeben); vergebene `EB-…`-Nummern aus dem historischen Kreis `eb` bleiben unverändert. Bestehende Nummern im Alformat
-  `EB-<Jahr>-<Monat>-<Entry-ID>` bleiben unverändert und verbrauchen keinen
-  Zähler. `own_receipt_no?` (#172) ist
-  die optionale eigene Referenz und wird getrennt von dieser Systemnummer
-  gespeichert. Antwort
-  `{entry: {...}, document: {...}}` ohne Storage-Pfad. Scheitert die PDF- oder
-  Chiffre-Persistenz, bleiben weder Buchung noch Beleg noch Audit-Eintrag
-  zurück; auditiert wird nur der vollständig persistierte Zustand.
+  `description`, `amount_cents`, `business_share?`, …; `day` darf kein
+  Zukunftsdatum sein, #404). Er erzeugt die Ausgabe **und** persistiert die
+  generierte interne Ausgabe als verschlüsseltes `EaDocument`
+  (`application/pdf`, privater Disk, `sha256`). **Nummernlos erzeugt
+  (#384):** Buchung und Dokument entstehen mit `receipt_no: null`, das PDF
+  ohne Nummer unter `ea/<brand>/eigenbeleg/ia-<entryId>.pdf`; die Nummer
+  `IA-<Jahr>-<NNN>` aus dem eigenen Kreis `ia` (eine Serie je Brand und
+  Jahr, race-sicher) vergibt erst die Abschlussvorbereitung
+  (`POST /ea/closing-preparation`) und verschiebt die Datei dabei auf den
+  nummerierten Pfad. Bis dahin fehlt der Buchung die Belegnummer, und die
+  Vollständigkeit des Monats scheitert. Vergebene `EB-…`-Nummern aus dem
+  historischen Kreis `eb` bleiben unverändert. Bestehende Nummern im
+  Alformat `EB-<Jahr>-<Monat>-<Entry-ID>` bleiben unverändert und
+  verbrauchen keinen Zähler. `own_receipt_no?` (#172) ist die optionale
+  eigene Referenz und wird getrennt von dieser Systemnummer gespeichert.
+  Antwort `{entry: {...}, document: {...}}` ohne Storage-Pfad. Scheitert
+  die PDF- oder Chiffre-Persistenz, bleiben weder Buchung noch Beleg noch
+  Audit-Eintrag zurück; auditiert wird nur der vollständig persistierte
+  Zustand.
 - `GET/POST/DELETE /ea/travel` — Reisezeilen (`year`, `month`, `receipt_no?`,
   Fahrzeug, Kilometer, Land, Tage, Mahlzeiten, `purpose`, `business_share`,
   `night_receipt_no?`). Ohne übermittelte (oder bei leerer) `receipt_no` vergibt
@@ -592,19 +609,24 @@ Endpunkts. Siehe
   Backfill.
 - `GET/POST /ea/hours` — POST-Body `{date, time, minutes, project?,
   description?}`, `minutes > 0`; `year` und `month` leitet der Server aus `date`
-  ab. `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],
+  ab. `date` darf nicht in der Zukunft liegen (heute ist erlaubt, #404;
+  sonst 422 mit deutscher Meldung). `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],
   total_minutes: n}`.
   [D-116](04-data-model.md#d-116-stunden-tragen-datum-und-uhrzeit) löst den
   Tag durch **Datum und Uhrzeit** ab; Monat und Sortierung werden aus dem
   Zeitstempel abgeleitet, die Antwort behält `total_minutes`. Altdaten mit Tag
   *N* werden per Migration auf den *N.* des Monats abgebildet.
 - `GET/POST /ea/warehouse` — `{year, month, day?, description, amount_cents,
-  receipt_no?, expense_kind}`, Antwort `{entries: [...], total_cents: n}`.
+  receipt_no?, expense_kind}`, Antwort `{entries: [...], total_cents: n}`;
+  ein mitgegebenes Buchungsdatum darf nicht in der Zukunft liegen (#404).
   `expense_kind` ist nach
   [D-121](06-api-contracts.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
   für **jede** Zeile Pflicht (422 mit deutschem Feldfehler).
 - `GET/POST /ea/applications` — `{year, type, subject, note?}`, Antwort
   `{applications: [...]}`. Status `open|done`.
+- `PATCH /ea/applications/{id}` — setzt `{status?, note?}` (`status` nur
+  `open|done`, `note` bis 2000 Zeichen), auditiert `status_changed` und
+  liefert `{application}`; fremde ID → 404.
 - `GET/POST /ea/signatures` — `{year, month, ea_document_id?, provider,
   status?, note?}`, Antwort `{signature: {...}, is_test: bool}`. Provider mit
   `test` im Namen ist als Testprovider gekennzeichnet. Die UI erfasst eine
@@ -722,29 +744,50 @@ Endpunkts. Siehe
   mit historischer Fassung). Ein veralteter Nachweis blockiert den Abschluss;
   der Upload der signierten Berichtigung schließt den Monat atomar und setzt
   eine neue Nachweisgrenze.
+- Legacy-Monatsanlage (`POST /ea/months`, `POST /ea/months/year` und die
+  älteren Aliasse `POST /ea/month/create`, `POST /ea/month/create-year`) —
+  legt eine Monatszeile bzw. alle zwölf Monate eines Jahrs idempotent an
+  (`EaMonthController::store()`/`createYear()`). Diese Routen sind
+  **undokumentiert by design**: kein eigener Vertrag in diesem Dokument,
+  die EA-UI nutzt sie nicht (die MCP-Toolregistry referenziert die beiden
+  Aliasse); der Abschluss läuft über `POST /ea/month/close` und den
+  signierten Nachweis.
 - `POST /ea/closing-preparation` (#384) — expliziter, idempotenter
-  Schreibschritt **vor** jedem Monats-, Jahres- und Anlagen-PDF sowie vor
-  dem Signaturdialog; die GET-PDF-Endpunkte bleiben ohne Schreibzugriff.
-  Request `{year: int (Pflicht, Buchungsjahr), month?: int 1–12}`. Ohne
-  `month` werden die jahresweiten Serien vorbereitet (`ang` inkl. Nachholung
-  von Kaufjahren vor dem Vorbereitungsjahr, `ne`, `ne_group`, `nea`, `r` und
-  die betriebliche AfA-Buchung am 31.12.); mit `month` zusätzlich die des
-  Buchungsmonats (`ia`, `wechsel`), mit `month = 12` auch die AfA. Antwort
+  Schreibschritt **vor** jedem Monats-, Jahres- und Anlagen-PDF sowie im
+  Signaturdialog beim Download und vor der Signaturerfassung; die
+  GET-PDF-Endpunkte bleiben ohne Schreibzugriff. Request
+  `{year: int (Pflicht, Buchungsjahr), month?: int 1–12}`. Ohne `month`
+  laufen alle Serien jahresweit (`ang` inkl. Nachholung von Kaufjahren vor
+  dem Vorbereitungsjahr, `ne`, `ne_group`, `nea`, `r`, `ia` und `wechsel`
+  für das ganze Jahr sowie die betriebliche AfA-Buchung am 31.12.); mit
+  `month` werden `ia`/`wechsel` auf diesen Monat begrenzt — sie laufen in
+  **jedem** Modus —, die übrigen Serien bleiben jahresweit, und die AfA
+  läuft nur ohne `month` oder mit `month = 12`. Antwort
   `200 {prepared: {ang, ne, ne_group, ia, wechsel, nea, r, afa}, year,
-  month}` — jeder Zähler ist die Anzahl der **in diesem Lauf neu vergebenen**
-  Nummern (zweiter Aufruf: überall 0). Nur leere Nummernfelder werden
-  gefüllt; vorhandene Nummern bleiben byte-identisch und verbrauchen keinen
-  Zähler (`peek()`/`raiseTo()` bleiben Floor/Vorschau). Fehler: 422 bei
-  fehlendem/nicht buchbarem Jahr oder ungültigem Monat; **409** mit deutscher
-  `{error}`-Meldung, wenn der Zielmonat abgeschlossen/signiert ist **und**
-  ein Allokator des Aufrufumfangs noch Arbeit hätte — ohne anstehende Arbeit
-  antwortet derselbe gesperrte Monat mit 200 und Null-Zählern, damit
+  month}` — jeder Zähler ist die Anzahl der **in diesem Lauf neu
+  vergebenen** Nummern (zweiter Aufruf: überall 0); Ausnahme `afa`: dieser
+  Zähler zählt die neu erzeugten AfA-Buchungen, keine Nummern. Nur leere
+  Nummernfelder werden gefüllt; vorhandene Nummern bleiben byte-identisch
+  und verbrauchen keinen Zähler (`peek()`/`raiseTo()` bleiben
+  Floor/Vorschau). Fehler: 422 bei fehlendem/nicht buchbarem Jahr oder
+  ungültigem Monat; **409** mit deutscher `{error}`-Meldung, wenn der
+  Zielmonat abgeschlossen/signiert ist **und** ein Allokator des
+  Aufrufumfangs noch Arbeit hätte — ohne anstehende Arbeit antwortet
+  derselbe gesperrte Monat mit 200 und Null-Zählern, damit
   Jahres-/Anlagen-PDFs nach der Signatur ladbar bleiben. Ist der Dezember
   gesperrt, der Zielmonat aber offen (`month ≠ 12`), werden die
   dezembernahen Serien (`ne`, `ne_group`, `nea`) übersprungen statt in
   Dezember-Zeilen zu schreiben; `nea` vergibt dann nur die Vorbereitung der
   Berichtigungs-PDF (`EaClosingPreparationService::prepareForCorrection()`,
-  serverseitig aus `POST /ea/documents/corrections`).
+  serverseitig aus `POST /ea/documents/corrections`). In keinem Modus
+  schreibt die Vorbereitung in einen gesperrten Monat: `ia`/`wechsel`-
+  Kandidaten gesperrter Monate werden übersprungen, und die
+  `receipt_no`-Backfills der `ang`/`r`-Serien auf Buchungen gesperrter
+  Monate bleiben aus (revisitable, sobald der Monat offen ist); die
+  Nummern an den Stammzeilen (`invoice_no`/`invoice_number`) werden
+  trotzdem vergeben. Ausnahme: der Nachzug auf asset-gebundene Belege des
+  Vorbereitungsjahrs füllt nur deren `receipt_no` und schreibt keine
+  Buchung in einen gesperrten Monat.
 - `GET /ea/pdf/month?year=&month=` — Monatsbericht als PDF, ausgeliefert als
   `attachment`. `#91`: dieselbe
   jahr-/monatsbezogene Beleg-Vollständigkeitsprüfung wie bei der Signatur;
@@ -949,10 +992,10 @@ Vorschaufall ist `booking_source` immer `null`.
 Klassifikation **serverseitig erneut** aus und vertraut keinem
 Client-Ergebnis. Bei `kind !== manual_invoice`, ungültigem oder fremdem Marker,
 `A-`/`L-`-Nummern oder ungültigen Rechnungsdaten antwortet der Endpunkt mit 422
-und deutschem `error`. Vor dem ersten Schreibzugriff prüft
-`EaDocumentIntakeService` über `EaMonthLockService::lockReason()` den
-Monatsschutz (D-97): ein abgeschlossener oder signierter Zielmonat wird mit
-deutscher 422 abgewiesen, ohne Beleg und ohne Buchung. Erfolgsantwort 200:
+und deutschem `error`. Ein abgeschlossener oder signierter Zielmonat ist
+**kein** Ablehnungsgrund (D-136): eine neue Buchung wird angelegt und der
+Monat danach automatisch dirty markiert; ein Replay schreibt weder einen
+neuen Beleg noch eine Markierung. Erfolgsantwort 200:
 `{status: "booked" | "replay", entry_id, document_id, invoice_number,
 amount_cents, year, month, day}`. `status` ist `replay`, wenn die Buchung über
 `(brand, external_id = invoice:<Nummer>)` bereits existiert; ein abweichender
@@ -989,6 +1032,24 @@ project expenses outside the UV-only mode and reported as `sv_excluded_cents`.
 no project relation in the portal (D-85), so it is never distributed across
 projects. Hours without a project appear in the "Ohne Projekt" row and are
 also reported as `undistributed_hours_minutes` so no time is dropped.
+
+`GET /ea/analytics/by-income-type?year=2026` (EUE-119) liefert die
+Einnahmen-Art × Monat-Matrix (`kind: "income"`) inkl. Summen und
+`✓✓`-Abgleich gegen die gebuchten Betriebseinnahmen;
+`GET /ea/analytics/by-expense-type?year=2026` (EUE-120) entsprechend die
+Ausgaben-Art × Monat-Matrix (`kind: "expense"`) mit A/AV/WEB/FR-Herkunft und
+eigener Reisezeile (BA-ART) aus den Reisedaten. Alle Beträge sind ganze Cent
+aus dem betrieblichen Betrag.
+
+`GET /ea/payment-reconciliation?year=2026` (EUE-122/#139/#141/#190) rechnet
+je Zahlart × Monat: Startsaldo ± Brutto-Zuflüsse/-Abflüsse (+ optionale
+Korrektur) = Endsaldo, mit zwei monatlichen SOLL-Werten (E/A) statt eines
+kumulativen Werts; die Auswertung nutzt bewusst den Bruttobetrag (Geldfluss),
+nicht den Betriebsanteil. `PUT /ea/settings/payment-opening-balances`
+(`super_admin`, Gate `manage-catalog`) speichert die brand-scoped Startsaldi
+je Zahlart als JSON-Map `{balances: {Zahlart: Cent|null}}`; `null` löscht
+den Wert wirksam (in der Auswertung als 0 gelesen), eine unbekannte Zahlart
+antwortet mit deutscher 422.
 
 ### Ausfüllhilfe-Werte für FinanzOnline (Portal #62/#63, D-91)
 
@@ -1048,6 +1109,13 @@ Prozentfeld und sendet `prozent × 100`) und liefert
 degressive_business_cents}` sowie `suggested_category` aus dem gepinnten
 Katalog (keine hartcodierte Kategorie). Neue Anlagegüter übernehmen den
 Kategorievorschlag, sofern nichts anderes angegeben wird.
+`GET /ea/assets/{id}/plan` liefert `{asset}` mit den Jahreszeilen und den
+Belegverknüpfungen des Stamms (brand-scoped; fremde ID → 404).
+`POST /ea/assets/{id}/documents` mit `{document_id}` verknüpft einen
+vorhandenen Beleg einmal am Stamm (201 bei neuer Pivot, 200 mit
+`already_linked: true` bei Wiederholung; Audit `document_attached` nur
+neu); `DELETE /ea/assets/{id}/documents/{documentId}` löst die Verknüpfung
+wieder (Audit `document_detached` nur bei tatsächlich gelöschter Pivot).
 
 **Belegnummer und Lieferantennummer (#211, #384/V104).** `invoice_no` ist
 **nullable**: ein neues Anlagegut entsteht ohne Nummer (`asset.invoice_no ===
@@ -1117,15 +1185,15 @@ Festplan mit 1-ct-Erinnerungswert.
 schreibt den offenen AfA-Plan neu und ersetzt die automatische Entnahme, statt
 eine zweite anzulegen. Die Entnahme bleibt über ihren stabilen `external_id`
 (#384, s. o.) idempotent und damit über Korrekturen stabil. Fehlerfälle: fremde
-ID → 404; ein gebuchtes AfA-Jahr → 422; Rückwechsel von linear auf degressiv
-nach vollzogenem Wechsel → 422; ein abgeschlossener oder signierter Monat der
-automatischen Entnahme → 422 (die signierte Fassung darf nicht nachträglich
-vom Journal abweichen); eine gesperrte Gruppe → 422. Die Monatssperre prüft
-**alle** Monate, in die der Aufruf buchen kann: die vorhandene Entnahme, die
-alte und die neue Gruppenbuchung sowie den Monat des übermittelten
-Kaufdatums — ein Anteil-Wechsel von 0 auf 70 % oder ein verschobenes Kaufdatum
-kann dadurch keine Einnahme in einem signierten Monat erzeugen. Dasselbe gilt
-bereits für `POST /ea/assets`. Eine Änderung an einem Gruppenmitglied schreibt
+ID → 404; ein gebuchtes AfA-Jahr → 422 (außer bei einer reinen
+Anteilsänderung, D-136); Rückwechsel von linear auf degressiv nach
+vollzogenem Wechsel → 422; eine gesperrte Gruppe → 422. Einen 422-Pfad über
+einen abgeschlossenen oder signierten Entnahme-, Gruppen- oder
+Kaufmonat gibt es nicht: die Änderung wird ausgeführt, und die betroffenen
+Monate — vorhandene Entnahme, alte und neue Gruppenbuchung sowie der Monat
+des übermittelten Kaufdatums — werden danach automatisch dirty markiert
+(D-136; `PUT` ist vom zentralen Guard ausgenommen und markiert seine
+fachlichen Monate selbst). Dasselbe gilt bereits für `POST /ea/assets`. Eine Änderung an einem Gruppenmitglied schreibt
 die Gruppenentnahme neu und rechnet die **Belege der Nutzungseinlage** neu, wenn
 Mitgliedschaft, Kosten, Anteil, Nutzungsdauer oder Kaufdatum des Mitglieds
 geändert wurde; die Jahresbeträge hängen an Nutzungsdauer und Kaufdatum.
@@ -1143,12 +1211,13 @@ bei einer aktiven, ungruppierten Nutzungseinlage ist jedoch genau die
 31.12.-Buchung des laufenden Buchungsjahrs aus #377 kein Ablehnungsgrund,
 sonst wäre nach der ersten automatischen Buchung keine weitere Änderung
 vorschaubar —,
-Gruppenmitglieder (der Gruppenanteil gilt) und jeder Monat, in den das Gut
-schreibt, sobald er abgeschlossen oder signiert ist — der Anschaffungsmonat (auch im privaten Verzeichnis und bei
-Anteil 100 %), der Monat einer automatischen Entnahme und der Monat einer
-gebuchten AfA-Zeile, dieselbe Liste wie
-`EnsureEaMonthWritable::monthsOfAsset()`. Jede Ablehnung nennt den Grund, den
-auch das Speichern anwenden würde, statt eine Vorschau zu zeigen, die beim
+Gruppenmitglieder (der Gruppenanteil gilt). Ein abgeschlossener oder
+signierter Monat — Anschaffungsmonat (auch im privaten Verzeichnis und bei
+Anteil 100 %), Monat einer automatischen Entnahme, Monat einer gebuchten
+AfA-Zeile — ist seit D-136 **kein** Ablehnungsgrund: die Vorschau bleibt
+lesend, und das Übernehmen markiert den betroffenen Monat automatisch
+dirty statt ihn zu sperren. Jede Ablehnung nennt den Grund, den auch das
+Speichern anwenden würde, statt eine Vorschau zu zeigen, die beim
 Übernehmen nichts bewirkt oder fehlschlägt.
 Fehlt die Jahreszeile des Guts im gewählten Jahr (z. B. weil die Nutzungsdauer
 kürzer ist), lehnt der Endpunkt nicht ab: Er rechnet mit einer synthetischen
@@ -1185,18 +1254,22 @@ Audit-Log, keine Änderung am Anlagegut. Gespeichert wird erst über
 `DELETE /ea/assets/{id}` entfernt Stamm, Jahreszeilen, Beleg-Pivots und die
 automatisch erzeugte Entnahme; bei einem Gruppenmitglied wird die Gruppe neu
 berechnet (die Gruppenentnahme sinkt oder verschwindet, wenn die Gruppe leer
-wird). Ein gebuchtes AfA-Jahr, eine gebuchte Jahreszeile oder eine Entnahme in
-einem abgeschlossenen/signierten Monat → 422.
+wird). Ein gebuchtes AfA-Jahr oder eine gebuchte Jahreszeile (`ea_entry_id`)
+→ 422. Einen 422-Pfad über den Entnahme-Monat gibt es nicht; die Entnahme
+wird mitgelöscht, und der zentrale Guard markiert die betroffenen Monate
+nach erfolgreichem Löschen dirty (D-136).
 
 Der zentrale Monats-Guard (`EnsureEaMonthWritable`, [D-97](06-api-contracts.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz))
-prüft heute auch die Gruppen-Endpunkte (`POST /ea/asset-groups`,
-Zuordnung/Mitgliedschaft, Gruppenanteil) einschließlich der `GR-`-Entnahme und
-der betroffenen Mitgliedsmonate. Eine Änderung in einem abgeschlossenen oder
-signierten Monat wird mit 422 und `{error, locked, year, month}` abgewiesen.
-Die anderen Schreibpfade (Buchungen, interne Ausgaben, Belege/Positionen, Stunden,
-Wareneingang, Reisen, Anlagen, Rechnungsvorbereitung) laufen über denselben
-Guard; Rechnungskorrekturen behalten ihre eigene, idempotente Sperre im
-`EaInvoiceCorrectionService`. Bewusst frei bleiben Monatsverwaltung,
+löst auch für die Gruppen-Endpunkte (`POST /ea/asset-groups`,
+Zuordnung/Mitgliedschaft, Gruppenanteil) die betroffenen Monate auf —
+einschließlich der `GR-`-Entnahme und der Mitgliedsmonate — und markiert
+sie nach einem erfolgreichen Schreibvorgang automatisch dirty (D-136),
+statt eine Änderung in einem abgeschlossenen oder signierten Monat mit 422
+und `{error, locked, year, month}` abzuweisen; einen solchen Antwortkörper
+des Guards gibt es nicht. Die anderen Schreibpfade (Buchungen, interne
+Ausgaben, Belege/Positionen, Stunden, Wareneingang, Reisen, Anlagen,
+Rechnungsvorbereitung) laufen über denselben Guard; Rechnungskorrekturen
+sind vom Guard ausgenommen und markieren ihren Zielmonat selbst (s. o.). Bewusst frei bleiben Monatsverwaltung,
 Signatur-Erfassung inklusive Sammelaktion, Berichtigungs-PDFs, reine
 Berechnungen und Einstellungen. Der CSV-Import ist vom Guard ausgenommen und
 markiert die Monate der tatsächlich erstellten Zeilen selbst (#392-F5);
@@ -1215,8 +1288,10 @@ zusätzlich bestehen; `POST /assets/{id}/book-depreciation` bucht seither auch
 für Nutzungseinlagen genau eine `EaEntry` (`direction = expense`, `kind_type =
 AfA`, `category = AfA`, `e1a_code = 9130`, `month = 12`, `day = 31`,
 `business_share = 100`, `amount_cents = business_amount_cents =
-nutzungseinlage_beleg_cents`, `receipt_no = nutzungseinlage_beleg_no`,
-deutsche `note`). Die Antwort enthält `entry`, `already_booked`,
+nutzungseinlage_beleg_cents`, `receipt_no` = die Nummer des Belegs der
+Nutzungseinlage (`nutzungseinlage_beleg_no`) — **vor** der
+Abschlussvorbereitung `null`: die Buchung entsteht dann ohne Nummer, und
+die Vorbereitung zieht die vergebene Nummer nach. Deutsche `note`). Die Antwort enthält `entry`, `already_booked`,
 `nutzungseinlage_beleg` und `already_created`; ein vorhandener Beleg wird nicht
 neu geschrieben, eine vorhandene Buchung nicht verdoppelt. Bei 0 Cent
 betriebslichem Betrag antwortet der Endpunkt mit der deutschen 422 „Für dieses
@@ -1260,7 +1335,8 @@ zu tun": keine Nummer aus Kreis `ne`, kein
 `nutzungseinlage_beleg_created_at`, keine `EaEntry`, kein `NEÄ` und kein Audit.
 Der Wechsel von >0 % auf 0 % lässt historische Buchungen und bereits
 ausgestellte Nummern unverändert; eine spätere Anhebung (etwa 0 % → 40 %)
-vergibt beim ersten Bedarf eine Nummer und bucht regulär. Auch eine private
+erzeugt beim ersten Bedarf Beleg und Buchung — die Nummer vergibt erst die
+Abschlussvorbereitung, bis dahin bleibt `receipt_no` der Buchung `null`. Auch eine private
 Gruppe mit 0 % vergibt keine NE-Nummer; ihre Gruppenjahreszeile bleibt als
 Planzeile erhalten. Offene Zeilen werden bei einer Anteilsänderung neu
 geschrieben; eine Altnummer ohne `nutzungseinlage_beleg_created_at` wird dabei
@@ -1274,8 +1350,11 @@ beschrieben.
 Summe der 31.12.-Buchungen mit einer Belegnummer aus `ea_asset_years` oder
 `ea_asset_group_years` zuzüglich der vorzeichenbehafteten Deltas aller
 Änderungsbelege (stabiler `external_id`-Präfix `nutzungseinlage-aenderung:`).
-Der Wert ist ganze Cent, keine AfA und keine zweite Gewinnminderung; alle
-bestehenden Summen bleiben unverändert.
+Eine Ursprungsbuchung **ohne** Nummer (vor der Abschlussvorbereitung) geht
+in diese Summe nicht ein, weil sie über keine `nutzungseinlage_beleg_no`
+gefunden wird; die Änderungsbeleg-Deltas zählen unabhängig von einer
+Ursprungsnummer mit. Der Wert ist ganze Cent, keine AfA und keine zweite
+Gewinnminderung; alle bestehenden Summen bleiben unverändert.
 
 Ein **Gruppenmitglied** bucht über denselben Endpunkt die eine Buchung seiner
 Gruppe und Jahr (`EaNutzungseinlageBookingService::bookGroup()`), verankert in
@@ -1379,9 +1458,11 @@ gibt es nicht: es existiert kein Schreibpfad, der `method` danach wieder auf
 `POST /ea/assets/{id}/switch-directory` (D-131/#289) nimmt ausschließlich
 `{reason: string, min:10, max:2000}` mit deutschen Validierungsmeldungen. Der
 Endpunkt ist nur für ein Einzelgut mit genau 50 % effektivem Anteil zulässig;
-ein Gruppenmitglied, ein anderer Anteil und ein abgeschlossener oder signierter
-Monat der betroffenen Entnahme bzw. des Kaufdatums werden mit 422 abgewiesen.
-Gebuchte Jahre sperren den Wechsel nicht. Der Stamm wird in der Transaktion
+ein Gruppenmitglied und ein anderer Anteil werden mit 422 abgewiesen. Einen
+422-Pfad über einen abgeschlossenen oder signierten Monat der betroffenen
+Entnahme oder des Kaufdatums gibt es nicht: der zentrale Guard markiert
+die betroffenen Monate nach erfolgreichem Wechsel dirty (D-136). Gebuchte
+Jahre sperren den Wechsel nicht. Der Stamm wird in der Transaktion
 gesperrt und neu gelesen; eine zwischenzeitliche Änderung des Verzeichnisses
 durch eine parallele Anfrage bricht mit 409 ab. Seit #384/V104 schreibt der
 Endpunkt nur den strukturellen Datensatz (`ea_asset_directory_switches`

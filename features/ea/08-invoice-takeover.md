@@ -57,13 +57,16 @@ nicht buchhalterisch wirksam und erzeugt noch keine `ea_entries`-Zeile.
 
 Erst `PUT /ea/invoice-preparations/{id}/mark-paid` mit dem Zahlungsdatum
 schaltet hart auf bezahlt: genau eine Einnahme-Buchung entsteht mit
-`external_id = invoice:<Rechnungsnummer>` und `receipt_no =
-<Rechnungsnummer>`, also **demselben Identitätsschlüssel** wie die automatische
-Übernahme. Ein zweiter Aufruf ist idempotent und erzeugt keine zweite Buchung;
-eine bezahlte Vorbereitung darf nicht gelöscht werden. Dieselbe Identität
-`invoice:<Rechnungsnummer>` und derselbe eindeutige Schlüssel `(brand,
-external_id)` gelten für die Übernahme eines markierten, manuell erzeugten
-Rechnungs-PDFs; beide Pfade erzeugen zusammen höchstens eine Buchung (siehe
+`external_id = invoice-preparation:<id>` (stabil aus der Vorbereitungs-ID,
+#384) und `receipt_no = <Nummer>` — `null`, bis die Abschlussvorbereitung
+die Nummer nachzieht; Altbuchungen mit `external_id = invoice:<Nummer>`
+bleiben findbar. Ein zweiter Aufruf ist idempotent und erzeugt keine zweite
+Buchung; eine bezahlte Vorbereitung darf nicht gelöscht werden. Die
+Übernahme eines markierten, manuell erzeugten Rechnungs-PDFs nutzt dagegen
+weiter `external_id = invoice:<Rechnungsnummer>` (siehe unten). Beide Pfade
+sind **getrennt** idempotent — „zusammen höchstens eine Buchung" gilt für
+sie nicht mehr, weil ihre Identitätsschlüssel verschieden sind; der
+eindeutige Schlüssel `(brand, external_id)` wirkt je Pfad für sich (siehe
 [Manuell erzeugte Rechnungs-PDFs mit Marker](#manuell-erzeugte-rechnungs-pdfs-mit-marker-d-132)).
 
 ### Manuell erzeugte Rechnungs-PDFs mit Marker (D-132)
@@ -99,22 +102,27 @@ Signaturpfad und werden nicht gebucht; alle übrigen Dateien öffnen die Vorscha
 mit Zielaktionen und bearbeitbarer Vorlage in den bestehenden Dialogen, ohne
 direkte Buchung aus OCR-Werten.
 
-Der Monatsschutz nach
-[D-97](06-api-contracts.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)
-gilt auch für diesen Upload: `EaDocumentIntakeService` prüft
-`EaMonthLockService::lockReason()` vor dem ersten Schreibzugriff und lehnt einen
-abgeschlossenen oder signierten Zielmonat mit deutscher 422 ab — auch bei einem
-Replay in einen zwischenzeitlich gesperrten Monat. Es entsteht dabei weder ein
-Beleg noch eine Buchung. Nachweise: `ManualInvoiceMarkerTest.php`,
+Der Monatsschutz folgt
+[D-136](04-data-model.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis)
+(nicht mehr der harten Sperre aus D-97): ein abgeschlossener oder
+signierter Zielmonat wird **nicht** abgewiesen. Eine neue Buchung wird
+angelegt, der Beleg gespeichert und der Monat danach automatisch dirty
+markiert (`EaDocumentIntakeService` ruft `markDirty()` nur bei einer neu
+erzeugten Buchung); ein Replay in einen zwischenzeitlich gesperrten Monat
+bleibt ein No-op ohne neuen Beleg und ohne Markierung. Nachweise:
+`ManualInvoiceMarkerTest.php`,
 `EaInvoiceMarkerServiceTest.php`, `EaDocumentIntakeServiceTest.php` und
 `EaManualInvoiceIntakeApiTest.php`.
 
 ## Identität und Wiedergabe
 
-Die externe ID ist `invoice:<Rechnungsnummer>`. Die Rechnungsnummer stammt aus
+Die externe ID ist `invoice:<Rechnungsnummer>` — für die Snapshot- und
+Vertragsübernahme sowie den Marker-Intake; eine bezahlte
+Rechnungsvorbereitung trägt dagegen `invoice-preparation:<id>` (#384, s. o.).
+Die Rechnungsnummer der Snapshot-Quellen stammt aus
 der gemeinsamen `InvoiceSequence` und ist Primary Key von
-`invoice_snapshots`; sie ist damit über alle oben genannten Quellen hinweg
-stabil. Der eindeutige Schlüssel ist `(brand, external_id)`.
+`invoice_snapshots`; sie ist damit für diese Quellen stabil. Der
+eindeutige Schlüssel ist `(brand, external_id)` — je Pfad für sich.
 
 - Ein Replay mit identischem Betrag, Datum, Belegnummer, Betriebsanteil und
   Quelle ist ein No-op: es entsteht keine zweite Buchung und kein zweiter
@@ -181,16 +189,21 @@ Vertrags. Eine neue Signatur ist ohne gesonderten Vertrag ebenfalls nicht
 Teil der automatischen Übernahme.
 
 `POST /ea/entries/invoice-corrections` sucht die Ursprungsbuchung
-brand-scoped über `external_id = invoice:<Rechnungsnummer>`; eine unbekannte
-oder fremde Rechnung ist ein 404. Der Rückzahlungsbetrag muss mindestens
+brand-scoped **zweistufig**: zuerst über
+`external_id = invoice:<Rechnungsnummer>`, sonst über
+`receipt_no = <Rechnungsnummer>` mit `external_id` im Präfix
+`invoice-preparation:` (bezahlte Rechnungsvorbereitung, #384); eine
+unbekannte oder fremde Rechnung ist ein 404. Der Rückzahlungsbetrag muss mindestens
 1 Cent sein; die **Summe aller Teilrückzahlungen** dieser Rechnung darf den
 Rechnungsbetrag nicht überschreiten. Das Jahr muss unterstützt sein, Monat
 und Tag gültig und der Grund nicht leer. Zielzeitraum ist der Zeitraum der
 Rückzahlung: Jahr und Monat dürfen vom Rechnungsdatum abweichen (etwa eine
 Erstattung im Folgejahr mindert das EÜR-Ergebnis des Folgejahres), eine
-Kopplung an das Ursprungsdatum gibt es nicht. Ein Zielmonat mit
-`EaMonthlyReport.status = closed` bleibt für neue Buchungen unveränderlich
-(D-58) und wird mit 422 abgewiesen.
+Kopplung an das Ursprungsdatum gibt es nicht. Ein abgeschlossener oder
+signierter Zielmonat wird **nicht** mit 422 abgewiesen: die
+Korrekturbuchung wird angelegt, und der Monat wird danach automatisch
+dirty markiert (D-136; die Route ist vom zentralen Guard ausgenommen und
+markiert selbst).
 
 | Feld | Wert der Korrekturbuchung |
 |---|---|

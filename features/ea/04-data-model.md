@@ -331,20 +331,25 @@ gespeicherte Scope maßgeblich: nur `nutzungseinlage` läuft nach D-130 bis zum
 Verbrauch der Belege der Nutzungseinlage, `business` erhält den betrieblichen Festplan mit
 1-ct-Erinnerungswert. Gruppenregeln (D-89, 50 % → privat) bleiben unverändert.
 
-`POST /ea/assets/{id}/switch-directory` schreibt nur Stamm (`scope`,
+`POST /ea/assets/{id}/switch-directory` schreibt nur den strukturellen
+Wechsel-Datensatz (`ea_asset_directory_switches` mit Namens-Snapshot `name`,
+`ea_document_id: null`, `receipt_no: null`), den Stamm (`scope`,
 `is_nutzungseinlage`) und den offenen Plan: gebuchte und Beleg-tragende
-`ea_asset_years`-Zeilen bleiben byte-identisch; nur offene Zeilen werden für das
-Zielverzeichnis neu erzeugt. Der Stamm wird in der Transaktion gesperrt und
-neu gelesen; hat eine parallele Anfrage den Scope inzwischen geändert, bricht
-der Wechsel mit 409 ab und es entsteht kein zweiter Beleg. Der
-Verzeichniswechsel-Beleg ist ein
-verschlüsseltes `EaDocument` mit `receipt_no = WECHSEL-<Jahr>-<NNN>` aus dem
-Kreis `wechsel`, deutschem `original_name` `Verzeichniswechsel-Beleg-<Jahr>-<MM>.pdf`
-und einer Pivot-Zeile in `ea_asset_documents`; die Audit-Aktion
-`verzeichniswechsel_beleg_created` trägt altes und neues Verzeichnis,
-Betriebsanteil, Begründung und Dokument-ID. Der Beleg erzeugt keine
-`ea_entries` und keine neue Spalte; vorhandene Belegnummern werden nicht
-umgenummert.
+`ea_asset_years`-Zeilen bleiben byte-identisch; nur offene Zeilen werden für
+das Zielverzeichnis neu erzeugt. Der Stamm wird in der Transaktion gesperrt
+und neu gelesen; hat eine parallele Anfrage den Scope inzwischen geändert,
+bricht der Wechsel mit 409 ab und es entsteht kein zweiter
+Wechsel-Datensatz. **Dokument und Nummer entstehen erst in der
+Abschlussvorbereitung des Wechseljahrs (#384/V104):** Der
+Verzeichniswechsel-Beleg ist dann ein verschlüsseltes `EaDocument` mit
+`receipt_no = WECHSEL-<Jahr>-<NNN>` aus dem Kreis `wechsel`, deutschem
+`original_name` `Verzeichniswechsel-Beleg-<Jahr>-<MM>.pdf` und einer
+Pivot-Zeile in `ea_asset_documents`; die Nummernvergabe auditiert die
+Vorbereitung gesondert. Die Audit-Aktion `verzeichniswechsel_beleg_created`
+des Endpunkts trägt altes und neues Verzeichnis, Betriebsanteil, Begründung
+und `switch_id` — noch keine Dokument-ID und keine Nummer. Der Beleg
+erzeugt keine `ea_entries` und keine neue Spalte; vorhandene Belegnummern
+werden nicht umgenummert.
 
 Das **private** Verzeichnis wird wie das Anlagenverzeichnis geführt; zusätzlich
 zur steuerlich absetzbaren AfA-Buchung nach [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
@@ -371,8 +376,9 @@ meldet sie `already_created: true`, bei einer vorhandenen Buchung
 `nutzungseinlage_beleg_cents`; bei 0 Cent bleibt es bei der dokumentierten 422
 ohne 0-€-Eintrag. Der Eigentümer hat die Formel am 2026-11-24 bestätigt:
 maßgeblich ist der **betriebliche** Anteil (`100 - private_use_percent`), nicht
-der Privatanteil. Bei `scope = business` bleibt die bisherige AfA-Buchung mit
-`ea_entry_id` unverändert.
+der Privatanteil. Bei `scope = business` entsteht die AfA-Buchung mit
+`ea_entry_id` dagegen ausschließlich in der Abschlussvorbereitung (#396);
+der Endpunkt antwortet dort mit 422 und erzeugt keine Buchung.
 
 Eine neue Tabelle `ea_asset_documents` verknüpft `ea_asset_id` und
 `ea_document_id` (beide FKs, `brand`, eindeutig je Paar). Sie hat **keine**
@@ -729,12 +735,15 @@ UI-/API-Kompatibilität für die alten Bezeichner gibt es in keiner Richtung.
 
 ### Schema-Entscheidung V085 (gemeinsame Eigenbeleg-Nummernkreise, #267)
 
-**Stand seit V089/D-131 (#289):** Der gemeinsame Kreis `eb` und das Format
-`EB-<Jahr>-<NNN>` gelten nur noch für bereits vergebene Nummern. Neue Belege
-laufen in den getrennten Kreisen `ne` (Beleg der Nutzungseinlage, `NE-…`) und
-`ia` (interne Ausgabe, `IA-…`); vorhandene `ea_number_sequences.eb`-Zeilen
-bleiben byte-identisch. Die folgenden Absätze beschreiben die historische
-Entscheidung.
+**Stand seit V089/D-131 (#289), präzisiert durch #384/V104:** Der gemeinsame
+Kreis `eb` und das Format `EB-<Jahr>-<NNN>` gelten nur noch für bereits
+vergebene Nummern. Neue Belege laufen in den getrennten Kreisen `ne`
+(Beleg der Nutzungseinlage, `NE-…`) und `ia` (interne Ausgabe, `IA-…`);
+vorhandene `ea_number_sequences.eb`-Zeilen bleiben byte-identisch. Neue
+Nummern vergibt ausschließlich die Abschlussvorbereitung — die Erzeugung
+läuft nummernlos (`receipt_no: null`); die folgende historische Aussage
+„Die Nummer wird bei der Erzeugung vergeben" ist insoweit superseded. Die
+folgenden Absätze beschreiben die historische Entscheidung.
 
 **Entscheidung (Owner, 2026-12-02):** Beide Eigenbeleg-Arten — der automatische
 Anlagegut-Eigenbeleg und der monatliche Eigenbeleg — erhalten dasselbe Format
@@ -788,6 +797,12 @@ wird; auch dort bleibt jede bestehende Nummer unverändert (siehe Absatz oben).
 additiv und wird von keinen bestehenden Spalten referenziert.
 
 ### Schema-Entscheidung V086 (Anlagegut-Belegnummer, #211)
+
+**Superseded in zwei Punkten durch V104/#384:** `invoice_no` ist seither
+**nullable** (nicht mehr `NOT NULL`), und die Nummer wird **nicht** beim
+Anlegen vergeben, sondern erst in der Abschlussvorbereitung; ein neues Gut
+entsteht mit `invoice_no === null`. Die folgenden Absätze beschreiben die
+historische Entscheidung von 2026-12-02.
 
 **Entscheidung (Owner, 2026-12-02):** `ea_assets.invoice_no` wird zur
 **internen, serverseitig vergebenen, schreibgeschützten Belegnummer**
@@ -985,9 +1000,11 @@ brand-scoped; ein fremder Datensatz liefert 404, eine ungültige Eingabe 422.
   `GET assets/compare`, `GET assets/{id}/plan`,
   `POST assets/{id}/switch-to-linear`, `POST assets/carry-over` (idempotent,
   `{year}` aus `EaYear::SUPPORTED`), `POST/DELETE assets/{id}/documents`
-  (Beleg am Stamm, markenbegrenzt). Die Buchungsaktion `POST
-  assets/{id}/book-depreciation` erzeugt bei `scope = nutzungseinlage` einen
-  Beleg der Nutzungseinlage ohne Journalbuchung.
+  (Beleg am Stamm, markenbegrenzt). `POST
+  assets/{id}/book-depreciation` bucht bei `scope = nutzungseinlage` die
+  31.12.-AfA (D-133, idempotent); bei betrieblichen Gütern antwortet er mit
+  422 und erzeugt keine Buchung — die betriebliche AfA entsteht
+  ausschließlich in der Abschlussvorbereitung (#396).
 - `POST vat/calc`, `POST travel/calc`, `POST est/calc`
 - `GET/POST travel`, `DELETE travel/{id}`, `PUT travel/{id}/document`
   (#305: Belegdatei explizit setzen/ersetzen/entfernen; `document_id` muss im
@@ -1062,13 +1079,13 @@ Die internen Bezeichner des privaten Anlagenverzeichnisses sind deutsch und kano
 
 Bei einem effektiven Betriebsanteil von **genau 50 %** darf ein Anlagegut beim Anlegen in beiden Verzeichnissen eingetragen werden; unter 50 % nur in den Nutzungseinlagen, über 50 % nur im Anlagenverzeichnis. Der Client übermittelt `scope` ausschließlich bei genau 50 %; bei jedem anderen Anteil leitet der Server ihn aus dem Anteil ab (0–50 % → `nutzungseinlage`, 50–100 % → `business`, 5-%-Schritte). Innerhalb eines Verzeichnisses bleibt der Anteil auf dessen Band beschränkt; eine Anteilsänderung, die das Verzeichnis wechseln würde, weist der normale Bearbeitungspfad mit einer deutschen 422 ab.
 
-Der Wechsel eines bestehenden Guts zwischen den Verzeichnissen läuft nur über einen eigenen, bewusst aufwendigen Pfad `POST /ea/assets/{id}/switch-directory`: die Begründung ist ein Pflichtfeld (mindestens 10 Zeichen) und der Pfad erzeugt einen **Verzeichniswechsel-Beleg** als Dokument am Stamm des Guts — eigener Nummernkreis `WECHSEL-<Jahr>-<NNN>`, PDF mit Gut, altem und neuem Verzeichnis, Anteil und Begründung, Audit-Eintrag. Der Beleg dokumentiert nur; er bucht selbst nichts. Die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis (betrieblich: AfA und EUE-055-Entnahme; privat: Beleg der Nutzungseinlage als Dokumentation der fiktiven AfA **und** die AfA-Ausgabe des gekappten Betriebsanteils am 31.12. nach [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)). Gebuchte Jahre, vorhandene Belege und vergebene Nummern bleiben byte-identisch; offene Jahre werden für das Zielverzeichnis neu geplant. Gruppenmitglieder folgen dem Gruppenanteil; eine Gruppe mit gebuchtem Jahr bleibt gesperrt. Die freie Wahl bei 50 % gilt für einzelne Anlagegüter; eine Anlagegruppe hat keinen eigenen Scope und bleibt bei 50 % eine Nutzungseinlage (D-89). Degressiv ist bei genau 50 % weiterhin unzulässig (D-93/D-130), und die Planlänge der Nutzungseinlage nach D-130 bleibt unverändert. Die alte Aussage in D-85/D-130, 50 % gehöre zwingend in die Nutzungseinlagen, ist damit insoweit überholt.
+Der Wechsel eines bestehenden Guts zwischen den Verzeichnissen läuft nur über einen eigenen, bewusst aufwendigen Pfad `POST /ea/assets/{id}/switch-directory`: die Begründung ist ein Pflichtfeld (mindestens 10 Zeichen) und der Pfad schreibt nur den Wechsel-Datensatz (`ea_asset_directory_switches`, `document: null`); der **Verzeichniswechsel-Beleg** als Dokument am Stamm des Guts entsteht erst in der Abschlussvorbereitung des Wechseljahrs (#384/V104) — eigener Nummernkreis `WECHSEL-<Jahr>-<NNN>`, PDF mit Gut, altem und neuem Verzeichnis, Anteil und Begründung, Audit-Eintrag der Vorbereitung. Der Endpunkt selbst auditiert den Wechsel ohne Nummer und ohne Dokument (`switch_id`, noch keine Dokument-ID). Der Beleg dokumentiert nur; er bucht selbst nichts. Die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis (betrieblich: AfA und EUE-055-Entnahme; privat: Beleg der Nutzungseinlage als Dokumentation der fiktiven AfA **und** die AfA-Ausgabe des gekappten Betriebsanteils am 31.12. nach [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)). Gebuchte Jahre, vorhandene Belege und vergebene Nummern bleiben byte-identisch; offene Jahre werden für das Zielverzeichnis neu geplant. Gruppenmitglieder folgen dem Gruppenanteil; eine Gruppe mit gebuchtem Jahr bleibt gesperrt. Die freie Wahl bei 50 % gilt für einzelne Anlagegüter; eine Anlagegruppe hat keinen eigenen Scope und bleibt bei 50 % eine Nutzungseinlage (D-89). Degressiv ist bei genau 50 % weiterhin unzulässig (D-93/D-130), und die Planlänge der Nutzungseinlage nach D-130 bleibt unverändert. Die alte Aussage in D-85/D-130, 50 % gehöre zwingend in die Nutzungseinlagen, ist damit insoweit überholt.
 
 „Eigenbeleg" war nur ein Sammelbegriff für interne Belege. Die drei Arten erhalten eindeutige deutsche Namen, auch in Datenbank, API und TypeScript: der Beleg der Nutzungseinlage heißt `nutzungseinlage_beleg_*` (vormals `eigenbeleg_*` an `ea_asset_years` und `ea_asset_group_years`, UI „Beleg der Nutzungseinlage"), die monatliche Eigenausgabe heißt `interne_ausgabe` (vormals „Monats-Eigenbeleg", UI „Interne Ausgabe"), und der neue Beleg heißt `verzeichniswechsel_beleg` (UI „Verzeichniswechsel-Beleg"). Vergebene Nummern (`EB-<Jahr>-<NNN>` sowie die historischen Formen `EB-<assetId>-<Jahr>`, `EB-<Jahr>-<Monat>-<ID>` und `EBG-<groupId>-<Jahr>`) bleiben byte-identisch und werden nicht umgenummert; der alte Nummernkreis `eb` bleibt als Bestandszeile erhalten. Neue Belege erhalten eigene Kreise und Präfixe: `ne` / `NE-<Jahr>-<NNN>` für den Beleg der Nutzungseinlage, `ia` / `IA-<Jahr>-<NNN>` für die interne Ausgabe, `wechsel` / `WECHSEL-<Jahr>-<NNN>` für den Verzeichniswechsel-Beleg. Endpunkte, Klassen, Felder, Audit-Aktionen (`nutzungseinlage_beleg_created`, `interne_ausgabe_created`, `verzeichniswechsel_beleg_created`) und Typen folgen den neuen Namen — ohne Backfill historischer Audit-Zeilen, ohne Änderung abgelegter PDF-Namen/-Pfade oder gepinnter EUE-Texte und ohne Kompatibilitätsschicht. Issue [#289](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/289). Präzisiert [D-85](04-data-model.md#d-85-per-year-asset-directories-with-a-separate-private-directory), [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg) und die Bezeichner aus [D-129](04-data-model.md#d-129-deutsche-kanonische-bezeichner-der-nutzungseinlage).
 
 ### D-133: Nutzungseinlage bucht den Betriebsanteil am 31.12.
 
-Für eine Nutzungseinlage entsteht am Jahresende zusätzlich zum **Beleg der Nutzungseinlage** eine echte AfA-Ausgabe-Buchung: `direction = expense`, `kind_type = AfA`, `category = AfA`, `e1a_code = 9130`, `month = 12`, `day = 31`, `business_share = 100` und `amount_cents = business_amount_cents = nutzungseinlage_beleg_cents` (der gekappte Betriebsanteil nach [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg), nicht `business_use_cents`); `receipt_no` ist die Nummer des Belegs der Nutzungseinlage (`NE-…`, Bestandsnummern bleiben byte-identisch). Der Beleg selbst bleibt unverändert bestehen und dokumentiert weiter die fiktive AfA; kein Bestandsbeleg wird umgeschrieben oder gelöscht. Bei **0 %** Betriebsanteil entsteht keine Buchung und kein 0-€-Eintrag — die API antwortet mit der deutschen 422 „Für dieses Jahr ist keine betriebliche Abschreibung vorhanden." und der Beleg bleibt.
+Für eine Nutzungseinlage entsteht am Jahresende zusätzlich zum **Beleg der Nutzungseinlage** eine echte AfA-Ausgabe-Buchung: `direction = expense`, `kind_type = AfA`, `category = AfA`, `e1a_code = 9130`, `month = 12`, `day = 31`, `business_share = 100` und `amount_cents = business_amount_cents = nutzungseinlage_beleg_cents` (der gekappte Betriebsanteil nach [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg), nicht `business_use_cents`); `receipt_no` ist die Nummer des Belegs der Nutzungseinlage (`NE-…`, Bestandsnummern bleiben byte-identisch) — vor der Abschlussvorbereitung `null`; die Vorbereitung zieht die vergebene Nummer an der Buchung nach. Der Beleg selbst bleibt unverändert bestehen und dokumentiert weiter die fiktive AfA; kein Bestandsbeleg wird umgeschrieben oder gelöscht. Bei **0 %** Betriebsanteil entsteht keine Buchung und kein 0-€-Eintrag — die API antwortet mit der deutschen 422 „Für dieses Jahr ist keine betriebliche Abschreibung vorhanden." Bei 0 % entsteht außerdem kein neuer Beleg der Nutzungseinlage und keine Nummer (#383); ein bereits ausgestellter Beleg bleibt unverändert.
 
 Die Buchung ist idempotent über die Verknüpfung in der Jahreszeile (`ea_asset_years.ea_entry_id` bzw. für private Gruppen `ea_asset_group_years.ea_entry_id` aus V091) und entsteht **automatisch am 31.12.** des Jahres über das tägliche Kommando `ea:book-nutzungseinlagen` (abgelaufenes Jahr, am 31.12. zusätzlich das laufende); `POST /ea/assets/{id}/book-depreciation` bleibt als Nachhol-/Altjahresweg erhalten. Ein Gruppenmitglied bucht **eine Buchung je Gruppe und Jahr** über dieselbe Aktion; ein fehlendes Gruppenjahr wird mit 422 abgewiesen. Ein gebuchtes Gruppenjahr sperrt Gruppenänderungen über `hasBookedYear()`. Ein gesperrter Dezember (abgeschlossen oder signiert) wird vom Kommando übersprungen.
 

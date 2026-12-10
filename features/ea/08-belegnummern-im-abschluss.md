@@ -14,12 +14,12 @@ Ausnahmen, die ausdrücklich entschieden sind:
 
 ## 2. Lebenszyklus
 
-1. **Entwurf** — Stammdaten und Betriebsanteil werden gespeichert. Nummer, Eigenbeleg und Buchung existieren nicht.
+1. **Entwurf** — Stammdaten und Betriebsanteil werden gespeichert. **Keine Nummer existiert.** Buchungen und Belege dürfen dagegen bereits ohne Nummer bestehen: die interne Ausgabe samt verschlüsseltem Beleg ab ihrer Erzeugung (`receipt_no: null` an Buchung und Dokument), der Beleg der Nutzungseinlage mit Betrag und `nutzungseinlage_beleg_created_at` ab der Plananlage, die Entnahme-Buchung ab der Anlage des Guts und die 31.12.-Buchung einer Nutzungseinlage ab ihrer Erstellung über den Anteils-Sync — jeweils ohne Belegnummer, bis die Vorbereitung sie nachzieht.
 2. **Abschlussvorbereitung** — ein expliziter `POST`-Schritt vor dem PDF-Download vergibt die Nummern aller fälligen Entitäten und schreibt die fälligen Buchungen. Die Nummer steht damit in der signierten Monats-PDF.
 3. **Signatur** — die heruntergeladene PDF wird signiert und hochgeladen. Zwischen Vorbereitung und Upload ändert sich nichts, was die PDF-Textprüfung (`stale_content`) auslösen würde.
 4. **Abschluss** — `EaMonthCloseService::close()` übernimmt den vorbereiteten Stand; er ist idempotent und selbst kein Nummernauslöser. `blockingClose()` bleibt lesend.
 
-Die PDF-Download-URL ist heute ein GET-Link. Weil eine Nummernvergabe auf GET die Idempotenz bricht, führt die Abschlussvorbereitung über einen eigenen `POST`-Endpunkt (`POST /management/ea/closing-preparation`), den die UI vor jedem Monats-, Jahres- und Anlagen-PDF sowie vor dem Signaturdialog aufruft. Die GET-Endpunkte `EaPdfController::monthly()`, `annual()` und `assets()` bleiben dadurch ohne Schreibzugriff; nur `EaDocumentController::createCorrection()` (selbst ein POST) ruft die Vorbereitung serverseitig auf, bevor er die Berichtigungs-PDF rendert.
+Die PDF-Download-URL ist heute ein GET-Link. Weil eine Nummernvergabe auf GET die Idempotenz bricht, führt die Abschlussvorbereitung über einen eigenen `POST`-Endpunkt (`POST /management/ea/closing-preparation`), den die UI vor jedem Monats-, Jahres- und Anlagen-PDF sowie im Signaturdialog beim Download bzw. vor der Signaturerfassung aufruft. Die GET-Endpunkte `EaPdfController::monthly()`, `annual()` und `assets()` bleiben dadurch ohne Schreibzugriff; nur `EaDocumentController::createCorrection()` (selbst ein POST) ruft die Vorbereitung serverseitig auf, bevor er die Berichtigungs-PDF rendert.
 
 Asset-gebundene Belege (Owner-Entscheidung 2026-12-10): Ein Beleg wird immer mit seinem Gut erstellt und ohne Systemnummer hochgeladen (`month` Pflicht, `receipt_no` als `null` gespeichert, Verknüpfung über `ea_asset_documents`). Erst die Abschlussvorbereitung des Buchungsjahrs des Belegs setzt seine Nummer — mit der in dieser Vorbereitung vergebenen `ANG`-Nummer des Guts. Die Belegnummer folgt damit immer der Gutnummer, nie einer Lieferanten- oder Dateinummer; das Füllen der Belegnummer ist kein Buchungsschreibzugriff und schreibt nie eine Buchung in einen gesperrten Monat.
 
@@ -65,4 +65,4 @@ Audit-Einträge entstehen weiterhin beim fachlichen Ereignis, tragen aber bis zu
 
 ## 8. Produktionsbestand
 
-Vor dem Deploy sind 29 Nutzungseinlagen mit 0 % Betriebsanteil und vergebenen `NE-2026-…`- bzw. historischen `EB-…`-Nummern erfasst. Nach dem Deploy werden die Nummern der 0-%-Güter in den buchbaren Jahren ab 2026 entfernt; Pre-2026-Zeilen bleiben als historische Regeljahre unangetastet. Die Bereinigung ist ein bewusster, separat nachgewiesener Datenschritt und kein Bestandteil einer Migration.
+Vor dem Deploy sind Nutzungseinlagen mit 0 % Betriebsanteil und vergebenen `NE-2026-…`- bzw. historischen `EB-…`-Nummern im Produktionsbestand erfasst. Nach dem Deploy werden die Nummern der 0-%-Güter in den buchbaren Jahren ab 2026 entfernt; Pre-2026-Zeilen bleiben als historische Regeljahre unangetastet. Die Bereinigung ist ein bewusster, separat nachgewiesener Datenschritt und kein Bestandteil einer Migration.
