@@ -174,7 +174,7 @@ export interface EaEntry {
     receipt_no: string | null;
     /** #172: the owner's own reference next to the system receipt number. */
     own_receipt_no?: string | null;
-    /** Stable source identity; `invoice:<number>` marks an invoice takeover. */
+    /** Stable source identity; `invoice:<number>` (legacy) or `invoice-preparation:<id>` (#384 paid preparations) marks an invoice takeover. */
     external_id?: string | null;
     /** Server-derived: only taken-over invoices support a contextual correction. */
     correctable?: boolean;

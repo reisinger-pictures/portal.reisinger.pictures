@@ -1257,7 +1257,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(first.getByText('10 Jahre')).toBeVisible();
         expect(first.getByText('AfA 2026')).toBeVisible();
         expect(first.getByTestId('ea-asset-status')).toHaveTextContent('Offen');
-        expect(first.getByLabelText('Anlagegut auswählen')).toBeEnabled();
+        const selectCheckbox = first.getByLabelText('Anlagegut auswählen');
+        expect(selectCheckbox).toBeEnabled();
+        // F3: 44-px-Tap-Target per Label-Wrapper, die Box selbst bleibt klein.
+        expect(selectCheckbox.parentElement?.tagName).toBe('LABEL');
+        expect(selectCheckbox.parentElement).toHaveClass('inline-flex', 'size-11', '-m-3');
         expect(first.getByRole('button', {name: 'Bearbeiten'})).toBeVisible();
         expect(first.getByLabelText('Beleg zum Anhängen wählen')).toBeInTheDocument();
     });
@@ -1352,7 +1356,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toHaveAttribute('type', 'button');
     });
 
-    it('hält Entnahme- und Linear-Badges ohne Zeilenumbruch (#156)', () => {
+    it('hält Entnahme- und Linear-Badges ohne Zeilenumbruch und ohne Breiten-Cap (#156, F2/F6)', () => {
         setAssets(asset({
             id: 1,
             name: 'Betrieb-Gut',
@@ -1367,11 +1371,14 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const entnahme = within(status).getByText('Entnahme fehlt');
         const linear = within(status).getByText('Linear (fest)');
         for (const label of [entnahme, linear]) {
-            expect(label).toHaveClass('truncate');
-            expect(label.parentElement).toHaveClass('whitespace-nowrap', 'max-w-20');
+            // F2/F6: keine Breiten-Kappe und kein inneres Truncate mehr — das
+            // Badge bleibt einzeilig in natürlicher Breite, der Title bleibt.
+            expect(label).toHaveClass('whitespace-nowrap');
+            expect(label).not.toHaveClass('max-w-20', 'truncate');
+            expect(label.querySelector('.truncate')).toBeNull();
         }
-        expect(entnahme.parentElement).toHaveAttribute('title');
-        expect(linear.parentElement).toHaveAttribute('title');
+        expect(entnahme).toHaveAttribute('title');
+        expect(linear).toHaveAttribute('title');
     });
 
     it('kürzt lange Belegnamen in der Karte und hält den vollen Namen im title (#154)', () => {
@@ -1470,6 +1477,50 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(confirmMock).not.toHaveBeenCalled();
         expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Änderungen speichern'})).not.toBeInTheDocument();
+    });
+
+    // #388 F5: überschreibt der Bearbeiten-Dialog den Anteil, darf die Karte
+    // den älteren per-field-Stand nicht weiter als „Gespeichert" behaupten —
+    // und der alte Wert muss danach wieder speichern können.
+    it('behält den Speicherstand nach einer Anteilsänderung über den Bearbeiten-Dialog wahrheitsgemäß (#388 F5)', async () => {
+        const user = userEvent.setup();
+        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        const state = () => within(card).getByTestId('ea-asset-share-state');
+
+        await user.clear(input);
+        await user.type(input, '55');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
+        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+
+        // Der Bearbeiten-Dialog schreibt den Anteil auf 70 um.
+        await user.click(within(card).getByRole('button', {name: 'Bearbeiten'}));
+        const dialog = await screen.findByTestId('ea-asset-edit-dialog');
+        const dialogShare = within(dialog).getByLabelText('Betriebsanteil (%)');
+        expect(dialogShare).toHaveValue(55);
+        await user.clear(dialogShare);
+        await user.type(dialogShare, '70');
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenLastCalledWith(1, expect.objectContaining({business_share: 70}));
+        await waitFor(() => expect(screen.queryByTestId('ea-asset-edit-dialog')).not.toBeInTheDocument());
+
+        // Serverstand ist 70: kein falsches „Gespeichert" für den alten 55er-Stand.
+        expect(state()).not.toHaveTextContent('Gespeichert');
+        expect(input).toHaveValue(70);
+
+        // 55 erneut eingeben feuert wieder einen PUT — erst danach „Gespeichert".
+        await user.clear(input);
+        await user.type(input, '55');
+        expect(state()).toHaveTextContent('Nicht gespeichert');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(3), {timeout: 3000});
+        expect(updateEaAsset).toHaveBeenLastCalledWith(1, expect.objectContaining({business_share: 55}));
+        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+        expect(input).toHaveValue(55);
     });
 
     it('speichert eine Nutzungseinlage während der Eingabe ohne manuellen Buchungsschritt (#372, #377)', async () => {
@@ -2120,7 +2171,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
         const statusHint = within(row).getByTestId('ea-asset-status-hint');
         expect(statusHint).toHaveTextContent('keine AfA-Zeile für 2026');
-        expect(statusHint).toHaveClass('max-w-20', 'break-words');
+        // F2: kein max-w-20-Cap mehr — der Hinweis bricht natürlich um.
+        expect(statusHint).toHaveClass('break-words');
+        expect(statusHint).not.toHaveClass('max-w-20');
         expect(within(row).getByTestId('ea-asset-remaining-cost'))
             .toHaveTextContent(/Restkosten 295,60/);
         expect(within(row).getByTestId('ea-asset-remaining-cost'))

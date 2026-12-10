@@ -583,6 +583,12 @@ export default function ManagementEaView() {
     const monthIncome = monthEntries.filter((entry) => entry.direction === 'income').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
     const monthExpense = monthEntries.filter((entry) => entry.direction === 'expense').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
     const monthPrivate = monthEntries.reduce((sum, entry) => sum + (entry.amount_cents - entry.business_amount_cents), 0);
+    const monthProfit = monthIncome - monthExpense;
+    // F1: die Gewinn-KPI folgt der Salden-Färbung (#177) — negativ rot,
+    // positiv grün, null neutral; nie pauschal primär/grün.
+    const monthProfitClass = monthProfit < 0
+        ? 'text-rose-700'
+        : (monthProfit > 0 ? 'text-emerald-700' : 'text-base-content');
     const monthEntryCount = monthEntries.length;
     const businessTotal = monthIncome + monthExpense;
     const documentsForMonth = (documents.data?.documents ?? []).filter((document) => document.month === month).length;
@@ -1142,7 +1148,7 @@ export default function ManagementEaView() {
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
                                 <div className="text-sm opacity-60"><Trans>Gewinn</Trans></div>
-                                <div className="text-2xl font-bold text-primary">{euro(monthIncome - monthExpense)}</div>
+                                <div className={`text-2xl font-bold ${monthProfitClass}`}>{euro(monthProfit)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
                                 <div className="text-sm opacity-60"><Trans>Privatanteil</Trans></div>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EaSettings, EaSummary, EaSvPreparedBooking } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -60,6 +60,40 @@ describe('EaOverviewPanel Filter-Reihenfolge (#240)', () => {
             (screen.getByLabelText('Projekt') as HTMLSelectElement).options,
         ).map((option) => option.value).filter((value) => value !== '');
         expect(projectOptions).toEqual(['Ärztehaus', 'Ordination', 'Zubau']);
+    });
+});
+
+describe('EaOverviewPanel Gewinn-Karte (F1)', () => {
+    function profitCardValue(pattern: RegExp) {
+        const card = screen.getByText('Gewinn').parentElement as HTMLElement;
+        return within(card).getByText(pattern);
+    }
+
+    it('renders a negative yearly profit in error-strong instead of primary', () => {
+        renderPanel(settings(), {profit_cents: -15000});
+
+        const profit = profitCardValue(/-150,00\s€/);
+        expect(profit).toHaveClass('text-error-strong');
+        expect(profit).not.toHaveClass('text-primary');
+        expect(profit).not.toHaveClass('text-success-strong');
+    });
+
+    it('renders a positive yearly profit in success-strong', () => {
+        renderPanel(settings(), {profit_cents: 85000});
+
+        const profit = profitCardValue(/850,00\s€/);
+        expect(profit).toHaveClass('text-success-strong');
+        expect(profit).not.toHaveClass('text-primary');
+    });
+
+    it('renders a zero yearly profit neutral', () => {
+        renderPanel(settings(), {profit_cents: 0});
+
+        const profit = profitCardValue(/^0,00\s€$/);
+        expect(profit).toHaveClass('text-base-content');
+        expect(profit).not.toHaveClass('text-primary');
+        expect(profit).not.toHaveClass('text-success-strong');
+        expect(profit).not.toHaveClass('text-error-strong');
     });
 });
 

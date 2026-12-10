@@ -440,9 +440,9 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     return (
         <>
             {showPlanHint ? (
-                // #101/#217: the factual hints stay within the badge's width;
-                // the table has a fixed width budget at 864 px.
-                <span className="block max-w-20 break-words text-xs opacity-70" data-testid="ea-asset-status-hint">
+                // F2: no width cap — the hints wrap naturally in the card (the
+                // #101 table width budget is gone since #387).
+                <span className="block break-words text-xs opacity-70" data-testid="ea-asset-status-hint">
                     {statusHint}
                     {remaining > 0 && gap !== 'land' && (
                         <span className="block break-words" data-testid="ea-asset-remaining-cost">
@@ -505,20 +505,20 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
             )}
             {plan && !istNutzungseinlage && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
-                    <span className="badge badge-success ml-1 max-w-20 whitespace-nowrap"
+                    <span className="badge badge-success ml-1 whitespace-nowrap"
                         title={withdrawalTitle}>
-                        <span className="truncate"><Trans>Entnahme erledigt</Trans></span>
+                        <Trans>Entnahme erledigt</Trans>
                     </span>
                 ) : (
-                    <span className="badge badge-warning ml-1 max-w-20 whitespace-nowrap"
+                    <span className="badge badge-warning ml-1 whitespace-nowrap"
                         title={withdrawalTitle}>
-                        <span className="truncate"><Trans>Entnahme fehlt</Trans></span>
+                        <Trans>Entnahme fehlt</Trans>
                     </span>
                 )
             )}
             {switched && (
-                <span className="badge badge-neutral badge-outline ml-1 max-w-20 whitespace-nowrap" title={switchTitle}>
-                    <span className="truncate"><Trans>Linear (fest)</Trans></span>
+                <span className="badge badge-neutral badge-outline ml-1 whitespace-nowrap" title={switchTitle}>
+                    <Trans>Linear (fest)</Trans>
                 </span>
             )}
             {asset.status === 'disposed' && (
@@ -1004,7 +1004,11 @@ export default function EaAssetsPanel({
         if (entry?.kind === 'saving') return t`Wird gespeichert …`;
         if (entry?.kind === 'error' && draftShareNumber(asset) === entry.value) return entry.message;
         const hasDraft = asset.id in shareDrafts;
-        if (entry?.kind === 'saved' && (!hasDraft || draftShareNumber(asset) === entry.value)) {
+        // Defence in depth (#388 F5): a saved entry only proves „Gespeichert"
+        // while it still matches the server share — an overwrite elsewhere
+        // (edit dialog, batch) must not resurrect a stale claim.
+        if (entry?.kind === 'saved' && entry.value === asset.business_share
+            && (!hasDraft || draftShareNumber(asset) === entry.value)) {
             return t`Gespeichert`;
         }
         if (draftShareNumber(asset) !== asset.business_share) return t`Nicht gespeichert`;
@@ -1435,18 +1439,22 @@ export default function EaAssetsPanel({
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="min-w-0">
                                                     <h3 className="font-semibold break-words">{asset.name}</h3>
-                                                    <span className="block text-xs opacity-70" data-testid="ea-asset-invoice-no">
+                                                    <span className="block break-words text-xs opacity-70" data-testid="ea-asset-invoice-no">
                                                         <Trans>Belegnummer</Trans> {asset.invoice_no ?? t`noch keine Belegnummer`}
                                                     </span>
                                                     <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
                                                 </div>
                                                 <div className="shrink-0 flex flex-col items-end gap-1">
-                                                    <input type="checkbox" className="checkbox checkbox-sm shrink-0"
-                                                        aria-label={t`Anlagegut auswählen`}
-                                                        checked={selectedIds.includes(asset.id)}
-                                                        onChange={() => toggleSelection(asset.id)}
-                                                        disabled={booked || isBatchBusy}
-                                                        title={bookedTitle} />
+                                                    {/* F3: 44-px tap target around the 20-px box;
+                                                        -m-3 keeps the card layout unchanged. */}
+                                                    <label className="inline-flex size-11 -m-3 items-center justify-center">
+                                                        <input type="checkbox" className="checkbox checkbox-sm shrink-0"
+                                                            aria-label={t`Anlagegut auswählen`}
+                                                            checked={selectedIds.includes(asset.id)}
+                                                            onChange={() => toggleSelection(asset.id)}
+                                                            disabled={booked || isBatchBusy}
+                                                            title={bookedTitle} />
+                                                    </label>
                                                     <DisabledReason busy={isBatchBusy} booked={booked} />
                                                 </div>
                                             </div>
@@ -1512,7 +1520,7 @@ export default function EaAssetsPanel({
                                                         )}
                                                     </>
                                                 ) : (
-                                                    <span className="block max-w-20 break-words text-xs opacity-70" title={shareUnavailable}
+                                                    <span className="block break-words text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
                                                         {shareUnavailable}
                                                     </span>
@@ -1646,6 +1654,18 @@ export default function EaAssetsPanel({
                         onClose={() => setEditing(null)}
                         onSaved={(saved) => {
                             const name = saved.name;
+                            // #388 F5: the dialog save is a deliberate overwrite
+                            // of the share, like the batch (NEW-6): the edited
+                            // asset's per-field timer, queue, flight marker and
+                            // save entry give way, and the saved baseline is
+                            // the dialog value — re-entering the older per-field
+                            // value must save again instead of reading as saved.
+                            // An unsaved card draft stays visible and honest.
+                            cancelShareTimer(saved.id);
+                            clearQueuedShareSave(saved.id);
+                            delete shareInFlightRef.current[saved.id];
+                            clearShareSaveEntry(saved.id);
+                            shareSavedRef.current[saved.id] = saved.business_share;
                             setMessage(t`${name} wurde gespeichert.`);
                             void assets.mutate();
                         }}

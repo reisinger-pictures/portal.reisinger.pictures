@@ -1139,6 +1139,61 @@ describe('ManagementEaView Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)
         expect(neutral).not.toHaveClass('text-emerald-700');
         expect(neutral).not.toHaveClass('text-rose-700');
     });
+
+    // F1: die Gewinn-KPI in der Monatsübersicht folgt derselben
+    // Vorzeichen-Färbung wie die Salden — nicht pauschal primär/grün.
+    function profitKpiValue(pattern: RegExp): HTMLElement {
+        // Die Monats-KPI-Karte steht im selben Grid wie „Einnahmen betrieblich";
+        // die Übersichts-Karte (Auswertungen) trägt denselben Label-Text.
+        const incomeCard = screen.getByText('Einnahmen betrieblich').parentElement as HTMLElement;
+        const grid = incomeCard.parentElement as HTMLElement;
+        const card = within(grid).getByText('Gewinn').parentElement as HTMLElement;
+        return within(card).getByText(pattern);
+    }
+
+    it('färbt einen negativen Monats-Gewinn rot statt primär (F1)', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 10000, business_amount_cents: 10000}),
+            monthCardEntry({id: 2, month: 3, direction: 'expense', amount_cents: 25000, business_amount_cents: 25000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        const profit = profitKpiValue(/-150,00\s€/);
+        expect(profit).toHaveClass('text-rose-700');
+        expect(profit).not.toHaveClass('text-primary');
+        expect(profit).not.toHaveClass('text-emerald-700');
+    });
+
+    it('färbt einen positiven Monats-Gewinn grün und einen leeren Monat neutral (F1)', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 50000, business_amount_cents: 50000}),
+            monthCardEntry({id: 2, month: 3, direction: 'expense', amount_cents: 10000, business_amount_cents: 10000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        const profit = profitKpiValue(/400,00\s€/);
+        expect(profit).toHaveClass('text-emerald-700');
+        expect(profit).not.toHaveClass('text-primary');
+    });
+
+    it('färbt einen leeren Monats-Gewinn neutral (F1)', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 50000, business_amount_cents: 50000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=4');
+
+        const profit = profitKpiValue(/^0,00\s€$/);
+        expect(profit).toHaveClass('text-base-content');
+        expect(profit).not.toHaveClass('text-primary');
+        expect(profit).not.toHaveClass('text-emerald-700');
+        expect(profit).not.toHaveClass('text-rose-700');
+    });
 });
 
 /** #204: die Jahreskarte fasst dieselbe Cent-Quelle wie die Monatskarten zusammen. */

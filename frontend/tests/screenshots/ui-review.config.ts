@@ -190,7 +190,7 @@ export const uiReviewConfig: UiReviewConfig = {
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Official Anlagenverzeichnis plus the separate Private Güter directory; wide tables, guided create/edit/Nutzungseinlage-voucher dialogs, GWG section and depreciation projection. The Anlagegruppen (Abrechnungseinheiten) panel is at the end of this tab (#218) — it has no own `bereich` and is therefore reviewed here.',
+            note: 'Official Anlagenverzeichnis plus the separate Private Güter directory; asset cards (no tables since #387), guided create/edit/Nutzungseinlage-voucher dialogs, GWG section and depreciation projection. The Anlagegruppen (Abrechnungseinheiten) panel is at the end of this tab (#218) — it has no own `bereich` and is therefore reviewed here.',
         },
         {
             name: 'ea-anlage-dialog',

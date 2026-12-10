@@ -78,7 +78,11 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
         {id: 'income', label: <Trans>Einnahmen</Trans>, value: cents(summary.income_cents), tone: 'text-success-strong'},
         {id: 'expense', label: <Trans>Ausgaben</Trans>, value: cents(summary.expense_cents), tone: 'text-error-strong'},
         {id: 'afa', label: <Trans>Abschreibungen</Trans>, value: cents(summary.afa_cents), tone: 'text-warning-strong'},
-        {id: 'profit', label: <Trans>Gewinn</Trans>, value: cents(summary.profit_cents), tone: 'text-primary'},
+        // F1: negativ → error-strong wie die Salden, positiv → success-strong,
+        // null neutral — nie pauschal primär.
+        {id: 'profit', label: <Trans>Gewinn</Trans>, value: cents(summary.profit_cents),
+            tone: summary.profit_cents < 0 ? 'text-error-strong'
+                : (summary.profit_cents > 0 ? 'text-success-strong' : 'text-base-content')},
     ];
 
     const year = summary.year;
