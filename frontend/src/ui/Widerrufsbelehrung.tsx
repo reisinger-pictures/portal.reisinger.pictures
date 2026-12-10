@@ -51,6 +51,27 @@ export default function Widerrufsbelehrung() {
                         <Trans>Der österreichische Gesetzgeber stellt ein Muster-Widerrufsformular bereit (Anhang I B zum Fern- und Auswärtsgeschäfte-Gesetz, FAGG). Sie können den Widerruf formlos erklären – etwa per E-Mail an den auf dem Portal angegebenen Kontakt. Das Muster-Widerrufsformular verlangt lediglich die Angabe des Vertrags, die Mitteilung über Ihren Entschluss zum Widerruf sowie Ihren Namen und Ihre Anschrift. Zur Wahrung der Widerrufsfrist genügt die rechtzeitige Absendung der Erklärung.</Trans>
                     </p>
 
+                    {/* VT-17: the promised model form as a copyable block with
+                        every field the FAGG template asks for, plus the
+                        concrete recipient when a sender address is known. */}
+                    <div className="not-prose mt-6 rounded-box border border-base-300 bg-base-100 p-6" data-testid="widerruf-musterformular">
+                        <h3 className="font-bold mb-4"><Trans>Muster-Widerrufsformular zum Ausfüllen</Trans></h3>
+                        <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
+                            <Trans>An den Betreiber dieses Portals</Trans>
+                            {contactEmail && <>{'\n'}<span>{contactEmail}</span></>}
+                            {'\n\n'}
+                            <Trans>Name:</Trans>{' ______________________________\n'}
+                            <Trans>Anschrift:</Trans>{' ______________________________\n'}
+                            <Trans>Vertragsgegenstand / Vertrag vom:</Trans>{' ______________________________\n\n'}
+                            <Trans>Hiermit widerrufe ich den oben genannten Vertrag.</Trans>{'\n\n'}
+                            <Trans>Datum:</Trans>{' ______________________________\n'}
+                            <Trans>Unterschrift:</Trans>{' ______________________________'}
+                        </pre>
+                        <p className="text-sm opacity-70 mt-4">
+                            <Trans>Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt.</Trans>
+                        </p>
+                    </div>
+
                     <p className="mt-8">
                         <Trans>Weitere rechtliche Informationen:</Trans>{' '}
                         <Link to="/license-terms" className="link link-primary"><Trans>AGB &amp; Lizenzbedingungen</Trans></Link>

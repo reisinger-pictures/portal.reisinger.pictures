@@ -134,8 +134,8 @@ msgstr "{0, plural, one {# Buchung} other {# Buchungen}}"
 
 #. placeholder {0}: preview.data.count
 #: src/ui/management/ea/EaSignaturePanel.tsx
-msgid "{0, plural, one {# Monat wird signiert.} other {# Monate werden signiert.}}"
-msgstr "{0, plural, one {# Monat wird signiert.} other {# Monate werden signiert.}}"
+#~ msgid "{0, plural, one {# Monat wird signiert.} other {# Monate werden signiert.}}"
+#~ msgstr "{0, plural, one {# Monat wird signiert.} other {# Monate werden signiert.}}"
 
 #. placeholder {0}: filteredUsers?.length ?? 0
 #: src/ui/management/components/GalleryAccessModal.tsx
@@ -233,6 +233,10 @@ msgstr "{documentsForMonth, plural, one {# Beleg} other {# Belege}}"
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "{documentsForMonth} Belege"
 #~ msgstr "{documentsForMonth} Belege"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "{effectivePreviewCount, plural, one {# Monat wird als signiert erfasst.} other {# Monate werden als signiert erfasst.}}"
+msgstr "{effectivePreviewCount, plural, one {# Monat wird als signiert erfasst.} other {# Monate werden als signiert erfasst.}}"
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "{entryCount} Buchungen und {assetCount} Anlagegüter im Wirtschaftsjahr."
@@ -879,6 +883,10 @@ msgstr "Abschluss"
 msgid "Abschlussvorbereitung ausstehend"
 msgstr "Abschlussvorbereitung ausstehend"
 
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Abschlussvorbereitung ausstehend – wird vorbereitet und dann erfasst"
+msgstr "Abschlussvorbereitung ausstehend – wird vorbereitet und dann erfasst"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Abschreibung"
 msgstr "Abschreibung"
@@ -1294,8 +1302,12 @@ msgid "Alle Nutzer"
 msgstr "Alle Nutzer"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
-msgid "Alle offenen Monate signieren"
-msgstr "Alle offenen Monate signieren"
+msgid "Alle offenen Monate als signiert erfassen"
+msgstr "Alle offenen Monate als signiert erfassen"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+#~ msgid "Alle offenen Monate signieren"
+#~ msgstr "Alle offenen Monate signieren"
 
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Alle Organisationen / Eigene"
@@ -1423,6 +1435,10 @@ msgstr "An {notifiedCount} Abonnent:innen senden? Betreff: ‚{mailSubject}‘. 
 #: src/ui/management/components/EmailComposerModal.tsx
 msgid "An alle Abonnent:innen dieser Galerie senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
 msgstr "An alle Abonnent:innen dieser Galerie senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "An den Betreiber dieses Portals"
+msgstr "An den Betreiber dieses Portals"
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -1699,6 +1715,10 @@ msgstr "Anschaffungskosten (€)"
 #: src/ui/management/ManagementEaView.tsx
 msgid "Anschrift"
 msgstr "Anschrift"
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Anschrift:"
+msgstr "Anschrift:"
 
 #: src/ui/client/ClientDashboard.tsx
 msgid "Ansehen"
@@ -4601,6 +4621,10 @@ msgstr "Datum, beide Kategorien, Beschreibung und Belegnummer angeben sowie Betr
 msgid "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 msgstr "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Datum:"
+msgstr "Datum:"
+
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Datum: {documentDate}"
 msgstr "Datum: {documentDate}"
@@ -4683,6 +4707,10 @@ msgstr "Dein Account"
 #: src/ui/management/components/WatermarkSettingsCard.tsx
 msgid "Dein aktuelles Marken-Logo (<0>{svgUrl}</0>) wird automatisch als Basis für das Wasserzeichen verwendet."
 msgstr "Dein aktuelles Marken-Logo (<0>{svgUrl}</0>) wird automatisch als Basis für das Wasserzeichen verwendet."
+
+#: src/ui/ContractSignView.tsx
+msgid "Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}."
+msgstr "Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}."
 
 #: src/ui/ModelContactSheetShareView.tsx
 msgid "Dein Contact Sheet ist bereit"
@@ -6333,8 +6361,12 @@ msgid "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 msgstr "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 
 #: src/ui/ContractSignView.tsx
-msgid "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
-msgstr "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
+msgid "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte lade die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
+msgstr "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte lade die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
+
+#: src/ui/ContractSignView.tsx
+#~ msgid "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
+#~ msgstr "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
 
 #: src/ui/management/components/ProfileSettingsCard.tsx
 msgid "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten anwendet."
@@ -6471,6 +6503,10 @@ msgstr "Du hast bisher noch keine Abrechnungen erhalten."
 #: src/ui/management/ManagementDashboard.tsx
 msgid "Du hast noch keine eigenen Galerien oder Bilder."
 msgstr "Du hast noch keine eigenen Galerien oder Bilder."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Du kannst jetzt unterschreiben."
+msgstr "Du kannst jetzt unterschreiben."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Du wirst zur sicheren Zahlungsseite unseres Zahlungsdienstleisters weitergeleitet und kehrst danach hierher zurück."
@@ -6798,6 +6834,10 @@ msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen e
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #~ msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
 #~ msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Eine Korrektur ist erst möglich, wenn die Rechnung eine Nummer trägt — sie folgt mit der Abschlussvorbereitung."
+msgstr "Eine Korrektur ist erst möglich, wenn die Rechnung eine Nummer trägt — sie folgt mit der Abschlussvorbereitung."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Eine kryptografisch gültige Signatur deckt genau diese Bytes ab."
@@ -7138,6 +7178,18 @@ msgstr "Entfernen"
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot erhalten."
 msgstr "Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot erhalten."
+
+#: src/ui/client/components/ResolutionTierBadge.tsx
+msgid "Enthalten: Original (volle Auflösung)"
+msgstr "Enthalten: Original (volle Auflösung)"
+
+#: src/ui/client/components/ResolutionTierBadge.tsx
+msgid "Enthalten: Print (A4)"
+msgstr "Enthalten: Print (A4)"
+
+#: src/ui/client/components/ResolutionTierBadge.tsx
+msgid "Enthalten: Web & Social"
+msgstr "Enthalten: Web & Social"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Entnahme (Kaufjahr)"
@@ -8761,6 +8813,7 @@ msgstr "Gesamtbetrag: {totalFormatted}"
 msgid "Gesamtjahr {year}"
 msgstr "Gesamtjahr {year}"
 
+#: src/ui/client/ClientCartView.tsx
 #: src/ui/client/components/CartItemList.tsx
 msgid "Gesamtsumme"
 msgstr "Gesamtsumme"
@@ -9105,6 +9158,10 @@ msgstr "Hier kannst du das Contact Sheet als PDF herunterladen. Bitte halte den 
 msgid "Hier werden die ursprünglichen Metadaten gespeichert, <0>bevor</0> ein Kunde eine Änderung vorgenommen hat."
 msgstr "Hier werden die ursprünglichen Metadaten gespeichert, <0>bevor</0> ein Kunde eine Änderung vorgenommen hat."
 
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Hiermit widerrufe ich den oben genannten Vertrag."
+msgstr "Hiermit widerrufe ich den oben genannten Vertrag."
+
 #: src/ui/management/ea/EaHelpPopover.tsx
 msgid "Hilfe zu Kennzahl {kz}"
 msgstr "Hilfe zu Kennzahl {kz}"
@@ -9271,8 +9328,8 @@ msgid "Ignoriert"
 msgstr "Ignoriert"
 
 #: src/ui/ContractSignView.tsx
-msgid "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
-msgstr "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
+#~ msgid "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
+#~ msgstr "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Ihre Buchhaltung für {portalName}"
@@ -10084,6 +10141,7 @@ msgstr "Keine weiteren Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro
 msgid "Keine weiteren Versicherungen für diesen Filter hinterlegt."
 msgstr "Keine weiteren Versicherungen für diesen Filter hinterlegt."
 
+#: src/ui/client/ClientCartView.tsx
 #: src/ui/client/ClientOrdersView.tsx
 #: src/ui/client/components/CartItemList.tsx
 msgid "Keine Zahlung fällig"
@@ -10259,6 +10317,10 @@ msgstr "Konto aktiv"
 #: src/ui/ResetPassword.tsx
 msgid "Konto einrichten"
 msgstr "Konto einrichten"
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt."
+msgstr "Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt."
 
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
@@ -11462,6 +11524,10 @@ msgstr "Muss positiv sein"
 msgid "Muster-Widerrufsformular"
 msgstr "Muster-Widerrufsformular"
 
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Muster-Widerrufsformular zum Ausfüllen"
+msgstr "Muster-Widerrufsformular zum Ausfüllen"
+
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Musterstraße 1"
 msgstr "Musterstraße 1"
@@ -11634,6 +11700,7 @@ msgstr "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie; bei eine
 #~ msgstr "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt."
 
 #: src/ui/ContractSignView.tsx
+#: src/ui/Widerrufsbelehrung.tsx
 msgid "Name:"
 msgstr "Name:"
 
@@ -12164,9 +12231,9 @@ msgstr "Notiz"
 msgid "NS_GSVG"
 msgstr "NS_GSVG"
 
-#: src/ui/management/ea/EaAssetsPanel.tsx
-#~ msgid "Nummer folgt mit der Abschlussvorbereitung"
-#~ msgstr "Nummer folgt mit der Abschlussvorbereitung"
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Nummer folgt mit der Abschlussvorbereitung"
+msgstr "Nummer folgt mit der Abschlussvorbereitung"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Nummerierte Liste"
@@ -12498,8 +12565,12 @@ msgid "Offen"
 msgstr "Offen"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
-msgid "offen – wird signiert"
-msgstr "offen – wird signiert"
+msgid "offen – wird als signiert erfasst"
+msgstr "offen – wird als signiert erfasst"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+#~ msgid "offen – wird signiert"
+#~ msgstr "offen – wird signiert"
 
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Offen (Jeder Fotograf hat Zugriff)"
@@ -12520,6 +12591,10 @@ msgstr "Offene Belege im Jahr {year}: {openDocuments}"
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Offene Lieferscheine"
 msgstr "Offene Lieferscheine"
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar; eine vorbereitete Rechnung wird erst mit dem Zahlungsdatum zur Buchung. Neue Rechnungen erfassen Sie über „Datei hochladen“ oder „+ Einnahme“."
+msgstr "Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar; eine vorbereitete Rechnung wird erst mit dem Zahlungsdatum zur Buchung. Neue Rechnungen erfassen Sie über „Datei hochladen“ oder „+ Einnahme“."
 
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/ModelProfileAccessView.tsx
@@ -14163,8 +14238,8 @@ msgid "Sie können Ihren Widerruf auch per E-Mail an"
 msgstr "Sie können Ihren Widerruf auch per E-Mail an"
 
 #: src/ui/ContractIdentityUpload.tsx
-msgid "Sie können jetzt unterschreiben."
-msgstr "Sie können jetzt unterschreiben."
+#~ msgid "Sie können jetzt unterschreiben."
+#~ msgstr "Sie können jetzt unterschreiben."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."
@@ -15499,6 +15574,10 @@ msgstr "Unterschrieben"
 msgid "Unterschrieben am"
 msgstr "Unterschrieben am"
 
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Unterschrift:"
+msgstr "Unterschrift:"
+
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Unterstrichen"
 msgstr "Unterstrichen"
@@ -15516,6 +15595,7 @@ msgstr "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne de
 msgid "Unverbindlich anfragen"
 msgstr "Unverbindlich anfragen"
 
+#: src/ui/client/ClientCartView.tsx
 #: src/ui/client/ClientOrdersView.tsx
 #: src/ui/client/components/CartItemList.tsx
 msgid "Unverbindliche Angebotsanfrage"
@@ -15649,6 +15729,10 @@ msgstr "Variablen:"
 #~ msgstr "Variablen: {user_name}, {gallery_name}, {link}"
 
 #: src/ui/ContractSignView.tsx
+msgid "Verbindlich unterschreiben"
+msgstr "Verbindlich unterschreiben"
+
+#: src/ui/ContractSignView.tsx
 msgid "Verbindliche Unterzeichnung"
 msgstr "Verbindliche Unterzeichnung"
 
@@ -15723,10 +15807,15 @@ msgstr "Version wiederherstellen?"
 msgid "Verstanden, ausblenden"
 msgstr "Verstanden, ausblenden"
 
+#: src/ui/components/PublicPageLayout.tsx
 #: src/ui/ContractSignView.tsx
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertrag"
 msgstr "Vertrag"
+
+#: src/ui/ContractJoinView.tsx
+msgid "Vertrag ansehen und unterschreiben"
+msgstr "Vertrag ansehen und unterschreiben"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertrag bearbeiten"
@@ -15741,6 +15830,14 @@ msgid "Vertrag erstellen"
 msgstr "Vertrag erstellen"
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Vertrag öffnen"
+msgstr "Vertrag öffnen"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Vertrag öffnen: {instanceSignerName}"
+msgstr "Vertrag öffnen: {instanceSignerName}"
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Vertrag schließen"
 msgstr "Vertrag schließen"
 
@@ -15749,8 +15846,8 @@ msgid "Vertrag unterschrieben!"
 msgstr "Vertrag unterschrieben!"
 
 #: src/ui/ContractSignView.tsx
-msgid "Vertrag verbindlich abschließen"
-msgstr "Vertrag verbindlich abschließen"
+#~ msgid "Vertrag verbindlich abschließen"
+#~ msgstr "Vertrag verbindlich abschließen"
 
 #: src/ui/ContractJoinView.tsx
 #: src/ui/ContractSignView.tsx
@@ -15785,6 +15882,10 @@ msgstr "Verträge werden geladen…"
 msgid "Vertragsabschluss"
 msgstr "Vertragsabschluss"
 
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Vertragsgegenstand / Vertrag vom:"
+msgstr "Vertragsgegenstand / Vertrag vom:"
+
 #: src/ui/LicenseTerms.tsx
 msgid "Vertragsgegenstand ist die Übertragung einfacher, nicht ausschließlicher Nutzungsrechte an fotografischen Werken (Lizenzierung) sowie die Bereitstellung der bestellten digitalen Dateien zum Download. Anzahl, Auflösung und Lizenzumfang der gelieferten Dateien ergeben sich aus der jeweiligen Bestellung und den auf dem Portal angegebenen Lizenzbedingungen."
 msgstr "Vertragsgegenstand ist die Übertragung einfacher, nicht ausschließlicher Nutzungsrechte an fotografischen Werken (Lizenzierung) sowie die Bereitstellung der bestellten digitalen Dateien zum Download. Anzahl, Auflösung und Lizenzumfang der gelieferten Dateien ergeben sich aus der jeweiligen Bestellung und den auf dem Portal angegebenen Lizenzbedingungen."
@@ -15814,8 +15915,8 @@ msgid "Vertragstyp"
 msgstr "Vertragstyp"
 
 #: src/ui/ContractJoinView.tsx
-msgid "Vertraulich ansehen & unterschreiben"
-msgstr "Vertraulich ansehen & unterschreiben"
+#~ msgid "Vertraulich ansehen & unterschreiben"
+#~ msgstr "Vertraulich ansehen & unterschreiben"
 
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Verwalte deine Geschäftskontakte für Rechnungen und Angebote."
@@ -16652,8 +16753,12 @@ msgid "Zahlungspflichtig abschließen"
 msgstr "Zahlungspflichtig abschließen"
 
 #: src/ui/client/ClientCartView.tsx
-msgid "Zahlungspflichtig bestellen"
-msgstr "Zahlungspflichtig bestellen"
+#~ msgid "Zahlungspflichtig bestellen"
+#~ msgstr "Zahlungspflichtig bestellen"
+
+#: src/ui/client/ClientCartView.tsx
+msgid "Zahlungspflichtig bestellen · {formattedNetTotalAmount}"
+msgstr "Zahlungspflichtig bestellen · {formattedNetTotalAmount}"
 
 #: src/ui/management/components/ProjectModal.tsx
 msgid "Zahlungsstatus"
@@ -16902,6 +17007,7 @@ msgstr "Zuordnung und Steuer"
 msgid "Zur fachlichen Aktion"
 msgstr "Zur fachlichen Aktion"
 
+#: src/ui/components/PublicPageLayout.tsx
 #: src/ui/ContractJoinView.tsx
 #: src/ui/ContractSignView.tsx
 msgid "Zur Startseite"

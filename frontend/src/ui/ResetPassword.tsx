@@ -5,7 +5,7 @@ import ErrorMessage from './components/ErrorMessage';
 import PasswordInput from './components/PasswordInput';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSWRConfig } from 'swr';
-import { apiMutate } from '../api';
+import { apiMutate, csrfHeaders } from '../api';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -44,6 +44,15 @@ export default function ResetPassword() {
         // bevor das Passwort-Reset-Formular abgeschickt wird. This is deliberately
         // best-effort: a non-OK logout is surfaced, but does not make the reset
         // request itself unavailable.
+        //
+        // KZ-03: the typical visitor arriving from the mailed reset link is a
+        // guest without any session, so the logout correctly answers 401.
+        // "Already logged out" is exactly the target state of this reset —
+        // treat 401 as success and stay silent. Only genuine server failures
+        // (and not a thrown network error, which the reset submit surfaces
+        // itself) are shown. Like `useAuth.logout`, the POST carries an
+        // empty JSON body plus CSRF headers so the mutation boundary does
+        // not answer 415 for a body-less POST.
         const controller = new AbortController();
         let cancelled = false;
 
@@ -51,16 +60,19 @@ export default function ResetPassword() {
             try {
                 const response = await fetch('/api/auth/logout', {
                     method: 'POST',
+                    headers: {'Accept': 'application/json', 'Content-Type': 'application/json', ...csrfHeaders()},
                     credentials: 'include',
+                    body: '{}',
                     signal: controller.signal
                 });
                 if (cancelled || controller.signal.aborted) return;
-                if (!response.ok) {
+                if (!response.ok && response.status !== 401) {
                     setGlobalError(t`Session konnte nicht zurückgesetzt werden.`);
                 }
-            } catch (error: unknown) {
+            } catch {
                 if (cancelled || controller.signal.aborted) return;
-                setGlobalError(error instanceof Error ? error.message : t`Session konnte nicht zurückgesetzt werden.`);
+                // Best-effort only: stay silent — a network failure here must
+                // not alarm a guest who has no session to reset.
             }
         };
 

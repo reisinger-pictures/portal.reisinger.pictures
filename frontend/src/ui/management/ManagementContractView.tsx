@@ -439,7 +439,7 @@ export default function ManagementContractView() {
                         <span className="iconify mdi--file-sign text-primary"></span>
                         <Trans>Vertragsmanagement</Trans>
                     </h1>
-                    <button onClick={handleNewContract} className="btn btn-primary btn-sm">
+                    <button onClick={handleNewContract} className="btn btn-primary btn-sm min-h-11">
                         <span className="iconify mdi--plus"></span> <Trans>Neuer Vertrag</Trans>
                     </button>
             </div>
@@ -453,7 +453,7 @@ export default function ManagementContractView() {
             {closeDraftTargetAlreadyClosed && (
                 <div role="status" data-testid="close-draft-confirmation" className="alert alert-info">
                     <span><Trans>Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt.</Trans></span>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleConfirmCloseDraft()}>
+                    <button type="button" className="btn btn-primary btn-sm min-h-11" onClick={() => void handleConfirmCloseDraft()}>
                         <Trans>Entwurf als ausgeführt markieren</Trans>
                     </button>
                 </div>
@@ -493,7 +493,13 @@ export default function ManagementContractView() {
                                         <td><span className="badge badge-sm">{c.type === 'template' ? t`Vorlage` : t`Vertrag`}</span></td>
                                         <td className="text-xs opacity-60">{new Date(c.created_at).toLocaleDateString('de-DE')}</td>
                                         <td>
-                                            <span className="iconify mdi--chevron-right opacity-40"></span>
+                                            {/* VT-19: a real button so keyboard users can open a contract too; the row click stays for mouse/touch. */}
+                                            <button type="button"
+                                                    aria-label={t`Vertrag öffnen`}
+                                                    onClick={event => { event.stopPropagation(); handleSelectContract(c); }}
+                                                    className="btn btn-ghost btn-sm min-h-11 min-w-11">
+                                                <span className="iconify mdi--chevron-right opacity-40" aria-hidden="true"></span>
+                                            </button>
                                         </td>
                                     </tr>
                                 ))}
@@ -565,7 +571,7 @@ export default function ManagementContractView() {
                                 placeholder={t`z.B. Fotograf, Model, Agentur`}
                                 className="input input-sm input-bordered flex-1"
                             />
-                            <button type="button" onClick={handleAddRole} className="btn btn-sm btn-outline btn-primary">
+                            <button type="button" onClick={handleAddRole} className="btn btn-sm btn-outline btn-primary min-h-11">
                                 + <Trans>Hinzufügen</Trans>
                             </button>
                         </div>
@@ -625,7 +631,7 @@ export default function ManagementContractView() {
                                             </p>
                                         </div>
                                         <button type="button" data-testid="identity-document-source-clear"
-                                                className="btn btn-ghost btn-sm"
+                                                className="btn btn-ghost btn-sm min-h-11"
                                                 onClick={() => setIdentityDocumentSource(null)}>
                                             <Trans>Entfernen</Trans>
                                         </button>
@@ -823,7 +829,7 @@ export default function ManagementContractView() {
                                         <th><Trans>Ausweis</Trans></th>
                                         <th><Trans>Wiederunterschrift bis</Trans></th>
                                         <th><Trans>Unterschrieben am</Trans></th>
-                                        {canInvalidateIdentity && <th><Trans>Aktion</Trans></th>}
+                                        {canInvalidateIdentity && <th className="sticky right-0 bg-base-100"><Trans>Aktion</Trans></th>}
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -847,7 +853,7 @@ export default function ManagementContractView() {
                                             </td>
                                             <td className="text-xs opacity-60">{s.signed_at ? new Date(s.signed_at).toLocaleDateString('de-DE') : '—'}</td>
                                             {canInvalidateIdentity && (
-                                                <td>
+                                                <td className="sticky right-0 bg-base-100" data-testid="signer-action-cell">
                                                     <ContractIdentityInvalidationDialog
                                                         contractId={editingContract.id}
                                                         signer={s}
@@ -860,6 +866,9 @@ export default function ManagementContractView() {
                                     </tbody>
                                 </table>
                             </div>
+                            {/* VT-16: the identity status/deadline columns scroll
+                                horizontally on phones, so say so like the main list. */}
+                            <p className="md:hidden text-xs opacity-60 mt-1"><Trans>Seitlich wischen für weitere Spalten.</Trans></p>
                         </div>
                     )}
 
@@ -878,18 +887,30 @@ export default function ManagementContractView() {
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    {instances.map(inst => (
+                                    {instances.map(inst => {
+                                        const instanceSignerName = inst.signers?.[0]?.name || '—';
+                                        return (
                                         <tr key={inst.id} className="cursor-pointer hover:bg-base-200" onClick={() => handleSelectContract(inst)}>
-                                            <td className="font-medium">{inst.signers?.[0]?.name || '—'}</td>
+                                            <td className="font-medium">
+                                                {/* VT-19: real button for keyboard users; row click stays for mouse/touch. */}
+                                                <button type="button"
+                                                        aria-label={t`Vertrag öffnen: ${instanceSignerName}`}
+                                                        onClick={event => { event.stopPropagation(); handleSelectContract(inst); }}
+                                                        className="btn btn-ghost btn-sm min-h-11 px-2 normal-case">
+                                                    {instanceSignerName}
+                                                </button>
+                                            </td>
                                             <td className="text-sm opacity-70">{inst.signers?.[0]?.email || '—'}</td>
                                             <td className="text-xs">{inst.signers?.[0]?.roles?.join(', ') || '—'}</td>
                                             <td>{statusBadge(inst.status)}</td>
                                             <td className="text-xs opacity-60">{new Date(inst.created_at).toLocaleDateString('de-DE')}</td>
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                     </tbody>
                                 </table>
                             </div>
+                            <p className="md:hidden text-xs opacity-60 mt-1"><Trans>Seitlich wischen für weitere Spalten.</Trans></p>
                         </div>
                     )}
 

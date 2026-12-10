@@ -316,13 +316,13 @@ test.describe('Digital Contracts Workflow', () => {
         // selection, identity, and consent must still reset for the new token.
         await expect(main.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'false');
         await expect(main.getByRole('button', { name: 'Fotograf' })).toHaveAttribute('aria-pressed', 'false');
-        await expect(main.getByRole('button', { name: 'Vertraulich ansehen & unterschreiben' })).toBeDisabled();
+        await expect(main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeDisabled();
 
         await page.goto(`/contracts/sign/${firstJoinData.personal_token}`);
         await expect(main.getByRole('heading', { name: 'Vertrag', exact: true })).toBeVisible({ timeout: 10000 });
         await expect(main.getByText(`First token contract ${uniqueSuffix}`)).toBeVisible();
         await main.getByRole('checkbox').check();
-        await main.getByRole('button', { name: 'Vertrag verbindlich abschließen' }).click();
+        await main.getByRole('button', { name: 'Verbindlich unterschreiben' }).click();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
 
         await page.evaluate((path) => {
@@ -335,7 +335,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByText(`Second token contract ${uniqueSuffix}`)).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toHaveCount(0);
         await expect(main.getByRole('checkbox')).not.toBeChecked();
-        await expect(main.getByRole('button', { name: 'Vertrag verbindlich abschließen' })).toBeDisabled();
+        await expect(main.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
 
     test('Admin edits active contract, signer is blocked from signing stale version', { tag: ['@feature:admin:contracts'] }, async ({ page, request }) => {
@@ -398,7 +398,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(page.locator('.alert.alert-warning')).toContainText('Vertrag wurde geändert');
 
         // Verify sign button is disabled while stale
-        await expect(page.getByRole('button', { name: 'Vertrag verbindlich abschließen' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
 
         // Reload the page to get updated content
         await page.goto(`/contracts/sign/${personalToken}`);
@@ -409,7 +409,7 @@ test.describe('Digital Contracts Workflow', () => {
 
         // Sign with the new version works
         await page.getByRole('checkbox').check();
-        await page.getByRole('button', { name: 'Vertrag verbindlich abschließen' }).click();
+        await page.getByRole('button', { name: 'Verbindlich unterschreiben' }).click();
         await expect(page.locator('h2').filter({ hasText: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
     });
 

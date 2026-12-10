@@ -20,6 +20,7 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../api', () => ({
     apiMutate: vi.fn(),
+    csrfHeaders: () => ({}),
 }));
 
 function renderResetPassword() {
@@ -114,6 +115,27 @@ describe('ResetPassword', () => {
         await waitFor(() => {
             expect(screen.getByText('Session konnte nicht zurückgesetzt werden.')).toBeInTheDocument();
         });
+        expect(screen.getByRole('button', {name: 'Passwort speichern & Anmelden'})).toBeEnabled();
+    });
+
+    // KZ-03: a guest arriving from the mailed link has no session, so the
+    // mount logout answers 401. That is the target state ("already logged
+    // out"), not an error — the guest must see a calm reset form, and the
+    // logout POST itself must carry an empty JSON body (no 415).
+    it('treats a 401 mount logout as already-logged-out without an error banner (KZ-03)', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response(null, {status: 401}));
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderResetPassword();
+
+        await waitFor(() => {
+            expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({
+                method: 'POST',
+                body: '{}',
+                headers: expect.objectContaining({'Content-Type': 'application/json'}),
+            }));
+        });
+        expect(screen.queryByText('Session konnte nicht zurückgesetzt werden.')).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Passwort speichern & Anmelden'})).toBeEnabled();
     });
 });

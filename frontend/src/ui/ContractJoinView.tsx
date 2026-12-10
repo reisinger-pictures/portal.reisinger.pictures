@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import PageLayout from './components/PageLayout';
+import PublicPageLayout from './components/PublicPageLayout';
 import ErrorMessage from './components/ErrorMessage';
 import { fetchJoinContract, submitJoin, JoinContractResponse } from '../logic/useContractJoin';
 
 function ContractLoadingView() {
-    return <PageLayout>
+    return <PublicPageLayout>
         <div className="flex h-full items-center justify-center" role="status">
             <span className="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
             <span className="sr-only"><Trans>Vertrag wird geladen…</Trans></span>
         </div>
-    </PageLayout>;
+    </PublicPageLayout>;
 }
 
 export default function ContractJoinView() {
@@ -96,11 +96,11 @@ function ContractJoinTokenView({ token }: { token: string }) {
     if (loading) return <ContractLoadingView />;
 
     if (error && !contract) return (
-        <PageLayout>
+        <PublicPageLayout>
             <div className="flex h-full items-center justify-center p-4">
                 <ErrorMessage message={error} className="max-w-md shadow-lg mx-auto" />
             </div>
-        </PageLayout>
+        </PublicPageLayout>
     );
 
     // VT-01: the backend join validation requires at least one role from
@@ -111,7 +111,7 @@ function ContractJoinTokenView({ token }: { token: string }) {
     const hasNoRoles = contract !== null && (contract.available_roles?.length ?? 0) === 0;
 
     if (hasNoRoles) return (
-        <PageLayout>
+        <PublicPageLayout>
             <div className="flex h-full items-center justify-center p-4">
                 <div className="card w-full max-w-md bg-base-100 shadow-2xl">
                     <div className="card-body">
@@ -127,11 +127,11 @@ function ContractJoinTokenView({ token }: { token: string }) {
                     </div>
                 </div>
             </div>
-        </PageLayout>
+        </PublicPageLayout>
     );
 
     return (
-        <PageLayout>
+        <PublicPageLayout>
             <div className="flex h-full items-center justify-center p-4">
                 <div className="card w-full max-w-md bg-base-100 shadow-2xl">
                     <div className="card-body">
@@ -179,13 +179,13 @@ function ContractJoinTokenView({ token }: { token: string }) {
 
                             <div className="form-control mt-6">
                                 <button type="submit" disabled={isJoining || selectedRoles.length === 0} className="btn btn-primary w-full text-lg min-h-11">
-                                    {isJoining ? <><span className="loading loading-spinner" aria-hidden="true"></span><span className="sr-only"><Trans>Wird geladen…</Trans></span></> : t`Vertraulich ansehen & unterschreiben`}
+                                    {isJoining ? <><span className="loading loading-spinner" aria-hidden="true"></span><span className="sr-only"><Trans>Wird geladen…</Trans></span></> : t`Vertrag ansehen und unterschreiben`}
                                 </button>
                             </div>
                         </form>
                     </div>
                 </div>
             </div>
-        </PageLayout>
+        </PublicPageLayout>
     );
 }

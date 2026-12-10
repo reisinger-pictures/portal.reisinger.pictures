@@ -189,4 +189,20 @@ describe('ManagementContractView identity invalidation', () => {
         await waitFor(() => expect(screen.getAllByTestId('identity-status')[0]).toHaveTextContent('Für ungültig erklärt'));
         expect(mocks.showToast).not.toHaveBeenCalledWith('error', expect.anything());
     });
+
+    // VT-16: on phones the signer table scrolls horizontally, so the action
+    // column must stay pinned and visible and a scroll hint must be present
+    // (in addition to the main-list hint).
+    it('pins the signer action column and shows a mobile scroll hint (VT-16)', async () => {
+        mocks.contracts = [activeContract([signer('signer-1', 'Anna Müller')])];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        const actionCells = screen.getAllByTestId('signer-action-cell');
+        expect(actionCells).toHaveLength(1);
+        expect(actionCells[0]).toHaveClass('sticky', 'right-0');
+        // Main contract list hint + signer-table hint.
+        expect(screen.getAllByText('Seitlich wischen für weitere Spalten.').length).toBeGreaterThanOrEqual(2);
+    });
 });

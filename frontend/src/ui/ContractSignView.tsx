@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import PageLayout from './components/PageLayout';
+import PublicPageLayout from './components/PublicPageLayout';
 import ErrorMessage from './components/ErrorMessage';
 import ContractIdentityUpload from './ContractIdentityUpload';
 import { fetchSignContract, sendPageExit, submitSign, SignContractResponse } from '../logic/useContractJoin';
@@ -34,12 +34,12 @@ function resolveContractTotal(contract: SignContractResponse['contract']): numbe
 }
 
 function ContractLoadingView() {
-    return <PageLayout>
+    return <PublicPageLayout>
         <div className="flex h-full items-center justify-center" role="status">
             <span className="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
             <span className="sr-only"><Trans>Vertrag wird geladen…</Trans></span>
         </div>
-    </PageLayout>;
+    </PublicPageLayout>;
 }
 
 export default function ContractSignView() {
@@ -118,19 +118,19 @@ function ContractSignTokenView({ token }: { token: string }) {
     if (loading) return <ContractLoadingView />;
 
     if (error && !data) return (
-        <PageLayout>
+        <PublicPageLayout>
             <div className="flex h-full items-center justify-center p-4 flex-col">
                 <ErrorMessage message={error} className="max-w-md shadow-lg mx-auto" />
                 <button onClick={() => navigate('/')} className="btn btn-ghost mt-4 min-h-11"><Trans>Zurück zur Startseite</Trans></button>
             </div>
-        </PageLayout>
+        </PublicPageLayout>
     );
 
     if (signed) {
         const signerName = data?.signer.name;
         const signerEmail = data?.signer.email;
         return (
-            <PageLayout>
+            <PublicPageLayout>
                 <div className="flex h-full items-center justify-center p-4">
                     <div className="card w-full max-w-md bg-base-100 shadow-2xl">
                         <div className="card-body text-center">
@@ -145,7 +145,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                         </div>
                     </div>
                 </div>
-            </PageLayout>
+            </PublicPageLayout>
         );
     }
 
@@ -164,7 +164,7 @@ function ContractSignTokenView({ token }: { token: string }) {
         : null;
 
     return (
-        <PageLayout>
+        <PublicPageLayout>
             <div className="max-w-4xl mx-auto p-4 md:p-10 space-y-8">
                 <div className="card bg-base-100 shadow-xl">
                     <div className="card-body">
@@ -201,7 +201,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div role="status" data-testid="resign-deadline-hint" className="alert alert-warning mt-4">
                                 <span className="iconify mdi--alert-circle text-xl"></span>
                                 <span>
-                                    <Trans>Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}.</Trans>
+                                    <Trans>Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}.</Trans>
                                 </span>
                             </div>
                         )}
@@ -302,7 +302,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                         <span className="iconify mdi--alert-circle text-xl"></span>
                         <div>
                             <h3 className="font-bold"><Trans>Vertrag wurde geändert</Trans></h3>
-                            <p className="text-sm"><Trans>Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben.</Trans></p>
+                            <p className="text-sm"><Trans>Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte lade die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben.</Trans></p>
                             <button onClick={() => window.location.reload()} className="btn btn-warning mt-2 min-h-11">
                                 <Trans>Seite neu laden</Trans>
                             </button>
@@ -359,12 +359,12 @@ function ContractSignTokenView({ token }: { token: string }) {
                                 className="btn btn-primary btn-lg min-h-11"
                             >
                                 {isSigning ? <span className="loading loading-spinner"></span> : ''}
-                                {(data?.contract.items?.length ?? 0) > 0 ? t`Zahlungspflichtig abschließen` : t`Vertrag verbindlich abschließen`}
+                                {grandTotal > 0 ? t`Zahlungspflichtig abschließen` : t`Verbindlich unterschreiben`}
                             </button>
                         </div>
                     </div>
                 </div>
             </div>
-        </PageLayout>
+        </PublicPageLayout>
     );
 }

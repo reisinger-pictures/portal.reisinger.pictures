@@ -109,7 +109,7 @@ test.describe('Contract identity upload gate', () => {
             .getByText('Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio.')).toBeVisible();
         await expect(main.getByTestId('contract-identity-required-explainer')).toContainText('verschlüsselt und privat gespeichert');
         await expect(main.getByRole('link', { name: 'Widerrufsbelehrung' })).toHaveAttribute('href', '/widerruf');
-        const signButton = main.getByRole('button', { name: /Vertrag verbindlich abschließen/ });
+        const signButton = main.getByRole('button', { name: /Verbindlich unterschreiben/ });
         await expect(signButton).toBeDisabled();
 
         await main.getByLabel(/Ausweisdokument/).setInputFiles({

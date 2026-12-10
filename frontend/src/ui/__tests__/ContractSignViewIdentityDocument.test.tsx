@@ -20,7 +20,7 @@ vi.mock('../../logic/contractIdentityUpload', async importOriginal => {
     return {...actual, uploadIdentityDocument: vi.fn()};
 });
 vi.mock('../../logic/useContractHeartbeat', () => ({useContractHeartbeat: vi.fn()}));
-vi.mock('../components/PageLayout', () => ({
+vi.mock('../components/PublicPageLayout', () => ({
     default: ({children}: {children: React.ReactNode}) => <div data-testid="page-layout">{children}</div>,
 }));
 vi.mock('../components/ErrorMessage', () => ({
@@ -91,7 +91,7 @@ describe('ContractSignView identity document gate', () => {
         expect(screen.queryByTestId('identity-upload')).not.toBeInTheDocument();
         expect(screen.queryByTestId('contract-identity-required-explainer')).not.toBeInTheDocument();
         await user.click(screen.getByRole('checkbox'));
-        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        const signButton = screen.getByRole('button', {name: /Verbindlich unterschreiben/});
         expect(signButton).toBeEnabled();
         await user.click(signButton);
         await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
@@ -120,7 +120,7 @@ describe('ContractSignView identity document gate', () => {
         expect(screen.queryByText(/OCR ist keine rechtsbindliche Altersprüfung/)).not.toBeInTheDocument();
         expect(screen.getByTestId('identity-upload')).toBeInTheDocument();
         await user.click(screen.getByRole('checkbox'));
-        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        const signButton = screen.getByRole('button', {name: /Verbindlich unterschreiben/});
         expect(signButton).toBeDisabled();
 
         await user.upload(screen.getByLabelText(/Ausweisdokument/), new File(['png'], 'ausweis.png', {type: 'image/png'}));
@@ -151,7 +151,7 @@ describe('ContractSignView identity document gate', () => {
 
         expect(await screen.findByText(/Ein hinterlegtes Ausweisdokument wird bei der Unterschrift erneut geprüft/)).toBeInTheDocument();
         await user.click(screen.getByRole('checkbox'));
-        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        const signButton = screen.getByRole('button', {name: /Verbindlich unterschreiben/});
         expect(signButton).toBeEnabled();
 
         await user.click(signButton);
@@ -174,7 +174,7 @@ describe('ContractSignView identity document gate', () => {
 
         expect(await screen.findByTestId('identity-rejection')).toHaveTextContent('Der Name auf dem Ausweis entspricht nicht dem Unterzeichner.');
         expect(screen.queryByTestId('identity-verified')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', {name: /Vertrag verbindlich abschließen/})).toBeDisabled();
+        expect(screen.getByRole('button', {name: /Verbindlich unterschreiben/})).toBeDisabled();
         expect(submitSign).not.toHaveBeenCalled();
     });
 
@@ -190,7 +190,7 @@ describe('ContractSignView identity document gate', () => {
         await user.upload(screen.getByLabelText(/Ausweisdokument/), new File(['png'], 'ausweis.png', {type: 'image/png'}));
         await user.click(screen.getByRole('button', {name: 'Ausweis prüfen'}));
 
-        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        const signButton = screen.getByRole('button', {name: /Verbindlich unterschreiben/});
         expect(await screen.findByTestId('identity-verified')).toBeInTheDocument();
         expect(signButton).toBeEnabled();
 
@@ -218,7 +218,9 @@ describe('ContractSignView identity document gate', () => {
         renderWithProviders(<ContractSignView />);
 
         const hint = await screen.findByTestId('resign-deadline-hint');
-        expect(hint).toHaveTextContent('Ihr Ausweis wurde für ungültig erklärt.');
+        // VT-11: the public flow addresses the signer uniformly with "Du".
+        expect(hint).toHaveTextContent('Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis');
+        expect(hint).not.toHaveTextContent('laden Sie');
         expect(hint).toHaveTextContent(new Date(deadline).toLocaleString('de-DE'));
         expect(screen.getByTestId('identity-upload')).toBeInTheDocument();
     });

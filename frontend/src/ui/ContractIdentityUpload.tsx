@@ -222,7 +222,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                     >
                         {busy ? <><span className="loading loading-spinner" aria-hidden="true"></span><span className="sr-only"><Trans>Wird geprüft…</Trans></span></> : <Trans>Ausweis prüfen</Trans>}
                     </button>
-                    {verified && <p className="mt-2 text-sm text-success"><Trans>Sie können jetzt unterschreiben.</Trans></p>}
+                    {verified && <p className="mt-2 text-sm text-success"><Trans>Du kannst jetzt unterschreiben.</Trans></p>}
                 </div>
             </div>
         </section>

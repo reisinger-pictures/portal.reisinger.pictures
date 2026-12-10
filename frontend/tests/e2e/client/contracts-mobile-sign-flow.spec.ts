@@ -105,7 +105,7 @@ test.describe('Public contract sign flow on mobile', () => {
         await expect(roleButton).toHaveAttribute('aria-pressed', 'true');
 
         await main.getByRole('checkbox').check();
-        const joinButton = main.getByRole('button', { name: 'Vertraulich ansehen & unterschreiben' });
+        const joinButton = main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' });
         const joinBox = await joinButton.boundingBox();
         expect(joinBox?.height ?? 0, 'Der Beitritts-Button muss mindestens 44 px hoch sein.').toBeGreaterThanOrEqual(44);
         await joinButton.click();
@@ -141,7 +141,7 @@ test.describe('Public contract sign flow on mobile', () => {
         await expect(main.getByTestId('identity-verified')).toBeVisible();
 
         await main.getByRole('checkbox').check();
-        const signButton = main.getByRole('button', { name: /Vertrag verbindlich abschließen/ });
+        const signButton = main.getByRole('button', { name: /Verbindlich unterschreiben/ });
         expect((await signButton.boundingBox())?.height ?? 0, 'Der Unterschrifts-Button muss mindestens 44 px hoch sein.').toBeGreaterThanOrEqual(44);
         await expect(signButton).toBeEnabled();
         await signButton.click();

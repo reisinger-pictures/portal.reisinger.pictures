@@ -135,6 +135,25 @@ describe('ManagementContractView roles (VT-01)', () => {
         expect(mocks.updateContract).not.toHaveBeenCalled();
     });
 
+    // VT-19: opening a contract must not be mouse-only — the list row carries
+    // a real button (focusable, keyboard-operable) with an accessible name.
+    // VT-05: the touch-first admin actions are 44px targets.
+    it('opens a contract via a real keyboard-operable button with a 44px target (VT-19/VT-05)', async () => {
+        const user = userEvent.setup();
+        mocks.contracts = [draftContract];
+
+        renderAt('/admin-contracts');
+
+        const newContractButton = screen.getByRole('button', {name: /Neuer Vertrag/});
+        expect(newContractButton).toHaveClass('min-h-11');
+
+        const openButton = await screen.findByRole('button', {name: 'Vertrag öffnen'});
+        expect(openButton).toHaveClass('min-h-11');
+        await user.click(openButton);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+    });
+
     it('starts the contract period when a role is defined', async () => {
         const user = userEvent.setup();
         mocks.contracts = [draftContract];

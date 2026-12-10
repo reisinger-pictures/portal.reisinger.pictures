@@ -31,7 +31,7 @@ vi.mock('../../logic/useContractHeartbeat', () => ({
     useContractHeartbeat: vi.fn(),
 }));
 
-vi.mock('../components/PageLayout', () => ({
+vi.mock('../components/PublicPageLayout', () => ({
     default: ({ children }: { children: React.ReactNode }) => <div data-testid="page-layout">{children}</div>,
 }));
 
@@ -168,7 +168,7 @@ describe('ContractSignView stale detection', () => {
         fireEvent.click(checkbox);
         expect(checkbox).toBeChecked();
 
-        const signButton = screen.getByRole('button', { name: 'Vertrag verbindlich abschließen' });
+        const signButton = screen.getByRole('button', { name: 'Verbindlich unterschreiben' });
         expect(signButton).toBeEnabled();
 
         const heartbeatHook = vi.mocked(useContractHeartbeat);
@@ -176,7 +176,7 @@ describe('ContractSignView stale detection', () => {
 
         act(() => { onStale(); });
 
-        expect(screen.getByRole('button', { name: 'Vertrag verbindlich abschließen' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
 
     it('sanitizes XSS payloads from terms_html before rendering (C5 regression)', async () => {
@@ -345,7 +345,42 @@ describe('ContractSignView stale detection', () => {
         expect(screen.getByText(/oben angezeigten Vertrag \(Version 3\)/)).toBeInTheDocument();
         expect(screen.getByText(/AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu/)).toBeInTheDocument();
         // Sign button is a 44px target too.
-        expect(screen.getByRole('button', {name: 'Vertrag verbindlich abschließen'})).toHaveClass('min-h-11');
+        expect(screen.getByRole('button', {name: 'Verbindlich unterschreiben'})).toHaveClass('min-h-11');
+    });
+
+    // VT-11: the payment-obligation label must follow the money, not the
+    // mere presence of line items — a 0-cent contract (items present, total
+    // zero) is not "zahlungspflichtig", a positive-total one is.
+    it('labels the sign button by total, not by item presence (VT-11)', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                items: [{ type: 'item', description: 'Kostenlose Probe', notes: '', qty: 1, price: 0 }],
+                total: 0,
+            },
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByRole('button', { name: 'Verbindlich unterschreiben' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Zahlungspflichtig abschließen' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the payment label when the contract total is positive (VT-11)', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                items: [{ type: 'item', description: 'Fotoshooting', notes: '', qty: 1, price: 10000 }],
+                total: 10000,
+            },
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByRole('button', { name: 'Zahlungspflichtig abschließen' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Verbindlich unterschreiben' })).not.toBeInTheDocument();
     });
 
     // VT-03: without terms_html the signer must not silently consent to nothing.
@@ -377,6 +412,9 @@ describe('ContractSignView stale detection', () => {
         expect(reload).toHaveClass('min-h-11');
         expect(reload.closest('[role="alert"]')).not.toBeNull();
         expect(screen.getByText(/Bitte Seite neu laden, um den aktualisierten Vertrag zu unterschreiben/)).toBeInTheDocument();
+        // VT-11: uniform "Du" in the public flow, also in the stale warning.
+        expect(screen.getByText(/Bitte lade die Seite neu, um die aktuelle Version zu lesen/)).toBeInTheDocument();
+        expect(screen.queryByText(/laden Sie die Seite neu/)).not.toBeInTheDocument();
     });
 
     // VT-12: the success state names the next step (copy by e-mail) as a status.
@@ -388,7 +426,7 @@ describe('ContractSignView stale detection', () => {
         await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
 
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', {name: 'Vertrag verbindlich abschließen'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Verbindlich unterschreiben'}));
 
         const nextStep = await screen.findByTestId('contract-signed-next-step');
         expect(nextStep).toHaveAttribute('role', 'status');
@@ -414,7 +452,7 @@ describe('ContractSignView stale detection', () => {
         await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
 
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Vertrag verbindlich abschließen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Verbindlich unterschreiben' }));
         await waitFor(() => expect(screen.getByText('Token 1 signing failed')).toBeInTheDocument());
 
         const onStale = vi.mocked(useContractHeartbeat).mock.calls.at(-1)?.[3];
@@ -432,7 +470,7 @@ describe('ContractSignView stale detection', () => {
         expect(screen.getByRole('checkbox')).not.toBeChecked();
 
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Vertrag verbindlich abschließen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Verbindlich unterschreiben' }));
         await waitFor(() => expect(screen.getByText('Vertrag unterschrieben!')).toBeInTheDocument());
 
         routerState.token = 'token-3';
@@ -447,6 +485,6 @@ describe('ContractSignView stale detection', () => {
 
         expect(screen.getByText('Third User')).toBeInTheDocument();
         expect(screen.getByRole('checkbox')).not.toBeChecked();
-        expect(screen.getByRole('button', { name: 'Vertrag verbindlich abschließen' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
 });

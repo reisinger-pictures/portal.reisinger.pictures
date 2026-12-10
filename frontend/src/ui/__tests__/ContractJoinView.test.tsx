@@ -19,7 +19,7 @@ vi.mock('../../logic/useContractJoin', () => ({
     submitJoin: vi.fn(),
 }));
 
-vi.mock('../components/PageLayout', () => ({
+vi.mock('../components/PublicPageLayout', () => ({
     default: ({ children }: { children: React.ReactNode }) => <div data-testid="page-layout">{children}</div>,
 }));
 
@@ -76,7 +76,7 @@ describe('ContractJoinView token state', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Model' }));
         expect(screen.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Vertraulich ansehen & unterschreiben' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
 
         await waitFor(() => expect(screen.getByText('Token 1 join failed')).toBeInTheDocument());
         expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'First User', 'first@example.com', ['Model']);
@@ -96,7 +96,7 @@ describe('ContractJoinView token state', () => {
         expect(screen.getByRole('checkbox')).not.toBeChecked();
         expect(screen.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'false');
         expect(screen.getByRole('button', { name: 'Fotograf' })).toHaveAttribute('aria-pressed', 'false');
-        expect(screen.getByRole('button', { name: 'Vertraulich ansehen & unterschreiben' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeDisabled();
         expect(screen.queryByText('Token 1 join failed')).not.toBeInTheDocument();
     });
 
@@ -114,7 +114,7 @@ describe('ContractJoinView token state', () => {
         fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'first@example.com' } });
         fireEvent.click(screen.getByRole('button', { name: 'Model' }));
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Vertraulich ansehen & unterschreiben' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
         expect(submitJoin).toHaveBeenCalledOnce();
 
         routerState.token = 'join-token-2';
@@ -149,7 +149,11 @@ describe('ContractJoinView token state', () => {
         const roleButton = screen.getByRole('button', {name: 'Model'});
         expect(roleButton).toHaveClass('min-h-11');
         expect(roleButton).not.toHaveClass('btn-sm');
-        expect(screen.getByRole('button', {name: 'Vertraulich ansehen & unterschreiben'})).toHaveClass('min-h-11');
+        expect(screen.getByRole('button', {name: 'Vertrag ansehen und unterschreiben'})).toHaveClass('min-h-11');
+
+        // VT-11: the join button must not promise confidentiality the flow
+        // does not have — clicking it only navigates to the sign page.
+        expect(screen.queryByText(/Vertraulich/)).not.toBeInTheDocument();
     });
 
     // VT-01: the backend requires a non-empty role selection from
@@ -171,7 +175,7 @@ describe('ContractJoinView token state', () => {
         );
         // No misleading role hint and no permanently disabled primary action.
         expect(screen.queryByText('Bitte wähle eine Rolle')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Vertraulich ansehen & unterschreiben' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Model' })).not.toBeInTheDocument();
         expect(submitJoin).not.toHaveBeenCalled();
 

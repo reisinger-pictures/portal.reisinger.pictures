@@ -69,6 +69,33 @@ describe('Widerrufsbelehrung', () => {
         expect(container.textContent ?? '').not.toMatch(/\[[^\]]+\]/);
     });
 
+    // VT-17: the page promises a model form "below" — it must actually be
+    // there as a fillable/copyable block with every FAGG field, and name the
+    // concrete recipient when one is configured.
+    it('renders a fillable model withdrawal form with all fields and the concrete recipient (VT-17)', () => {
+        mockContactEmail('florian@reisinger.pictures');
+
+        renderWiderrufsbelehrung();
+
+        const form = screen.getByTestId('widerruf-musterformular');
+        expect(form).toHaveTextContent('Muster-Widerrufsformular zum Ausfüllen');
+        expect(form).toHaveTextContent('Name:');
+        expect(form).toHaveTextContent('Anschrift:');
+        expect(form).toHaveTextContent('Vertragsgegenstand / Vertrag vom:');
+        expect(form).toHaveTextContent('Hiermit widerrufe ich den oben genannten Vertrag.');
+        expect(form).toHaveTextContent('Datum:');
+        expect(form).toHaveTextContent('Unterschrift:');
+        expect(form).toHaveTextContent('florian@reisinger.pictures');
+    });
+
+    it('renders the model form without a recipient when no sender address is configured (VT-17)', () => {
+        renderWiderrufsbelehrung();
+
+        const form = screen.getByTestId('widerruf-musterformular');
+        expect(form).toHaveTextContent('Hiermit widerrufe ich den oben genannten Vertrag.');
+        expect(form.querySelector('a[href^="mailto:"]')).toBeNull();
+    });
+
     it('renders no dead mailto link and no placeholder when no sender address is configured', () => {
         const { container } = renderWiderrufsbelehrung();
 
