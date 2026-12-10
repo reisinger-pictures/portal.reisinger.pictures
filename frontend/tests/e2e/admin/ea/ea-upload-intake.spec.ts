@@ -237,7 +237,9 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
 
             await expect(dialog.getByLabel('Bezeichnung')).toHaveValue(assetName);
             await expect(dialog.getByLabel('Betriebsanteil (%)')).toHaveValue('0');
-            await dialog.getByLabel('Lieferant').fill('E2E Beleglieferant');
+            // `exact`: ohne das Merkmal träfe `Lieferant` auch das Feld
+            // „Rechnungsnummer des Lieferanten" (Strict-Mode-Verstoß, CI 48598904888).
+            await dialog.getByLabel('Lieferant', { exact: true }).fill('E2E Beleglieferant');
             await dialog.getByTestId('ea-asset-category').selectOption({ index: 1 });
 
             const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };

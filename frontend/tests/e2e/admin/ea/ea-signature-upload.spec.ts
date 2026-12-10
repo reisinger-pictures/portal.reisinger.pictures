@@ -228,13 +228,14 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // Signatur bleibt der Auslöser für die Berichtigung — ein Dokument
         // ändert nichts an der Buchung selbst.
         //
-        // Der E2E-Brand wird zwischen Specs und Shards geteilt. Eine fremde,
-        // unbelegte Zeile im gewählten Monat lässt `missingReceipts()` die
-        // Completeness-Prüfung scheitern — auch wenn alle eigenen Zeilen
-        // belegt sind. Seit #404 trägt kein Fiktivjahr mehr: dieser Test
-        // schreibt in den September 2026, den `ea-month-e1-codes.spec.ts`
-        // (alphabetisch davor) mit zwei unbelegten Buchungen belegt und im
-        // afterEach wieder löscht; signiert wird der September vorher nirgendwo.
+        // Der E2E-Brand wird zwischen Specs und Shards geteilt, die parallel
+        // laufen. Eine fremde, unbelegte Zeile im gewählten Monat lässt
+        // `missingReceipts()` die Completeness-Prüfung scheitern — auch wenn
+        // alle eigenen Zeilen belegt sind (CI 48598904888: `E2E-SCOPE-B-…-M`
+        // aus `ea-month-scope.spec.ts` im September). Seit #404 trägt kein
+        // Fiktivjahr mehr: dieser Test schreibt in den September 2026 und
+        // repariert die in der 422 genannten fremden Belegnummern unten,
+        // bevor die Monats-PDF entsteht; der Gate selbst bleibt Vertrag.
         const headers = await login(page);
         const year = 2026;
         // Kein Quartalsmonat (SV-9225): die D-135-Vorprüfung würde die
@@ -321,23 +322,49 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         await main.getByLabel('Monat des Korrektur-PDF').selectOption(String(month));
         // `createCorrection` ruft nach dem POST `documents.mutate()` auf. Der
         // Refresh-GET muss vor dem Klick registriert werden, sonst ist er schon
-        // vorbei, wenn die 201-Antwort gelesen ist.
-        const monthlyRefreshed = page.waitForResponse((response) => {
-            const url = new URL(response.url());
-            return response.request().method() === 'GET'
-                && url.pathname === '/api/management/ea/documents'
-                && url.searchParams.get('year') === String(year)
-                && response.status() === 200;
-        });
-        const monthlyCreated = page.waitForResponse((response) =>
-            response.request().method() === 'POST'
-            && response.url().includes('/api/management/ea/documents/corrections'));
-        await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
-        const monthlyResponse = await monthlyCreated;
-        // Die Antwort trägt bei 422 die Number und die fehlenden Belegnummern;
-        // als Assertions-Nachricht landet sie in künftigen CI-Logs.
-        const monthlyBody = await monthlyResponse.text();
-        expect(monthlyResponse.status(), monthlyBody).toBe(201);
+        // vorbei, wenn die 201-Antwort gelesen ist. Schlägt die Erzeugung mit
+        // 422 `missing_receipts` fehl (fremde unbelegte Zeile im geteilten
+        // Brand), werden die genannten Belege über die API repariert und der
+        // Klick mit frisch registrierten Wartefunktionen wiederholt — der Gate
+        // bleibt bestehen, die abschließende 201-Prüfung unten unverändert.
+        let monthlyRefreshed: ReturnType<Page['waitForResponse']> | undefined;
+        let monthlyResponse: Awaited<ReturnType<Page['waitForResponse']>> | undefined;
+        let monthlyBody = '';
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const refreshed = page.waitForResponse((response) => {
+                const url = new URL(response.url());
+                return response.request().method() === 'GET'
+                    && url.pathname === '/api/management/ea/documents'
+                    && url.searchParams.get('year') === String(year)
+                    && response.status() === 200;
+            });
+            const created = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && response.url().includes('/api/management/ea/documents/corrections'));
+            await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
+            monthlyResponse = await created;
+            // Die Antwort trägt bei 422 die Number und die fehlenden Belegnummern;
+            // als Assertions-Nachricht landet sie in künftigen CI-Logs.
+            monthlyBody = await monthlyResponse.text();
+            if (monthlyResponse.status() === 201) {
+                monthlyRefreshed = refreshed;
+                break;
+            }
+            if (monthlyResponse.status() !== 422) break;
+            refreshed.catch(() => undefined);
+            const missing: string[] = (() => {
+                try {
+                    return (JSON.parse(monthlyBody) as {missing_receipts?: string[]}).missing_receipts ?? [];
+                } catch {
+                    return [];
+                }
+            })();
+            if (missing.length === 0) break;
+            for (const receiptNo of missing) {
+                await uploadReceipt(receiptNo);
+            }
+        }
+        expect(monthlyResponse?.status(), monthlyBody).toBe(201);
         const monthlyDocument = (JSON.parse(monthlyBody) as {
             document: {id: number; original_name: string; year: number; month: number};
         }).document;
@@ -359,7 +386,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
             .filter({ hasText: 'Die Belegliste konnte nicht geladen werden' });
         const reload = documentsError.getByRole('button', { name: 'Erneut laden' });
         if (await reload.count() > 0) await reload.first().click();
-        const refreshed = await monthlyRefreshed;
+        const refreshed = await monthlyRefreshed!;
         const refreshedBody = await refreshed.json() as {documents: Array<{id: number}>};
         expect(
             refreshedBody.documents.some((document) => document.id === monthlyId),

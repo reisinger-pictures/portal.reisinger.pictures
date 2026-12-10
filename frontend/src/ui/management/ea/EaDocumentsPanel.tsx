@@ -1080,6 +1080,17 @@ export default function EaDocumentsPanel({
         {value: 'berichtigung', label: t`Berichtigung`},
     ], (option) => option.label);
     const [correctionMonth, setCorrectionMonth] = useState(month);
+    // #430: the correction month follows the cockpit selection exactly like
+    // the upload month above (BV-02). Without the sync the field kept the month
+    // read at mount, while #430 resolves the cockpit month only after
+    // `closed_months` has loaded — a correction PDF then landed in a month the
+    // visible Belege list filters out (CI 48601226862: the created row never
+    // appeared, so its signed-upload cell could not be reached).
+    const [previousCorrectionCockpitMonth, setPreviousCorrectionCockpitMonth] = useState(month);
+    if (month !== previousCorrectionCockpitMonth) {
+        setPreviousCorrectionCockpitMonth(month);
+        setCorrectionMonth(month);
+    }
     // #223: Jahresdokumente have no month; the disabled field says why.
     const correctionMonthUnavailable = correctionKind === 'assets' || correctionKind === 'annual';
     const [isCreatingCorrection, setIsCreatingCorrection] = useState(false);

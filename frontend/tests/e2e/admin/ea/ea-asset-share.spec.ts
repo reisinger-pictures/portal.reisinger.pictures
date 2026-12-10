@@ -360,7 +360,9 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
                 headers,
                 data: { disposed_on: `${year}-06-30` },
             });
-            expect(disposed.status(), await disposed.text()).toBe(200);
+            // #348: die erste Ausscheidung antwortet mit 201, nur ein Replay
+            // liefert 200 (06-api-contracts.md „Ausscheidung mit Stichtag").
+            expect(disposed.status(), await disposed.text()).toBe(201);
 
             const main = await openAssets(page);
             await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();

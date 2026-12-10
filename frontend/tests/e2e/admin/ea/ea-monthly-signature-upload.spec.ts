@@ -58,6 +58,27 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 
+    /** Receipt for the given number — unique bytes, the upload is sha-idempotent. */
+    async function uploadReceipt(
+        page: Page,
+        headers: Record<string, string>,
+        year: number,
+        month: number,
+        receipt: string,
+    ) {
+        const bytes = Buffer.concat([PNG, Buffer.from(`\nnonce-${receipt}`)]);
+        const uploaded = await page.request.post('/api/management/ea/documents', {
+            headers,
+            multipart: {
+                file: {name: `${receipt}.png`, mimeType: 'image/png', buffer: bytes},
+                year: String(year),
+                month: String(month),
+                receipt_no: receipt,
+            },
+        });
+        expect([200, 201]).toContain(uploaded.status());
+    }
+
     /** One booked expense plus its receipt makes the month complete. */
     async function completeMonth(page: Page, headers: Record<string, string>, year: number, month: number) {
         const receipt = `E2E-SIG-${Date.now()}-${Math.random()}`;
@@ -77,18 +98,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             },
         });
         expect(booked.status(), await booked.text()).toBe(201);
-
-        const bytes = Buffer.concat([PNG, Buffer.from(`\nnonce-${receipt}`)]);
-        const uploaded = await page.request.post('/api/management/ea/documents', {
-            headers,
-            multipart: {
-                file: {name: `${receipt}.png`, mimeType: 'image/png', buffer: bytes},
-                year: String(year),
-                month: String(month),
-                receipt_no: receipt,
-            },
-        });
-        expect([200, 201]).toContain(uploaded.status());
+        await uploadReceipt(page, headers, year, month, receipt);
     }
 
     async function openMonth(page: Page, year: number, month: number): Promise<Locator> {
@@ -281,8 +291,15 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
     test('Intake lädt die erkannte signierte Monats-PDF ohne Vorschau automatisch hoch (#398)',
         {tag: ['@feature:ea-signature-upload', '@regression']}, async ({page}) => {
             const headers = await login(page);
-            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
-            const month = 6;
+            // Kein Fiktivjahr mehr (#404): die frühere Zufalls-Jahrzahl um 3600
+            // liegt immer in der Zukunft und wird zu Recht mit 422 abgelehnt.
+            // Der Juli 2026 ist der exklusive Monat dieser Datei (Kopfkommentar;
+            // nur belegte Buchungen, nie signiert) und bleibt als Fixture-Datum
+            // deterministisch in der Vergangenheit. Die Verdrahtung unten ist
+            // gemockt, parallele Juli-Buchungen des ersten Falls ändern die
+            // Aussagen (Toasttext, kein Vorschau-Dialog) nicht.
+            const year = 2026;
+            const month = 7;
             await completeMonth(page, headers, year, month);
             const main = await openMonth(page, year, month);
             const documentName = `Monatsbericht-${year}-${String(month).padStart(2, '0')}.pdf`;
@@ -313,9 +330,25 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
                 });
             });
 
-            const report = await page.request.get(
+            // Der Brand ist geteilt: eine parallele, noch unbelegte Buchung im
+            // Juli lässt den Monatsbericht mit 422 scheitern. Die in der 422
+            // genannten Belege werden nachgereicht (Muster wie in
+            // `ea-month-close-receipts.spec.ts`); der Vollständigkeits-Gate
+            // selbst bleibt die geprüfte Vertragsgrenze.
+            let report = await page.request.get(
                 `/api/management/ea/pdf/month?year=${year}&month=${month}`, {headers},
             );
+            for (let attempt = 0; attempt < 3 && report.status() === 422; attempt++) {
+                const body = await report.json() as {missing_receipts?: string[]};
+                const missing = body.missing_receipts ?? [];
+                if (missing.length === 0) break;
+                for (const receiptNo of missing) {
+                    await uploadReceipt(page, headers, year, month, receiptNo);
+                }
+                report = await page.request.get(
+                    `/api/management/ea/pdf/month?year=${year}&month=${month}`, {headers},
+                );
+            }
             expect(report.status()).toBe(200);
 
             // Der Kopf-Upload ist derselbe Intake wie der Fullpage-Drop.

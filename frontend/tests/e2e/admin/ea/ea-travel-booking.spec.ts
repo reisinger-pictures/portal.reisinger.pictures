@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
-import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
  * D-126 (#97): der Reisen-Tab ist kein reiner Rechner mehr. Speichern erzeugt
@@ -29,12 +28,19 @@ test.describe('Reise speichern erzeugt Buchungen und Interne Ausgaben (D-126)', 
     test('speichert Reise und Übernachtung als Buchungen und entfernt sie beim Löschen',
         {tag: ['@feature:ea-travel-booking']}, async ({page}) => {
             const auth = new AuthHelper(page);
-            const sidebar = new SidebarHelper(page);
             const now = new Date();
+            const year = now.getFullYear();
+            const fixtureMonth = now.getMonth() + 1;
 
             await auth.login(admin.email, admin.password);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
-            await sidebar.navigateTo('EA Rechnung');
+            // #430: ohne Deep-Link wählt das Cockpit den frühesten offenen
+            // Monat — im geteilten Brand wäre das der Januar, nicht der
+            // laufende Monat, den dieser Spec liest. Der explizite Deep-Link
+            // pinnt den Cockpit-Monat auf das Fixture-Ziel; ein gültiger
+            // `?monat=` gewinnt laut Vertrag immer gegen den Standard.
+            await page.goto(`/steuern?bereich=reisen&jahr=${year}&monat=${fixtureMonth}`);
+            await expect(page.getByRole('combobox', {name: 'Jahr', exact: true})).toHaveValue(String(year));
 
             const main = page.getByRole('main');
             await page.getByRole('tab', {name: 'Reisen', exact: true}).click();
@@ -77,7 +83,7 @@ test.describe('Reise speichern erzeugt Buchungen und Interne Ausgaben (D-126)', 
             await expect(nightRow).toContainText('Nächtigung');
 
             const entriesResponse = await page.request.get(
-                `/api/management/ea/entries?year=${now.getFullYear()}`,
+                `/api/management/ea/entries?year=${year}`,
                 {headers},
             );
             expect(entriesResponse.ok()).toBe(true);
@@ -103,7 +109,7 @@ test.describe('Reise speichern erzeugt Buchungen und Interne Ausgaben (D-126)', 
             // D-126: the trip is booked once. The FR line stays visible but the
             // month carries the business amount in the A sum, not twice.
             const monthResponse = await page.request.get(
-                `/api/management/ea/month?year=${now.getFullYear()}&month=${now.getMonth() + 1}`,
+                `/api/management/ea/month?year=${year}&month=${fixtureMonth}`,
                 {headers},
             );
             expect(monthResponse.ok()).toBe(true);

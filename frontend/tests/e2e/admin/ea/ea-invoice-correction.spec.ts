@@ -108,39 +108,80 @@ test.describe('EAR Rechnungskorrektur', () => {
         await auth.login(superAdmin.email, superAdmin.password);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
 
-        const preparation = await page.request.post('/api/management/ea/invoice-preparations', {
-            headers,
-            data: { year: 2026, month: 5, day: 12, amount_cents: 100000 },
-        });
-        expect(preparation.status(), `preparation failed: ${await preparation.text()}`).toBe(201);
-        const preparationId = (await preparation.json() as { preparation: { id: number } }).preparation.id;
-
-        const paid = await page.request.put(`/api/management/ea/invoice-preparations/${preparationId}/mark-paid`, {
-            headers,
-            data: { paid_date: '2026-05-20' },
-        });
-        expect(paid.status(), `mark-paid failed: ${await paid.text()}`).toBe(200);
-
-        // Bewusst KEINE Abschlussvorbereitung: die Nummer folgt erst mit ihr.
-        const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
-        expect(entriesResponse.ok()).toBe(true);
-        const entriesBody = await entriesResponse.json() as {
-            entries: Array<{ amount_cents: number; month: number; receipt_no: string | null; external_id?: string | null }>;
-        };
-        const booked = entriesBody.entries.find((entry) =>
-            entry.amount_cents === 100000 && entry.month === 5);
-        expect(booked?.receipt_no ?? null).toBeNull();
-        expect(booked?.external_id ?? '').toMatch(/^invoice-preparation:/);
+        // RE-02 setzt eine gebuchte Vorbereitung *ohne* Nummer voraus. Der
+        // Brand ist geteilt, und `POST /ea/closing-preparation` vergibt die
+        // `r`-Serie jahresweit an alle bezahlten Vorbereitungen — auch an
+        // diese, wenn ein fremder Spec (oder der erste Fall dieser Datei)
+        // parallel läuft. Die Vorbedingung wird deshalb je Versuch neu
+        // hergestellt und über die eigene, eindeutige Betragssumme
+        // identifiziert; geprüft wird unverändert Badge + fehlender
+        // Korrektur-Knopf an genau dieser nummerlosen Zeile.
+        const centsText = (value: number): string =>
+            `${(value / 100).toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €`;
+        const baseAmount = 100000 + Number(String(Date.now()).slice(-4));
+        let checkedAmount: number | null = null;
 
         await sidebar.navigateTo('EA Rechnung');
         const main = page.getByRole('main');
-        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
-        await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
 
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const amount = baseAmount + attempt * 7;
+            const preparation = await page.request.post('/api/management/ea/invoice-preparations', {
+                headers,
+                data: { year: 2026, month: 5, day: 12, amount_cents: amount },
+            });
+            expect(preparation.status(), `preparation failed: ${await preparation.text()}`).toBe(201);
+            const preparationId = (await preparation.json() as { preparation: { id: number } }).preparation.id;
+
+            const paid = await page.request.put(`/api/management/ea/invoice-preparations/${preparationId}/mark-paid`, {
+                headers,
+                data: { paid_date: '2026-05-20' },
+            });
+            expect(paid.status(), `mark-paid failed: ${await paid.text()}`).toBe(200);
+
+            // Bewusst KEINE eigene Abschlussvorbereitung: die Nummer folgt
+            // erst mit ihr. Der erste Mount liest die Buchungen genau einmal,
+            // deshalb entscheidet jede Runde mit einem frischen Seitenaufbau.
+            await page.reload();
+            await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+            await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
+
+            const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+            expect(entriesResponse.ok()).toBe(true);
+            const entriesBody = await entriesResponse.json() as {
+                entries: Array<{ amount_cents: number; month: number; receipt_no: string | null; external_id?: string | null }>;
+            };
+            const booked = entriesBody.entries.find((entry) =>
+                entry.amount_cents === amount && entry.month === 5);
+            expect(booked?.external_id ?? '').toMatch(/^invoice-preparation:/);
+
+            const income = main.getByTestId('ea-entries-section-income');
+            const pendingRow = income.locator('tr:visible, article:visible')
+                .filter({hasText: centsText(amount)})
+                .first();
+            await expect(pendingRow).toBeVisible();
+
+            if (booked?.receipt_no === null
+                && await pendingRow.getByTestId('ea-entry-invoice-number-pending').count() === 1) {
+                checkedAmount = amount;
+                break;
+            }
+            // Runde verloren: eine fremde Abschlussvorbereitung hat die Nummer
+            // bereits vergeben (die Zeile zeigt dann keinen offenen Zustand).
+        }
+
+        expect(checkedAmount, 'keine nummerlose Vorbereitungs-Buchung herstellbar').not.toBeNull();
         const income = main.getByTestId('ea-entries-section-income');
-        await expect(income.locator('[data-testid="ea-entry-invoice-number-pending"]:visible').first())
+        // RE-02 gilt je Zeile: der Jahresscope ist brandweit geteilt, nummerierte
+        // Einnahmen anderer Specs tragen zu Recht einen Korrektur-Knopf. Die
+        // Aussage wird deshalb auf die nummerlose Zeile (Badge + Fixture-Betrag)
+        // gescoped statt auf den ganzen Einnahmen-Abschnitt.
+        const pendingRow = income.locator('tr:visible, article:visible')
+            .filter({hasText: centsText(checkedAmount!)})
+            .first();
+        await expect(pendingRow.getByTestId('ea-entry-invoice-number-pending'))
             .toContainText('Nummer folgt mit der Abschlussvorbereitung');
-        await expect(income.getByRole('button', { name: 'Korrektur' })).toHaveCount(0);
+        await expect(pendingRow.getByRole('button', { name: 'Korrektur' })).toHaveCount(0);
         // RE-01: die Buchhaltung erklärt, dass offene Vorbereitungen unsichtbar sind.
         await expect(main.getByTestId('ea-entries-invoice-preparation-note'))
             .toContainText('Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar');

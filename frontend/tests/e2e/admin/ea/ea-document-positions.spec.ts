@@ -245,9 +245,13 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         const objective = `Objektiv-${suffix}`;
         const accessory = `Zubehör-${suffix}`;
         const cellA = await openPositions(main, docA.id);
-        // #261: the wording says what a split does — one asset per position.
-        await expect(cellA.getByTestId('ea-document-asset-split-hint'))
-            .toContainText('Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer.');
+        // #261/#397: the wording says what a split does — one asset per position,
+        // and names the existing-asset path. features/ea/05-ui.md quotes it
+        // verbatim; the pre-#397 sentence (“Jede Position wird …”) is superseded.
+        await expect(cellA.getByTestId('ea-document-asset-split-hint')).toContainText(
+            'Neue Positionen werden eigene Anlagegüter mit eigener Nutzungsdauer. '
+            + 'Für ein bestehendes Gut wählen Sie es je Position aus — sein Anschaffungswert bleibt unverändert.',
+        );
         // #123/D-104: an over-allocation is named live and blocks the submit
         // before the API's 422 would be the only guard.
         await cellA.locator('input[name="totalCents"]').fill('1.000,00');

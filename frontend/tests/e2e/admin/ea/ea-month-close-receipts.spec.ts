@@ -21,11 +21,12 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
  * Panel-Locators bleiben auf <main> gescoped (D-10).
  *
  * Seit #404 scheitern Zukunftsbuchungen mit 422, ein Fiktivjahr trägt
- * deshalb nichts mehr: das buchbare Jahr 2026 mit den exklusiven Monaten
+ * deshalb nichts mehr: das buchbare Jahr 2026 mit den Monaten
  * April (Fall 1, zählt die fehlenden Belege exakt) und Juni (Fall 2) —
- * keine Quartalsmonate wegen des SV-9225-Checks. Der April schreibt kein
- * anderer Spec mit Buchungen (nur ein Dokument ohne Buchung), der Juni
- * erst nach diesem Spec (Wortlaut-Spec, alphabetisch später). Desktop only:
+ * keine Quartalsmonate wegen des SV-9225-Checks. Der Brand ist geteilt und
+ * die Shards laufen parallel, eine alphabetische Reihenfolge trägt deshalb
+ * nicht mehr: `signMonthPdf` repariert fremde unbelegte Buchungen im
+ * Zielmonat über die 422-Namen, bevor die Monats-PDF entsteht. Desktop only:
  * der Abschluss wird einmal geprüft.
  */
 const PNG = Buffer.from(
@@ -98,10 +99,28 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
 
     /** D-135: Berichtigungs-PDF (Monatsbericht) erzeugen, signieren, hochladen. */
     async function signMonthPdf(page: Page, headers: Record<string, string>, month: number): Promise<void> {
-        const correction = await page.request.post('/api/management/ea/documents/corrections', {
+        // Der Monats-Gate (06-api: kind=monthly) gilt auch für die Erzeugung:
+        // ein unvollständiger Monat erzeugt kein Monats-PDF. Der E2E-Brand ist
+        // geteilt — fremde unbelegte Buchungen im Monat (z. B. die R-Nummer aus
+        // den Wortlaut-Specs im Juni) werden deshalb über die in der 422
+        // genannten Belegnummern repariert und die Erzeugung wiederholt. Der
+        // Gate selbst bleibt die zu prüfende Vertragsgrenze.
+        let correction = await page.request.post('/api/management/ea/documents/corrections', {
             headers,
             data: {kind: 'monthly', year: year, month},
         });
+        for (let attempt = 0; attempt < 3 && correction.status() === 422; attempt++) {
+            const body = await correction.json() as {missing_receipts?: string[]};
+            const missing = body.missing_receipts ?? [];
+            if (missing.length === 0) break;
+            for (const receipt of missing) {
+                await uploadReceipt(page, headers, month, receipt);
+            }
+            correction = await page.request.post('/api/management/ea/documents/corrections', {
+                headers,
+                data: {kind: 'monthly', year: year, month},
+            });
+        }
         expect(correction.status(), await correction.text()).toBe(201);
         const documentId = (await correction.json() as {document: {id: number}}).document.id;
 

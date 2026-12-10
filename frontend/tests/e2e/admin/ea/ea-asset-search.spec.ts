@@ -66,8 +66,11 @@ test.describe('EAR Anlagenverzeichnis — Suche und Sortierung (AN-01)', () => {
             const main = page.getByRole('main');
             await new SidebarHelper(page).navigateTo('EA Rechnung');
             await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
+            // `businessPanel` ist bereits das Panel selbst (Testid + data-scope am
+            // selben Element); ein zweites getByTestId suchte einen nicht
+            // existierenden Nachfahren (CI 48601226862).
             const panel = businessPanel(main);
-            await expect(panel.getByTestId('ea-assets-panel')).toBeVisible();
+            await expect(panel).toBeVisible();
 
             const search = panel.getByTestId('ea-asset-search');
             await search.fill(`E2E-Suche-Alpha-${stamp}`);

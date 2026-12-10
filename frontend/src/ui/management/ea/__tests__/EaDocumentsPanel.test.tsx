@@ -301,6 +301,32 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
             .toHaveAttribute('href', '/api/management/ea/documents/10/download');
     });
 
+    // #430: das Monatsfeld des Korrektur-PDF folgt dem Cockpit-Monat wie das
+    // Upload-Feld (BV-02). Ohne den Abgleich blieb der beim Mounten gelesene
+    // Monat stehen, sobald #430 den Cockpit-Monat erst nach dem Laden von
+    // `closed_months` setzte — das erzeugte Dokument landete dann in einem
+    // Monat, den die sichtbare Belegliste ausblendet (CI 48601226862).
+    it('lässt das Korrektur-Monatsfeld dem Cockpit-Monat folgen (#430)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(createEaCorrectionDocument).mockResolvedValue({
+            document: {...unsignedDocument, id: 11},
+        });
+
+        const {rerender} = renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const month = screen.getByLabelText('Monat des Korrektur-PDF');
+        expect(month).toHaveValue('1');
+
+        // #430 löst den Cockpit-Monat erst nach `closed_months` auf: der
+        // Januar-Platzhalter weicht dem tatsächlich offenen Monat.
+        rerender(<EaDocumentsPanel year={2026} month={9}/>);
+        expect(screen.getByLabelText('Monat des Korrektur-PDF')).toHaveValue('9');
+
+        await userEvent.selectOptions(screen.getByLabelText('Art des Korrektur-PDF'), 'interne_ausgabe');
+        await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
+
+        expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'interne_ausgabe', year: 2026, month: 9});
+    });
+
     it('begründet das deaktivierte Monatsfeld bei Jahresdokumenten (#223)', async () => {
         vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
 
