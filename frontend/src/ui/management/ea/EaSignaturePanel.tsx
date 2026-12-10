@@ -311,7 +311,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                     )}
 
                     {!previewReady && (
-                        <p className="text-sm text-warning mt-4" role="status" data-testid="ea-signature-batch-preview-hint">
+                        <p className="text-sm text-warning-strong mt-4" role="status" data-testid="ea-signature-batch-preview-hint">
                             {preview.error
                                 ? <Trans>Die Monatsliste konnte nicht geladen werden. Bestätigen ist erst nach erfolgreichem Laden möglich.</Trans>
                                 : <Trans>Die Monatsliste wird geladen. Bestätigen ist erst nach dem Laden möglich.</Trans>}
