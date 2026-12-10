@@ -75,7 +75,11 @@ const canCorrect = (entry: EaEntry): boolean => {
         return false;
     }
     if (typeof entry.correctable === 'boolean') return entry.correctable;
-    return typeof entry.external_id === 'string' && entry.external_id.startsWith('invoice:');
+    // #384: Altbuchungen tragen `invoice:<nummer>`, Vorbereitungen seit #384
+    // `invoice-preparation:<id>` — der Fallback kennt beide Identitäten, wie
+    // der Korrektur-Endpunkt. Fehlt das Server-Flag, entscheidet die Quelle.
+    return typeof entry.external_id === 'string'
+        && (entry.external_id.startsWith('invoice:') || entry.external_id.startsWith('invoice-preparation:'));
 };
 
 /** Compact check pill; the full text stays in `title` (#156). */

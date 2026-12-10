@@ -829,11 +829,14 @@ class EaEntryController extends Controller
             // #172: the owner's own reference next to the system receipt number.
             'own_receipt_no' => $entry->own_receipt_no,
             'external_id' => $entry->external_id,
-            // #88: only an automatically taken-over invoice can be corrected;
+            // #88/#384: only an automatically taken-over invoice can be corrected;
             // a manually booked income with the same receipt text is not one.
+            // Altbuchungen tragen `invoice:<nummer>`, Buchungen aus einer
+            // bezahlten Vorbereitung seit #384 `invoice-preparation:<id>`.
             'correctable' => $entry->direction === 'income'
                 && is_string($entry->external_id)
-                && str_starts_with($entry->external_id, 'invoice:'),
+                && (str_starts_with($entry->external_id, 'invoice:')
+                    || str_starts_with($entry->external_id, 'invoice-preparation:')),
             'note' => $entry->note,
             'checks' => class_exists(JournalRules::class)
                 ? JournalRules::checks(

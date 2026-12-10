@@ -285,6 +285,14 @@ describe('EaEntriesPanel', () => {
         expect(correctionButtons()).toHaveLength(2);
     });
 
+    it('falls back to the preparation external id for a #384 response without the flag (#384)', () => {
+        // Since #384 a paid preparation books with `invoice-preparation:<id>`;
+        // without the server flag the fallback must still offer the correction.
+        renderIncomePanel({receipt_no: 'R-2026-005', external_id: 'invoice-preparation:5'});
+
+        expect(correctionButtons()).toHaveLength(2);
+    });
+
     it('prefers the server-derived flag over the external id prefix (#88)', () => {
         // A server answer that marks a non-`invoice:` row correctable wins over
         // the fallback heuristic.

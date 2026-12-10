@@ -57,6 +57,19 @@ class EaInvoiceCorrectionService
                 ->lockForUpdate()
                 ->first();
 
+            // #384: eine bezahlte Vorbereitung bucht mit stabiler
+            // `invoice-preparation:<id>`; ihre Identität in der Anfrage ist
+            // die in der Abschlussvorbereitung vergebene `receipt_no`
+            // (`R-…`). Nur diese Buchungen dürfen über die Nummer gefunden
+            // werden — keine beliebige Zeile mit gleichem Belegtext.
+            if (! $original instanceof EaEntry) {
+                $original = EaEntry::forCurrentBrand()
+                    ->where('receipt_no', $invoiceNumber)
+                    ->where('external_id', 'like', 'invoice-preparation:%')
+                    ->lockForUpdate()
+                    ->first();
+            }
+
             if (! $original instanceof EaEntry) {
                 throw new ModelNotFoundException;
             }

@@ -289,6 +289,88 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 1);
     }
 
+    /**
+     * #384: eine bezahlte Vorbereitung bucht mit `invoice-preparation:<id>`;
+     * die Korrektur findet sie über die in der Abschlussvorbereitung
+     * vergebene `R-…`-Nummer (`receipt_no`) — nicht über eine vom Client
+     * gelieferte Nummer. Guards (Betrag, Summengrenze, Replay) gelten für
+     * diese Zeile wie für den Altbestand.
+     */
+    public function test_a_paid_preparation_booking_can_be_corrected_by_its_assigned_receipt_number(): void
+    {
+        $token = $this->tokenFor();
+
+        $preparationId = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/invoice-preparations', [
+                'year' => 2026, 'month' => 5, 'day' => 12, 'amount_cents' => 10000,
+            ])
+            ->assertCreated()
+            ->json('preparation.id');
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/invoice-preparations/'.$preparationId.'/mark-paid', ['paid_date' => '2026-05-20'])
+            ->assertOk();
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5])
+            ->assertOk()
+            ->assertJsonPath('prepared.r', 1);
+
+        $original = EaEntry::forCurrentBrand()
+            ->where('external_id', 'invoice-preparation:'.$preparationId)
+            ->firstOrFail();
+        $this->assertSame('R-2026-001', $original->receipt_no);
+        $this->assertSame('income', $original->direction);
+        $this->assertSame(10000, (int) $original->amount_cents);
+
+        // Die Buchung ist im Listing korrigierbar — der Dialog kann öffnen.
+        $listed = collect($this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/entries?year=2026')
+            ->assertOk()
+            ->json('entries'))->firstWhere('id', $original->id);
+        $this->assertIsArray($listed);
+        $this->assertTrue($listed['correctable']);
+
+        $correctionId = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload([
+                'invoice_number' => 'R-2026-001',
+                'refund_cents' => 7000,
+                'reason' => 'Extern erstattet',
+                'month' => 5,
+                'day' => 21,
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('entry.amount_cents', -7000)
+            ->assertJsonPath('entry.business_amount_cents', -7000)
+            ->assertJsonPath('entry.direction', 'income')
+            ->assertJsonPath('entry.category', 'Rechnungskorrektur')
+            ->assertJsonPath('entry.receipt_no', 'R-2026-001')
+            ->assertJsonPath('entry.external_id', 'invoice-correction:R-2026-001:7000:2026-5-21')
+            ->json('entry.id');
+
+        $this->assertDatabaseCount('ea_entries', 2);
+        $this->assertSame(10000, (int) $original->fresh()->amount_cents);
+        $this->assertSame('R-2026-001', $original->fresh()->receipt_no);
+        $audit = EaAuditLog::where('action', 'invoice_correction_created')->firstOrFail();
+        $this->assertSame('R-2026-001', $audit->payload['invoice_number']);
+        $this->assertSame(3000, $audit->payload['retained_cents']);
+
+        // Replay über denselben Fallback bleibt ein No-op.
+        $replayId = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload([
+                'invoice_number' => 'R-2026-001',
+                'refund_cents' => 7000,
+                'reason' => 'Extern erstattet',
+                'month' => 5,
+                'day' => 21,
+            ]))
+            ->assertCreated()
+            ->json('entry.id');
+        $this->assertSame($correctionId, $replayId);
+        $this->assertDatabaseCount('ea_entries', 2);
+        $this->assertSame(1, EaAuditLog::where('action', 'invoice_correction_created')->count());
+    }
+
     public function test_unknown_invoice_number_is_not_found(): void
     {
         $this->bookInvoice();

@@ -109,9 +109,12 @@ class EaLeistungstauschController extends Controller
             'customer' => $entry->customer?->name,
             'receipt_no' => $entry->receipt_no,
             'external_id' => $entry->external_id,
+            // #384: Spiegel von `EaEntryController::serialize()` — Altbuchungen
+            // `invoice:<nummer>`, Vorbereitungsbuchungen `invoice-preparation:<id>`.
             'correctable' => $entry->direction === 'income'
                 && is_string($entry->external_id)
-                && str_starts_with($entry->external_id, 'invoice:'),
+                && (str_starts_with($entry->external_id, 'invoice:')
+                    || str_starts_with($entry->external_id, 'invoice-preparation:')),
             'note' => $entry->note,
             'checks' => JournalRules::checks(
                 array_merge($entry->toArray(), ['kind' => $entry->direction]),

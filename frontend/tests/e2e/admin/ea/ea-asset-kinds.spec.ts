@@ -246,8 +246,14 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         const persisted = assetsBody.assets.find((candidate) => candidate.id === body.asset.id);
         expect(persisted?.invoice_no).toMatch(/^ANG-2026-\d{4}$/);
 
-        // Nach einem Panel-Wechsel (frischer Fetch) trägt die Karte die Nummer.
-        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        // Frischer Mount statt Tab-Wechsel: die Karte war schon vor der
+        // Vorbereitung gemountet, und SWR (revalidateOnFocus: false,
+        // useEa.ts) bedient den sofortigen Remount im Dedup-Fenster aus dem
+        // Cache mit der noch leeren Nummer, ohne erneut zu laden — der
+        // Tab-Wechsel allein heilt das nicht. Der Reload ist der frische
+        // Fetch; in ea-assets-actions mountet das Panel umgekehrt erst nach
+        // der Vorbereitung und beobachtet die Nummer direkt.
+        await page.reload();
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
         const refreshedRow = panel.locator('article:visible').filter({ hasText: name }).first();
         await expect(refreshedRow.getByTestId('ea-asset-invoice-no'))

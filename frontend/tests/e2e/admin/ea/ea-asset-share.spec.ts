@@ -19,6 +19,14 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Anlageguts begrenzt (D-10 in features/e2e-test-strategy.md). Seit #387
  * gibt es nur die Karte — keine Tabelle mehr. Playwright läuft auf dem
  * Entwicklungsrechner nicht (RAM-Policy); die CI ist das Gate für diese Spec.
+ *
+ * Flake (CI 48561392900, Mobile Chrome): „speichert während der Eingabe …"
+ * (diese Spec) fand beim ersten Versuch die Karte, aber nicht das
+ * Anteilsfeld (`ea-asset-share-input`, Default-Timeout 5 s) und lief beim
+ * Retry grün. Ursache: das Feld rendert nur bei editierbarem Anteil
+ * (shareGapReason in EaAssetsPanel) — es steht erst, wenn die Asset-Daten
+ * gesettled sind. Der Test wartet deshalb ausdrücklich auf das Feld, statt
+ * sich auf die Karten-Sichtbarkeit zu verlassen.
  */
 test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
     let helper: E2ESessionHelper;
@@ -114,6 +122,9 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         // D-131/#289: genau 50 % liegt in beiden Verzeichnissen; das
         // betriebliche Band beginnt bei 50 % (Schritte von 5 %).
         const input = row.getByTestId('ea-asset-share-input');
+        // Das Feld folgt der Karten-Sichtbarkeit erst mit gesettelten
+        // Asset-Daten (Flake-Hinweis im Kopf) — ausdrücklich darauf warten.
+        await expect(input).toBeVisible({ timeout: 20_000 });
         await expect(input).toHaveAttribute('min', '50');
         await expect(input).toHaveAttribute('max', '100');
 

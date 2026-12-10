@@ -13,8 +13,9 @@ use Illuminate\Testing\TestResponse;
  *
  * Der Server leitet `correctable` aus der Buchungszeile ab: nur eine
  * übernommene Rechnung — `direction === 'income'` und `external_id` mit
- * Präfix `invoice:` — ist korrigierbar. Eine manuelle Einnahme mit gleichem
- * Belegtext oder eine Ausgabe ist es nicht.
+ * Präfix `invoice:` (Altbestand) oder `invoice-preparation:` (#384) — ist
+ * korrigierbar. Eine manuelle Einnahme mit gleichem Belegtext oder eine
+ * Ausgabe ist es nicht.
  */
 class EaEntryCorrectableTest extends EaBookkeepingTestCase
 {
@@ -75,6 +76,34 @@ class EaEntryCorrectableTest extends EaBookkeepingTestCase
         $this->assertFalse($entries[$expense->receipt_no]['correctable']);
         $this->assertSame('invoice:B-2', $entries[$expenseWithInvoiceId->receipt_no]['external_id']);
         $this->assertFalse($entries[$expenseWithInvoiceId->receipt_no]['correctable']);
+    }
+
+    /**
+     * #384: eine bezahlte Rechnungsvorbereitung bucht mit stabiler
+     * `invoice-preparation:<id>` statt `invoice:<nummer>` — sie ist eine
+     * übernommene Rechnung und muss korrigierbar bleiben, sonst rendert
+     * der Korrektur-Button für jede #384-Buchung nie.
+     */
+    public function test_a_paid_preparation_booking_is_correctable_since_384(): void
+    {
+        $token = $this->tokenFor();
+
+        $preparationBooking = $this->entry([
+            'receipt_no' => 'R-2026-001',
+            'external_id' => 'invoice-preparation:42',
+        ]);
+        // The prefix alone is not enough: an expense stays non-correctable.
+        $expenseWithPreparationId = $this->entry([
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software', 'e1a_code' => '9190',
+            'receipt_no' => 'B-3', 'external_id' => 'invoice-preparation:43',
+        ]);
+
+        /** @var array<string, array<string, mixed>> $entries */
+        $entries = collect($this->listing($token)->json('entries'))->keyBy('receipt_no')->all();
+
+        $this->assertSame('invoice-preparation:42', $entries[$preparationBooking->receipt_no]['external_id']);
+        $this->assertTrue($entries[$preparationBooking->receipt_no]['correctable']);
+        $this->assertFalse($entries[$expenseWithPreparationId->receipt_no]['correctable']);
     }
 
     public function test_the_listing_stays_scoped_to_the_current_brand(): void
