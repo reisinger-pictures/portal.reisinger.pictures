@@ -7,8 +7,10 @@ namespace Tests\Feature\Ea;
 use App\Ea\Reference\EaYear;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
+use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
+use App\Models\EaNumberSequence;
 use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Facades\Event;
@@ -119,13 +121,18 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
     }
 
     /**
-     * #374/#377: ein 0-Cent-Beleg ist bereits ausgestellt. Der erste
-     * Anteilswechsel per PUT darf seine Nummer nicht durch die Neuerstellung
-     * des offenen Plans verlieren.
+     * #374/#377: ein 0-Cent-Beleg aus einer Altzeile ist bereits ausgestellt.
+     * Der erste Anteilswechsel per PUT darf seine Nummer nicht durch die
+     * Neuerstellung des offenen Plans verlieren. #383 vergibt bei einem frischen
+     * 0-%-Gut keine Nummer; die Nummer kommt hier bewusst aus dem Altbestand.
      */
-    public function test_a_zero_cent_beleg_keeps_its_number_across_two_open_december_share_changes(): void
+    public function test_a_zero_cent_beleg_keeps_its_legacy_number_across_two_open_december_share_changes(): void
     {
         $asset = $this->createAsset(0);
+        $this->planRow($asset)->forceFill([
+            'nutzungseinlage_beleg_no' => 'EB-'.$this->year.'-ALT',
+            'nutzungseinlage_beleg_created_at' => now()->subDay(),
+        ])->save();
 
         $before = $this->planRow($asset);
         $number = $before->nutzungseinlage_beleg_no;
@@ -164,13 +171,17 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
     }
 
     /**
-     * #374/#377: nach Abschluss bleibt der Ursprungsbeleg (hier 0 Cent,
-     * ungebucht) unverändert; die Anteilsänderung wird als NEÄ über den
-     * vollen Betrag gebucht.
+     * #374/#377: nach Abschluss bleibt der Ursprungsbeleg aus einer Altzeile
+     * (hier 0 Cent, ungebucht) unverändert; die Anteilsänderung wird als NEÄ
+     * über den vollen Betrag gebucht. #383 vergibt bei 0 % keine neue Nummer.
      */
     public function test_a_zero_cent_beleg_after_december_closure_amends_the_full_delta_via_put(): void
     {
         $asset = $this->createAsset(0);
+        $this->planRow($asset)->forceFill([
+            'nutzungseinlage_beleg_no' => 'EB-'.$this->year.'-ALT',
+            'nutzungseinlage_beleg_created_at' => now()->subDay(),
+        ])->save();
 
         $before = $this->planRow($asset);
         $number = $before->nutzungseinlage_beleg_no;
@@ -200,6 +211,116 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->assertSame(12, (int) $amendment->month);
         $this->assertSame(31, (int) $amendment->day);
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+    }
+
+    /**
+     * #383: genau 0 % erzeugt keinen Eigenbeleg, verbraucht keine Nummer aus
+     * `ne`, schreibt keinen Erstellungszeitpunkt und bucht nichts.
+     */
+    public function test_a_zero_percent_share_creates_no_beleg_number_timestamp_or_booking(): void
+    {
+        $asset = $this->createAsset(0);
+
+        $plan = $this->planRow($asset);
+        $this->assertNull($plan->nutzungseinlage_beleg_no);
+        $this->assertNull($plan->nutzungseinlage_beleg_created_at);
+        $this->assertNull($plan->ea_entry_id);
+        $this->assertSame(0, (int) $plan->nutzungseinlage_beleg_cents);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(0, EaAuditLog::whereIn('action', [
+            'nutzungseinlage_beleg_created', 'nutzungseinlage_beleg_updated', 'nutzungseinlage_beleg_amended',
+        ])->count());
+        $this->assertSame(0, (int) EaNumberSequence::whereIn('circle', ['ne', 'nea'])->count());
+    }
+
+    /** #383: 5 % erzeugen weiterhin einen nummerierten Beleg ohne Buchung. */
+    public function test_a_five_percent_share_still_creates_a_numbered_beleg(): void
+    {
+        $asset = $this->createAsset(5);
+
+        $plan = $this->planRow($asset);
+        $this->assertNotNull($plan->nutzungseinlage_beleg_no);
+        $this->assertStringStartsWith('NE-'.$this->year.'-', (string) $plan->nutzungseinlage_beleg_no);
+        $this->assertNotNull($plan->nutzungseinlage_beleg_created_at);
+        $this->assertSame(5, (int) $plan->usage_percent);
+        $this->assertGreaterThan(0, (int) $plan->nutzungseinlage_beleg_cents);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+    }
+
+    /** #383: aus 0 % wird bei einer späteren Änderung auf 40 % ein Beleg und eine Buchung. */
+    public function test_a_later_change_from_zero_to_forty_percent_books_a_numbered_beleg(): void
+    {
+        $asset = $this->createAsset(0);
+        $this->assertNull($this->planRow($asset)->nutzungseinlage_beleg_no);
+
+        $this->update($asset, 40)->assertOk();
+
+        $plan = $this->planRow($asset);
+        $this->assertSame('NE-'.$this->year.'-001', (string) $plan->nutzungseinlage_beleg_no);
+        $this->assertNotNull($plan->nutzungseinlage_beleg_created_at);
+        $this->assertNotNull($plan->ea_entry_id);
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(32000, (int) EaEntry::forCurrentBrand()->firstOrFail()->amount_cents);
+    }
+
+    /**
+     * #383: eine Änderung auf genau 0 % erzeugt weder Nummer noch NEÄ. Die
+     * bereits gebuchte 31.12.-Ausgabe bleibt byte-identisch erhalten.
+     */
+    public function test_changing_a_share_to_zero_creates_no_amendment_and_keeps_the_booking(): void
+    {
+        $asset = $this->createAsset(30);
+        $this->update($asset, 40)->assertOk();
+        $originalEntry = EaEntry::forCurrentBrand()->firstOrFail()->toArray();
+        $originalNumber = $this->planRow($asset)->nutzungseinlage_beleg_no;
+
+        EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => $this->year,
+            'month' => 12,
+            'status' => 'closed',
+            'closed_at' => now(),
+        ]);
+
+        $this->update($asset, 0)->assertOk();
+
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertSame($originalEntry, EaEntry::forCurrentBrand()->firstOrFail()->toArray());
+        $this->assertSame(0, EaEntry::forCurrentBrand()->whereNotNull('external_id')->count());
+        $this->assertSame($originalNumber, $this->planRow($asset)->nutzungseinlage_beleg_no);
+        $this->assertSame(0, (int) EaNumberSequence::where('circle', 'nea')->count());
+        $this->assertSame(0, EaAuditLog::where('action', 'nutzungseinlage_beleg_amended')->count());
+    }
+
+    /**
+     * #383 Review: eine 40 %→0 %-Änderung bei offenem Dezember darf keinen
+     * positiven Belegbetrag zurücklassen und nichts buchen — weder über den
+     * automatischen Sync noch über einen direkten Buchungsaufruf.
+     */
+    public function test_changing_an_open_share_to_zero_leaves_no_positive_beleg_and_never_books(): void
+    {
+        $asset = $this->createAsset(40);
+        $before = $this->planRow($asset);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertGreaterThan(0, (int) $before->nutzungseinlage_beleg_cents);
+        $numberBefore = (string) $before->nutzungseinlage_beleg_no;
+        $sequenceBefore = (int) EaNumberSequence::where('circle', 'ne')->where('year', $this->year)->value('current_value');
+
+        $this->update($asset, 0)->assertOk();
+
+        $plan = $this->planRow($asset);
+        $this->assertSame(0, (int) $plan->nutzungseinlage_beleg_cents);
+        $this->assertNull($plan->ea_entry_id);
+        $this->assertSame($numberBefore, (string) $plan->nutzungseinlage_beleg_no);
+        $this->assertSame(
+            $sequenceBefore,
+            (int) EaNumberSequence::where('circle', 'ne')->where('year', $this->year)->value('current_value'),
+        );
+
+        app(EaNutzungseinlageBookingService::class)->bookAsset($asset->refresh(), $this->year);
+
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(0, EaAuditLog::where('action', 'booked_depreciation')->count());
     }
 
     /**

@@ -1199,6 +1199,24 @@ parallele, unterschiedliche Anteilsänderungen keinen veralteten Ausgangswert
 verrechnen. Beträge bleiben ganze Cent, Meldungen deutsch.
 Der Button in der UI entfällt; die Read-Only-Belegansicht bleibt erreichbar.
 
+**#383 — genau 0 % erzeugt keinen Eigenbeleg.** Maßgeblich ist der effektive
+Betriebsanteil des Guts bzw. der Gruppe, exakt 0 — kein Schwellenwert und kein
+gerundeter Cent-Betrag. `EaNutzungseinlageBelegService::createForYear()` und
+`EaNutzungseinlageBookingService::syncAfterShareChange()` liefern dann „nichts
+zu tun": keine Nummer aus Kreis `ne`, kein
+`nutzungseinlage_beleg_created_at`, keine `EaEntry`, kein `NEÄ` und kein Audit.
+Der Wechsel von >0 % auf 0 % lässt historische Buchungen und bereits
+ausgestellte Nummern unverändert; eine spätere Anhebung (etwa 0 % → 40 %)
+vergibt beim ersten Bedarf eine Nummer und bucht regulär. Auch eine private
+Gruppe mit 0 % vergibt keine NE-Nummer; ihre Gruppenjahreszeile bleibt als
+Planzeile erhalten. Offene Zeilen werden bei einer Anteilsänderung neu
+geschrieben; eine Altnummer ohne `nutzungseinlage_beleg_created_at` wird dabei
+nicht zurückgespielt. Das Entfernen der verbliebenen 0-%-Altnummern ist eine
+gesonderte, bewusste Produktionsmaßnahme. Der UI-Speicherzustand wird aus
+`ea_entry_id`/`booked_at` der Jahreszeile abgeleitet; die zugehörige
+Affordanz ist in [05-ui.md](05-ui.md#status-beleg-und-anteil-speichern-383-385-owner-2026-12-10)
+beschrieben.
+
 `GET /ea/summary` ergänzt #372 ein gesondertes `nutzungseinlage_cents`: die
 Summe der 31.12.-Buchungen mit einer Belegnummer aus `ea_asset_years` oder
 `ea_asset_group_years` zuzüglich der vorzeichenbehafteten Deltas aller

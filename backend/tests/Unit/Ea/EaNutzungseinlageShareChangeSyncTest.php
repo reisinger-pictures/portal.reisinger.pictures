@@ -282,6 +282,88 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
     }
 
+    /**
+     * #383: genau 0 % ist rein privat. Der Sync ist ein vollständiger Noop —
+     * ohne Beleg, ohne Nummer, ohne Buchung, ohne NEÄ und ohne Audit-Schreibzugriff.
+     */
+    public function test_zero_share_is_a_complete_noop_without_beleg_entry_or_amendment(): void
+    {
+        $asset = $this->asset(0);
+        $this->plan($asset, 0);
+
+        $result = $this->service->syncAfterShareChange($asset, $this->year);
+
+        $this->assertSame('unchanged', $result['mode']);
+        $this->assertSame([], $result['beleg']);
+        $this->assertNull($result['amendment_no']);
+        $this->assertSame(0, $result['entry_delta_cents']);
+        $this->assertIsInt($result['entry_delta_cents']);
+
+        $fresh = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->firstOrFail();
+        $this->assertNull($fresh->nutzungseinlage_beleg_no);
+        $this->assertNull($fresh->nutzungseinlage_beleg_created_at);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(0, EaAuditLog::count());
+        $this->assertSame(0, (int) EaNumberSequence::where('circle', 'ne')->count());
+        $this->assertSame(0, $this->sequenceCount(Brand::B2B->value));
+
+        // Ein erneuter Aufruf bleibt ebenfalls ohne jeden Schreibzugriff.
+        $again = $this->service->syncAfterShareChange($asset, $this->year);
+        $this->assertSame('unchanged', $again['mode']);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+    }
+
+    /**
+     * #383: der Wechsel von einem positiven Anteil auf genau 0 % darf keine
+     * neue Nummer und keinen Änderungsbeleg erzeugen. Die historische Buchung
+     * bleibt byte-identisch.
+     */
+    public function test_transition_to_zero_share_keeps_the_original_booking_and_creates_no_amendment(): void
+    {
+        $asset = $this->asset(30);
+        $plan = $this->plan($asset, 30);
+        $this->service->syncAfterShareChange($asset, $this->year);
+        $originalPlan = $plan->fresh()->toArray();
+        $originalEntry = EaEntry::forCurrentBrand()->firstOrFail()->toArray();
+        $this->closeDecember();
+
+        $asset->forceFill(['business_share' => 0])->save();
+        $result = $this->service->syncAfterShareChange($asset, $this->year);
+
+        $this->assertSame('unchanged', $result['mode']);
+        $this->assertSame([], $result['beleg']);
+        $this->assertNull($result['amendment_no']);
+        $this->assertSame(0, $result['entry_delta_cents']);
+        $this->assertSame($originalPlan, $plan->fresh()->toArray());
+        $this->assertSame($originalEntry, EaEntry::forCurrentBrand()->firstOrFail()->toArray());
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(0, EaEntry::forCurrentBrand()->whereNotNull('external_id')->count());
+        $this->assertSame(0, $this->sequenceCount(Brand::B2B->value));
+        $this->assertSame(1, (int) EaNumberSequence::where('brand', BrandRegistry::currentId())
+            ->where('circle', 'ne')->where('year', $this->year)->count());
+    }
+
+    /** #383: nach 0 % muss eine spätere Anhebung auf 40 % weiterhin buchen. */
+    public function test_a_zero_share_can_change_to_forty_percent_later(): void
+    {
+        $asset = $this->asset(0);
+        $plan = $this->plan($asset, 0);
+
+        $this->assertSame('unchanged', $this->service->syncAfterShareChange($asset, $this->year)['mode']);
+
+        $asset->forceFill(['business_share' => 40])->save();
+        $plan->forceFill(['usage_percent' => 40, 'private_use_percent' => 60])->save();
+
+        $result = $this->service->syncAfterShareChange($asset, $this->year);
+
+        $this->assertSame('created', $result['mode']);
+        $this->assertSame('NE-'.$this->year.'-001', $result['beleg']['nutzungseinlage_beleg_no']);
+        $this->assertSame(4000, (int) $result['beleg']['nutzungseinlage_beleg_cents']);
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(4000, (int) EaEntry::forCurrentBrand()->firstOrFail()->amount_cents);
+        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+    }
+
     public function test_amendment_numbers_are_isolated_per_brand_and_never_reused(): void
     {
         $rp = $this->asset(30, Brand::B2B->value);

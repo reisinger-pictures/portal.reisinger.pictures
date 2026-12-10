@@ -1259,6 +1259,7 @@ msgid "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. D
 msgstr "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Änderungen speichern"
 msgstr "Änderungen speichern"
@@ -1526,8 +1527,12 @@ msgid "Anteil folgt der Anlagegruppe"
 msgstr "Anteil folgt der Anlagegruppe"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
-msgstr "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
+msgid "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. „Änderungen speichern\" zeigt zuerst eine schreibgeschützte Vorschau; gespeichert wird erst nach Ihrer Bestätigung."
+msgstr "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. „Änderungen speichern\" zeigt zuerst eine schreibgeschützte Vorschau; gespeichert wird erst nach Ihrer Bestätigung."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
+#~ msgstr "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anteil jetzt"
@@ -3629,6 +3634,14 @@ msgstr "Buchhaltung"
 #: src/ui/components/Sidebar.tsx
 #~ msgid "Buchhaltung (EAR)"
 #~ msgstr "Buchhaltung (EAR)"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Buchung gespeichert"
+msgstr "Buchung gespeichert"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Buchung gespeichert · {nutzungseinlageBelegNo}"
+msgstr "Buchung gespeichert · {nutzungseinlageBelegNo}"
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Buchung löschen"
@@ -12358,6 +12371,10 @@ msgstr "Reihenfolge"
 msgid "Reihenfolge nicht umstellen: erst Konto und Passwort, dann Kamera. Wer zuerst die Kamera konfiguriert, hat noch kein gültiges Passwort und wundert sich über Error 41."
 msgstr "Reihenfolge nicht umstellen: erst Konto und Passwort, dann Kamera. Wer zuerst die Kamera konfiguriert, hat noch kein gültiges Passwort und wundert sich über Error 41."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "rein privat – keine Buchung"
+msgstr "rein privat – keine Buchung"
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Reise {label} wirklich löschen?"
 #~ msgstr "Reise {label} wirklich löschen?"
@@ -14510,8 +14527,8 @@ msgid "Vorschau {selectedReceiptFileName}"
 msgstr "Vorschau {selectedReceiptFileName}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Vorschau berechnen"
-msgstr "Vorschau berechnen"
+#~ msgid "Vorschau berechnen"
+#~ msgstr "Vorschau berechnen"
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 msgid "Vorschau der Angaben"

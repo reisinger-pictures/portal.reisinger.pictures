@@ -69,6 +69,13 @@ final class EaNutzungseinlageBookingService
                 ];
             }
 
+            // #383: genau 0 % ist rein privat. Auch eine Altzeile mit noch
+            // positiven Beleg-Cents (etwa nach einer 40 %→0 %-Änderung) wird
+            // dann nicht gebucht; es entsteht keine Buchung und kein Audit.
+            if ($asset->effectiveBusinessShare() === 0) {
+                return ['entry' => null, 'already_booked' => false];
+            }
+
             $cents = (int) $locked->nutzungseinlage_beleg_cents;
             if ($cents <= 0) {
                 return ['entry' => null, 'already_booked' => false];
@@ -134,7 +141,11 @@ final class EaNutzungseinlageBookingService
         if (! $asset->isNutzungseinlage()
             || $asset->ea_asset_group_id !== null
             || $asset->disposed_on !== null
-            || $asset->status === 'disposed') {
+            || $asset->status === 'disposed'
+            // #383: genau 0 % ist rein privat — kein Beleg, keine Buchung,
+            // kein Änderungsbeleg und kein Audit-Schreibzugriff. Bereits
+            // gebuchte Jahre bleiben unangetastet.
+            || $asset->effectiveBusinessShare() === 0) {
             return $noop;
         }
 
@@ -240,6 +251,16 @@ final class EaNutzungseinlageBookingService
                 ];
             }
 
+            // #383: eine private Gruppe mit genau 0 % ist rein privat; auch eine
+            // Altzeile mit positiven Cents wird nicht gebucht.
+            if ((int) $group->business_share === 0) {
+                return [
+                    'entry' => null,
+                    'already_booked' => false,
+                    'nutzungseinlage_beleg' => $this->serializeGroupBeleg($locked),
+                ];
+            }
+
             $cents = (int) $locked->nutzungseinlage_beleg_cents;
             if ($cents <= 0) {
                 return [
@@ -303,12 +324,15 @@ final class EaNutzungseinlageBookingService
             ->whereNull('ea_asset_group_id')
             ->get()
             ->filter(static fn (EaAsset $asset): bool => $asset->isNutzungseinlage()
+                // #383: genau 0 % ist rein privat und nie ein Buchungsziel.
+                && $asset->effectiveBusinessShare() > 0
                 && $asset->years()->where('year', $year)
                     ->whereNull('ea_entry_id')->where('status', '!=', 'booked')->exists())
             ->values()
             ->all();
 
         $groups = EaAssetGroup::forCurrentBrand()
+            ->where('business_share', '>', 0)
             ->where('business_share', '<=', 50)
             ->get()
             ->filter(static fn (EaAssetGroup $group): bool => $group->years()

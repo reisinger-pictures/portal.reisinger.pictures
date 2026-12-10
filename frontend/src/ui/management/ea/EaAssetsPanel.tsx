@@ -421,6 +421,17 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     const privateShareText = `${100 - asset.business_share} %`;
     const nutzungseinlageBelegNo = plan?.nutzungseinlage_beleg_no ?? '';
     const nutzungseinlageBelegDone = plan?.nutzungseinlage_beleg_no != null || plan?.nutzungseinlage_beleg_created_at != null;
+    // #383/#385: genau 0 % hat keinen Beleg. Der Speicherzustand kommt aus der
+    // Jahreszeile (data), nicht aus einer vergänglichen Meldung. Für ein
+    // Gruppenmitglied ist der effektive Anteil der Gruppenanteil; der eigene
+    // Anteil 0 % sagt dort nichts über den Beleg.
+    const zeroShare = asset.ea_asset_group_id == null && asset.business_share === 0;
+    const bookingSaved = plan?.ea_entry_id != null || plan?.booked_at != null;
+    const bookingStatus = bookingSaved
+        ? nutzungseinlageBelegNo !== ''
+            ? t`Buchung gespeichert · ${nutzungseinlageBelegNo}`
+            : t`Buchung gespeichert`
+        : zeroShare ? t`rein privat – keine Buchung` : '';
     const switched = asset.switched_to_linear_at != null;
     // #348: der Stichtag bleibt am Stamm, die Jahreszeile des Stichtags ist das
     // letzte Nutzungsjahr. Beides bleibt im Verzeichnis sichtbar.
@@ -470,10 +481,14 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                     )}
                 </span>
             ) : istNutzungseinlage ? (
-                nutzungseinlageBelegDone ? (
+                // #383: bei genau 0 % gibt es weder Badge noch Detailaktion.
+                zeroShare ? null : nutzungseinlageBelegDone ? (
                     // D-130: der Plan läuft bis zum Verbrauch der Belege der Nutzungseinlage.
                     // #373: keine feste Breite — die volle Nummer bleibt einzeilig lesbar.
-                    <button type="button" className="badge badge-success whitespace-nowrap"
+                    // #385: als Schaltfläche mit Fokus-/Hover-Hinweis erkennbar.
+                    <button type="button"
+                        className="btn btn-xs badge badge-success h-auto min-h-0 cursor-pointer gap-1 whitespace-nowrap normal-case hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
+                        aria-label={nutzungseinlageBelegBadgeLabel}
                         title={nutzungseinlageBelegTitle}
                         onClick={onShowNutzungseinlageBeleg}
                         data-testid="ea-asset-status-badge">
@@ -501,6 +516,11 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                         <Trans>Offen</Trans>
                     </span>
                 )
+            )}
+            {bookingStatus !== '' && (
+                <span className="block whitespace-nowrap text-xs opacity-70" data-testid="ea-asset-booking-status">
+                    {bookingStatus}
+                </span>
             )}
             {plan && !istNutzungseinlage && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
@@ -1202,9 +1222,9 @@ export default function EaAssetsPanel({
                     <div className="mt-3 flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3"
                          data-testid="ea-share-simulation-bar">
                         <span className="min-w-0 flex-1 basis-full text-sm opacity-70 sm:basis-auto">
-                            <Trans>Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung.</Trans>
+                            <Trans>Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. „Änderungen speichern" zeigt zuerst eine schreibgeschützte Vorschau; gespeichert wird erst nach Ihrer Bestätigung.</Trans>
                         </span>
-                        <span className="text-sm" data-testid="ea-share-changed-count">
+                        <span className="badge badge-primary" data-testid="ea-share-changed-count">
                             <Trans>{changedShareCount} geändert</Trans>
                         </span>
                         {changedShareCount > MAX_SHARE_CHANGES && (
@@ -1212,11 +1232,11 @@ export default function EaAssetsPanel({
                                 <Trans>Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen.</Trans>
                             </span>
                         )}
-                        <button type="button" className="btn btn-sm btn-outline"
+                        <button type="button" className="btn btn-sm btn-primary"
                             disabled={changedShareAssets.length === 0 || changedShareCount > MAX_SHARE_CHANGES
                                 || isSimulationBusy || isShareApplyBusy}
                             onClick={() => void simulateShares()} data-testid="ea-share-simulation-run">
-                            <Trans>Vorschau berechnen</Trans>
+                            <Trans>Änderungen speichern</Trans>
                         </button>
                     </div>
                 )}

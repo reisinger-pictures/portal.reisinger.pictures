@@ -303,4 +303,67 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             const persisted = assetsBody.assets.find((candidate) => candidate.id === asset.id);
             expect(persisted?.business_share).toBe(45);
         });
+
+    /**
+     * Owner 2026-12-10: der Speicherweg muss in BEIDEN Verzeichnissen sichtbar
+     * und wirksam sein. 40 % sind nur im Nutzungsverzeichnis zulässig (D-131);
+     * im Anlagenverzeichnis wird deshalb ein gültiger betrieblicher Anteil
+     * gespeichert und die 40-%-Eingabe bleibt ausdrücklich gesperrt.
+     */
+    test('speichert den Anteil in beiden Verzeichnissen über den sichtbaren Speicherbutton',
+        { tag: ['@regression', '@feature:ea-asset-share'] }, async ({ page }) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const privateName = `V385-NE-${suffix}`;
+            const businessName = `V385-BUS-${suffix}`;
+            const privateAsset = await createAsset(page, headers, privateName, 0);
+            expect(privateAsset.scope).toBe('nutzungseinlage');
+            const businessAsset = await createAsset(page, headers, businessName, 100);
+            expect(businessAsset.scope).toBe('business');
+            // Einmal SPA-navigieren; danach genügt der Tab-Wechsel innerhalb
+            // der Ansicht (die Sidebar führt in EA nicht zurück zu „EA Rechnung").
+            const main = await openAssets(page);
+
+            async function persistShare(tab: string, scope: string, id: number, name: string, next: string) {
+                await main.getByRole('tab', { name: tab, exact: true }).click();
+                const panel = main.locator(`[data-testid="ea-assets-panel"][data-scope="${scope}"]`);
+                const row = visibleAsset(panel, name);
+                await expect(row).toBeVisible({ timeout: 20_000 });
+
+                await row.getByTestId('ea-asset-share-input').fill(next);
+                await expect(panel.getByTestId('ea-share-changed-count')).toContainText('1 geändert');
+                // Die Speicheraktion steht jetzt an der Anteilsleiste, nicht erst
+                // nach der langen Liste, und bleibt vor der Bestätigung read-only.
+                await expect(panel.getByRole('button', { name: 'Änderungen speichern' })).toBeEnabled();
+                await panel.getByTestId('ea-share-simulation-run').click();
+                await expect(panel.getByTestId('ea-share-simulation-preview')).toBeVisible();
+                await panel.getByTestId('ea-share-simulation-apply').click();
+                const confirmDialog = page.getByRole('dialog').filter({ hasText: 'Betriebsanteil für 1 Anlage übernehmen?' });
+                await expect(confirmDialog).toBeVisible();
+                const update = page.waitForResponse((response) =>
+                    response.request().method() === 'PUT'
+                    && response.url().endsWith(`/api/management/ea/assets/${id}`));
+                await confirmDialog.getByRole('button', { name: 'Anteil übernehmen' }).click();
+                const updateResponse = await update;
+                expect(updateResponse.status(), await updateResponse.text()).toBe(200);
+                await expect(row.getByTestId('ea-asset-share-input')).toHaveValue(next);
+            }
+
+            await persistShare('Nutzungseinlagen', 'nutzungseinlage', privateAsset.id, privateName, '40');
+            await persistShare('Anlagenverzeichnis', 'business', businessAsset.id, businessName, '55');
+
+            const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
+            expect(assetsResponse.ok()).toBe(true);
+            const assetsBody = await assetsResponse.json() as {
+                assets: Array<{ id: number; business_share: number; scope: string }>;
+            };
+            expect(assetsBody.assets.find((candidate) => candidate.id === privateAsset.id)?.business_share).toBe(40);
+            expect(assetsBody.assets.find((candidate) => candidate.id === businessAsset.id)?.business_share).toBe(55);
+
+            // D-131/#289: 40 % gehören nicht ins Anlagenverzeichnis; die UI
+            // darf diesen Wert dort nicht zur Speicherung anbieten.
+            const businessRow = visibleAsset(main.locator('[data-testid="ea-assets-panel"][data-scope="business"]'), businessName);
+            await businessRow.getByTestId('ea-asset-share-input').fill('40');
+            await expect(main.getByRole('button', { name: 'Änderungen speichern' })).toBeDisabled();
+        });
 });

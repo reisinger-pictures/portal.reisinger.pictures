@@ -31,6 +31,10 @@ use App\Support\BrandRegistry;
  * Jahr, `NE-<Jahr>-<NNN>`, D-131). Bestehende Nummern — auch die alten
  * `EB-…`-Formen — werden byte-identisch übernommen, ohne einen neuen
  * Zählerstand zu verbrauchen.
+ *
+ * #383: bei genau 0 % effektivem Betriebsanteil entsteht kein Beleg und es
+ * wird keine Nummer aus dem Kreis `ne` verbraucht. Vorhandene Altzeilen
+ * bleiben unangetastet; ihre Bereinigung ist eine bewusste Produktionsaktion.
  */
 final class EaNutzungseinlageBelegService
 {
@@ -44,6 +48,15 @@ final class EaNutzungseinlageBelegService
     public function createForYear(EaAsset $asset, EaAssetYear $year): array
     {
         if ($year->nutzungseinlage_beleg_created_at !== null) {
+            return ['nutzungseinlage_beleg' => $this->serialize($year), 'already_created' => true];
+        }
+
+        // #383: genau 0 % betrieblich ist rein privat. Dort gibt es keinen
+        // Eigenbeleg, keine Belegnummer und keinen Erstellungszeitpunkt — der
+        // Aufrufer behandelt den Rückgabewert wie „nichts zu tun". Der Anteil
+        // aus dem Stamm (bei Gruppen der Gruppenanteil) ist maßgeblich, nicht
+        // eine Schwelle und nicht der gerundete Cent-Betrag der Jahreszeile.
+        if ($asset->effectiveBusinessShare() === 0) {
             return ['nutzungseinlage_beleg' => $this->serialize($year), 'already_created' => true];
         }
 

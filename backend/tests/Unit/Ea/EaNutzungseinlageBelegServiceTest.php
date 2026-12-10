@@ -7,7 +7,11 @@ namespace Tests\Unit\Ea;
 use App\Ea\Support\Share;
 use App\Enums\Brand;
 use App\Models\EaAsset;
+use App\Models\EaAssetGroup;
+use App\Models\EaAssetGroupYear;
 use App\Models\EaAssetYear;
+use App\Models\EaNumberSequence;
+use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaNutzungseinlageBelegService;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,7 +36,11 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
         $this->service = new EaNutzungseinlageBelegService;
     }
 
-    public function test_full_private_use_creates_a_zero_nutzungseinlage_beleg(): void
+    /**
+     * #383: genau 0 % betrieblich erzeugt keinen Eigenbeleg, keine Nummer und
+     * keinen Erstellungszeitpunkt. Der Aufrufer sieht „nichts zu tun".
+     */
+    public function test_zero_business_share_creates_no_beleg_and_consumes_no_number(): void
     {
         $asset = $this->asset();
         $year = $this->year($asset, [
@@ -43,16 +51,64 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
 
         $result = $this->service->createForYear($asset, $year);
 
+        $this->assertTrue($result['already_created']);
+        $fresh = $year->fresh();
+        $this->assertNull($fresh->nutzungseinlage_beleg_no);
+        $this->assertNull($fresh->nutzungseinlage_beleg_created_at);
+        $this->assertNull($result['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
+        $this->assertNull($result['nutzungseinlage_beleg']['nutzungseinlage_beleg_created_at']);
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ne', 'year' => 2026,
+        ]);
+    }
+
+    /** #383: 5 % liegen über der 0-%-Grenze und erzeugen weiterhin einen Beleg. */
+    public function test_five_percent_still_creates_a_numbered_beleg(): void
+    {
+        $asset = $this->asset(['business_share' => 5]);
+        $year = $this->year($asset, [
+            'private_use_percent' => 95,
+            'depreciation_cents' => 10000,
+        ]);
+
+        $result = $this->service->createForYear($asset, $year);
+
         $this->assertFalse($result['already_created']);
         $fresh = $year->fresh();
-        $this->assertSame(0, $fresh->usage_percent);
-        $this->assertSame(0, $fresh->theoretical_depreciation_cents);
-        $this->assertSame(0, $fresh->nutzungseinlage_beleg_cents);
-        $this->assertSame(0, $result['nutzungseinlage_beleg']['usage_percent']);
-        $this->assertSame(0, $result['nutzungseinlage_beleg']['theoretical_depreciation_cents']);
-        $this->assertSame(0, $result['nutzungseinlage_beleg']['nutzungseinlage_beleg_cents']);
+        $this->assertSame(5, (int) $fresh->usage_percent);
+        $this->assertSame(500, (int) $fresh->nutzungseinlage_beleg_cents);
         $this->assertSame('NE-2026-001', $fresh->nutzungseinlage_beleg_no);
+        $this->assertNotNull($fresh->nutzungseinlage_beleg_created_at);
         $this->assertSame('NE-2026-001', $result['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
+        $this->assertSame(1, EaNumberSequence::where('brand', BrandRegistry::currentId())
+            ->where('circle', 'ne')->where('year', 2026)->count());
+    }
+
+    /**
+     * #383: eine rein private Gruppe erhält ebenfalls keine NE-Nummer und
+     * keinen Erstellungszeitpunkt; die Gruppenjahreszeile selbst bleibt als
+     * Planzeile erhalten.
+     */
+    public function test_a_private_group_with_zero_share_creates_no_beleg_number(): void
+    {
+        $group = EaAssetGroup::create([
+            'brand' => BrandRegistry::currentId(),
+            'name' => 'Rein private Gruppe',
+            'business_share' => 0,
+        ]);
+        $this->asset(['ea_asset_group_id' => $group->id]);
+
+        app(EaAssetGroupService::class)->sync($group);
+
+        $years = EaAssetGroupYear::forCurrentBrand()->where('ea_asset_group_id', $group->id)->get();
+        $this->assertNotEmpty($years);
+        foreach ($years as $row) {
+            $this->assertNull($row->nutzungseinlage_beleg_no);
+            $this->assertNull($row->nutzungseinlage_beleg_created_at);
+        }
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ne', 'year' => 2026,
+        ]);
     }
 
     public function test_serialize_returns_null_for_unset_amount_fields(): void
@@ -69,7 +125,7 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
 
     public function test_normal_case_applies_the_business_share_to_the_depreciation(): void
     {
-        $asset = $this->asset();
+        $asset = $this->asset(['business_share' => 70]);
         $year = $this->year($asset, [
             'private_use_percent' => 30,
             'depreciation_cents' => 10000,
@@ -93,7 +149,7 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
      */
     public function test_an_existing_nutzungseinlage_beleg_number_is_kept_without_consuming_a_number(): void
     {
-        $asset = $this->asset();
+        $asset = $this->asset(['business_share' => 100]);
         $year = $this->year($asset, ['nutzungseinlage_beleg_no' => 'EB-3-2026']);
 
         $result = $this->service->createForYear($asset, $year);
@@ -113,7 +169,7 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
      */
     public function test_a_finished_nutzungseinlage_beleg_is_not_rewritten(): void
     {
-        $asset = $this->asset();
+        $asset = $this->asset(['business_share' => 100]);
         $year = $this->year($asset, [
             'nutzungseinlage_beleg_no' => 'EB-2026-05-17',
             'nutzungseinlage_beleg_created_at' => now()->subDay(),
@@ -125,6 +181,28 @@ final class EaNutzungseinlageBelegServiceTest extends TestCase
         $this->assertTrue($result['already_created']);
         $this->assertSame('EB-2026-05-17', $result['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
         $this->assertSame($createdAt, $year->fresh()->nutzungseinlage_beleg_created_at?->toIso8601String());
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ne', 'year' => 2026,
+        ]);
+    }
+
+    /**
+     * #383: eine Altzeile mit Nummer, aber ohne Erstellungszeitpunkt bleibt bei
+     * 0 % byte-identisch — auch sie bekommt keinen neuen Zähler und kein Datum.
+     */
+    public function test_zero_business_share_keeps_an_legacy_number_untouched(): void
+    {
+        $asset = $this->asset();
+        $year = $this->year($asset, [
+            'private_use_percent' => 100,
+            'nutzungseinlage_beleg_no' => 'EB-2026-ALT',
+        ]);
+
+        $result = $this->service->createForYear($asset, $year);
+
+        $this->assertTrue($result['already_created']);
+        $this->assertSame('EB-2026-ALT', $year->fresh()->nutzungseinlage_beleg_no);
+        $this->assertNull($year->fresh()->nutzungseinlage_beleg_created_at);
         $this->assertDatabaseMissing('ea_number_sequences', [
             'brand' => BrandRegistry::currentId(), 'circle' => 'ne', 'year' => 2026,
         ]);

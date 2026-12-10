@@ -2258,4 +2258,174 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByTestId('ea-asset-dispose-undo')).not.toBeInTheDocument();
         expect(desktopTable().getByTestId('ea-dispose-locked-hint')).toHaveTextContent(/nur Korrekturbeleg/);
     });
+
+    it('zeigt den gespeicherten Buchungsstatus dauerhaft in Tabelle und Karte (#385)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Gebuchte NE',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 30,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                ea_entry_id: 42,
+                booked_at: '2026-12-31T12:00:00+01:00',
+                status: 'booked',
+                nutzungseinlage_beleg_no: 'NE-2026-001',
+                nutzungseinlage_beleg_created_at: '2026-12-31T10:00:00+01:00',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = desktopTable().getByText('Gebuchte NE').closest('tr') as HTMLElement;
+        const card = assetCards().getByRole('article');
+        for (const area of [row, card]) {
+            expect(within(area).getByTestId('ea-asset-booking-status'))
+                .toHaveTextContent('Buchung gespeichert · NE-2026-001');
+        }
+        // Der Beleg bleibt eine echte Schaltfläche mit zugänglichem Namen.
+        const badge = within(row).getByRole('button', {name: 'Beleg der Nutzungseinlage NE-2026-001'});
+        expect(badge).toHaveClass('btn', 'cursor-pointer', 'whitespace-nowrap', 'focus-visible:outline');
+    });
+
+    it('zeigt bei 0 % keinen Beleg und keine Detailaktion, aber den Privat-Status (#383, #385)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Rein privat',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 0,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                usage_percent: 0,
+                // Altzeile mit Nummer: #383 verbietet die Anzeige bei 0 %.
+                nutzungseinlage_beleg_no: 'NE-2026-ALT',
+                nutzungseinlage_beleg_cents: 0,
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = desktopTable().getByText('Rein privat').closest('tr') as HTMLElement;
+        const card = assetCards().getByRole('article');
+        for (const area of [row, card]) {
+            expect(within(area).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
+            expect(within(area).queryByRole('button', {name: /Beleg der Nutzungseinlage/})).not.toBeInTheDocument();
+            expect(within(area).getByTestId('ea-asset-booking-status'))
+                .toHaveTextContent('rein privat – keine Buchung');
+        }
+    });
+
+    it('bewertet ein Gruppenmitglied nicht über den eigenen 0-%-Anteil (#383 Review)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Gruppenmitglied',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            ea_asset_group_id: 7,
+            business_share: 0,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                usage_percent: 30,
+                ea_entry_id: 43,
+                booked_at: '2026-12-31T12:00:00+01:00',
+                status: 'booked',
+                nutzungseinlage_beleg_no: 'NE-2026-002',
+                nutzungseinlage_beleg_created_at: '2026-12-31T10:00:00+01:00',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = desktopTable().getByText('Gruppenmitglied').closest('tr') as HTMLElement;
+        // Der Gruppenanteil ist maßgeblich: Beleg und Buchung bleiben sichtbar.
+        expect(within(row).getByTestId('ea-asset-status-badge')).toHaveTextContent('NE-2026-002');
+        expect(within(row).queryByText('rein privat – keine Buchung')).not.toBeInTheDocument();
+    });
+
+    /** Vorschau → Bestätigung → refetch; deterministic through a stateful SWR mock. */
+    async function expectSharePersisted(scope: 'business' | 'nutzungseinlage', before: number, after: number) {
+        const user = userEvent.setup();
+        let currentShare = before;
+        const currentAsset = (): EaAsset => asset({
+            id: 1,
+            name: 'Anteil-Gut',
+            scope,
+            is_nutzungseinlage: scope === 'nutzungseinlage',
+            business_share: currentShare,
+            years: [plan({scope, private_use_percent: 100 - currentShare})],
+        });
+        const mutate = vi.fn().mockImplementation(() => {
+            currentShare = after;
+        });
+        vi.mocked(useEaAssets).mockImplementation(() => ({
+            data: {assets: [currentAsset()]},
+            error: undefined,
+            isLoading: false,
+            mutate,
+        } as unknown as ReturnType<typeof useEaAssets>));
+        vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
+            assets: {gwg_limit_cents: 100000},
+        }));
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: currentAsset()});
+        confirmMock.mockResolvedValue(true);
+
+        const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope={scope}/>);
+        const row = desktopTable().getByText('Anteil-Gut').closest('tr') as HTMLElement;
+        const input = within(row).getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, String(after));
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
+        const save = screen.getByRole('button', {name: 'Änderungen speichern'});
+        expect(save).toBeEnabled();
+        expect(save).toHaveClass('btn-primary');
+
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: after}]);
+        expect(updateEaAsset).not.toHaveBeenCalled();
+        await screen.findByTestId('ea-share-simulation-preview');
+        await user.click(screen.getByTestId('ea-share-simulation-apply'));
+
+        await waitFor(() => expect(updateEaAsset)
+            .toHaveBeenCalledWith(1, expect.objectContaining({business_share: after})));
+        await waitFor(() => expect(mutate).toHaveBeenCalled());
+        rerender(<EaAssetsPanel year={2026} scope={scope}/>);
+        await waitFor(() => expect(within(desktopTable().getByText('Anteil-Gut').closest('tr') as HTMLElement)
+            .getByTestId('ea-asset-share-input')).toHaveValue(after));
+    }
+
+    it('speichert 40 % im Nutzungsverzeichnis nach Vorschau und Bestätigung (#385, Owner 2026-12-10)', async () => {
+        await expectSharePersisted('nutzungseinlage', 0, 40);
+    });
+
+    it('speichert eine Anteilsänderung im Anlagenverzeichnis nach Vorschau und Bestätigung (#385, Owner 2026-12-10)', async () => {
+        await expectSharePersisted('business', 60, 70);
+    });
+
+    it('blockt 40 % im Anlagenverzeichnis nach D-131/#289 ohne Speichermöglichkeit (#385, Owner 2026-12-10)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({
+            id: 1,
+            name: 'Betriebs-Gut',
+            scope: 'business',
+            business_share: 60,
+            years: [plan({private_use_percent: 40})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Betriebs-Gut').closest('tr') as HTMLElement;
+        const input = within(row).getByTestId('ea-asset-share-input');
+        expect(input).toHaveAttribute('min', '50');
+        await user.clear(input);
+        await user.type(input, '40');
+
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
+        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
 });

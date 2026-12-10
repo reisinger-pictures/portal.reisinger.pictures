@@ -426,21 +426,29 @@ final class EaAssetGroupService
             // des Anteils neu berechnet; Belegnummer und Erstellungszeitpunkt
             // bleiben stabil. Der Buchwert läuft auf 0 statt auf 1 ct.
             $cumulative += $nutzungseinlageBeleg;
+            // #383: bei genau 0 % gibt es auch für eine private Gruppe keinen
+            // Beleg der Nutzungseinlage — weder Nummer noch Erstellungszeitpunkt.
+            // Bestandsnummern (u. a. `EBG-<groupId>-<Jahr>`) bleiben byte-identisch;
+            // ihre Bereinigung ist eine bewusste Produktionsaktion.
+            $belegNo = $row->nutzungseinlage_beleg_no;
+            $belegCreatedAt = $row->nutzungseinlage_beleg_created_at;
+            if ($businessPercent > 0) {
+                if ($belegNo === null || $belegNo === '') {
+                    $belegNo = sprintf('NE-%d-%s', $year, EaNumberSequenceService::format(
+                        $this->sequences->next(BrandRegistry::normalizeId($group->brand) ?? BrandRegistry::currentId(), 'ne', $year),
+                    ));
+                }
+                $belegCreatedAt ??= now();
+            }
+
             $row->forceFill([
                 'depreciation_cents' => $theoretical,
                 'book_value_cents' => max($depreciableCost - $cumulative, 0),
-                // Bestandsnummern (u. a. `EBG-<groupId>-<Jahr>`) bleiben byte-identisch.
-                // Nur neue Zeilen erhalten eine Nummer aus dem Kreis `ne`.
-                'nutzungseinlage_beleg_no' => $row->nutzungseinlage_beleg_no !== null
-                    && $row->nutzungseinlage_beleg_no !== ''
-                        ? $row->nutzungseinlage_beleg_no
-                        : sprintf('NE-%d-%s', $year, EaNumberSequenceService::format(
-                            $this->sequences->next(BrandRegistry::normalizeId($group->brand) ?? BrandRegistry::currentId(), 'ne', $year),
-                        )),
+                'nutzungseinlage_beleg_no' => $belegNo,
                 'theoretical_depreciation_cents' => $theoretical,
                 'usage_percent' => $businessPercent,
                 'nutzungseinlage_beleg_cents' => $nutzungseinlageBeleg,
-                'nutzungseinlage_beleg_created_at' => $row->nutzungseinlage_beleg_created_at ?? now(),
+                'nutzungseinlage_beleg_created_at' => $belegCreatedAt,
             ])->save();
 
             $keptIds[] = $row->id;

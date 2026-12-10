@@ -322,7 +322,13 @@ class EaAssetController extends Controller
                         (int) $row->year => [
                             'no' => $row->nutzungseinlage_beleg_no,
                             'created_at' => $row->nutzungseinlage_beleg_created_at,
-                            'cents' => $shareChangeSynced ? (int) $row->nutzungseinlage_beleg_cents : null,
+                            // #383: bei genau 0 % ist die neue Zeile rein privat. Der
+                            // alte Belegbetrag darf hier nicht zurückkommen, sonst
+                            // stünde ein positiver Beleg ohne Buchungsgrund in der
+                            // Zeile; der frische 0-Cent-Plan bleibt maßgeblich.
+                            'cents' => $shareChangeSynced && $effectiveShare > 0
+                                ? (int) $row->nutzungseinlage_beleg_cents
+                                : null,
                         ],
                     ])
                     ->all();
