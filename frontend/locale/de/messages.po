@@ -1059,6 +1059,7 @@ msgstr "AfA-Satz pro Jahr"
 #: src/ui/ModelRegistrationView.tsx
 #: src/ui/Privacy.tsx
 #: src/ui/PublicNotFound.tsx
+#: src/ui/SearchView.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "AGB & Lizenzbedingungen"
 msgstr "AGB & Lizenzbedingungen"
@@ -1768,6 +1769,7 @@ msgstr "Anlegen"
 msgid "Anleitung öffnen"
 msgstr "Anleitung öffnen"
 
+#: src/ui/components/GlobalSearchHeader.tsx
 #: src/ui/components/SidebarLoginForm.tsx
 msgid "Anmelden"
 msgstr "Anmelden"
@@ -4882,6 +4884,7 @@ msgstr "Datenschutz"
 #: src/ui/ModelRegistrationView.tsx
 #: src/ui/Privacy.tsx
 #: src/ui/PublicNotFound.tsx
+#: src/ui/SearchView.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Datenschutzerklärung"
 msgstr "Datenschutzerklärung"
@@ -9974,6 +9977,7 @@ msgstr "Importiert"
 #: src/ui/ModelRegistrationView.tsx
 #: src/ui/Privacy.tsx
 #: src/ui/PublicNotFound.tsx
+#: src/ui/SearchView.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Impressum"
 msgstr "Impressum"
@@ -17236,6 +17240,7 @@ msgstr "Wareneingang speichern"
 msgid "Wareneingang wird geladen …"
 msgstr "Wareneingang wird geladen …"
 
+#: src/ui/CartLoginPrompt.tsx
 #: src/ui/components/Sidebar.tsx
 msgid "Warenkorb"
 msgstr "Warenkorb"
@@ -17332,6 +17337,7 @@ msgstr "Weitere Person hinzufügen"
 
 #: src/ui/LicenseTerms.tsx
 #: src/ui/Privacy.tsx
+#: src/ui/SearchView.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Weitere rechtliche Informationen:"
 msgstr "Weitere rechtliche Informationen:"
@@ -17435,6 +17441,7 @@ msgstr "Widerrufs-, AGB- und Datenschutzinformationen finden Sie auf den folgend
 #: src/ui/ModelRegistrationView.tsx
 #: src/ui/Privacy.tsx
 #: src/ui/PublicNotFound.tsx
+#: src/ui/SearchView.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Widerrufsbelehrung"
 msgstr "Widerrufsbelehrung"
@@ -18052,6 +18059,7 @@ msgstr "Zur Anmeldung"
 msgid "Zur fachlichen Aktion"
 msgstr "Zur fachlichen Aktion"
 
+#: src/ui/CartLoginPrompt.tsx
 #: src/ui/components/ErrorBoundary.tsx
 #: src/ui/components/PublicPageLayout.tsx
 #: src/ui/ContractJoinView.tsx
