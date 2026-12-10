@@ -18,6 +18,15 @@ describe('form-control select width (#314)', () => {
         expect(utilities![1]).toMatch(/:where\(\.form-control > select\.select\) \{\s*@apply w-full;\s*\}/);
     });
 
+    // RT-09: browser printing must drop the app shell (sidebar/header/nav)
+    // and un-clip the main landmark, so legal pages print as documents.
+    it('hides the app shell and un-clips main for print (RT-09)', () => {
+        const printBlock = /@media print \{([\s\S]*?)\n\}/.exec(indexCss);
+        expect(printBlock, 'index.css must have a print block').not.toBeNull();
+        expect(printBlock![1]).toMatch(/aside,\s*header,\s*nav\s*\{[^}]*display:\s*none/);
+        expect(printBlock![1]).toMatch(/main\s*\{[^}]*overflow:\s*visible/);
+    });
+
     it('does not make every .select full width', () => {
         // An unscoped rule would take the narrow selects with it, so the
         // width default must stay limited to the `.form-control` cell.

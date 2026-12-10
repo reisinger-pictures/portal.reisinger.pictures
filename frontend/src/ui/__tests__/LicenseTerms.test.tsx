@@ -23,6 +23,37 @@ describe('LicenseTerms', () => {
         ).toBeInTheDocument();
     });
 
+    // RT-05/RT-06/RT-08: Stand date, own title, back link, readable width.
+    it('shows Stand date, page title and back link at readable width (RT-05/06/08)', () => {
+        const { container } = renderWithProviders(
+            <MemoryRouter>
+                <LicenseTerms />
+            </MemoryRouter>,
+        );
+
+        expect(document.title).toContain('AGB & Lizenzbedingungen');
+        expect(screen.getByText('Stand: 10.12.2026')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute('href', '/');
+        expect(screen.getByRole('button', { name: /Seite drucken/ })).toHaveClass('min-h-11');
+        expect(container.querySelector('div.max-w-3xl')).toHaveClass('p-4', 'sm:p-8', 'max-w-3xl');
+        expect(container.querySelector('.prose')).not.toHaveClass('max-w-none');
+        // RT-07: the bottom legal links are 44 px tap targets.
+        expect(screen.getByRole('link', { name: 'Datenschutzerklärung' })).toHaveClass('min-h-11');
+    });
+
+    // RT-14: the AGB quotes the checkout checkbox exactly as rendered in the
+    // cart (ClientCartView), including the expiry sentence.
+    it('quotes the checkout consent checkbox verbatim (RT-14)', () => {
+        renderWithProviders(
+            <MemoryRouter>
+                <LicenseTerms />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByText(/Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt \(sofortiger Download\)\. Mir ist bekannt, dass mein Rücktritts- bzw\. Widerrufsrecht damit vorzeitig erlischt\./))
+            .toBeInTheDocument();
+    });
+
     it('explains the early expiry of the right of withdrawal for digital content', () => {
         renderWithProviders(
             <MemoryRouter>

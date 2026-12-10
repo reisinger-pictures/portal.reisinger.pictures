@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { renderWithProviders } from '../../test-setup';
 
 vi.mock('../../logic/useSearch', () => ({ useSearch: vi.fn() }));
+vi.mock('../../logic/useAuth', () => ({ useAuth: vi.fn() }));
 vi.mock('../components/PageLayout', () => ({
     default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
@@ -12,6 +13,7 @@ vi.mock('../components/ResponsiveImage', () => ({ default: () => <img alt="" /> 
 vi.mock('../components/ErrorMessage', () => ({ default: () => null }));
 
 import { useSearch } from '../../logic/useSearch';
+import { useAuth } from '../../logic/useAuth';
 import SearchView from '../SearchView';
 
 function renderSearch() {
@@ -27,6 +29,8 @@ function renderSearch() {
 
 describe('SearchView gallery results (FS-01)', () => {
     beforeEach(() => {
+        // Default: guest — public results only.
+        vi.mocked(useAuth).mockReturnValue({ user: undefined } as never);
         vi.mocked(useSearch).mockReturnValue({
             results: {
                 galleries: [{ id: 'g1', name: 'Sommerfest', full_path: 'brand/sommerfest' }],
@@ -47,6 +51,42 @@ describe('SearchView gallery results (FS-01)', () => {
         // Keyboard users can reach and activate the result (Enter).
         link.focus();
         expect(link).toHaveFocus();
+    });
+
+    // RT-12: an empty guest result explains the sign-in instead of looking
+    // broken, and photo results are focusable links with a visible ring.
+    it('explains the sign-in when a guest finds nothing (RT-12)', () => {
+        vi.mocked(useSearch).mockReturnValue({
+            results: { galleries: [], photos: [] },
+            isLoading: false,
+            isError: false,
+        } as never);
+
+        renderSearch();
+
+        expect(screen.getByText(/Private Galerien werden erst nach der Anmeldung angezeigt/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Zur Anmeldung' })).toHaveAttribute('href', '/');
+    });
+
+    it('renders photo hits as keyboard-operable links with a focus ring (RT-12)', () => {
+        vi.mocked(useSearch).mockReturnValue({
+            results: {
+                galleries: [],
+                photos: [{ id: 'p1', thumb_url: 'x.jpg', srcset: '', title: 'Sommerfest Bild' }],
+            },
+            isLoading: false,
+            isError: false,
+        } as never);
+
+        const { container } = renderSearch();
+
+        const link = container.querySelector('a[href="/photos/p1"]');
+        expect(link).not.toBeNull();
+        expect(link).toHaveClass('focus-visible:ring-2');
+        (link as HTMLElement).focus();
+        expect(link).toHaveFocus();
+        // No guest CTA while results exist.
+        expect(screen.queryByText(/Private Galerien werden erst/)).not.toBeInTheDocument();
     });
 
     it('opens the gallery when the result is activated by keyboard', async () => {

@@ -47,7 +47,9 @@ describe('ResetPassword', () => {
         // The no-token entry point must not dead-end: it explains the
         // mailed-link requirement and offers both a tappable way back to the
         // login and the forgot-password page that mails a new link.
-        expect(screen.getByText(/persönlichen Link aus deiner E-Mail/)).toBeVisible();
+        // RT-14: consistent Sie address instead of the mixed du form.
+        expect(screen.getByText(/persönlichen Link aus Ihrer E-Mail/)).toBeVisible();
+        expect(screen.queryByText(/deiner E-Mail/)).not.toBeInTheDocument();
         const backToLogin = screen.getByRole('link', { name: 'Zum Login' });
         expect(backToLogin).toHaveAttribute('href', '/');
         expect(backToLogin).toHaveClass('min-h-11');
@@ -58,9 +60,37 @@ describe('ResetPassword', () => {
 
     it('renders password reset form with email address', () => {
         renderResetPassword();
-        expect(screen.getByText('Konto einrichten')).toBeInTheDocument();
+        // RT-10: the heading names the actual action — a pure reset, not a
+        // generic "Konto einrichten".
+        expect(screen.getByRole('heading', { level: 1, name: 'Passwort zurücksetzen' })).toBeInTheDocument();
+        expect(document.title).toContain('Passwort zurücksetzen');
         expect(screen.getByText('user@example.com')).toBeInTheDocument();
         expect(screen.getByText('Passwort speichern & Anmelden')).toBeInTheDocument();
+    });
+
+    // RT-10/RT-14: the form lives in a <main> landmark, labels are
+    // programmatically associated (getByLabelText only resolves then), and
+    // field errors are announced and wired via aria-describedby.
+    it('associates labels and announces field errors accessibly in Sie form (RT-10)', async () => {
+        const user = userEvent.setup();
+        renderResetPassword();
+
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        const passwordInput = screen.getByLabelText('Neues Passwort');
+        const confirmInput = screen.getByLabelText('Passwort bestätigen');
+        expect(passwordInput).toHaveAttribute('id', 'reset-password');
+        expect(confirmInput).toHaveAttribute('id', 'reset-password-confirm');
+        expect(screen.getByText(/Setzen Sie ein neues Passwort für das Konto/)).toBeInTheDocument();
+
+        await user.type(passwordInput, 'short');
+        await user.type(confirmInput, 'short');
+        await user.click(screen.getByText('Passwort speichern & Anmelden'));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Das Passwort muss mindestens 8 Zeichen lang sein.');
+        expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+        expect(passwordInput).toHaveAttribute('aria-describedby', alert.id);
+        expect(alert.id).toBe('reset-password-error');
     });
 
     it('shows validation error for short password', async () => {

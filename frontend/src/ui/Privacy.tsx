@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
@@ -5,12 +7,25 @@ import { useBrand } from '../logic/useBrand';
 
 export default function Privacy() {
     const { impressumUrl } = useBrand();
+
+    // RT-05: each legal page carries its own document title.
+    useEffect(() => {
+        const previousTitle = document.title;
+        document.title = `${t`Datenschutzerklärung`} – Reisinger Foto Portal`;
+        return () => { document.title = previousTitle; };
+    }, []);
+
     return (
         <PageLayout>
-            <div className="container mx-auto p-8 max-w-4xl">
-                <h1 className="text-4xl font-bold mb-8"><Trans>Datenschutzerklärung</Trans></h1>
+            <div className="container mx-auto p-4 sm:p-8 max-w-3xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4 print:hidden">
+                    <Link to="/" className="link link-primary inline-flex min-h-11 items-center gap-1 px-2 -ml-2"><span aria-hidden="true">←</span> <Trans>Zur Startseite</Trans></Link>
+                    <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => window.print()}><Trans>Seite drucken / als PDF speichern</Trans></button>
+                </div>
+                <h1 className="text-4xl font-bold mb-2"><Trans>Datenschutzerklärung</Trans></h1>
+                <p className="text-sm opacity-70 mb-8"><Trans>Stand: 10.12.2026</Trans></p>
 
-                <div className="prose prose-base max-w-none">
+                <div className="prose prose-base">
                     <p className="lead">
                         <Trans>Der Schutz Ihrer Daten ist uns wichtig. Nachfolgend informieren wir Sie über die Verarbeitung personenbezogener Daten bei der Nutzung dieses Foto-Portals.</Trans>
                     </p>
@@ -56,7 +71,7 @@ export default function Privacy() {
                         <Trans>Bestellungen aus der Zeit vor der Umstellung auf Mollie wurden über den damaligen Zahlungsdienstleister abgewickelt; an ihn werden für neue Bestellungen keine Daten mehr übermittelt.</Trans>
                     </p>
                     <p>
-                        <Trans>Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden.</Trans>
+                        <Trans>Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext (den einheitlich aufbereiteten Angaben Ihres Checkout-Vorgangs) berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden.</Trans>
                     </p>
                     <p>
                         <Trans>Für eine sofortige Online-Zahlung prüft das Portal zusätzlich serverseitig das Erstellungsdatum Ihres Portalkontos sowie die Anzahl Ihrer Checkout-Versuche und der Versuche Ihrer IP-Adresse. Dafür werden Ihre Konto-ID, Ihr Kontoerstellungsdatum und der oben beschriebene IP-Risikoschlüssel verwendet; die Prüfung entscheidet, ob ein Zahlungsvorgang begonnen wird. Für Bestellungen per Rechnung, Lieferschein oder Angebot gilt diese Prüfung nicht.</Trans>
@@ -73,7 +88,7 @@ export default function Privacy() {
                         <Trans>Wenn Cloudflare Turnstile für das Portal konfiguriert ist, kann bei einem erhöhten Risiko eine zusätzliche Sicherheitsprüfung angezeigt werden. Cloudflare ist dabei der eingesetzte Sicherheitsprozessor. Cloudflare verarbeitet technisch notwendige Geräte- und Aktivitätssignale; je nach Konfiguration können hierfür Cookies oder vergleichbare Technologien verwendet werden.</Trans>
                     </p>
                     <p>
-                        <Trans>Das einmalig erzeugte Prüftoken wird zur serverseitigen Siteverify-Prüfung an Cloudflare übermittelt. Die Antwort wird auf die Action "checkout", den Nutzerbezug (cData) und den zugelassenen Hostname geprüft; die Remote-IP wird dabei, sofern verfügbar, als "remoteip" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert.</Trans>
+                        <Trans>Das einmalig erzeugte Prüftoken wird zur serverseitigen Prüfung durch Cloudflare (Siteverify – die Prüfung des Tokens durch Cloudflare) an Cloudflare übermittelt. Die Antwort wird auf die Action "checkout" (die von uns vorgegebene Aktion „Checkout“), den Nutzerbezug (cData – eine Kennung, mit der der Vorgang Ihrem Checkout zugeordnet wird) und den zugelassenen Hostname (die freigegebene Adresse dieses Portals) geprüft; die Remote-IP – Ihre IP-Adresse – wird dabei, sofern verfügbar, als "remoteip" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert.</Trans>
                     </p>
                     <p>
                         <Trans>Weder das Prüftoken noch die Antwort der Prüfung und auch das Prüfergebnis selbst werden im Portal gespeichert. Ihre Warenkorb- und Bestelldaten werden dabei nicht an Cloudflare übermittelt; übermittelt werden das Token, ein serverseitiger Schlüssel und die IP-Adresse des Checkout-Vorgangs.</Trans>
@@ -97,6 +112,19 @@ export default function Privacy() {
                     </p>
                     <p>
                         <Trans>Zu den in dieser Erklärung genannten Kennungen und Signalen sind die technischen Angaben vollständig beschrieben. Die zugehörigen Rechtsgrundlagen, die konkreten Aufbewahrungsfristen sowie die Regeln zu Löschung und Anonymisierung sind noch nicht abschließend festgelegt; der Betreiber teilt sie Ihnen auf Anfrage und mit der finalen Fassung dieser Erklärung mit.</Trans>
+                    </p>
+
+                    <p className="mt-8">
+                        <Trans>Weitere rechtliche Informationen:</Trans>{' '}
+                        <Link to="/widerruf" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Widerrufsbelehrung</Trans></Link>
+                        {' · '}
+                        <Link to="/license-terms" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>AGB &amp; Lizenzbedingungen</Trans></Link>
+                        {' · '}
+                        {impressumUrl ? (
+                            <a href={impressumUrl} target="_blank" rel="noopener noreferrer" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Impressum</Trans></a>
+                        ) : (
+                            <Link to="/impressum" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Impressum</Trans></Link>
+                        )}
                     </p>
                 </div>
             </div>

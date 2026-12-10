@@ -47,7 +47,11 @@ describe('ErrorBoundary', () => {
         );
 
         expect(screen.getByText('Ein unerwarteter Fehler ist aufgetreten')).toBeInTheDocument();
-        expect(screen.getByText('Ein Fehler ist passiert')).toBeInTheDocument();
+        // RT-11: the raw error message is an internal detail and must not be
+        // shown to visitors; a generic sentence plus a way out is shown.
+        expect(screen.queryByText('Ein Fehler ist passiert')).not.toBeInTheDocument();
+        expect(screen.getByText(/Bitte versuchen Sie es erneut/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute('href', '/');
         vi.mocked(console.error).mockRestore();
     });
 

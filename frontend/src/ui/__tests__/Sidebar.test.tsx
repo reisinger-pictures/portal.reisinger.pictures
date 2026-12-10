@@ -259,7 +259,38 @@ describe('Sidebar', () => {
     // Cart badge
     // ----------------------------------------------------------------------
 
+    // RT-11: the cart entry is only for signed-in users — guests previously
+    // bounced silently to "/" from ProtectedRoute. Cart tests therefore
+    // authenticate; the guest case is asserted separately below.
+    function mockSignedInUser() {
+        vi.mocked(useAuth).mockReturnValue({
+            user: mockUser,
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+    }
+
+    it('hides the cart link for guests instead of bouncing them to "/" (RT-11)', () => {
+        renderSidebar();
+
+        expect(screen.queryByRole('link', { name: 'Warenkorb' })).not.toBeInTheDocument();
+    });
+
+    // RT-07: legal footer links carry a 44 px tap target.
+    it('gives the legal footer links 44px tap targets (RT-07)', () => {
+        renderSidebar();
+
+        expect(screen.getByRole('link', { name: 'Datenschutz' })).toHaveClass('min-h-11');
+        expect(screen.getByRole('link', { name: 'Widerrufsbelehrung' })).toHaveClass('min-h-11');
+        expect(screen.getByRole('link', { name: 'AGB & Lizenzbedingungen' })).toHaveClass('min-h-11');
+    });
+
     it('shows a cart badge when itemCount is greater than 0', () => {
+        mockSignedInUser();
         vi.mocked(useCart).mockReturnValue({
             items: [],
             quoteToken: null,
@@ -278,13 +309,15 @@ describe('Sidebar', () => {
     });
 
     it('does not render a cart badge when itemCount is 0', () => {
+        mockSignedInUser();
         renderSidebar();
         expect(screen.queryByText('0')).not.toBeInTheDocument();
-        // The cart link itself is always rendered
+        // The cart link itself is rendered for signed-in users
         expect(screen.getByText('Warenkorb')).toBeInTheDocument();
     });
 
     it('exposes the cart as a keyboard-navigable link', async () => {
+        mockSignedInUser();
         const onCloseMobile = vi.fn();
         renderSidebar({ onCloseMobile });
         const user = userEvent.setup();

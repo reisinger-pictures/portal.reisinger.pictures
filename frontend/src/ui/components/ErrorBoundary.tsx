@@ -1,4 +1,3 @@
-import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Component, ErrorInfo, ReactNode } from 'react';
 
@@ -35,19 +34,26 @@ export default class ErrorBoundary extends Component<Props, State> {
             return (
                 <div className="p-4 m-4 border border-error bg-error/10 rounded-box text-error overflow-auto">
                     <h2 className="font-bold text-lg mb-2 flex items-center gap-2">
-                        <span className="iconify mdi--alert"></span> <Trans>Ein unerwarteter Fehler ist aufgetreten</Trans>
+                        <span className="iconify mdi--alert" aria-hidden="true"></span> <Trans>Ein unerwarteter Fehler ist aufgetreten</Trans>
                     </h2>
-                    <p className="text-sm font-mono break-all mb-4 opacity-80">
-                        {this.state.error?.message || t`Unbekannter Fehler`}
+                    {/* RT-11: the raw error message is an internal detail (it
+                        can carry stack or service information) and must not
+                        reach visitors; the caught error stays in the console
+                        via componentDidCatch. Offer a way out instead. */}
+                    <p className="text-sm mb-4 opacity-80">
+                        <Trans>Bitte versuchen Sie es erneut oder kehren Sie zur Startseite zurück.</Trans>
                     </p>
-                    {this.state.retryCount < 3 && (
-                        <button
-                            className="btn btn-sm btn-outline btn-error"
-                            onClick={() => this.setState(s => ({hasError: false, error: null, retryCount: s.retryCount + 1}))}
-                        >
-                            <Trans>Erneut versuchen</Trans>
-                        </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                        {this.state.retryCount < 3 && (
+                            <button
+                                className="btn btn-outline btn-error min-h-11"
+                                onClick={() => this.setState(s => ({hasError: false, error: null, retryCount: s.retryCount + 1}))}
+                            >
+                                <Trans>Erneut versuchen</Trans>
+                            </button>
+                        )}
+                        <a href="/" className="link link-primary inline-flex min-h-11 items-center px-2"><Trans>Zur Startseite</Trans></a>
+                    </div>
                 </div>
             );
         }

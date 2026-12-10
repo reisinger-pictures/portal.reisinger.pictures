@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
@@ -6,12 +8,25 @@ import { useBrand } from '../logic/useBrand';
 export default function Widerrufsbelehrung() {
     const { config } = useBrand();
     const contactEmail = config?.from_address ?? null;
+
+    // RT-05: each legal page carries its own document title.
+    useEffect(() => {
+        const previousTitle = document.title;
+        document.title = `${t`Widerrufsbelehrung`} – Reisinger Foto Portal`;
+        return () => { document.title = previousTitle; };
+    }, []);
+
     return (
         <PageLayout>
-            <div className="container mx-auto p-8 max-w-4xl">
-                <h1 className="text-4xl font-bold mb-8"><Trans>Widerrufsbelehrung</Trans></h1>
+            <div className="container mx-auto p-4 sm:p-8 max-w-3xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4 print:hidden">
+                    <Link to="/" className="link link-primary inline-flex min-h-11 items-center gap-1 px-2 -ml-2"><span aria-hidden="true">←</span> <Trans>Zur Startseite</Trans></Link>
+                    <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => window.print()}><Trans>Seite drucken / als PDF speichern</Trans></button>
+                </div>
+                <h1 className="text-4xl font-bold mb-2"><Trans>Widerrufsbelehrung</Trans></h1>
+                <p className="text-sm opacity-70 mb-8"><Trans>Stand: 10.12.2026</Trans></p>
 
-                <div className="prose prose-base max-w-none">
+                <div className="prose prose-base">
                     <p className="lead">
                         <Trans>Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht.</Trans>
                     </p>
@@ -74,11 +89,11 @@ export default function Widerrufsbelehrung() {
 
                     <p className="mt-8">
                         <Trans>Weitere rechtliche Informationen:</Trans>{' '}
-                        <Link to="/license-terms" className="link link-primary"><Trans>AGB &amp; Lizenzbedingungen</Trans></Link>
+                        <Link to="/license-terms" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>AGB &amp; Lizenzbedingungen</Trans></Link>
                         {' · '}
-                        <Link to="/impressum" className="link link-primary"><Trans>Impressum</Trans></Link>
+                        <Link to="/impressum" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Impressum</Trans></Link>
                         {' · '}
-                        <Link to="/privacy" className="link link-primary"><Trans>Datenschutzerklärung</Trans></Link>
+                        <Link to="/privacy" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Datenschutzerklärung</Trans></Link>
                     </p>
                 </div>
             </div>

@@ -40,6 +40,12 @@ export default function ResetPassword() {
     });
 
     useEffect(() => {
+        const previousTitle = document.title;
+        document.title = `${t`Passwort zurücksetzen`} – Reisinger Foto Portal`;
+        return () => { document.title = previousTitle; };
+    }, []);
+
+    useEffect(() => {
         // Sicherheitsmaßnahme: Eventuell hängengebliebene Cookies/Sessions serverseitig löschen,
         // bevor das Passwort-Reset-Formular abgeschickt wird. This is deliberately
         // best-effort: a non-OK logout is surfaced, but does not make the reset
@@ -108,7 +114,7 @@ export default function ResetPassword() {
                 <div className="card w-full max-w-sm bg-base-100 shadow-2xl">
                     <div className="card-body items-center text-center">
                         <p role="alert" className="font-semibold text-error"><Trans>Ungültiger Link. Token oder E-Mail fehlen.</Trans></p>
-                        <p className="text-sm opacity-70"><Trans>Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben.</Trans></p>
+                        <p className="text-sm opacity-70"><Trans>Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben.</Trans></p>
                         <Link to="/passwort-vergessen" className="link link-primary inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold"><Trans>Passwort vergessen? Neuen Link anfordern</Trans></Link>
                         <Link to="/" className="btn btn-primary mt-2 min-h-11 w-full"><Trans>Zum Login</Trans></Link>
                     </div>
@@ -118,33 +124,39 @@ export default function ResetPassword() {
     }
 
     return (
-        <div className="flex h-screen items-center justify-center bg-base-200 p-4">
+        <main className="flex min-h-dvh items-center justify-center bg-base-200 p-4">
             <div className="card w-full max-w-sm bg-base-100 shadow-2xl">
                 <div className="card-body">
-                    <h2 className="card-title text-2xl font-bold mb-2 text-primary"><Trans>Konto einrichten</Trans></h2>
-                    <p className="text-sm opacity-70 mb-4"><Trans>Setze ein neues Passwort für den Account <strong>{email}</strong>.</Trans></p>
+                    <h1 className="card-title text-2xl font-bold mb-2 text-primary"><Trans>Passwort zurücksetzen</Trans></h1>
+                    <p className="text-sm opacity-70 mb-4"><Trans>Setzen Sie ein neues Passwort für das Konto <strong>{email}</strong>.</Trans></p>
 
                     {globalError && <ErrorMessage message={globalError} className="mb-4" />}
 
-                    <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4">
+                    <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4" noValidate>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Neues Passwort</Trans></span></label>
+                            <label className="label" htmlFor="reset-password"><span className="label-text font-bold"><Trans>Neues Passwort</Trans></span></label>
                             <PasswordInput
+                                id="reset-password"
                                 resetKey={submitCount}
                                 {...register('password')}
+                                aria-invalid={errors.password ? true : undefined}
+                                aria-describedby={errors.password ? 'reset-password-error' : undefined}
                                 className={errors.password ? 'input-error' : ''}
                             />
-                            {errors.password && <span className="text-error text-sm mt-1">{errors.password.message}</span>}
+                            {errors.password && <p id="reset-password-error" role="alert" className="text-error text-sm mt-1">{errors.password.message}</p>}
                         </div>
-                        
+
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Passwort bestätigen</Trans></span></label>
+                            <label className="label" htmlFor="reset-password-confirm"><span className="label-text font-bold"><Trans>Passwort bestätigen</Trans></span></label>
                             <PasswordInput
+                                id="reset-password-confirm"
                                 resetKey={submitCount}
                                 {...register('passwordConfirm')}
+                                aria-invalid={errors.passwordConfirm ? true : undefined}
+                                aria-describedby={errors.passwordConfirm ? 'reset-password-confirm-error' : undefined}
                                 className={errors.passwordConfirm ? 'input-error' : ''}
                             />
-                            {errors.passwordConfirm && <span className="text-error text-sm mt-1">{errors.passwordConfirm.message}</span>}
+                            {errors.passwordConfirm && <p id="reset-password-confirm-error" role="alert" className="text-error text-sm mt-1">{errors.passwordConfirm.message}</p>}
                         </div>
                         
                         <div className="form-control mt-6">
@@ -155,6 +167,6 @@ export default function ResetPassword() {
                     </form>
                 </div>
             </div>
-        </div>
+        </main>
     );
 }

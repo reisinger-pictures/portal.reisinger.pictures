@@ -429,3 +429,24 @@
         color: var(--ea-disabled-primary-text);
     }
 }
+
+/* RT-09: printing a portal page (legal pages offer print/PDF explicitly)
+   must print the content, not the app shell. The dashboard sidebar and the
+   page header are navigation chrome, so they drop out; the main landmark
+   stops clipping/scrolling its overflow so the full text flows. */
+@media print {
+    aside,
+    header,
+    nav {
+        display: none !important;
+    }
+
+    main {
+        overflow: visible !important;
+        height: auto !important;
+    }
+
+    body {
+        background: #fff;
+    }
+}

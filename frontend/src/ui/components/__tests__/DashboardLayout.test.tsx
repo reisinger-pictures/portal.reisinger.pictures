@@ -136,6 +136,21 @@ describe('DashboardLayout', () => {
         expect(screen.getByTestId('sidebar')).toBeInTheDocument();
     });
 
+    // RT-08: a skip link jumps keyboard/SR users past the sidebar to <main>;
+    // the landmark carries the target id and is programmatically focusable.
+    it('offers a skip link to the main landmark (RT-08)', () => {
+        renderLayout();
+
+        const skipLink = screen.getByRole('link', { name: 'Zum Inhalt springen' });
+        expect(skipLink).toHaveAttribute('href', '#main-content');
+        const main = screen.getByRole('main');
+        expect(main).toHaveAttribute('id', 'main-content');
+        expect(main).toHaveAttribute('tabindex', '-1');
+
+        skipLink.focus();
+        expect(skipLink).toHaveFocus();
+    });
+
     it('renders no dialog at all while both are closed', () => {
         // Not an existence check — the complement of it. Both dialogs return
         // `null` when closed, so "there is a dialog" and "there is a dialog

@@ -45,6 +45,20 @@ describe('Widerrufsbelehrung', () => {
         ).toBeInTheDocument();
     });
 
+    // RT-05/RT-06/RT-08/RT-09: Stand date, own title, back link, print offer.
+    it('shows Stand date, page title, back link and print button at readable width (RT-05/06/08/09)', () => {
+        const { container } = renderWiderrufsbelehrung();
+
+        expect(document.title).toContain('Widerrufsbelehrung');
+        expect(screen.getByText('Stand: 10.12.2026')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute('href', '/');
+        expect(screen.getByRole('button', { name: /Seite drucken/ })).toHaveClass('min-h-11');
+        expect(container.querySelector('div.max-w-3xl')).toHaveClass('p-4', 'sm:p-8', 'max-w-3xl');
+        expect(container.querySelector('.prose')).not.toHaveClass('max-w-none');
+        // RT-07: bottom legal links are 44 px tap targets.
+        expect(screen.getByRole('link', { name: 'AGB & Lizenzbedingungen' })).toHaveClass('min-h-11');
+    });
+
     it('states the 14-day withdrawal period, the model form and the digital-content expiry', () => {
         renderWiderrufsbelehrung();
 

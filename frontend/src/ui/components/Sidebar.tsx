@@ -164,6 +164,9 @@ export default function Sidebar(props: SidebarProps) {
                     </>
                 )}
                 
+                {/* RT-11: guests have no cart — showing the link only bounced
+                    them silently to "/" via ProtectedRoute. */}
+                {!isGuest && (
                 <li>
                     <Link
                         to="/cart"
@@ -175,6 +178,7 @@ export default function Sidebar(props: SidebarProps) {
                         {itemCount > 0 && <span className="badge badge-primary badge-sm">{itemCount}</span>}
                     </Link>
                 </li>
+                )}
             </ul>
             </div>
 
@@ -182,15 +186,15 @@ export default function Sidebar(props: SidebarProps) {
                 <div className="p-3 text-center">
                     <div className="flex flex-col gap-1">
                         {impressumUrl && (
-                            <a href={impressumUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
-                                <span className="iconify mdi--open-in-new"></span> <Trans>Impressum</Trans>
+                            <a href={impressumUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center gap-1 px-2">
+                                <span className="iconify mdi--open-in-new" aria-hidden="true"></span> <Trans>Impressum</Trans>
                             </a>
                         )}
-                        <Link to="/privacy" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex items-center justify-center gap-1"><Trans>Datenschutz</Trans></Link>
+                        <Link to="/privacy" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center gap-1 px-2"><Trans>Datenschutz</Trans></Link>
                     </div>
                     <div className="mt-2 flex flex-col gap-1">
-                        <Link to="/widerruf" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity"><Trans>Widerrufsbelehrung</Trans></Link>
-                        <Link to="/license-terms" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity"><Trans>AGB & Lizenzbedingungen</Trans></Link>
+                        <Link to="/widerruf" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center px-2"><Trans>Widerrufsbelehrung</Trans></Link>
+                        <Link to="/license-terms" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center px-2"><Trans>AGB & Lizenzbedingungen</Trans></Link>
                     </div>
                 </div>
                 {user && (

@@ -136,20 +136,56 @@ describe('Privacy', () => {
 
     // RT-01/RT-13(a): the footer Impressum link must never lead to rendered
     // placeholder data — it points at the configured external Impressum, or
-    // at the internal route whose component redirects there.
+    // at the internal route whose component redirects there. Since RT-14 the
+    // page links the Impressum twice (section 6 and the bottom footer nav),
+    // so the assertion covers every link carrying that name.
     it('links the footer Impressum entry to the configured external URL', () => {
         mockImpressumUrl('https://reisinger.pictures/impressum/');
 
         renderPrivacy();
 
-        expect(screen.getByRole('link', { name: 'Impressum' }))
-            .toHaveAttribute('href', 'https://reisinger.pictures/impressum/');
+        const links = screen.getAllByRole('link', { name: 'Impressum' });
+        expect(links.length).toBeGreaterThanOrEqual(2);
+        links.forEach((link) => expect(link)
+            .toHaveAttribute('href', 'https://reisinger.pictures/impressum/'));
     });
 
     it('falls back to the internal /impressum route when no external URL is configured', () => {
         const { container } = renderPrivacy();
 
-        expect(screen.getByRole('link', { name: 'Impressum' })).toHaveAttribute('href', '/impressum');
+        screen.getAllByRole('link', { name: 'Impressum' })
+            .forEach((link) => expect(link).toHaveAttribute('href', '/impressum'));
         expect(container.textContent ?? '').not.toMatch(/\[[^\]]+\]/);
+    });
+
+    // RT-05/RT-06/RT-08/RT-09: Stand date under the heading, own document
+    // title, back link, print offer and the narrowed reading width.
+    it('shows Stand date, page title, back link and print button at readable width (RT-05/06/08/09)', () => {
+        const { container } = renderPrivacy();
+
+        expect(document.title).toContain('Datenschutzerklärung');
+        expect(screen.getByText('Stand: 10.12.2026')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute('href', '/');
+        expect(screen.getByRole('button', { name: /Seite drucken/ })).toHaveClass('min-h-11');
+
+        const frame = container.querySelector('div.max-w-3xl');
+        expect(frame).not.toBeNull();
+        expect(frame).toHaveClass('p-4', 'sm:p-8', 'max-w-3xl');
+        expect(container.querySelector('.prose')).not.toHaveClass('max-w-none');
+    });
+
+    // RT-14: the Turnstile jargon is glossed in plain language and the page
+    // ends with the same legal footer nav as the other legal pages.
+    it('explains the Turnstile identifiers in plain language and links the legal pages at the bottom (RT-14)', () => {
+        renderPrivacy();
+
+        expect(screen.getByText(/die Prüfung des Tokens durch Cloudflare/)).toBeInTheDocument();
+        expect(screen.getByText(/eine Kennung, mit der der Vorgang Ihrem Checkout zugeordnet wird/)).toBeInTheDocument();
+        expect(screen.getByText(/die freigegebene Adresse dieses Portals/)).toBeInTheDocument();
+        expect(screen.getByText(/Ihre IP-Adresse/)).toBeInTheDocument();
+        expect(screen.getByText(/den einheitlich aufbereiteten Angaben Ihres Checkout-Vorgangs/)).toBeInTheDocument();
+
+        expect(screen.getByRole('link', { name: 'Widerrufsbelehrung' })).toHaveAttribute('href', '/widerruf');
+        expect(screen.getByRole('link', { name: 'AGB & Lizenzbedingungen' })).toHaveAttribute('href', '/license-terms');
     });
 });

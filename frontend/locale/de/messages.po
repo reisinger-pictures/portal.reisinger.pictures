@@ -1035,6 +1035,8 @@ msgstr "AfA-Satz pro Jahr"
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
+#: src/ui/Privacy.tsx
+#: src/ui/PublicNotFound.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "AGB & Lizenzbedingungen"
 msgstr "AGB & Lizenzbedingungen"
@@ -4068,6 +4070,10 @@ msgstr "Bitte überweise den Rechnungsbetrag zeitnah. Gib als Verwendungszweck d
 msgid "Bitte versuche es erneut. Ist die Zahlung erfolgt, bleibt sie selbstverständlich erhalten."
 msgstr "Bitte versuche es erneut. Ist die Zahlung erfolgt, bleibt sie selbstverständlich erhalten."
 
+#: src/ui/components/ErrorBoundary.tsx
+msgid "Bitte versuchen Sie es erneut oder kehren Sie zur Startseite zurück."
+msgstr "Bitte versuchen Sie es erneut oder kehren Sie zur Startseite zurück."
+
 #: src/ui/ContractJoinView.tsx
 msgid "Bitte wähle eine Rolle"
 msgstr "Bitte wähle eine Rolle"
@@ -4475,8 +4481,12 @@ msgid "das einmal angezeigte Passwort"
 msgstr "das einmal angezeigte Passwort"
 
 #: src/ui/Privacy.tsx
-msgid "Das einmalig erzeugte Prüftoken wird zur serverseitigen Siteverify-Prüfung an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\", den Nutzerbezug (cData) und den zugelassenen Hostname geprüft; die Remote-IP wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
-msgstr "Das einmalig erzeugte Prüftoken wird zur serverseitigen Siteverify-Prüfung an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\", den Nutzerbezug (cData) und den zugelassenen Hostname geprüft; die Remote-IP wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
+msgid "Das einmalig erzeugte Prüftoken wird zur serverseitigen Prüfung durch Cloudflare (Siteverify – die Prüfung des Tokens durch Cloudflare) an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\" (die von uns vorgegebene Aktion „Checkout“), den Nutzerbezug (cData – eine Kennung, mit der der Vorgang Ihrem Checkout zugeordnet wird) und den zugelassenen Hostname (die freigegebene Adresse dieses Portals) geprüft; die Remote-IP – Ihre IP-Adresse – wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
+msgstr "Das einmalig erzeugte Prüftoken wird zur serverseitigen Prüfung durch Cloudflare (Siteverify – die Prüfung des Tokens durch Cloudflare) an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\" (die von uns vorgegebene Aktion „Checkout“), den Nutzerbezug (cData – eine Kennung, mit der der Vorgang Ihrem Checkout zugeordnet wird) und den zugelassenen Hostname (die freigegebene Adresse dieses Portals) geprüft; die Remote-IP – Ihre IP-Adresse – wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
+
+#: src/ui/Privacy.tsx
+#~ msgid "Das einmalig erzeugte Prüftoken wird zur serverseitigen Siteverify-Prüfung an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\", den Nutzerbezug (cData) und den zugelassenen Hostname geprüft; die Remote-IP wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
+#~ msgstr "Das einmalig erzeugte Prüftoken wird zur serverseitigen Siteverify-Prüfung an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\", den Nutzerbezug (cData) und den zugelassenen Hostname geprüft; die Remote-IP wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
 
 #: src/logic/contractIdentityUpload.ts
 msgid "Das erkannte Geburtsdatum ergibt ein Alter unter 18 Jahren."
@@ -4673,6 +4683,7 @@ msgstr "Datenschutz"
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
 #: src/ui/Privacy.tsx
+#: src/ui/PublicNotFound.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Datenschutzerklärung"
 msgstr "Datenschutzerklärung"
@@ -5883,6 +5894,10 @@ msgstr "Die gespeicherte Standardrolle „{legacyRoleName}“ (ID {legacyRoleId}
 msgid "Die gespeicherten Reisen konnten nicht geladen werden."
 msgstr "Die gespeicherten Reisen konnten nicht geladen werden."
 
+#: src/ui/PublicNotFound.tsx
+msgid "Die gesuchte Seite existiert nicht oder wurde verschoben."
+msgstr "Die gesuchte Seite existiert nicht oder wurde verschoben."
+
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Die gewählte Person wird neuer Manager dieses Acts. Du kannst danach die Verwaltung nicht mehr für diesen Act übernehmen."
 msgstr "Die gewählte Person wird neuer Manager dieses Acts. Du kannst danach die Verwaltung nicht mehr für diesen Act übernehmen."
@@ -6926,8 +6941,12 @@ msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsam
 msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag."
 
 #: src/ui/ResetPassword.tsx
-msgid "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
-msgstr "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
+#~ msgid "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
+#~ msgstr "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
+
+#: src/ui/ResetPassword.tsx
+msgid "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
+msgstr "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern\" unter der gemeinsamen Belegnummer hochgeladen."
@@ -8672,8 +8691,12 @@ msgstr "Für Hin-/Rückfahrt entfällt das Tagesgeld in jeder Zeile."
 #~ msgstr "Für Hin-/Rückfahrt entfällt das Tagesgeld."
 
 #: src/ui/Privacy.tsx
-msgid "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
-msgstr "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
+msgid "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext (den einheitlich aufbereiteten Angaben Ihres Checkout-Vorgangs) berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
+msgstr "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext (den einheitlich aufbereiteten Angaben Ihres Checkout-Vorgangs) berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
+
+#: src/ui/Privacy.tsx
+#~ msgid "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
+#~ msgstr "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
 
 #: src/ui/Privacy.tsx
 msgid "Für jede über Mollie abgewickelte Zahlung speichern wir die von Mollie vergebene Zahlungs-ID (Payment-ID) des jeweiligen Zahlungsversuchs. Diese Kennung ist eine Zahlungs- und Kontrollinformation, keine Kartendaten; sie ordnet den Vorgang bei Mollie der Bestellung zu und dient der Nachvollziehbarkeit von Zahlung, Erstattung und Rückbuchung. Der geprüfte Zahlungsstatus wird erst übernommen, nachdem Betrag und Währung des bei Mollie abgerufenen Vorgangs mit der Bestellung übereinstimmen."
@@ -9558,6 +9581,7 @@ msgstr "Importiert"
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
 #: src/ui/Privacy.tsx
+#: src/ui/PublicNotFound.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Impressum"
 msgstr "Impressum"
@@ -10483,6 +10507,7 @@ msgid "Kontakt"
 msgstr "Kontakt"
 
 #: src/ui/Impressum.tsx
+#: src/ui/PublicNotFound.tsx
 msgid "Kontakt:"
 msgstr "Kontakt:"
 
@@ -10491,8 +10516,8 @@ msgid "Konto aktiv"
 msgstr "Konto aktiv"
 
 #: src/ui/ResetPassword.tsx
-msgid "Konto einrichten"
-msgstr "Konto einrichten"
+#~ msgid "Konto einrichten"
+#~ msgstr "Konto einrichten"
 
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt."
@@ -11408,8 +11433,12 @@ msgid "Mit dem Erwerb einer Lizenz erhält der Kunde das einfache, nicht übertr
 msgstr "Mit dem Erwerb einer Lizenz erhält der Kunde das einfache, nicht übertragbare Recht, die erworbenen Fotografien für den in der jeweiligen Lizenzvereinbarung festgelegten Zweck und Umfang zu nutzen. Eine darüber hinausgehende, insbesondere gewerbliche oder öffentliche Nutzung, die Weitergabe, der Weiterverkauf oder die Unterlizenzierung der Dateien bedarf der vorherigen schriftlichen Zustimmung des Fotografen."
 
 #: src/ui/LicenseTerms.tsx
-msgid "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
-msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
+msgid "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt.“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
+msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt.“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
+
+#: src/ui/LicenseTerms.tsx
+#~ msgid "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
+#~ msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
 
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Mit dieser Rolle erhält {userNameEdit} umfassenden Zugriff auf alle Bereiche und Marken. Diese Rolle sollte nur ausnahmsweise vergeben werden."
@@ -13188,6 +13217,7 @@ msgid "Passwort vergessen? Neuen Link anfordern"
 msgstr "Passwort vergessen? Neuen Link anfordern"
 
 #: src/ui/management/ManagementFtpInbox.tsx
+#: src/ui/ResetPassword.tsx
 msgid "Passwort zurücksetzen"
 msgstr "Passwort zurücksetzen"
 
@@ -13563,6 +13593,10 @@ msgstr "Privatanteil"
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Privatanteil: {privateShare} %"
 msgstr "Privatanteil: {privateShare} %"
+
+#: src/ui/SearchView.tsx
+msgid "Private Galerien werden erst nach der Anmeldung angezeigt. Bitte melden Sie sich über das Menü an, um Ihre Galerien zu sehen."
+msgstr "Private Galerien werden erst nach der Anmeldung angezeigt. Bitte melden Sie sich über das Menü an, um Ihre Galerien zu sehen."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Private Güter"
@@ -14348,9 +14382,20 @@ msgstr "Sehr gerne"
 msgid "Seite {page} von {lastPage}"
 msgstr "Seite {page} von {lastPage}"
 
+#: src/ui/Impressum.tsx
+#: src/ui/LicenseTerms.tsx
+#: src/ui/Privacy.tsx
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Seite drucken / als PDF speichern"
+msgstr "Seite drucken / als PDF speichern"
+
 #: src/ui/ContractSignView.tsx
 msgid "Seite neu laden"
 msgstr "Seite neu laden"
+
+#: src/ui/PublicNotFound.tsx
+msgid "Seite nicht gefunden"
+msgstr "Seite nicht gefunden"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Seitlich wischen für weitere Spalten."
@@ -14393,12 +14438,16 @@ msgid "Setup:"
 msgstr "Setup:"
 
 #: src/ui/ResetPassword.tsx
-msgid "Setze ein neues Passwort für den Account <0>{email}</0>."
-msgstr "Setze ein neues Passwort für den Account <0>{email}</0>."
+#~ msgid "Setze ein neues Passwort für den Account <0>{email}</0>."
+#~ msgstr "Setze ein neues Passwort für den Account <0>{email}</0>."
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Setzen"
 msgstr "Setzen"
+
+#: src/ui/ResetPassword.tsx
+msgid "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
+msgstr "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "SFTP (empfohlen) oder FTPS"
@@ -14453,6 +14502,10 @@ msgstr "Sichtbarkeits-Vorgabe"
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Sie bleiben erhalten und werden nicht gelöscht."
 msgstr "Sie bleiben erhalten und werden nicht gelöscht."
+
+#: src/ui/PublicNotFound.tsx
+msgid "Sie erreichen die wichtigsten Seiten des Portals über diese Links:"
+msgstr "Sie erreichen die wichtigsten Seiten des Portals über diese Links:"
 
 #: src/ui/Privacy.tsx
 msgid "Sie haben das Recht auf Auskunft, Berichtigung, Löschung oder Einschränkung der Verarbeitung Ihrer gespeicherten Daten."
@@ -14873,6 +14926,13 @@ msgstr "Stammverzeichnis"
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Stammzertifikat: Dateiname muss ROOT.CER, ROOT.CRT oder ROOT.PEM sein"
 msgstr "Stammzertifikat: Dateiname muss ROOT.CER, ROOT.CRT oder ROOT.PEM sein"
+
+#: src/ui/Impressum.tsx
+#: src/ui/LicenseTerms.tsx
+#: src/ui/Privacy.tsx
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Stand: 10.12.2026"
+msgstr "Stand: 10.12.2026"
 
 #: src/ui/management/components/BrandSettingsCard.tsx
 #: src/ui/management/components/ManualDocumentHeader.tsx
@@ -15695,7 +15755,6 @@ msgstr "Unbekannt"
 msgid "Unbekannte Rolle"
 msgstr "Unbekannte Rolle"
 
-#: src/ui/components/ErrorBoundary.tsx
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Unbekannter Fehler"
 msgstr "Unbekannter Fehler"
@@ -16600,6 +16659,7 @@ msgstr "Weitere Person hinzufügen"
 #~ msgstr "Weitere rechtliche Informationen"
 
 #: src/ui/LicenseTerms.tsx
+#: src/ui/Privacy.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Weitere rechtliche Informationen:"
 msgstr "Weitere rechtliche Informationen:"
@@ -16692,6 +16752,8 @@ msgstr "Widerrufs-, AGB- und Datenschutzinformationen finden Sie auf den folgend
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
+#: src/ui/Privacy.tsx
+#: src/ui/PublicNotFound.tsx
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Widerrufsbelehrung"
 msgstr "Widerrufsbelehrung"
@@ -17247,6 +17309,10 @@ msgstr "Zugriff..."
 msgid "Zugriffs-Status (Fotografen)"
 msgstr "Zugriffs-Status (Fotografen)"
 
+#: src/ui/components/DashboardLayout.tsx
+msgid "Zum Inhalt springen"
+msgstr "Zum Inhalt springen"
+
 #: src/ui/ForgotPassword.tsx
 #: src/ui/ResetPassword.tsx
 msgid "Zum Login"
@@ -17273,13 +17339,22 @@ msgstr "Zuordnung aufheben"
 msgid "Zuordnung und Steuer"
 msgstr "Zuordnung und Steuer"
 
+#: src/ui/SearchView.tsx
+msgid "Zur Anmeldung"
+msgstr "Zur Anmeldung"
+
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 msgid "Zur fachlichen Aktion"
 msgstr "Zur fachlichen Aktion"
 
+#: src/ui/components/ErrorBoundary.tsx
 #: src/ui/components/PublicPageLayout.tsx
 #: src/ui/ContractJoinView.tsx
 #: src/ui/ContractSignView.tsx
+#: src/ui/LicenseTerms.tsx
+#: src/ui/Privacy.tsx
+#: src/ui/PublicNotFound.tsx
+#: src/ui/Widerrufsbelehrung.tsx
 msgid "Zur Startseite"
 msgstr "Zur Startseite"
 

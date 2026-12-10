@@ -99,6 +99,24 @@ describe('Impressum', () => {
             .toHaveAttribute('href', 'mailto:florian@reisinger.pictures');
     });
 
+    // RT-05/RT-06/RT-07/RT-08: Stand date, own title, 44 px back link and
+    // legal list links at the narrowed reading width.
+    it('shows Stand date, page title and 44px links at readable width (RT-05/06/07/08)', () => {
+        mockBrandConfig({
+            impressum_url: null,
+            from_address: null,
+        });
+
+        const { container } = renderImpressum();
+
+        expect(document.title).toContain('Impressum');
+        expect(screen.getByText('Stand: 10.12.2026')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Zur Startseite des Portals' })).toHaveClass('min-h-11');
+        expect(screen.getByRole('link', { name: 'Datenschutzerklärung' })).toHaveClass('min-h-11');
+        expect(container.querySelector('div.max-w-3xl')).toHaveClass('p-4', 'sm:p-8', 'max-w-3xl');
+        expect(container.querySelector('.prose')).not.toHaveClass('max-w-none');
+    });
+
     it('renders no dead mailto link when no sender address is configured', () => {
         mockBrandConfig({
             impressum_url: null,

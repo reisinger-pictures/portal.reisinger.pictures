@@ -40,6 +40,7 @@ const Privacy = lazy(() => import('./ui/Privacy'));
 const Impressum = lazy(() => import('./ui/Impressum'));
 const LicenseTerms = lazy(() => import('./ui/LicenseTerms'));
 const Widerrufsbelehrung = lazy(() => import('./ui/Widerrufsbelehrung'));
+const PublicNotFound = lazy(() => import('./ui/PublicNotFound'));
 const ClientNotificationsView = lazy(() => import('./ui/client/ClientNotificationsView'));
 const ClientCartView = lazy(() => import('./ui/client/ClientCartView'));
 const CheckoutReturnView = lazy(() => import('./ui/client/CheckoutReturnView'));
@@ -159,6 +160,10 @@ export default function App() {
                             <Route path="/stats"
                                 element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                                             <Route path="/privacy" element={<ErrorBoundary><Privacy/></ErrorBoundary>}/>
+                            {/* RT-11: German aliases for the legal pages instead of a silent bounce to "/". */}
+                            <Route path="/datenschutz" element={<Navigate to="/privacy" replace/>}/>
+                            <Route path="/agb" element={<Navigate to="/license-terms" replace/>}/>
+                            <Route path="/kontakt" element={<Navigate to="/impressum" replace/>}/>
                             <Route path="/impressum" element={<ErrorBoundary><Impressum/></ErrorBoundary>}/>
                             <Route path="/license-terms" element={<ErrorBoundary><LicenseTerms/></ErrorBoundary>}/>
                             <Route path="/widerruf" element={<ErrorBoundary><Widerrufsbelehrung/></ErrorBoundary>}/>
@@ -187,7 +192,7 @@ export default function App() {
                             <Route path="/admin-projects" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/boards" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/my-payouts" element={<ProtectedRoute><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
-                            <Route path="*" element={<Navigate to="/" replace/>}/>
+                            <Route path="*" element={<ErrorBoundary><PublicNotFound/></ErrorBoundary>}/>
                         </Routes>
                     </Suspense>
                 </GlobalSWRConfig>

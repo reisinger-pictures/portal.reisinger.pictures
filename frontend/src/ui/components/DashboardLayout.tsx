@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Trans } from "@lingui/react/macro";
 import Sidebar from './Sidebar';
 import { flattenGroups } from '../../logic/utils';
 import { Gallery, GalleryGroup, useProtectedGalleries } from '../../logic/useGalleries';
@@ -70,15 +71,23 @@ export default function DashboardLayout({ children, currentView, header, mainCla
 
     return (
         <DashboardContext.Provider value={ctxValue}>
+            {/* RT-08: skip link as the first focusable element, so keyboard and
+                screen-reader users can jump past the sidebar navigation. */}
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:inline-flex focus:min-h-11 focus:items-center focus:bg-primary focus:text-primary-content focus:px-4 focus:rounded-box print:hidden"
+            >
+                <Trans>Zum Inhalt springen</Trans>
+            </a>
             <div className="flex flex-col h-screen">
                 <div className="flex flex-1 bg-base-100 overflow-hidden relative">
                     <div
                         id={sidebarId}
-                        className={`fixed inset-y-0 left-0 z-50 w-full md:w-72 2xl:w-80 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                        className={`fixed inset-y-0 left-0 z-50 w-full md:w-72 2xl:w-80 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 print:hidden ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                         {sidebarWrapper ? sidebarWrapper(sidebar) : sidebar}
                     </div>
 
-                    <main className={`flex-1 overflow-y-auto flex flex-col w-full relative ${mainClassName}`}>
+                    <main id="main-content" tabIndex={-1} className={`flex-1 overflow-y-auto flex flex-col w-full relative ${mainClassName}`}>
                         {header && header({
                             onMenuClick: () => setIsSidebarOpen(true),
                             isSidebarOpen,

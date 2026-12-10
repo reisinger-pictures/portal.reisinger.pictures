@@ -1,14 +1,28 @@
+import { useEffect } from 'react';
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
 
 export default function LicenseTerms() {
+    // RT-05: each legal page carries its own document title.
+    useEffect(() => {
+        const previousTitle = document.title;
+        document.title = `${t`AGB & Lizenzbedingungen`} – Reisinger Foto Portal`;
+        return () => { document.title = previousTitle; };
+    }, []);
+
     return (
         <PageLayout>
-            <div className="container mx-auto p-8 max-w-4xl">
-                <h1 className="text-4xl font-bold mb-8"><Trans>AGB &amp; Lizenzbedingungen</Trans></h1>
+            <div className="container mx-auto p-4 sm:p-8 max-w-3xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4 print:hidden">
+                    <Link to="/" className="link link-primary inline-flex min-h-11 items-center gap-1 px-2 -ml-2"><span aria-hidden="true">←</span> <Trans>Zur Startseite</Trans></Link>
+                    <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => window.print()}><Trans>Seite drucken / als PDF speichern</Trans></button>
+                </div>
+                <h1 className="text-4xl font-bold mb-2"><Trans>AGB &amp; Lizenzbedingungen</Trans></h1>
+                <p className="text-sm opacity-70 mb-8"><Trans>Stand: 10.12.2026</Trans></p>
 
-                <div className="prose prose-base max-w-none">
+                <div className="prose prose-base">
                     <p className="lead">
                         <Trans>Diese Allgemeinen Geschäftsbedingungen (AGB) und Lizenzbedingungen gelten für sämtliche über dieses Portal angebotenen Fotoprodukte und digitalen Inhalte (im Folgenden „Download-Dateien“) sowie für alle Verträge, die über dieses Portal geschlossen werden.</Trans>
                     </p>
@@ -43,7 +57,7 @@ export default function LicenseTerms() {
                         <Trans>Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert.</Trans>
                     </p>
                     <p>
-                        <Trans>Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen.</Trans>
+                        <Trans>Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt.“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen.</Trans>
                     </p>
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>7. Widerrufsrecht</Trans></h2>
@@ -73,11 +87,11 @@ export default function LicenseTerms() {
 
                     <p className="mt-8">
                         <Trans>Weitere rechtliche Informationen:</Trans>{' '}
-                        <Link to="/widerruf" className="link link-primary"><Trans>Widerrufsbelehrung</Trans></Link>
+                        <Link to="/widerruf" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Widerrufsbelehrung</Trans></Link>
                         {' · '}
-                        <Link to="/impressum" className="link link-primary"><Trans>Impressum</Trans></Link>
+                        <Link to="/impressum" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Impressum</Trans></Link>
                         {' · '}
-                        <Link to="/privacy" className="link link-primary"><Trans>Datenschutzerklärung</Trans></Link>
+                        <Link to="/privacy" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Datenschutzerklärung</Trans></Link>
                     </p>
                 </div>
             </div>
