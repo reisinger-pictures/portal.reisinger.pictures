@@ -96,32 +96,7 @@ final class EaCorrectionAuditService
             return [];
         }
 
-        $query = EaAuditLog::forCurrentBrand();
-        if ($afterLogId !== null) {
-            // Strikte ID-Grenze: eine in derselben Sekunde geschriebene Zeile
-            // darf nicht durch die Sekundenauflösung von `created_at` verloren
-            // gehen. Die Zeitbedingung wird bewusst nicht zusätzlich gesetzt.
-            $query->where('id', '>', $afterLogId);
-        } else {
-            // `created_at` und `signed_at` speichern Mikrosekunden (V090). Der
-            // Query-Builder formatiert DateTime-Bindings nur sekundengenau,
-            // darum wird die Grenze als `Y-m-d H:i:s.u`-String gebunden; `>`
-            // bleibt strikt.
-            $query->where('created_at', '>', $boundary->format('Y-m-d H:i:s.u'));
-        }
-
-        $rows = $query
-            ->where(static function (Builder $query): void {
-                foreach (self::ACTION_LABELS as $subjectType => $actions) {
-                    $query->orWhere(static function (Builder $inner) use ($subjectType, $actions): void {
-                        $inner->where('subject_type', $subjectType)
-                            ->whereIn('action', array_keys($actions));
-                    });
-                }
-            })
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get();
+        $rows = $this->auditQueryAfterBoundary($boundary, $afterLogId)->get();
 
         $documentIds = $rows
             ->where('subject_type', 'ea_document')
@@ -145,6 +120,80 @@ final class EaCorrectionAuditService
         }
 
         return $changes;
+    }
+
+    /**
+     * Existenzprüfung wie `changesAfterSignature()`, ohne alle Zeilen zu
+     * materialisieren: die Abfrage läuft lazy in kleinen Blöcken und
+     * bricht bei der ersten Zeile ab, die zum Monat gehört. Für die
+     * Berichtigungs-Bereitschaft je Monat (`GET /ea/documents`), wo nur
+     * „gibt es eine Änderung" zählt — die vollständige Liste entsteht
+     * erst im Schreibpfad. Grenzen und Monatszuordnung sind dieselben.
+     */
+    public function hasChangesAfterSignature(
+        int $year,
+        int $month,
+        ?CarbonInterface $signedAt = null,
+        ?int $afterLogId = null,
+    ): bool {
+        $boundary = $this->proofBoundary($year, $month, $signedAt);
+        if ($afterLogId === null && $boundary === null) {
+            return false;
+        }
+
+        /** @var Collection<int|string, EaDocument> $documents */
+        $documents = new Collection;
+
+        foreach ($this->auditQueryAfterBoundary($boundary, $afterLogId)->lazy(100) as $log) {
+            $payload = is_array($log->payload) ? $log->payload : [];
+
+            if ((string) $log->subject_type === 'ea_document' && ! $documents->has($log->subject_id)) {
+                $document = EaDocument::forCurrentBrand()->find($log->subject_id);
+                if ($document instanceof EaDocument) {
+                    $documents->put($log->subject_id, $document);
+                }
+            }
+
+            if ($this->belongsToMonth($payload, (string) $log->subject_type, (int) $log->subject_id, $year, $month, $documents)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Die gemeinsame Audit-Abfrage beider Blickwinkel (Liste und
+     * Existenz): brand-scoped, strikte Grenze, geführte Subject-/Aktions-
+     * paare, chronologisch.
+     */
+    private function auditQueryAfterBoundary(?CarbonInterface $boundary, ?int $afterLogId): Builder
+    {
+        $query = EaAuditLog::forCurrentBrand();
+        if ($afterLogId !== null) {
+            // Strikte ID-Grenze: eine in derselben Sekunde geschriebene Zeile
+            // darf nicht durch die Sekundenauflösung von `created_at` verloren
+            // gehen. Die Zeitbedingung wird bewusst nicht zusätzlich gesetzt.
+            $query->where('id', '>', $afterLogId);
+        } else {
+            // `created_at` und `signed_at` speichern Mikrosekunden (V090). Der
+            // Query-Builder formatiert DateTime-Bindings nur sekundengenau,
+            // darum wird die Grenze als `Y-m-d H:i:s.u`-String gebunden; `>`
+            // bleibt strikt.
+            $query->where('created_at', '>', $boundary?->format('Y-m-d H:i:s.u'));
+        }
+
+        return $query
+            ->where(static function (Builder $query): void {
+                foreach (self::ACTION_LABELS as $subjectType => $actions) {
+                    $query->orWhere(static function (Builder $inner) use ($subjectType, $actions): void {
+                        $inner->where('subject_type', $subjectType)
+                            ->whereIn('action', array_keys($actions));
+                    });
+                }
+            })
+            ->orderBy('created_at')
+            ->orderBy('id');
     }
 
     /**

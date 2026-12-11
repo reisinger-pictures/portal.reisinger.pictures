@@ -1083,8 +1083,11 @@ describe('EaDocumentsPanel gebuchte Gruppen und Güter (#458)', () => {
         expect(within(select).getByRole('option', {name: 'Kamera-Set'})).toBeEnabled();
         expect(within(select).getByRole('option', {name: 'Gebuchte Gruppe (gebucht)'})).toBeDisabled();
         expect(within(select).getByRole('option', {name: 'Gruppe mit gebuchtem Gut (gebucht)'})).toBeDisabled();
-        expect(dialog.getByTestId('ea-document-group-booked-hint'))
+        const groupHint = dialog.getByTestId('ea-document-group-booked-hint');
+        expect(groupHint)
             .toHaveTextContent('Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar.');
+        expect(groupHint.id).not.toBe('');
+        expect(select).toHaveAttribute('aria-describedby', groupHint.id);
     });
 
     it('markiert Güter mit gebuchtem Jahr im Split-Formular als nicht wählbar', async () => {
@@ -1095,8 +1098,11 @@ describe('EaDocumentsPanel gebuchte Gruppen und Güter (#458)', () => {
         const select = dialog.getByRole('combobox', {name: 'Bestehendes Anlagegut'});
         expect(within(select).getByRole('option', {name: /Freie Kamera/})).toBeEnabled();
         expect(within(select).getByRole('option', {name: /Gebuchte Kamera.*gebucht/})).toBeDisabled();
-        expect(dialog.getByTestId('ea-document-position-0-booked-hint'))
+        const positionHint = dialog.getByTestId('ea-document-position-0-booked-hint');
+        expect(positionHint)
             .toHaveTextContent('Gebuchte Anlagegüter sind mit „gebucht“ markiert und nicht auswählbar.');
+        expect(positionHint.id).not.toBe('');
+        expect(select).toHaveAttribute('aria-describedby', positionHint.id);
     });
 
     it('markiert gebuchte Gruppen auch in der Batch-Auswahl als nicht wählbar', () => {
@@ -1109,7 +1115,27 @@ describe('EaDocumentsPanel gebuchte Gruppen und Güter (#458)', () => {
         const select = screen.getByTestId('ea-documents-group-batch-select');
         expect(within(select).getByRole('option', {name: 'Kamera-Set'})).toBeEnabled();
         expect(within(select).getByRole('option', {name: 'Gebuchte Gruppe (gebucht)'})).toBeDisabled();
-        expect(screen.getByTestId('ea-documents-group-batch-booked-hint')).toBeVisible();
+        const bookedHint = screen.getByTestId('ea-documents-group-batch-booked-hint');
+        expect(bookedHint).toBeVisible();
+        expect(bookedHint.id).not.toBe('');
+        expect(select).toHaveAttribute('aria-describedby', bookedHint.id);
+    });
+
+    it('deaktiviert die Batch-Auswahl, solange die Anlagedaten fehlen (#458 fail closed)', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        setGroups([groupFixture(), bookedGroup]);
+        vi.mocked(useEaAssets).mockReturnValue(swrResult<ReturnType<typeof useEaAssets>>(undefined));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const select = screen.getByTestId('ea-documents-group-batch-select');
+        expect(select).toBeDisabled();
+        const assetsHint = screen.getByTestId('ea-documents-group-batch-assets-hint');
+        expect(assetsHint).toBeVisible();
+        expect(assetsHint.id).not.toBe('');
+        expect(select.getAttribute('aria-describedby')).toContain(assetsHint.id);
+        const bookedHint = screen.getByTestId('ea-documents-group-batch-booked-hint');
+        expect(select.getAttribute('aria-describedby')).toContain(bookedHint.id);
     });
 });
 

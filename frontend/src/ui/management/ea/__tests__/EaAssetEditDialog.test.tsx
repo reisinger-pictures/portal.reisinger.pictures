@@ -300,6 +300,51 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toBeDisabled();
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toBeDisabled();
         expect(within(dialog).getByLabelText('AfA-Kategorie')).toBeDisabled();
+        // Sichtbarer Nur-Namen-Hinweis, von den deaktivierten Feldern referenziert.
+        expect(within(dialog).getByTestId('ea-asset-edit-name-only-hint')).toBeVisible();
+        expect(document.getElementById('ea-asset-edit-name-only-hint')).not.toBeNull();
+        expect(within(dialog).getByLabelText('Lieferant'))
+            .toHaveAttribute('aria-describedby', 'ea-asset-edit-name-only-hint');
+
+        await user.clear(name);
+        await user.type(name, 'Canon 16mm umbenannt');
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            name: 'Canon 16mm umbenannt',
+            supplier_invoice_no: 'L-4711',
+            supplier: 'Händler',
+            purchase_date: '2022-03-09',
+            cost_cents: 149560,
+            useful_life_years: 7,
+            business_share: 100,
+            category: 'Kamera',
+            method: 'linear',
+            degressive_rate: null,
+        })));
+    });
+
+    // #438: Mitglied einer gebuchten Gruppe (eigenes Jahr ungebucht) landet
+    // ebenfalls im Nur-Namen-Modus; der Submit sendet die gespeicherten Werte.
+    it('beschränkt ein Mitglied einer gebuchten Gruppe auf den Namen (#438)', async () => {
+        const user = userEvent.setup();
+        const member = asset({ea_asset_group_id: 5, years: []});
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: member});
+        renderWithProviders(<EaAssetEditDialog
+            asset={member} assetGroupHasBookedYear onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const name = within(dialog).getByLabelText('Bezeichnung');
+        expect(name).toBeEnabled();
+        expect(within(dialog).getByLabelText('Wirtschaftsgutart')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Rechnungsnummer des Lieferanten')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Lieferant')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toBeDisabled();
+        // Der Gruppenhinweis sitzt im Label — das Feld über seinen Wert finden (#394/M1).
+        expect(within(dialog).getByDisplayValue('100')).toBeDisabled();
+        expect(within(dialog).getByTestId('ea-asset-edit-name-only-hint')).toBeVisible();
+        expect(within(dialog).getByLabelText('Anschaffungsdatum'))
+            .toHaveAttribute('aria-describedby', 'ea-asset-edit-name-only-hint');
 
         await user.clear(name);
         await user.type(name, 'Canon 16mm umbenannt');

@@ -82,6 +82,39 @@ final class EaMonthLockService
     }
 
     /**
+     * Alle signierten Monatsfassungen eines Jahres in einer Abfrage,
+     * je Monat die jüngste Zeile (höchste ID) wie `signedMonthlyPdf()`.
+     * Für die Berichtigungs-Bereitschaft (`EaDocumentController`), die
+     * sonst zwölf Einzelabfragen je `GET /ea/documents` auslösen würde.
+     *
+     * @return array<int, EaDocument>
+     */
+    public function signedMonthlyPdfsForYear(int $year): array
+    {
+        $names = [];
+        for ($month = 1; $month <= 12; $month++) {
+            $names = [...$names, ...$this->monthlyReportNames($year, $month)];
+        }
+
+        $documents = EaDocument::forCurrentBrand()
+            ->where('year', $year)
+            ->whereIn('original_name', $names)
+            ->whereNotNull('signed_storage_path')
+            ->orderByDesc('id')
+            ->get();
+
+        $byMonth = [];
+        foreach ($documents as $document) {
+            $month = (int) $document->month;
+            if ($month >= 1 && $month <= 12 && ! isset($byMonth[$month])) {
+                $byMonth[$month] = $document;
+            }
+        }
+
+        return $byMonth;
+    }
+
+    /**
      * Issue #320: erkennt einen Beleg als signierbaren Monatsbericht. Nur
      * diese Namen schließen bei der Signatur den Monat — Berichtigungen
      * anderer Art, Jahresberichte und normale Belege bleiben unberührt.

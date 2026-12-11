@@ -552,6 +552,16 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
 
         expect(screen.getByTestId('ea-travel-receipt-duplicate-error'))
             .toHaveTextContent('Diese Belegnummer ist bereits für eine andere Reise vergeben.');
+        // A11y: das Duplikat wird dem Eingabefeld zugeordnet (Hint + Fehler).
+        const receiptInput = screen.getByLabelText('Belegnummer', {exact: true});
+        expect(receiptInput).toHaveAttribute('aria-invalid', 'true');
+        expect(receiptInput).toHaveAttribute(
+            'aria-describedby',
+            'ea-travel-receipt-hint ea-travel-receipt-duplicate-error',
+        );
+        expect(screen.getByTestId('ea-travel-receipt-hint').id).toBe('ea-travel-receipt-hint');
+        expect(screen.getByTestId('ea-travel-receipt-duplicate-error').id)
+            .toBe('ea-travel-receipt-duplicate-error');
         const saveButton = screen.getByRole('button', {name: 'Reise speichern'});
         expect(saveButton).toBeDisabled();
         expect(screen.getByTestId('ea-travel-save-blocker'))

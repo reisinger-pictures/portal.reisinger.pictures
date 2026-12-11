@@ -169,7 +169,13 @@ class EaDocumentController extends Controller
      * der `berichtigung`-Zweig von `createCorrection`: eine signierte
      * Monats-PDF für den Monat und Änderungen an Buchungen seit dem letzten
      * wirksamen Nachweis. Nur Monate mit signierter Fassung lösen die
-     * Audit-Abfrage aus.
+     * Audit-Prüfung aus.
+     *
+     * Kosten je Request: eine jahresweite Abfrage der signierten Monats-
+     * fassungen (`signedMonthlyPdfsForYear`, statt zwölf Einzelabfragen)
+     * plus je signiertem Monat eine Existenzprüfung auf dem Auditlog
+     * (`hasChangesAfterSignature`, lazy und abbrechend statt aller
+     * Zeilen). Single-Tenant-Adminpfad, also ≤ 12 solcher Prüfungen.
      *
      * @return list<array{month: int, signed_pdf: bool, has_changes: bool, allowed: bool}>
      */
@@ -179,34 +185,81 @@ class EaDocumentController extends Controller
             return [];
         }
 
+        $signedByMonth = $this->monthLock->signedMonthlyPdfsForYear($year);
+
         $readiness = [];
 
         for ($month = 1; $month <= 12; $month++) {
-            $report = $this->monthLock->signedMonthlyPdf($year, $month);
-
-            if ($report === null || $report->signed_at === null) {
-                $readiness[] = [
-                    'month' => $month,
-                    'signed_pdf' => false,
-                    'has_changes' => false,
-                    'allowed' => false,
-                ];
-
-                continue;
-            }
-
-            $proofAt = $this->dirty->resolveEffectiveProofAt($year, $month) ?? $report->signed_at;
-            $hasChanges = $this->correctionAudit->changesAfterSignature($year, $month, $proofAt) !== [];
+            $prerequisite = $this->berichtigungPrerequisite(
+                $year,
+                $month,
+                false,
+                $signedByMonth[$month] ?? null,
+                true,
+            );
 
             $readiness[] = [
                 'month' => $month,
-                'signed_pdf' => true,
-                'has_changes' => $hasChanges,
-                'allowed' => $hasChanges,
+                'signed_pdf' => $prerequisite['signed_pdf'],
+                'has_changes' => $prerequisite['has_changes'],
+                'allowed' => $prerequisite['allowed'],
             ];
         }
 
         return $readiness;
+    }
+
+    /**
+     * Die eine Berichtigungs-Voraussetzung je Monat, von der
+     * Lesebereitschaft und Schreibpfad gleichermaßen abhängen: signierte
+     * Monats-PDF, letzter wirksamer Nachweis und Änderungen seitdem. Die
+     * Änderungsliste wird nur für den Schreibpfad (`$loadChanges`)
+     * geladen; sonst zählt die Existenzprüfung.
+     *
+     * @return array{report: ?EaDocument, signed_pdf: bool, effective_proof: ?CarbonInterface, has_changes: bool, allowed: bool, changes: list<array<string, mixed>>}
+     */
+    private function berichtigungPrerequisite(
+        int $year,
+        int $month,
+        bool $loadChanges = false,
+        ?EaDocument $report = null,
+        bool $reportResolved = false,
+    ): array {
+        if (! $reportResolved) {
+            $report = $this->monthLock->signedMonthlyPdf($year, $month);
+        }
+
+        if ($report === null || $report->signed_at === null) {
+            return [
+                'report' => $report,
+                'signed_pdf' => false,
+                'effective_proof' => null,
+                'has_changes' => false,
+                'allowed' => false,
+                'changes' => [],
+            ];
+        }
+
+        // D-136: die Grenze ist der letzte wirksame Nachweis, nicht
+        // zwingend die erste signierte Monats-PDF.
+        $proofAt = $this->dirty->resolveEffectiveProofAt($year, $month) ?? $report->signed_at;
+        // Schreibpfad: die geladene Liste selbst ist die Leere-Prüfung
+        // (wie bisher, ein Fetch). Lesepfad: nur die Existenzprüfung.
+        $changes = $loadChanges
+            ? $this->correctionAudit->changesAfterSignature($year, $month, $proofAt)
+            : [];
+        $hasChanges = $loadChanges
+            ? $changes !== []
+            : $this->correctionAudit->hasChangesAfterSignature($year, $month, $proofAt);
+
+        return [
+            'report' => $report,
+            'signed_pdf' => true,
+            'effective_proof' => $proofAt,
+            'has_changes' => $hasChanges,
+            'allowed' => $hasChanges,
+            'changes' => $changes,
+        ];
     }
 
     public function store(Request $request): JsonResponse
@@ -634,9 +687,10 @@ class EaDocumentController extends Controller
         $changes = [];
 
         if ($kind === 'berichtigung') {
-            $report = $this->monthLock->signedMonthlyPdf($year, (int) $month);
+            $prerequisite = $this->berichtigungPrerequisite($year, (int) $month, true);
+            $report = $prerequisite['report'];
 
-            if ($report === null || $report->signed_at === null) {
+            if (! $prerequisite['signed_pdf']) {
                 return response()->json([
                     'message' => sprintf(
                         'Für %02d/%d fehlt die signierte Fassung des Monatsberichts (%s). Erzeugen und signieren Sie zuerst den Monatsbericht.',
@@ -649,16 +703,11 @@ class EaDocumentController extends Controller
                 ], 422);
             }
 
-            // D-136: die Grenze ist der letzte wirksame Nachweis, nicht
-            // zwingend die erste signierte Monats-PDF.
-            $proofAt = $this->dirty->resolveEffectiveProofAt($year, (int) $month) ?? $report->signed_at;
-            $changes = $this->correctionAudit->changesAfterSignature($year, (int) $month, $proofAt);
-
-            if ($changes === []) {
+            if (! $prerequisite['has_changes']) {
                 return response()->json([
                     'message' => sprintf(
                         'Seit der Signatur des Monatsberichts am %s gibt es keine Änderungen an Buchungen des Monats %02d/%d. Es wird kein Berichtigungs-PDF erzeugt.',
-                        $proofAt->format('d.m.Y H:i'),
+                        $prerequisite['effective_proof']->format('d.m.Y H:i'),
                         (int) $month,
                         $year,
                     ),
@@ -666,6 +715,8 @@ class EaDocumentController extends Controller
                     'action' => 'Erstellen Sie die Berichtigung erst, wenn Buchungen nach der Signatur geändert wurden.',
                 ], 422);
             }
+
+            $changes = $prerequisite['changes'];
         }
 
         // #384-B2: dieses POST vergibt vor dem Rendern die fehlenden

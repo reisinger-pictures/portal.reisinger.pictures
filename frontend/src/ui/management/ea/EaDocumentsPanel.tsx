@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { sortGerman } from '../../../logic/sortGerman';
+import { eaAssetHasBookedYear, eaGroupHasBookedYear } from '../../../logic/eaInputGuards';
 import { formatLocaleDate } from '../../../logic/utils';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
@@ -88,22 +89,9 @@ const readServerFailure = (cause: unknown): ServerFailure | null => {
 const hasSignedVersion = (document: EaDocument): boolean =>
     typeof document.signed_sha256 === 'string' && document.signed_sha256.length > 0;
 
-// #458: Spiegel von `EaAssetGroupService::hasBookedYear()` aus den Payloads —
-// dieselbe Regel wie in `EaAssetGroupsPanel` (Fix C1): ein gebuchtes
-// Mitgliedsjahr oder ein gebuchtes Gruppenjahr sperrt jede Mutation, also
-// werden solche Gruppen/Güter hier gar nicht erst als wählbar angeboten.
-const assetHasBookedYear = (asset: EaAsset): boolean =>
-    asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
-
-type DocumentGroupYear = EaAssetGroup['years'][number];
-const documentGroupYearIsBooked = (year: DocumentGroupYear): boolean =>
-    ('ea_entry_id' in year && typeof year.ea_entry_id === 'number') || year.status === 'booked';
-
-const documentGroupHasBookedYear = (group: EaAssetGroup, allAssets: readonly EaAsset[]): boolean => {
-    if (group.years.some(documentGroupYearIsBooked)) return true;
-    const memberIds = new Set(group.asset_ids);
-    return allAssets.some((asset) => memberIds.has(asset.id) && assetHasBookedYear(asset));
-};
+// #458: ein gebuchtes Mitgliedsjahr oder ein gebuchtes Gruppenjahr sperrt
+// jede Mutation (`eaAssetHasBookedYear`/`eaGroupHasBookedYear`), also werden
+// solche Gruppen/Güter hier gar nicht erst als wählbar angeboten.
 
 /** Beträge kommen als ganze Cent an; die Anzeige rechnet nur für die Ausgabe. */
 const cents = (value: number): string => formatEuro(value / 100);
@@ -432,6 +420,10 @@ interface DocumentPositionsProps {
  * of them as a new group (atomic server-side).
  */
 function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
+    // A11y: die Gebucht-Hinweise stehen außerhalb der Labels und werden
+    // von ihren Selects per aria-describedby referenziert.
+    const positionBookedHintId = useId();
+    const groupBookedHintId = useId();
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     // BV-05: removing a position is destructive for the split (the generated
@@ -687,10 +679,12 @@ function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
                             <label className="form-control">
                                 <span className="label-text"><Trans>Bestehendes Anlagegut</Trans></span>
                                 <select className="select select-bordered select-sm"
+                                    aria-describedby={sortedAssets.some(eaAssetHasBookedYear)
+                                        ? `${positionBookedHintId}-${index}` : undefined}
                                     {...register(`positions.${index}.assetId`)}>
                                     <option value=""><Trans>Neues Anlagegut anlegen</Trans></option>
                                     {sortedAssets.map((asset) => {
-                                        const booked = assetHasBookedYear(asset);
+                                        const booked = eaAssetHasBookedYear(asset);
                                         return (
                                             <option key={asset.id} value={asset.id} disabled={booked}>
                                                 {asset.name} · {cents(asset.cost_cents)}
@@ -703,8 +697,8 @@ function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
                                     <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.assetId?.message}</span>
                                 )}
                             </label>
-                            {sortedAssets.some(assetHasBookedYear) && (
-                                <p className="text-xs opacity-70"
+                            {sortedAssets.some(eaAssetHasBookedYear) && (
+                                <p id={`${positionBookedHintId}-${index}`} className="text-xs opacity-70"
                                    data-testid={`ea-document-position-${index}-booked-hint`}>
                                     <Trans>Gebuchte Anlagegüter sind mit „gebucht“ markiert und nicht auswählbar.</Trans>
                                 </p>
@@ -832,13 +826,15 @@ function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
                     <span className="label-text"><Trans>Beleg einer Gruppe zuordnen</Trans></span>
                     <select className="select select-bordered select-sm" value={groupSelection}
                         disabled={busy}
+                        aria-describedby={sortedGroups.some((group) => eaGroupHasBookedYear(group, assets))
+                            ? groupBookedHintId : undefined}
                         data-testid="ea-document-group-select"
                         onChange={(event) => setGroupSelection(event.target.value)}>
                         <option value=""><Trans>Gruppe wählen</Trans></option>
                         {sortedGroups.map((group) => {
                             const groupName = group.name;
                             const isCurrentGroup = group.id === currentGroupId;
-                            const booked = documentGroupHasBookedYear(group, assets);
+                            const booked = eaGroupHasBookedYear(group, assets);
                             return (
                                 <option key={group.id} value={group.id} disabled={booked}>
                                     {isCurrentGroup
@@ -853,8 +849,8 @@ function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
                         })}
                     </select>
                 </label>
-                {sortedGroups.some((group) => documentGroupHasBookedYear(group, assets)) && (
-                    <span className="w-full text-xs opacity-70" data-testid="ea-document-group-booked-hint">
+                {sortedGroups.some((group) => eaGroupHasBookedYear(group, assets)) && (
+                    <span id={groupBookedHintId} className="w-full text-xs opacity-70" data-testid="ea-document-group-booked-hint">
                         <Trans>Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar.</Trans>
                     </span>
                 )}
@@ -1207,6 +1203,8 @@ export default function EaDocumentsPanel({
     const csvInputId = useId();
     const correctionMonthReasonId = useId();
     const berichtigungReasonId = useId();
+    const batchGroupBookedHintId = useId();
+    const batchGroupAssetsHintId = useId();
     const csvTargetPeriod = `${EUR_MONTHS[month - 1]} ${year}`;
     const csvDuplicateOverflow = csvResult ? Math.max(csvResult.duplicate_rows.length - 20, 0) : 0;
     const csvErrorOverflow = csvResult ? Math.max(csvResult.errors.length - 20, 0) : 0;
@@ -1591,6 +1589,20 @@ export default function EaDocumentsPanel({
 
     const sortedBatchGroups = sortGerman(groups.data?.groups ?? [], (group) => group.name);
     const batchAssets = assets.data?.assets ?? [];
+    // #458 (fail closed): ohne Anlagedaten erscheinen gebuchte Gruppen als
+    // wählbar — das Batch-Select bleibt bis dahin deaktiviert (die API-
+    // 422 bleibt die Autorität); der Hinweis nennt den Grund.
+    const batchAssetsReady = assets.data !== undefined;
+    const batchGroupHasBooked = sortedBatchGroups.some(
+        (group) => eaGroupHasBookedYear(group, batchAssets),
+    );
+    const batchGroupDescribedByIds = [
+        batchAssetsReady ? null : batchGroupAssetsHintId,
+        batchGroupHasBooked ? batchGroupBookedHintId : null,
+    ].filter((id): id is string => id !== null);
+    const batchGroupDescribedBy = batchGroupDescribedByIds.length === 0
+        ? undefined
+        : batchGroupDescribedByIds.join(' ');
     const batchNeedsGroupName = batchGroupSelection === '__new__';
     const batchDocumentCount = batchDocumentIds.length;
 
@@ -1704,12 +1716,13 @@ export default function EaDocumentsPanel({
                                 <label className="form-control">
                                     <span className="label-text"><Trans>Zielgruppe</Trans></span>
                                     <select className="select select-bordered select-sm" value={batchGroupSelection}
-                                        disabled={batchBusy}
+                                        disabled={batchBusy || !batchAssetsReady}
+                                        aria-describedby={batchGroupDescribedBy}
                                         data-testid="ea-documents-group-batch-select"
                                         onChange={(event) => setBatchGroupSelection(event.target.value)}>
                                         <option value=""><Trans>Gruppe wählen</Trans></option>
                                         {sortedBatchGroups.map((group) => {
-                                            const booked = documentGroupHasBookedYear(group, batchAssets);
+                                            const booked = eaGroupHasBookedYear(group, batchAssets);
                                             const groupName = group.name;
                                             return (
                                                 <option key={group.id} value={group.id} disabled={booked}>
@@ -1722,8 +1735,14 @@ export default function EaDocumentsPanel({
                                         <option value="__new__"><Trans>Neue Gruppe anlegen</Trans></option>
                                     </select>
                                 </label>
-                                {sortedBatchGroups.some((group) => documentGroupHasBookedYear(group, batchAssets)) && (
-                                    <span className="w-full text-xs opacity-70" data-testid="ea-documents-group-batch-booked-hint">
+                                {!batchAssetsReady && (
+                                    <span id={batchGroupAssetsHintId} className="w-full text-xs opacity-70"
+                                          data-testid="ea-documents-group-batch-assets-hint">
+                                        <Trans>Ohne die Anlagedaten kann die Zielgruppe nicht gewählt werden — gebuchte Gruppen erscheinen sonst als wählbar.</Trans>
+                                    </span>
+                                )}
+                                {batchGroupHasBooked && (
+                                    <span id={batchGroupBookedHintId} className="w-full text-xs opacity-70" data-testid="ea-documents-group-batch-booked-hint">
                                         <Trans>Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar.</Trans>
                                     </span>
                                 )}

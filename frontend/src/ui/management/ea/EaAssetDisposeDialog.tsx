@@ -154,13 +154,15 @@ export default function EaAssetDisposeDialog({
                                    ? 'ea-asset-dispose-date-error ea-dispose-date-hint'
                                    : 'ea-dispose-date-hint'}
                                data-testid="ea-dispose-date" />
-                        <span id="ea-dispose-date-hint" className="text-xs opacity-70 mt-1" data-testid="ea-dispose-date-hint">
-                            <Trans>Frühestens das Anschaffungsdatum, spätestens heute; nur Buchungsjahre ab 2026.</Trans>
-                        </span>
                         {errors.disposedOn && (
                             <span id="ea-asset-dispose-date-error" className="text-error-strong text-xs mt-1">{errors.disposedOn.message}</span>
                         )}
                     </label>
+                    {/* A11y: der Hinweis steht außerhalb des Labels; das
+                        Datum referenziert ihn per aria-describedby weiter. */}
+                    <span id="ea-dispose-date-hint" className="text-xs opacity-70 mt-1" data-testid="ea-dispose-date-hint">
+                        <Trans>Frühestens das Anschaffungsdatum, spätestens heute; nur Buchungsjahre ab 2026.</Trans>
+                    </span>
                     {!istNutzungseinlage && (
                         <label className="form-control">
                             <span className="label-text"><Trans>Verkaufserlös</Trans></span>

@@ -7,6 +7,7 @@
  * Anlagegut-Dialoge akzeptierten `2026-02-31` (Issue #240).
  */
 import { parseGermanEuroCents } from './eaPaymentBalancesApi';
+import type { EaAsset, EaAssetGroup } from './useEa';
 
 /**
  * BE-01: Kompatibilitäts-Wrapper um den kanonischen deutschen Parser
@@ -42,6 +43,30 @@ export const localTodayIsoDate = (): string => {
  */
 export const hasReservedAngPrefix = (value: string): boolean =>
     value.trim().toUpperCase().startsWith('ANG-');
+
+/**
+ * Gebuchtes AfA-Jahr eines Guts aus dem Payload (`ea_entry_id` oder
+ * Status `booked`). Die API bleibt die Autorität (`EaAssetController`);
+ * diese Prüfung steuert nur, was die UI gar nicht erst anbietet.
+ */
+export const eaAssetHasBookedYear = (asset: EaAsset): boolean =>
+    asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
+
+/**
+ * Gebuchtes Jahr einer Gruppe aus den Payloads: ein gebuchtes Gruppenjahr
+ * (`ea_entry_id` als Zahl oder Status `booked`) oder ein Mitgliedsjahr
+ * nach `eaAssetHasBookedYear`. Spiegel der Frontend-Kopien in
+ * Gruppen-/Belegpanels; die API bleibt die Autorität
+ * (`EaAssetGroupService::hasBookedYear`).
+ */
+export const eaGroupHasBookedYear = (group: EaAssetGroup, allAssets: readonly EaAsset[]): boolean => {
+    if (group.years.some((year) =>
+        ('ea_entry_id' in year && typeof year.ea_entry_id === 'number') || year.status === 'booked')) {
+        return true;
+    }
+    const memberIds = new Set(group.asset_ids);
+    return allAssets.some((asset) => memberIds.has(asset.id) && eaAssetHasBookedYear(asset));
+};
 
 /** #404: liegt ein gültiges ISO-Datum nach dem lokalen Heute? */
 export const isFutureIsoDate = (value: string): boolean =>

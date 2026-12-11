@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { useUI } from '../../components/UIContext';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { sortGerman } from '../../../logic/sortGerman';
+import { eaAssetHasBookedYear, eaGroupHasBookedYear } from '../../../logic/eaInputGuards';
 import {
     assignEaAssetToGroup,
     createEaAssetGroup,
@@ -25,30 +26,17 @@ const cents = (value: number): string => formatEuro(value / 100);
 /** #57: die API akzeptiert 0–100 in 5-%-Schritten. #235: numeric ascending is a factual order. */
 const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
 
-// #121/D-89: a booked AfA year is immutable, so the API rejects a later
-// grouping. The same rule as `EaAssetsPanel.hasBookedYear` keeps such assets out
-// of the selection instead of answering with a 422.
-const hasBookedYear = (asset: EaAsset): boolean =>
-    asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
-
 // D-133/V091: das Gruppenjahr trägt die eine AfA-Buchung. Das Feld ist im
-// geteilten Typ noch optional; ohne `any` strukturell prüfen.
+// geteilten Typ noch optional; ohne `any` strukturell prüfen (nur Anzeige).
 type GroupYear = EaAssetGroup['years'][number];
 const bookedEntryId = (year: GroupYear): number | null =>
     'ea_entry_id' in year && typeof year.ea_entry_id === 'number' ? year.ea_entry_id : null;
 
-// #440: mirror of `EaAssetGroupService::hasBookedYear()` from the payloads at
-// hand — a booked group year (`ea_entry_id`/`status`) or any member asset with
-// a booked year makes membership changes, assignment and deletion fail on the
-// server, so the panel disables them up front (share change stays, D-136).
-const groupYearIsBooked = (year: GroupYear): boolean =>
-    bookedEntryId(year) !== null || year.status === 'booked';
-
-const groupHasBookedYear = (group: EaAssetGroup, allAssets: readonly EaAsset[]): boolean => {
-    if (group.years.some(groupYearIsBooked)) return true;
-    const memberIds = new Set(group.asset_ids);
-    return allAssets.some((asset) => memberIds.has(asset.id) && hasBookedYear(asset));
-};
+// #121/D-89, #440: ein gebuchtes AfA-Jahr ist unveränderlich, die API lehnt
+// eine spätere Gruppierung ab (`eaAssetHasBookedYear`); eine gebuchte Gruppe
+// (gebuchtes Gruppenjahr oder Mitgliedsjahr) sperrt Mitgliedschaft,
+// Zuordnung und Löschung serverseitig, die reine Anteilsänderung bleibt
+// (D-136). Die API bleibt die Autorität; das Panel deaktiviert nur vorab.
 
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
@@ -120,14 +108,14 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
     // unknown in the payload, booked, or itself the target stays excluded.
     // #235: sorted render copy; asset order in the API response is not meaningful.
     const assignableForGroup = (target: EaAssetGroup): EaAsset[] => {
-        if (groupHasBookedYear(target, allAssets)) return [];
+        if (eaGroupHasBookedYear(target, allAssets)) return [];
         return sortGerman(allAssets.filter((asset) => {
-            if (hasBookedYear(asset)) return false;
+            if (eaAssetHasBookedYear(asset)) return false;
             const currentGroupId = currentGroupIdOf(asset);
             if (currentGroupId === null) return true;
             if (currentGroupId === target.id) return false;
             const sourceGroup = allGroups.find((group) => group.id === currentGroupId);
-            return sourceGroup !== undefined && !groupHasBookedYear(sourceGroup, allAssets);
+            return sourceGroup !== undefined && !eaGroupHasBookedYear(sourceGroup, allAssets);
         }), (asset) => asset.name);
     };
 
@@ -310,7 +298,7 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
                             // #440: a booked group locks deletion, membership and
                             // assignment (server 422); the pure share change stays
                             // enabled (D-136).
-                            const booked = groupHasBookedYear(group, allAssets);
+                            const booked = eaGroupHasBookedYear(group, allAssets);
                             const assignable = assignableForGroup(group);
                             const bookedReasonId = `ea-asset-group-booked-reason-${group.id}`;
                             const bookedReason = t`Eine Anlagegruppe mit gebuchtem Jahr darf nicht geändert werden.`;

@@ -183,20 +183,49 @@ class EaAssetController extends Controller
             return response()->json(['error' => self::DISPOSED_ASSET_SHARE_CHANGE_MESSAGE], 422);
         }
         $group = $groupId === null ? null : EaAssetGroup::forCurrentBrand()->findOrFail($groupId);
+        $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
+        $requestedScope = isset($data['scope']) ? (string) $data['scope'] : null;
+        $scope = $this->deriveScope($effectiveShare, $requestedScope, $group !== null);
+
+        // Portal #57: die Vorwerte bestimmen, welche Buchungen der
+        // Aufräumschritt findet und welche Gruppe neu gerechnet werden muss.
+        $previousGroupId = $asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id;
+        $previousCostCents = (int) $asset->cost_cents;
+        $previousUsefulLife = (int) $asset->useful_life_years;
+        $previousPurchaseDate = $asset->purchase_date?->toDateString();
+        $previousKind = $asset->asset_kind ?? EaAsset::KIND_MOVABLE;
+        $previousBuildingRate = $asset->building_rate_per_10000 === null ? null : (int) $asset->building_rate_per_10000;
+        $previousEffectiveShare = $asset->effectiveBusinessShare();
+        $previousScope = $asset->resolvedScope();
+
+        // #438: eine reine Namensänderung (Gruppenmitgliedschaft und alle
+        // übrigen Felder unverändert) darf auch ein Mitglied einer gebuchten
+        // Gruppe speichern — der Name ist immer editierbar. Jede andere
+        // Änderung an einem Mitglied einer gebuchten Gruppe bleibt unten
+        // mit der D-89-Meldung gesperrt.
+        $pureNameChange = $this->isPureNameChange(
+            $asset,
+            $data,
+            $groupId,
+            $scope,
+            $previousShare,
+            $previousCostCents,
+            $previousUsefulLife,
+            $previousPurchaseDate,
+            $previousKind,
+            $previousBuildingRate,
+        );
+        $groupIsBooked = $group !== null && $this->groupService->hasBookedYear($group);
 
         // D-89 fail closed: eine Gruppe mit gebuchtem Jahr ist gesperrt.
-        if ($group !== null && $this->groupService->hasBookedYear($group)) {
+        if ($groupIsBooked && ! $pureNameChange) {
             return response()->json(['error' => EaAssetGroupService::BOOKED_GROUP_MESSAGE], 422);
         }
-
-        $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
         // D-131/#289: nur genau 50 % darf in beiden Verzeichnissen liegen. Ein
         // Anteil, der das Gut in das andere Verzeichnis stellen würde, ist im
         // Bearbeitungspfad immer ein Fehler — der Wechsel braucht seinen eigenen
         // Pfad mit Verzeichniswechsel-Beleg und Begründung. Gruppenmitglieder
         // folgen dem Gruppenanteil und können nie einzeln wechseln.
-        $requestedScope = isset($data['scope']) ? (string) $data['scope'] : null;
-        $scope = $this->deriveScope($effectiveShare, $requestedScope, $group !== null);
         if ($requestedScope !== null && $requestedScope !== $scope) {
             if ($isDisposed && $shareChanged) {
                 return response()->json(['error' => self::DISPOSED_ASSET_SHARE_CHANGE_MESSAGE], 422);
@@ -220,16 +249,6 @@ class EaAssetController extends Controller
         $purchaseDate = Carbon::parse($data['purchase_date']);
         $month = (int) $purchaseDate->format('n');
 
-        // Portal #57: die Vorwerte bestimmen, welche Buchungen der
-        // Aufräumschritt findet und welche Gruppe neu gerechnet werden muss.
-        $previousGroupId = $asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id;
-        $previousCostCents = (int) $asset->cost_cents;
-        $previousUsefulLife = (int) $asset->useful_life_years;
-        $previousPurchaseDate = $asset->purchase_date?->toDateString();
-        $previousKind = $asset->asset_kind ?? EaAsset::KIND_MOVABLE;
-        $previousBuildingRate = $asset->building_rate_per_10000 === null ? null : (int) $asset->building_rate_per_10000;
-        $previousEffectiveShare = $asset->effectiveBusinessShare();
-        $previousScope = $asset->resolvedScope();
         $changeYear = (int) now()->format('Y');
         $changeMonth = (int) now()->format('n');
 
@@ -237,21 +256,6 @@ class EaAssetController extends Controller
         // ist auch nach gebuchten Jahren zulässig; alle anderen Änderungen
         // bleiben fail closed gesperrt.
         $pureShareChange = $this->isPureShareChange(
-            $asset,
-            $data,
-            $groupId,
-            $scope,
-            $previousShare,
-            $previousCostCents,
-            $previousUsefulLife,
-            $previousPurchaseDate,
-            $previousKind,
-            $previousBuildingRate,
-        );
-
-        // #438: eine reine Namensänderung ist auch nach gebuchten Jahren und
-        // bei ausgeschiedenen Gütern zulässig — sie schreibt nur den Stamm.
-        $pureNameChange = $this->isPureNameChange(
             $asset,
             $data,
             $groupId,
@@ -282,9 +286,10 @@ class EaAssetController extends Controller
         // #438: der eigene Schreibpfad für die reine Namensänderung löscht
         // keine Planzeilen, schreibt keinen Plan neu und erzeugt keine
         // Buchung — damit bleibt auch ein ausgeschiedenes, gebuchtes Gut
-        // byte-identisch, statt über den Normalpfad Jahre wieder entstehen
-        // zu lassen. Das Audit trägt keine Anteilsänderung.
-        if ($pureNameChange && ($isDisposed || $this->hasBookedYear($asset))) {
+        // (oder Mitglied einer gebuchten Gruppe) byte-identisch, statt über
+        // den Normalpfad Jahre wieder entstehen zu lassen. Das Audit trägt
+        // keine Anteilsänderung.
+        if ($pureNameChange && ($isDisposed || $this->hasBookedYear($asset) || $groupIsBooked)) {
             DB::transaction(function () use ($asset, $data): void {
                 $asset->fill($data)->save();
                 $this->audit('updated', $asset, []);

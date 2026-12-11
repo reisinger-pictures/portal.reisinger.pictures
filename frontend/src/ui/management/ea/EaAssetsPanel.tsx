@@ -21,6 +21,7 @@ import {
     updateEaAsset,
     uploadEaDocument,
     uploadSignedMonthlyEaDocument,
+    useEaAssetGroups,
     useEaAssets,
     useEaDocuments,
     useEaReference,
@@ -30,6 +31,7 @@ import {
     type EaCreateAssetPayload,
     type EaPlanYear,
 } from '../../../logic/useEa';
+import { eaAssetHasBookedYear, eaGroupHasBookedYear } from '../../../logic/eaInputGuards';
 import { documentTooLargeMessage, isAcceptedDocumentFile } from '../../../logic/useDocumentDrop';
 import { EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES, isEaDocumentTooLarge } from '../../../logic/eaUpload';
 import { readIntakeError } from '../../../logic/useEaDocumentIntake';
@@ -136,9 +138,7 @@ export interface EaAssetsPanelProps {
 const scopeOf = (asset: EaAsset): EaAssetScope =>
     asset.scope ?? (asset.is_nutzungseinlage === true ? 'nutzungseinlage' : 'business');
 
-/** #84 fail closed: years that were booked are final and never rewritten. */
-const hasBookedYear = (asset: EaAsset): boolean =>
-    asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
+/** #84 fail closed: gebuchte Jahre sind final (`eaAssetHasBookedYear`). */
 
 /**
  * #446: why the degressive→linear switch cannot be offered for the selected
@@ -936,6 +936,10 @@ export default function EaAssetsPanel({
     year, scope, onSwitchScope, prefill, intakeFile, onIntakeConsumed, onDraftHandled,
 }: EaAssetsPanelProps) {
     const assets = useEaAssets();
+    // #438: der Bearbeiten-Dialog braucht das gebuchte-Gruppen-Faktum des
+    // Guts (Gruppenjahre + Mitgliedsjahre) für den Nur-Namen-Modus — SWR
+    // dedupliziert gegen dieselbe Abfrage in der Gruppenansicht.
+    const assetGroups = useEaAssetGroups();
     const documents = useEaDocuments(year);
     const reference = useEaReference();
     const { confirm } = useUI();
@@ -971,6 +975,12 @@ export default function EaAssetsPanel({
     // isolierte Aktion je Gut und erzeugt keine zweite Ansicht.
     const [disposeTarget, setDisposeTarget] = useState<{asset: EaAsset; istNutzungseinlage: boolean} | null>(null);
     const [editing, setEditing] = useState<EaAsset | null>(null);
+    // #438: ob die Gruppe des gerade bearbeiteten Guts ein gebuchtes Jahr hat.
+    const editingGroupHasBookedYear = (asset: EaAsset): boolean => {
+        if (asset.ea_asset_group_id == null) return false;
+        const group = assetGroups?.data?.groups.find((candidate) => candidate.id === asset.ea_asset_group_id);
+        return group !== undefined && eaGroupHasBookedYear(group, assets.data?.assets ?? []);
+    };
     // A draft handed over from the other directory opens the create dialog
     // directly, so the entered values are not lost on the directory switch.
     const [isCreateOpen, setIsCreateOpen] = useState(prefill !== undefined);
@@ -1322,7 +1332,7 @@ export default function EaAssetsPanel({
 
     const remove = async (asset: EaAsset) => {
         const name = asset.name;
-        if (hasBookedYear(asset)) {
+        if (eaAssetHasBookedYear(asset)) {
             setErrorMessage(t`${name} hat gebuchte Jahre und kann nicht gelöscht werden.`);
             return;
         }
@@ -2047,7 +2057,7 @@ export default function EaAssetsPanel({
                                                     {/* #438: derselbe Bearbeiten-Dialog wie der
                                                         Text-Button unten; 44-px-Tap-Target. */}
                                                     <button type="button" className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 shrink-0"
-                                                        aria-label={t`Anlagegut bearbeiten`}
+                                                        aria-label={t`Anlagegut bearbeiten: ${assetName}`}
                                                         title={t`Anlagegut bearbeiten`}
                                                         disabled={busyId === asset.id}
                                                         onClick={() => setEditing(asset)}>
@@ -2142,7 +2152,7 @@ export default function EaAssetsPanel({
                                                 asset={asset}
                                                 year={year}
                                                 istNutzungseinlage={istNutzungseinlage}
-                                                booked={hasBookedYear(asset)}
+                                                booked={eaAssetHasBookedYear(asset)}
                                                 busy={busyId === asset.id}
                                                 switching={switchingId === asset.id}
                                                 reason={reason}
@@ -2304,6 +2314,7 @@ export default function EaAssetsPanel({
                 {editing && (
                     <EaAssetEditDialog
                         asset={editing}
+                        assetGroupHasBookedYear={editingGroupHasBookedYear(editing)}
                         onClose={() => setEditing(null)}
                         onSaved={(saved) => {
                             const name = saved.name;

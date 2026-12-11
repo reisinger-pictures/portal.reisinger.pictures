@@ -258,8 +258,6 @@ Belegs `ea.document.group` mit `id` aufrufen und `group_id` weglassen.
 | `ea.hours.write` | `ea.hour.create` | accounting+ | Schreib |
 | `ea.warehouse.read` | `ea.warehouse.list` | accounting+ | Lese |
 | `ea.warehouse.write` | `ea.warehouse.create` | accounting+ | Schreib |
-| `ea.applications.read` | `ea.applications.list` | accounting+ | Lese |
-| `ea.applications.write` | `ea.application.create`, `ea.application.update` | accounting+ | Schreib |
 | `ea.signatures.read` | `ea.signatures.list` | accounting+ | Lese; Sign-all bleibt Mensch-Aktion |
 | `ea.signatures.write` | `ea.signature.create` | accounting+ | Schreib, externer Signatur-Eintrag |
 | `ea.document.create` | `ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`, `ea.document.signed_upload`, `ea.document.monthly_signed_upload`, `ea.document.position.create`, `ea.document.group`, `ea.document.group_batch`, `ea.document.correction` | accounting+ | Schreib, Datei-Transport; OCR prüft nur |
@@ -430,10 +428,10 @@ Verwendung. Weitere EA-Routen folgen in Welle 6.
 Welle 6 vervollständigt die **lesenden** Buchhaltungsfunktionen und die
 alltäglichen Schreibwege: Übersicht, Analytics, Zahlungsabgleich, Jahre,
 Referenztabellen, Einstellungen (lesen), Anlagegüter (Liste, Vergleichsrechner,
-Plan, Gruppen), Reisen, Stunden, Wareneingang, Anträge und Signaturen (lesen),
+Plan, Gruppen), Reisen, Stunden, Wareneingang und Signaturen (lesen),
 Belegliste und -positionen sowie PDF-/Export-Downloads über den Datei-Transport.
 Schreibend kommen Monatsanlage ohne Abschluss, CSV-Import, Rechnungskorrektur,
-Leistungstausch, interne Ausgabe, Stunden, Wareneingang, Anträge, externe
+Leistungstausch, interne Ausgabe, Stunden, Wareneingang, externe
 Signatur-Einträge, Belegpositionen/-gruppen/-berichtigungen sowie Anlagegüter
 (anlegen, ändern, Jahreswechsel, AfA-Wechsel, Verzeichniswechsel,
 Abschreibung buchen, Ausscheiden/Rücknahme, Belegzuordnung, Gruppen) und Reisen

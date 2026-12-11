@@ -1101,17 +1101,21 @@ export default function EaTravelPanel({
                                                     className="input input-bordered min-h-11"
                                                     maxLength={64}
                                                     aria-label={t`Belegnummer`}
+                                                    aria-invalid={duplicateReceiptNo ? true : undefined}
+                                                    aria-describedby={duplicateReceiptNo
+                                                        ? 'ea-travel-receipt-hint ea-travel-receipt-duplicate-error'
+                                                        : undefined}
                                                     {...register('receiptNo')}
                                                 />
                                             </label>
                                             {/* #212: no pre-touched red error. An
                                                 empty number is allowed; the hint
                                                 explains the server assignment. */}
-                                            <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
+                                            <span id="ea-travel-receipt-hint" className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
                                                 <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihre interne Ausgabe. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.</Trans>
                                             </span>
                                             {duplicateReceiptNo && (
-                                                <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-receipt-duplicate-error">
+                                                <span id="ea-travel-receipt-duplicate-error" className="text-error-strong text-xs mt-1" data-testid="ea-travel-receipt-duplicate-error">
                                                     <Trans>Diese Belegnummer ist bereits für eine andere Reise vergeben.</Trans>
                                                 </span>
                                             )}

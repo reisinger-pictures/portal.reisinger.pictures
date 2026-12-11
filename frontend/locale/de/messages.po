@@ -1795,6 +1795,15 @@ msgstr "Anlagegut ausscheiden"
 msgid "Anlagegut bearbeiten"
 msgstr "Anlagegut bearbeiten"
 
+#. placeholder {0}: asset.name
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Anlagegut bearbeiten: {0}"
+#~ msgstr "Anlagegut bearbeiten: {0}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anlagegut bearbeiten: {assetName}"
+msgstr "Anlagegut bearbeiten: {assetName}"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anlagegut löschen?"
 msgstr "Anlagegut löschen?"
@@ -13811,6 +13820,10 @@ msgstr "Nur Bilder mit 1 Stern anzeigen"
 msgid "Nur Bruttolohn"
 msgstr "Nur Bruttolohn"
 
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Nur die Bezeichnung kann geändert werden — gebuchte Jahre oder die gebuchte Gruppe bleiben unverändert."
+msgstr "Nur die Bezeichnung kann geändert werden — gebuchte Jahre oder die gebuchte Gruppe bleiben unverändert."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Nur Dokumentation"
 #~ msgstr "Nur Dokumentation"
@@ -14209,6 +14222,10 @@ msgstr "Ohne das aktuelle Passwort kannst du das Kamera-Passwort zurücksetzen. 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden."
 #~ msgstr "Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Ohne die Anlagedaten kann die Zielgruppe nicht gewählt werden — gebuchte Gruppen erscheinen sonst als wählbar."
+msgstr "Ohne die Anlagedaten kann die Zielgruppe nicht gewählt werden — gebuchte Gruppen erscheinen sonst als wählbar."
 
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar berechnen."

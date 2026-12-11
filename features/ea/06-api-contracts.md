@@ -1291,13 +1291,17 @@ eine zweite anzulegen. Die Entnahme bleibt über ihren stabilen `external_id`
 ID → 404; ein gebuchtes AfA-Jahr → 422 (außer bei einer reinen
 Anteilsänderung (D-136) oder einer reinen Namensänderung (#438));
 Rückwechsel von linear auf degressiv nach
-vollzogenem Wechsel → 422; eine gesperrte Gruppe → 422. Die reine
+vollzogenem Wechsel → 422; eine gesperrte Gruppe → 422 (außer bei einer
+reinen Namensänderung, s. u.). Die reine
 Namensänderung (#438) ändert nur `name` — Anteil, Gruppe, Scope, Kosten,
 Nutzungsdauer, Kaufdatum, Art, Gebäudesatz, Methode, degressiver Satz und
 alle übrigen Stammdaten bleiben gleich —, schreibt nur den Stamm (keine
 Plan-Neuschreibung, keine Buchungserzeugung) und ist auch bei gebuchten
-Jahren und bei ausgeschiedenen Gütern zulässig; jede Kombination mit einer
-weiteren Änderung bleibt mit der Gebucht-Jahr-Meldung abgelehnt. Einen 422-Pfad über
+Jahren, bei ausgeschiedenen Gütern und bei Mitgliedern einer gebuchten
+Gruppe zulässig, solange die Gruppenmitgliedschaft unverändert bleibt;
+jede Kombination mit einer weiteren Änderung bleibt abgelehnt — beim
+Mitglied einer gebuchten Gruppe mit der Gruppenmeldung (422), sonst mit
+der Gebucht-Jahr-Meldung. Einen 422-Pfad über
 einen abgeschlossenen oder signierten Entnahme-, Gruppen- oder
 Kaufmonat gibt es nicht: die Änderung wird ausgeführt, und die betroffenen
 Monate — vorhandene Entnahme, alte und neue Gruppenbuchung sowie der Monat

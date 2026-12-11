@@ -20,11 +20,13 @@ import {
     updateEaAsset,
     uploadEaDocument,
     uploadSignedMonthlyEaDocument,
+    useEaAssetGroups,
     useEaAssets,
     useEaDocuments,
     useEaReference,
     type EaAsset,
     type EaAssetComparison,
+    type EaAssetGroup,
     type EaAssetDisposalResult,
     type EaDocument,
     type EaPlanYear,
@@ -52,6 +54,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
     return {
         ...actual,
         revalidateEa: vi.fn(),
+        useEaAssetGroups: vi.fn(),
         useEaAssets: vi.fn(),
         useEaReference: vi.fn(),
         useEaDocuments: vi.fn(),
@@ -319,6 +322,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(createEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(deleteEaAsset).mockResolvedValue(undefined);
+        vi.mocked(useEaAssetGroups).mockReturnValue(
+            swrResult<ReturnType<typeof useEaAssetGroups>>({groups: []}),
+        );
     });
 
     it('zeigt im Anlagenverzeichnis ausschließlich betriebliche Zeilen', () => {
@@ -739,7 +745,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // #438: Bearbeiten (Text und Icon) bleibt enabled — der Dialog nimmt
         // für gebuchte Güter nur den Namen entgegen; Löschen bleibt gesperrt.
         expect(within(bookedRow).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
-        expect(within(bookedRow).getByLabelText('Anlagegut bearbeiten')).toBeEnabled();
+        expect(within(bookedRow).getByLabelText('Anlagegut bearbeiten: Gebuchtes Gut')).toBeEnabled();
         expect(within(bookedRow).getByRole('button', {name: 'Löschen'})).toBeDisabled();
     });
 
@@ -2138,7 +2144,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(first.getByTestId('ea-asset-status')).toHaveTextContent('Offen');
         // #438: die Icon-Schaltfläche oben rechts ersetzt die Auswahl — sie
         // öffnet denselben Dialog wie der Text-Button und hat ein 44-px-Ziel.
-        const editIcon = first.getByLabelText('Anlagegut bearbeiten');
+        const editIcon = first.getByLabelText('Anlagegut bearbeiten: Kamera A');
         expect(editIcon).toBeEnabled();
         expect(editIcon).toHaveClass('btn', 'btn-ghost', 'min-h-11', 'min-w-11');
         expect(first.queryByLabelText('Anlagegut auswählen')).not.toBeInTheDocument();
@@ -2172,11 +2178,48 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const card = assetCards().getByRole('article');
-        await user.click(within(card).getByLabelText('Anlagegut bearbeiten'));
+        await user.click(within(card).getByLabelText('Anlagegut bearbeiten: Kamera A'));
 
         const dialog = await screen.findByTestId('ea-asset-edit-dialog');
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Kamera A');
         expect(screen.queryByTestId('ea-batch-bar')).not.toBeInTheDocument();
+    });
+
+    // #438: ein Mitglied einer gebuchten Gruppe (eigenes Jahr offen) landet
+    // über das Panel im Nur-Namen-Modus des Bearbeiten-Dialogs.
+    it('öffnet den Bearbeiten-Dialog für ein Mitglied einer gebuchten Gruppe nur für den Namen (#438)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Gruppenmitglied', ea_asset_group_id: 7, years: [plan()]}));
+        const bookedGroup: EaAssetGroup = {
+            id: 7,
+            name: 'Gebuchte Gruppe',
+            business_share: 60,
+            scope: 'business',
+            asset_ids: [1],
+            assets: [{id: 1, name: 'Gruppenmitglied', invoice_no: null, cost_cents: 240000}],
+            years: [{
+                year: 2026,
+                nutzungseinlage_beleg_no: null,
+                nutzungseinlage_beleg_cents: null,
+                usage_percent: null,
+                ea_entry_id: 42,
+                status: 'booked',
+            }],
+        };
+        vi.mocked(useEaAssetGroups).mockReturnValue(
+            swrResult<ReturnType<typeof useEaAssetGroups>>({groups: [bookedGroup]}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByRole('article');
+        await user.click(within(card).getByLabelText('Anlagegut bearbeiten: Gruppenmitglied'));
+
+        const dialog = await screen.findByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Bezeichnung')).toBeEnabled();
+        expect(within(dialog).getByLabelText('Lieferant')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toBeDisabled();
+        expect(within(dialog).getByTestId('ea-asset-edit-name-only-hint')).toBeVisible();
     });
 
     it('öffnet den Bearbeiten-Dialog aus der Karte (#154)', async () => {
@@ -3478,8 +3521,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         expect(dateInput).toHaveAttribute('min', '2026-01-15');
         expect(dateInput).toHaveAttribute('max', today);
-        expect(within(dialog).getByTestId('ea-dispose-date-hint'))
-            .toHaveTextContent(/Buchungsjahre ab 2026/);
+        const dateHint = within(dialog).getByTestId('ea-dispose-date-hint');
+        expect(dateHint).toHaveTextContent(/Buchungsjahre ab 2026/);
+        // A11y: der Hinweis steht außerhalb des Labels, bleibt aber verlinkt.
+        expect(dateHint.closest('label')).toBeNull();
+        expect(dateHint.id).toBe('ea-dispose-date-hint');
+        expect(dateInput.getAttribute('aria-describedby')).toContain('ea-dispose-date-hint');
 
         fireEvent.change(dateInput, {target: {value: '2026-01-14'}});
         fireEvent.blur(dateInput);

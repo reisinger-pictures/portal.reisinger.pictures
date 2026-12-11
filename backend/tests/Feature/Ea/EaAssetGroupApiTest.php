@@ -743,6 +743,82 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(30, (int) $group->business_share);
     }
 
+    /**
+     * #438: der Name ist immer editierbar — auch für ein Mitglied einer
+     * gebuchten Gruppe, solange Mitgliedschaft und alle übrigen Felder
+     * unverändert bleiben. Gruppe, Planzeilen und Buchungen bleiben
+     * unverändert; der eigene Schreibpfad schreibt nur den Stamm.
+     */
+    public function test_a_booked_group_member_can_be_renamed_without_touching_group_plan_or_entries(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->createAsset($token, 'Gebucht', 80, 240000);
+        $groupId = $this->createGroup($token, 'Gesperrt', 60);
+        $this->assign($token, $groupId, $asset);
+        $asset->years()->first()->update(['status' => 'booked']);
+
+        $groupBefore = EaAssetGroup::findOrFail($groupId)->toArray();
+        $groupYearsBefore = EaAssetGroupYear::forCurrentBrand()
+            ->where('ea_asset_group_id', $groupId)->orderBy('year')->get()->toArray();
+        $assetYearsBefore = EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)->orderBy('year')->get()->toArray();
+        $entriesBefore = EaEntry::forCurrentBrand()->get()->toArray();
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/assets/{$asset->id}", [
+                'name' => 'Umbenannt',
+                'supplier' => 'Lieferant',
+                'purchase_date' => '2026-01-15',
+                'cost_cents' => 240000,
+                'useful_life_years' => 3,
+                'business_share' => 80,
+                'method' => 'linear',
+            ])
+            ->assertOk()
+            ->assertJsonPath('asset.name', 'Umbenannt');
+
+        $this->assertSame('Umbenannt', $asset->fresh()->name);
+        $this->assertSame($groupId, (int) $asset->fresh()->ea_asset_group_id);
+        $this->assertSame($groupBefore, EaAssetGroup::findOrFail($groupId)->toArray());
+        $this->assertSame(
+            $groupYearsBefore,
+            EaAssetGroupYear::forCurrentBrand()
+                ->where('ea_asset_group_id', $groupId)->orderBy('year')->get()->toArray(),
+        );
+        $this->assertSame(
+            $assetYearsBefore,
+            EaAssetYear::forCurrentBrand()
+                ->where('ea_asset_id', $asset->id)->orderBy('year')->get()->toArray(),
+        );
+        $this->assertSame($entriesBefore, EaEntry::forCurrentBrand()->get()->toArray());
+    }
+
+    /** #438: Name plus Anteil bleibt auch im gebuchten Gruppenmitglied gesperrt. */
+    public function test_a_booked_group_member_rejects_a_rename_combined_with_a_share_change(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->createAsset($token, 'Gebucht', 80, 240000);
+        $groupId = $this->createGroup($token, 'Gesperrt', 60);
+        $this->assign($token, $groupId, $asset);
+        $asset->years()->first()->update(['status' => 'booked']);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/assets/{$asset->id}", [
+                'name' => 'Umbenannt',
+                'supplier' => 'Lieferant',
+                'purchase_date' => '2026-01-15',
+                'cost_cents' => 240000,
+                'useful_life_years' => 3,
+                'business_share' => 70,
+                'method' => 'linear',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', EaAssetGroupService::BOOKED_GROUP_MESSAGE);
+
+        $this->assertSame('Gebucht', $asset->fresh()->name);
+        $this->assertSame(80, (int) $asset->fresh()->business_share);
+    }
+
     public function test_a_business_group_share_change_keeps_booked_entries_and_audits_january(): void
     {
         $this->travelTo('2026-06-15 10:00:00');
