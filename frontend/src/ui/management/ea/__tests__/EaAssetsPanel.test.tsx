@@ -12,6 +12,7 @@ import {
     detachEaAssetDocument,
     disposeEaAsset,
     fetchEaComparison,
+    revalidateEa,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
     takeOverEaInvoice,
@@ -50,6 +51,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
     return {
         ...actual,
+        revalidateEa: vi.fn(),
         useEaAssets: vi.fn(),
         useEaReference: vi.fn(),
         useEaDocuments: vi.fn(),
@@ -152,13 +154,11 @@ function setAssets(...assets: EaAsset[]) {
 }
 
 /**
- * Stateful SWR mock for share saves: the mocked PUT records the new share
- * and the next render after `mutate` carries it, like an SWR revalidation.
- * Returns the mutate mock so tests can prove the revalidation happened.
+ * Stateful asset response for share saves: the mocked PUT records the new
+ * share, and later renders expose it like an SWR revalidation.
  */
 function serveStatefulAssets(initial: EaAsset[]) {
     const shares = new Map(initial.map((item) => [item.id, item.business_share]));
-    const mutate = vi.fn(async () => undefined);
     vi.mocked(updateEaAsset).mockImplementation(async (id, payload) => {
         shares.set(id, payload.business_share);
         const base = initial.find((item) => item.id === id) ?? asset();
@@ -173,13 +173,12 @@ function serveStatefulAssets(initial: EaAsset[]) {
         },
         error: undefined,
         isLoading: false,
-        mutate,
+        mutate: vi.fn(async () => undefined),
     }) as unknown as ReturnType<typeof useEaAssets>);
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
         assets: {gwg_limit_cents: 100000},
     }));
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
-    return {mutate};
 }
 
 type DeferredSharePut = {
@@ -291,6 +290,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         confirmMock.mockReset();
         vi.mocked(createEaAsset).mockReset();
         vi.mocked(updateEaAsset).mockReset();
+        vi.mocked(revalidateEa).mockReset();
+        vi.mocked(revalidateEa).mockResolvedValue(undefined);
         vi.mocked(deleteEaAsset).mockReset();
         vi.mocked(switchEaAssetToLinear).mockReset();
         vi.mocked(switchEaAssetDirectory).mockReset();
@@ -789,6 +790,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             name: 'Korrigiertes Gut',
         })));
+        await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
     });
 
     it('löscht ein ungebuchtes Anlagegut erst nach Bestätigung (#84)', async () => {
@@ -2036,6 +2038,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             is_nutzungseinlage: false,
         }));
         expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/auf 80 % gesetzt/);
+        // The batch writes bookings too — the month rail/year total must
+        // refresh with the assets, not only after a reload.
+        await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
     });
 
     // #394/H2: a cross-directory batch value is clamped out before it can be
@@ -2579,7 +2584,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
     it('speichert nur die geänderte Anlage während der Eingabe und revalidiert SWR (#113)', async () => {
         const user = userEvent.setup();
-        const {mutate} = serveStatefulAssets([
+        serveStatefulAssets([
             asset({id: 1, name: 'Kamera A', scope: 'business'}),
             asset({id: 2, name: 'Kamera B', scope: 'business', business_share: 60}),
         ]);
@@ -2596,7 +2601,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             business_share: 55,
             is_nutzungseinlage: false,
         }));
-        await waitFor(() => expect(mutate).toHaveBeenCalled());
+        await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
         await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
             .toHaveTextContent('Gespeichert'), {timeout: 3000});
         expect(input).toHaveValue(55);
@@ -3761,6 +3766,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toHaveTextContent('ausgeschieden am 30.06.2026');
         expect(badge).not.toHaveTextContent('Erlös');
         expect(badge).toHaveAttribute('title', 'Letztes Nutzungsjahr 2026');
+        // Own line at natural width — no narrow cap squeezing the date.
+        expect(badge.className).not.toContain('max-w-28');
+        expect(badge.parentElement?.className).toContain('basis-full');
     });
 
     // #379: das Anteilsfeld ist bei einer ausgeschiedenen Nutzungseinlage
@@ -3807,6 +3815,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toHaveTextContent('ausgeschieden am 30.06.2026');
         expect(badge).toHaveTextContent('Erlös');
         expect(badge.getAttribute('title')).toContain('Letztes Nutzungsjahr 2026');
+        // The Erlös variant is the longer label — it needs the own line most.
+        expect(badge.className).not.toContain('max-w-28');
+        expect(badge.parentElement?.className).toContain('basis-full');
         expect(assetCards().getByTestId('ea-asset-dispose-undo')).toBeVisible();
     });
 
@@ -4010,6 +4021,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }));
         await waitFor(() => expect(within(card).getByTestId('ea-asset-share-state'))
             .toHaveTextContent('Gespeichert'), {timeout: 3000});
+        expect(revalidateEa).toHaveBeenCalledOnce();
         expect(input).toHaveValue(after);
         expect(confirmMock).not.toHaveBeenCalled();
     }

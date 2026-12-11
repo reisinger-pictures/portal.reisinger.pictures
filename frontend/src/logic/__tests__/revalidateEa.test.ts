@@ -26,7 +26,14 @@ describe('revalidateEa', () => {
         const args = vi.mocked(mutate).mock.calls[0];
         expect(args).toHaveLength(1);
         expect(typeof args[0]).toBe('function');
-        expect((args[0] as (key: unknown) => boolean)('/api/management/ea/documents?year=2026')).toBe(true);
-        expect((args[0] as (key: unknown) => boolean)('/api/management/other')).toBe(false);
+        const matchesEaKey = args[0] as (key: unknown) => boolean;
+        expect(matchesEaKey('/api/management/ea/documents?year=2026')).toBe(true);
+        // Entries drive the month rail and the yearly total; assets drive
+        // the directories — both must ride along on every revalidation.
+        expect(matchesEaKey('/api/management/ea/entries?year=2026')).toBe(true);
+        expect(matchesEaKey('/api/management/ea/assets')).toBe(true);
+        expect(matchesEaKey('/api/management/ea/month?year=2026&month=12')).toBe(true);
+        expect(matchesEaKey('/api/management/ea/summary?year=2026')).toBe(true);
+        expect(matchesEaKey('/api/management/other')).toBe(false);
     });
 });

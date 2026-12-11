@@ -29,7 +29,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * gesettled sind. Der Test wartet deshalb ausdrücklich auf das Feld, statt
  * sich auf die Karten-Sichtbarkeit zu verlassen.
  */
-test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
+test.describe('EAR · Betriebsanteil je Anlagegut (#113)', {lock: ['ea-month-2026-12']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
@@ -218,6 +218,18 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             const row = visibleAsset(panel, name);
             await expect(row).toBeVisible({ timeout: 20_000 });
 
+            const months = page.getByRole('complementary', { name: 'Monate' });
+            const monthToggle = months.getByTestId('ea-months-toggle');
+            if (await monthToggle.isVisible() && await monthToggle.getAttribute('aria-expanded') !== 'true') {
+                await monthToggle.click();
+            }
+            const yearExpense = months.getByTestId('ea-year-expense');
+            const decemberExpense = months.getByTestId('ea-month-expense-12');
+            await expect(yearExpense).not.toContainText('wird geladen');
+            await expect(decemberExpense).not.toContainText('wird geladen');
+            const expenseBeforeFirstChange = Number(await yearExpense.getAttribute('data-cents'));
+            const decemberBeforeFirstChange = Number(await decemberExpense.getAttribute('data-cents'));
+
             async function changeShare(next: string): Promise<{status: number; body: string}> {
                 const update = assetUpdate(page, asset.id);
                 const input = row.getByTestId('ea-asset-share-input');
@@ -231,6 +243,10 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             const first = await changeShare('50');
             expect(first.status, first.body).toBe(200);
             await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
+            await expect.poll(async () => Number(await yearExpense.getAttribute('data-cents')))
+                .not.toBe(expenseBeforeFirstChange);
+            await expect.poll(async () => Number(await decemberExpense.getAttribute('data-cents')))
+                .not.toBe(decemberBeforeFirstChange);
 
             // Der erste Write bucht den NE-Beleg des laufenden Jahres. Die UI
             // darf daraufhin die Anteilseingabe nicht sperren. #384: die
@@ -264,9 +280,15 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
 
             // Keine manuelle Buchung dazwischen: die zweite Änderung muss
             // ebenfalls mit 200 durchgehen, nicht mit 422.
+            const expenseBeforeSecondChange = Number(await yearExpense.getAttribute('data-cents'));
+            const decemberBeforeSecondChange = Number(await decemberExpense.getAttribute('data-cents'));
             const second = await changeShare('45');
             expect(second.status, second.body).toBe(200);
             await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
+            await expect.poll(async () => Number(await yearExpense.getAttribute('data-cents')))
+                .not.toBe(expenseBeforeSecondChange);
+            await expect.poll(async () => Number(await decemberExpense.getAttribute('data-cents')))
+                .not.toBe(decemberBeforeSecondChange);
             await expect(input).toHaveValue('45');
 
             const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });

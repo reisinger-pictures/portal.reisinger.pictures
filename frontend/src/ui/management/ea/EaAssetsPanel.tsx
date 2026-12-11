@@ -13,6 +13,7 @@ import {
     classifyEaIntakeFile,
     deleteEaAsset,
     detachEaAssetDocument,
+    revalidateEa,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
     takeOverEaInvoice,
@@ -617,11 +618,16 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                 </span>
             )}
             {asset.status === 'disposed' && (
-                <span className="badge badge-warning badge-outline ml-1 max-w-28 break-words whitespace-normal h-auto text-left"
-                    title={disposalTitle} data-testid="ea-asset-disposed-badge">
-                    {istNutzungseinlage
-                        ? <Trans>ausgeschieden am {disposedOn}</Trans>
-                        : <Trans>ausgeschieden am {disposedOn} · Erlös {proceedsText}</Trans>}
+                // Own line, natural width: the old `max-w-28` cap squeezed the
+                // date (and the Erlös on business assets) into a narrow
+                // multi-line pill next to the booking-status text.
+                <span className="basis-full">
+                    <span className="badge badge-warning badge-outline whitespace-normal h-auto text-left"
+                        title={disposalTitle} data-testid="ea-asset-disposed-badge">
+                        {istNutzungseinlage
+                            ? <Trans>ausgeschieden am {disposedOn}</Trans>
+                            : <Trans>ausgeschieden am {disposedOn} · Erlös {proceedsText}</Trans>}
+                    </span>
                 </span>
             )}
         </>
@@ -1210,7 +1216,7 @@ export default function EaAssetsPanel({
                     : value <= 50,
                 ...(value === 50 ? {scope: scopeOf(asset)} : {}),
             });
-            await assets.mutate();
+            await revalidateEa();
             // A batch overwrite during the flight supersedes this save: it
             // cleared the in-flight marker, so its outcome must neither
             // reclaim the saved baseline nor resurrect a save entry (#388).
@@ -1409,7 +1415,7 @@ export default function EaAssetsPanel({
                 : scope === 'nutzungseinlage'
                     ? t`Der Betriebsanteil von ${updated} Anlagen wurde auf ${nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig.`
                     : t`Der Betriebsanteil von ${updated} Anlagen wurde auf ${nextShare} % gesetzt.`);
-            void assets.mutate();
+            void revalidateEa();
         } catch {
             setSelectedIds([]);
             setErrorMessage(nextShare === 0
@@ -1417,7 +1423,7 @@ export default function EaAssetsPanel({
                 : scope === 'nutzungseinlage'
                     ? t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`
                     : t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
-            void assets.mutate();
+            void revalidateEa();
         } finally {
             setIsBatchBusy(false);
         }
@@ -2456,7 +2462,7 @@ export default function EaAssetsPanel({
                             // #394/M3: the shared reconciliation helper.
                             reconcileShareSaveState(saved.id, saved.business_share);
                             setMessage(t`${name} wurde gespeichert.`);
-                            void assets.mutate();
+                            void revalidateEa();
                         }}
                     />
                 )}
