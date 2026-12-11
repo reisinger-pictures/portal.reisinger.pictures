@@ -15,7 +15,22 @@ export default function ClientDashboard() {
     const [isSearchFocused, setIsSearchFocused] = useState(false);
     const {results: discoveryFeed} = useSearch(''); // Öffentliche Galerien laden
 
-    if (!user) return null;
+    if (!user) {
+        return (
+            <main className="min-h-dvh bg-base-200 flex items-center justify-center p-4">
+                <div role="alert" className="alert alert-info w-full max-w-xl bg-base-100 shadow-lg">
+                    <div className="space-y-2">
+                        <h1 className="text-xl font-bold"><Trans>Bitte melde dich an</Trans></h1>
+                        <p><Trans>Melde dich an, um deine freigeschalteten Galerien und Bestellungen zu sehen.</Trans></p>
+                        <div className="flex flex-wrap gap-3">
+                            <Link to="/" className="btn btn-primary min-h-11"><Trans>Zur Anmeldung</Trans></Link>
+                            <Link to="/search" className="btn btn-outline min-h-11"><Trans>Galerien entdecken</Trans></Link>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        );
+    }
 
     const userName = user.name;
     return (
@@ -63,8 +78,13 @@ export default function ClientDashboard() {
                             ))}
                         </div>
                     ) : (
-                        <div className="alert shadow-lg bg-base-100 border border-base-300">
-                            <span><Trans>Aktuell sind keine privaten Galerien für dich freigeschaltet.</Trans></span>
+                        <div role="status" className="alert shadow-lg bg-base-100 border border-base-300">
+                            <div>
+                                <p><Trans>Aktuell sind keine privaten Galerien für dich freigeschaltet.</Trans></p>
+                                <Link to="/search" className="btn btn-primary btn-sm min-h-11 mt-3">
+                                    <Trans>Öffentliche Galerien entdecken</Trans>
+                                </Link>
+                            </div>
                         </div>
                     )}
 

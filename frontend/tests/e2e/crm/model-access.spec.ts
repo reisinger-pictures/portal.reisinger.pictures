@@ -73,7 +73,7 @@ test.describe('Model-Profil-Zugang (Magic Link)', () => {
 
         // The prefix matches the card button only: the wrapper around it uses
         // the `model-frame-` test id, so one element per model is hit.
-        const card = page.locator('[data-testid^="model-card-"]').first();
+        const card = page.locator('main').locator('[data-testid^="model-card-"]').first();
         await expect(card).toBeVisible({ timeout: 15000 });
         await card.click();
 

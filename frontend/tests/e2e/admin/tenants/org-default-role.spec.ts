@@ -22,7 +22,7 @@ test.describe('Organization default role', () => {
         if (helper) await helper.teardown();
     });
 
-    test('a global admin configures the default and existing members keep their roles', { tag: ['@feature:org-default-role'] }, async ({ page, request }) => {
+    test('a global admin configures the default and existing members keep their roles', { tag: ['@feature:org-default-role', '@mobile'] }, async ({ page, request }) => {
         const org = await createOrgFixture(request, helper, `E2E Default Role ${Math.random().toString(36).slice(2, 10)}`);
         const existingMember = await helper.createIsolatedUser('client');
         await syncOrgMembers(request, helper, org.id, [existingMember.id]);
@@ -68,7 +68,7 @@ test.describe('Organization default role', () => {
         expect(unchangedMember?.roles.map(role => role.name)).toEqual(['client']);
     });
 
-    test('an organization admin cannot see or change the default role', { tag: ['@feature:org-default-role'] }, async ({ page, request }) => {
+    test('an organization admin cannot see or change the default role', { tag: ['@feature:org-default-role', '@mobile'] }, async ({ page, request }) => {
         const org = await createOrgFixture(request, helper, `E2E Org Admin Default Role ${Math.random().toString(36).slice(2, 10)}`);
         const orgAdmin = await helper.createIsolatedUser('client');
         // The membership sync gives a new member the organization's default
@@ -115,7 +115,7 @@ test.describe('Organization default role', () => {
         expect(detail.default_role_id).toBeNull();
     });
 
-    test('an organization admin can assign and remove the org_admin role in their organization', { tag: ['@feature:org-default-role'] }, async ({ page, request }) => {
+    test('an organization admin can assign and remove the org_admin role in their organization', { tag: ['@feature:org-default-role', '@mobile'] }, async ({ page, request }) => {
         const org = await createOrgFixture(request, helper, `E2E Org Admin Role ${Math.random().toString(36).slice(2, 10)}`);
         const orgAdmin = await helper.createIsolatedUser('client');
         const member = await helper.createIsolatedUser('client');

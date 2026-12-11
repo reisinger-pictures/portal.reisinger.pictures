@@ -2529,8 +2529,8 @@ msgstr "Auto-Join Policy"
 #~ msgstr "Automatische Entnahme im Kaufjahr"
 
 #: src/ui/InviteView.tsx
-msgid "Automatischer Beitritt fehlgeschlagen. Bitte manuell versuchen."
-msgstr "Automatischer Beitritt fehlgeschlagen. Bitte manuell versuchen."
+#~ msgid "Automatischer Beitritt fehlgeschlagen. Bitte manuell versuchen."
+#~ msgstr "Automatischer Beitritt fehlgeschlagen. Bitte manuell versuchen."
 
 #: src/ui/components/GalleryModal.tsx
 msgid "Automatischer Refresh für Besucher alle 10 Sekunden."
@@ -4337,6 +4337,10 @@ msgstr "Bitte legen Sie nur eine Datei ab."
 msgid "Bitte lies diese Texte, bevor du unterschreibst:"
 msgstr "Bitte lies diese Texte, bevor du unterschreibst:"
 
+#: src/ui/client/ClientDashboard.tsx
+msgid "Bitte melde dich an"
+msgstr "Bitte melde dich an"
+
 #: src/ui/McpAccessView.tsx
 msgid "Bitte melde dich an, um Zugänge zu verwalten."
 msgstr "Bitte melde dich an, um Zugänge zu verwalten."
@@ -5214,6 +5218,14 @@ msgstr "Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Auswe
 #: src/ui/ModelContactSheetShareView.tsx
 msgid "Dein Contact Sheet ist bereit"
 msgstr "Dein Contact Sheet ist bereit"
+
+#: src/ui/ProtectedDashboard.tsx
+msgid "Dein Konto hat keinen Zugriff auf den EA-Rechnungsbereich."
+msgstr "Dein Konto hat keinen Zugriff auf den EA-Rechnungsbereich."
+
+#: src/ui/ProtectedDashboard.tsx
+msgid "Dein Konto hat keinen Zugriff auf die Organisations- und Verwaltungsfunktionen."
+msgstr "Dein Konto hat keinen Zugriff auf die Organisations- und Verwaltungsfunktionen."
 
 #: src/ui/management/components/WatermarkSettingsCard.tsx
 msgid "Dein Logo wird als Wasserzeichen zentriert über das Originalbild gelegt. Die Größe passt sich dynamisch an (1/3 der Bildbreite). Bei Auswahl-Galerien wird die Deckkraft automatisch reduziert, um die Bildbeurteilung nicht zu stören."
@@ -6888,6 +6900,10 @@ msgstr "Diese drei Fälle erzeugen keine Fehlermeldung in der Kamera. Sie sehen 
 #~ msgid "Diese E-Mail wird jetzt an den Kunden gesendet. Bitte prüfe Empfänger und Inhalt vor dem Senden."
 #~ msgstr "Diese E-Mail wird jetzt an den Kunden gesendet. Bitte prüfe Empfänger und Inhalt vor dem Senden."
 
+#: src/ui/OrgInviteView.tsx
+msgid "Diese Einladung ist abgelaufen."
+msgstr "Diese Einladung ist abgelaufen."
+
 #: src/ui/ModelRegistrationView.tsx
 msgid "Diese Einladung ist ungültig oder abgelaufen."
 msgstr "Diese Einladung ist ungültig oder abgelaufen."
@@ -6969,9 +6985,12 @@ msgstr "Dieser Bereich ist bereits eingetragen."
 #~ msgstr "Dieser Eigenbeleg dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
 
 #: src/ui/InviteView.tsx
-#: src/ui/OrgInviteView.tsx
 msgid "Dieser Einladungslink ist ungültig oder abgelaufen."
 msgstr "Dieser Einladungslink ist ungültig oder abgelaufen."
+
+#: src/ui/OrgInviteView.tsx
+msgid "Dieser Einladungslink ist ungültig."
+msgstr "Dieser Einladungslink ist ungültig."
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 msgid "Dieser Entwurf wurde verworfen."
@@ -7135,6 +7154,14 @@ msgstr "Du bist als {loggedInEmail} angemeldet. Mit dem Beitritt zu {orgName} wi
 #: src/ui/OrgInviteView.tsx
 msgid "Du bist als <0>{loggedInEmail}</0> angemeldet."
 msgstr "Du bist als <0>{loggedInEmail}</0> angemeldet."
+
+#: src/ui/InviteView.tsx
+msgid "Du bist als <0>{registeredEmail}</0> angemeldet. Bestätige die Datenschutzerklärung, bevor du die Galerie öffnest."
+msgstr "Du bist als <0>{registeredEmail}</0> angemeldet. Bestätige die Datenschutzerklärung, bevor du die Galerie öffnest."
+
+#: src/ui/InviteView.tsx
+msgid "Du bist als <0>{registeredEmail}</0> angemeldet. Gib das Galerie-Passwort ein und bestätige die Datenschutzerklärung, bevor du die Galerie öffnest."
+msgstr "Du bist als <0>{registeredEmail}</0> angemeldet. Gib das Galerie-Passwort ein und bestätige die Datenschutzerklärung, bevor du die Galerie öffnest."
 
 #: src/ui/OrgInviteView.tsx
 msgid "Du bist dabei, <0>{orgName}</0> beizutreten. Erstelle deinen Account, um fortzufahren."
@@ -7615,6 +7642,10 @@ msgstr "Einladen"
 #: src/logic/useActionDrafts.ts
 msgid "Einladung"
 msgstr "Einladung"
+
+#: src/ui/InviteView.tsx
+msgid "Einladung annehmen & Galerie öffnen"
+msgstr "Einladung annehmen & Galerie öffnen"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Einladung erfolgreich versendet."
@@ -8798,6 +8829,7 @@ msgstr "Fehler beim Speichern der Markeneinstellungen."
 msgid "Fehler beim Speichern der Rechte: {serverMessage}"
 msgstr "Fehler beim Speichern der Rechte: {serverMessage}"
 
+#: src/ui/management/components/UserPermissionsModal.tsx
 #: src/ui/management/ManagementUserView.tsx
 msgid "Fehler beim Speichern der Rechte."
 msgstr "Fehler beim Speichern der Rechte."
@@ -9509,6 +9541,10 @@ msgstr "Galerien & Ordner"
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Galerien durchsuchen"
 msgstr "Galerien durchsuchen"
+
+#: src/ui/client/ClientDashboard.tsx
+msgid "Galerien entdecken"
+msgstr "Galerien entdecken"
 
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Galerien konnten nicht geladen werden. Die gespeicherte Ziel-Galerie bleibt erhalten."
@@ -12223,6 +12259,10 @@ msgstr "Meine Fotos"
 msgid "Meine Profile"
 msgstr "Meine Profile"
 
+#: src/ui/client/ClientDashboard.tsx
+msgid "Melde dich an, um deine freigeschalteten Galerien und Bestellungen zu sehen."
+msgstr "Melde dich an, um deine freigeschalteten Galerien und Bestellungen zu sehen."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Meldung"
 msgstr "Meldung"
@@ -13974,6 +14014,10 @@ msgstr "Öffentlich erzwingen (Für alle sichtbar)"
 #: src/ui/client/ClientDashboard.tsx
 msgid "Öffentliche Entdeckungen"
 msgstr "Öffentliche Entdeckungen"
+
+#: src/ui/client/ClientDashboard.tsx
+msgid "Öffentliche Galerien entdecken"
+msgstr "Öffentliche Galerien entdecken"
 
 #: src/ui/client/ClientDashboard.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
@@ -18940,6 +18984,7 @@ msgstr "Zuordnung aufheben"
 msgid "Zuordnung und Steuer"
 msgstr "Zuordnung und Steuer"
 
+#: src/ui/client/ClientDashboard.tsx
 #: src/ui/SearchView.tsx
 msgid "Zur Anmeldung"
 msgstr "Zur Anmeldung"

@@ -12,6 +12,7 @@ import { useAuth } from '../logic/useAuth';
 interface OrgInviteLookupResponse {
     org_name: string;
     email: string;
+    expires_at: string | null;
 }
 
 export default function OrgInviteView() {
@@ -26,6 +27,7 @@ export default function OrgInviteView() {
     const [error, setError] = useState('');
     const [orgName, setOrgName] = useState('');
     const [email, setEmail] = useState('');
+    const [expirationError, setExpirationError] = useState('');
     const [confirmed, setConfirmed] = useState(false);
 
     const [name, setName] = useState('');
@@ -58,11 +60,20 @@ export default function OrgInviteView() {
                     signal: controller.signal
                 });
                 if (cancelled || controller.signal.aborted) return;
-                if (!res.ok) throw new Error(t`Dieser Einladungslink ist ungültig oder abgelaufen.`);
+                if (!res.ok) throw new Error(t`Dieser Einladungslink ist ungültig.`);
                 const data = await res.json() as OrgInviteLookupResponse;
                 if (cancelled || controller.signal.aborted) return;
                 setOrgName(data.org_name);
                 setEmail(data.email);
+                const expiresAt = data.expires_at ?? null;
+                const expirationTimestamp = expiresAt === null ? null : Date.parse(expiresAt);
+                setExpirationError(expirationTimestamp === null
+                    ? ''
+                    : Number.isNaN(expirationTimestamp)
+                        ? t`Dieser Einladungslink ist ungültig.`
+                        : expirationTimestamp <= Date.now()
+                            ? t`Diese Einladung ist abgelaufen.`
+                            : '');
                 setResolvedToken(requestToken);
                 setConfirmed(false);
                 setShowSwitchConfirmation(false);
@@ -73,6 +84,7 @@ export default function OrgInviteView() {
                 if (cancelled || controller.signal.aborted) return;
                 setOrgName('');
                 setEmail('');
+                setExpirationError('');
                 setResolvedToken(requestToken);
                 setConfirmed(false);
                 setShowSwitchConfirmation(false);
@@ -123,7 +135,6 @@ export default function OrgInviteView() {
 
     const currentOrgName = sessionOrgName || (resolvedCurrentOrg?.orgId === currentOrgId && currentOrgId ? resolvedCurrentOrg.name : '');
     const loggedInEmail = user?.email ?? '';
-
     const handleJoin = async () => {
         setError('');
         setIsSubmitting(true);
@@ -155,7 +166,7 @@ export default function OrgInviteView() {
         return (
             <PageLayout>
                 <div className="flex h-full items-center justify-center p-4">
-                    <ErrorMessage message={t`Dieser Einladungslink ist ungültig oder abgelaufen.`} className="max-w-md shadow-lg mx-auto"/>
+                <ErrorMessage message={t`Dieser Einladungslink ist ungültig.`} className="max-w-md shadow-lg mx-auto"/>
                 </div>
             </PageLayout>
         );
@@ -176,6 +187,16 @@ export default function OrgInviteView() {
             <PageLayout>
                 <div className="flex h-full items-center justify-center p-4">
                     <ErrorMessage message={error} className="max-w-md shadow-lg mx-auto" />
+                </div>
+            </PageLayout>
+        );
+    }
+
+    if (expirationError !== '') {
+        return (
+            <PageLayout>
+                <div className="flex h-full items-center justify-center p-4">
+                    <ErrorMessage message={expirationError} className="max-w-md shadow-lg mx-auto" />
                 </div>
             </PageLayout>
         );

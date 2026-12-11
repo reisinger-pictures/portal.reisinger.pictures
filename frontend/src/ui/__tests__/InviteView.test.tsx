@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {screen, waitFor} from '@testing-library/react';
+import {fireEvent, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {renderWithProviders} from '../../test-setup';
 import InviteView from '../InviteView';
@@ -105,7 +105,7 @@ describe('InviteView invite lookup', () => {
         await waitFor(() => expect(apiMutate).not.toHaveBeenCalled());
     });
 
-    it('navigates after a registered user redemption even when auth revalidation rerenders the view', async () => {
+    it('requires explicit privacy confirmation before a registered user redeems an invite', async () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
             gallery_name: 'Registrierte Galerie',
             requires_password: false,
@@ -126,16 +126,27 @@ describe('InviteView invite lookup', () => {
         }));
 
         const view = renderInvite();
+        await waitFor(() => expect(screen.getByText('Registrierte Galerie')).toBeInTheDocument());
+        const privacyConsent = screen.getByRole('checkbox', {name: /datenschutzerklärung/i});
+        expect(privacyConsent).not.toBeChecked();
+        expect(apiMutate).not.toHaveBeenCalled();
+
+        const confirmButton = screen.getByRole('button', {name: 'Einladung annehmen & Galerie öffnen'});
+        fireEvent.click(confirmButton);
+        expect(apiMutate).not.toHaveBeenCalled();
+
+        fireEvent.click(privacyConsent);
+        fireEvent.click(confirmButton);
         await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+        expect(apiMutate).toHaveBeenCalledWith('/api/invites/redeem', 'POST', {
+            token: 'invite-token',
+            accept_privacy: true,
+        });
         expect(mockMutate).toHaveBeenCalledWith('/api/auth/me', undefined, {revalidate: true});
-        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(
-            '/galleries/registered-gallery',
-            {replace: true},
-        ));
 
-        // SWR revalidation returns a fresh object for the same identity. The
-        // primitive identity dependencies must not cancel a successful redeem.
+        // A harmless auth-cache refresh while the explicit submission is
+        // pending must not submit the invite a second time.
         vi.mocked(useAuth).mockReturnValue(authState({...registeredUser} as AuthMeUser));
         view.rerender(
             <MemoryRouter>
@@ -143,6 +154,11 @@ describe('InviteView invite lookup', () => {
             </MemoryRouter>,
         );
         resolveMutate();
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(
+            '/galleries/registered-gallery',
+            {replace: true},
+        ));
+        expect(apiMutate).toHaveBeenCalledTimes(1);
     });
 
     it('ignores an older lookup after the invite token changes', async () => {

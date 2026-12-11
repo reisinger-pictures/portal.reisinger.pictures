@@ -173,13 +173,14 @@ class OrgInviteControllerTest extends TestCase
             ->assertJson([
                 'org_name' => 'Info Org',
                 'email' => 'check@example.com',
-            ]);
+            ])
+            ->assertJsonPath('expires_at', $invite->expires_at?->toISOString());
     }
 
-    public function test_expired_invite_returns_404_on_check(): void
+    public function test_expired_invite_check_returns_its_expiration_for_a_clear_user_message(): void
     {
         $org = Org::factory()->create();
-        OrgInvite::create([
+        $invite = OrgInvite::create([
             'email' => 'expired@example.com',
             'org_id' => $org->id,
             'token' => 'expired-token',
@@ -187,7 +188,8 @@ class OrgInviteControllerTest extends TestCase
         ]);
 
         $this->getJson('/api/org-invites/expired-token')
-            ->assertStatus(404);
+            ->assertStatus(200)
+            ->assertJsonPath('expires_at', $invite->expires_at?->toISOString());
     }
 
     public function test_redeem_invite_creates_user_with_client_role(): void

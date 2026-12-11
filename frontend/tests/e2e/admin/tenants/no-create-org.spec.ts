@@ -89,7 +89,7 @@ test.describe('E6: Kein Organisation anlegen Button für Org-Admin', () => {
         return { email, password, orgName, orgId, userId };
     }
 
-    test('Org-Admin sieht keinen Organisation anlegen Button', { tag: ['@feature:admin:Org'] }, async ({ page, request }) => {
+    test('Org-Admin sieht keinen Organisation anlegen Button', { tag: ['@feature:admin:Org', '@mobile'] }, async ({ page, request }) => {
         const { email, password } = await createOrgAdmin(request, adminToken);
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

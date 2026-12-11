@@ -110,7 +110,7 @@ test.describe('Audit Logs (Download Logs)', () => {
         await expect(page.locator('main table td').filter({ hasText: galleryName }).first()).toBeVisible({ timeout: 15000 });
     });
 
-    test('Filter by gallery name in audit logs', { tag: ['@feature:admin:audit'] }, async ({ page, request }) => {
+    test('Resolution filter updates audit stats without hiding the matching download', { tag: ['@feature:admin:audit'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
@@ -126,11 +126,52 @@ test.describe('Audit Logs (Download Logs)', () => {
         await expect(table).toBeVisible();
 
         await expect(table.locator('td').filter({ hasText: galleryName }).first()).toBeVisible({ timeout: 15000 });
+        const statsRequest = page.waitForRequest(requestItem => {
+            const url = new URL(requestItem.url());
+            return url.pathname === '/api/management/stats' && url.searchParams.get('tier') === 'web';
+        });
+        const webFilter = page.getByRole('tab', {name: 'Web'});
+        await webFilter.click();
+        await statsRequest;
+        await expect(webFilter).toHaveAttribute('aria-selected', 'true');
+        await expect(page).toHaveURL(/tier=web/);
+        await expect(table.locator('td').filter({ hasText: galleryName }).first()).toBeVisible();
     });
 
-    test('Pagination works in audit logs', { tag: ['@feature:admin:audit'] }, async ({ page }) => {
+    test('Pagination changes the audit-log page and renders its records', { tag: ['@feature:admin:audit'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
+        const observedPages: number[] = [];
+
+        await page.route('**/api/management/logs?*', async route => {
+            const url = new URL(route.request().url());
+            const currentPage = Number(url.searchParams.get('page') ?? '1');
+            observedPages.push(currentPage);
+            const pageRecord = currentPage === 1
+                ? {
+                    id: 'audit-page-one',
+                    user_name_snapshot: 'Audit Page One',
+                    gallery_name_snapshot: 'Audit Gallery One',
+                    item_type: 'single_image',
+                    item_identifier: 'photo-one',
+                    created_at: '2026-01-01T10:00:00.000Z',
+                    resolution_tier: 'web',
+                }
+                : {
+                    id: 'audit-page-two',
+                    user_name_snapshot: 'Audit Page Two',
+                    gallery_name_snapshot: 'Audit Gallery Two',
+                    item_type: 'single_image',
+                    item_identifier: 'photo-two',
+                    created_at: '2026-01-02T10:00:00.000Z',
+                    resolution_tier: 'print',
+                };
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({data: [pageRecord], current_page: currentPage, last_page: 2}),
+            });
+        });
 
         await auth.login(photogUser.email, photogUser.password);
         await sidebar.navigateTo('Auswertungen');
@@ -139,9 +180,18 @@ test.describe('Audit Logs (Download Logs)', () => {
 
         const table = page.locator('main table');
         await expect(table).toBeVisible();
+        const main = page.getByRole('main');
+        await expect(main.getByText('Audit Gallery One')).toBeVisible();
+        await expect(main.getByText('Seite 1 von 2')).toBeVisible();
+        await expect(table.locator('thead th')).toHaveText(['Datum / Zeit', 'Benutzer / Gast', 'Galerie', 'Typ', 'Qualität']);
 
-        const headers = table.locator('thead th');
-        await expect(headers).toHaveText(['Datum / Zeit', 'Benutzer / Gast', 'Galerie', 'Typ', 'Qualität']);
+        await main.getByRole('button', {name: 'Weiter →'}).click();
+
+        await expect(page).toHaveURL(/page=2/);
+        await expect(main.getByText('Seite 2 von 2')).toBeVisible();
+        await expect(main.getByText('Audit Gallery Two')).toBeVisible();
+        expect(observedPages).toContain(2);
+        await expect(main.getByText('Audit Gallery One')).toHaveCount(0);
     });
 
     test('Empty state when no logs', { tag: ['@feature:admin:audit'] }, async ({ page }) => {

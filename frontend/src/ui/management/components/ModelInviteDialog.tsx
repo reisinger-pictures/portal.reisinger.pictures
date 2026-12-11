@@ -258,7 +258,7 @@ export default function ModelInviteDialog({ onClose, initialEmail, initialLabel,
                                         <th><Trans>Erstellt</Trans></th>
                                         <th><Trans>Läuft ab</Trans></th>
                                         <th><Trans>Eingeladen von</Trans></th>
-                                        <th className="text-right"><Trans>Aktionen</Trans></th>
+                                         <th className="text-right sticky right-0 z-10 bg-base-100"><Trans>Aktionen</Trans></th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -283,7 +283,7 @@ export default function ModelInviteDialog({ onClose, initialEmail, initialLabel,
                                             <td>{formatDate(invite.created_at)}</td>
                                             <td>{formatDate(invite.expires_at)}</td>
                                             <td>{invite.invited_by ?? '–'}</td>
-                                            <td className="text-right whitespace-nowrap">
+                                            <td className="text-right whitespace-nowrap sticky right-0 [background:inherit]">
                                                 <button
                                                     type="button"
                                                     className="btn btn-ghost min-h-11 min-w-11 text-info"

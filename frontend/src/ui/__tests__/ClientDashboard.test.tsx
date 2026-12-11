@@ -75,17 +75,21 @@ describe('ClientDashboard', () => {
         expect(screen.queryByRole('button', { name: 'Ansehen' })).not.toBeInTheDocument();
     });
 
-    it('shows the empty state when no private gallery is unlocked', () => {
+    it('shows the empty state and discovery CTA when no private gallery is unlocked', () => {
         setup({ my_galleries: [] });
         renderDashboard();
 
         expect(screen.getByText('Aktuell sind keine privaten Galerien für dich freigeschaltet.')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Öffentliche Galerien entdecken'})).toHaveAttribute('href', '/search');
     });
 
-    it('renders nothing without a user', () => {
+    it('renders a guest state with login and discovery actions without a user', () => {
         setup(null);
         const { container } = renderDashboard();
 
-        expect(container).toBeEmptyDOMElement();
+        expect(screen.getByRole('heading', {name: 'Bitte melde dich an'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Zur Anmeldung'})).toHaveAttribute('href', '/');
+        expect(screen.getByRole('link', {name: 'Galerien entdecken'})).toHaveAttribute('href', '/search');
+        expect(container).not.toBeEmptyDOMElement();
     });
 });

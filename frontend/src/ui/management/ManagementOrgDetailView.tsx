@@ -223,7 +223,7 @@ const OrgRelations = ({
                     <button className="btn btn-xs btn-primary min-h-11" onClick={onOpenInviteModal}>+ <Trans>Einladen</Trans>
                     </button>
                 </div>
-                <div className="p-2 overflow-y-auto flex-1 h-64">
+                <div className="p-2 overflow-y-auto flex-1 min-h-0 max-h-80">
                     <div className="sticky top-0 z-10 bg-base-100 pb-2">
                         <label htmlFor="org-user-search" className="sr-only"><Trans>Zugeordnete Nutzer durchsuchen</Trans></label>
                         <input
@@ -255,7 +255,7 @@ const OrgRelations = ({
                 <div className="bg-base-200 p-2 font-bold text-sm shrink-0 border-b border-base-300"><Trans>Zugewiesene
                     Meta-Galerien</Trans>
                 </div>
-                <div className="p-2 overflow-y-auto flex-1 h-64">
+                <div className="p-2 overflow-y-auto flex-1 min-h-0 max-h-80">
                     <div className="sticky top-0 z-10 bg-base-100 pb-2">
                         <label htmlFor="org-gallery-search" className="sr-only"><Trans>Zugewiesene Meta-Galerien durchsuchen</Trans></label>
                         <input

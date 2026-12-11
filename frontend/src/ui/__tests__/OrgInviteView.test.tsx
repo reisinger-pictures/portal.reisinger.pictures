@@ -97,12 +97,14 @@ describe('OrgInviteView invite lookup', () => {
         newLookup.resolve(new Response(JSON.stringify({
             org_name: 'Neue Organisation',
             email: 'new@example.com',
+            expires_at: new Date(Date.now() + 86_400_000).toISOString(),
         }), {status: 200, headers: {'Content-Type': 'application/json'}}));
         await waitFor(() => expect(screen.getAllByText('Neue Organisation')).not.toHaveLength(0));
 
         oldLookup.resolve(new Response(JSON.stringify({
             org_name: 'Alte Organisation',
             email: 'old@example.com',
+            expires_at: new Date(Date.now() + 86_400_000).toISOString(),
         }), {status: 200, headers: {'Content-Type': 'application/json'}}));
         await waitFor(() => expect(screen.queryByText('Alte Organisation')).not.toBeInTheDocument());
 
@@ -117,9 +119,24 @@ describe('OrgInviteView invite lookup', () => {
 
         renderOrgInvite();
 
-        await waitFor(() => expect(screen.getByText('Dieser Einladungslink ist ungültig oder abgelaufen.')).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText('Dieser Einladungslink ist ungültig.')).toBeInTheDocument());
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/refresh', expect.anything());
+    });
+
+    it('distinguishes an expired invitation from an invalid link', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+            org_name: 'Abgelaufene Organisation',
+            email: 'expired@example.com',
+            expires_at: new Date(Date.now() - 60_000).toISOString(),
+        }), {status: 200, headers: {'Content-Type': 'application/json'}}));
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderOrgInvite();
+
+        await waitFor(() => expect(screen.getByText('Diese Einladung ist abgelaufen.')).toBeInTheDocument());
+        expect(screen.queryByText('Dieser Einladungslink ist ungültig.')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Beitreten & Fortfahren'})).not.toBeInTheDocument();
     });
 
     it('warns a logged-in user about the organization switch and sends no redeem request on cancel (OR-01)', async () => {

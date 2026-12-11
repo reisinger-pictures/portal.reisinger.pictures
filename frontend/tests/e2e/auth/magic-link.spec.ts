@@ -69,8 +69,14 @@ test.describe('Gallery Invite Link Workflow', () => {
         await auth.logout();
         await auth.login(testUser.email, testUser.password);
         await page.goto(inviteLinkAnon);
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', {name: 'Willkommen zur Fotoauswahl'})).toBeVisible();
+        const privacyConsent = main.getByRole('checkbox', {name: /datenschutzerklärung/i});
+        await expect(privacyConsent).not.toBeChecked();
+        await privacyConsent.check();
+        await main.getByRole('button', {name: 'Einladung annehmen & Galerie öffnen'}).click();
         await expect(page).toHaveURL(/.*\/galleries\/.*/);
-        await expect(page.locator(`h1:has-text("${galleryName}")`)).toBeVisible();
+        await expect(page.getByRole('main').getByRole('heading', {name: galleryName})).toBeVisible();
     });
 
     test('End-to-End Anonymous Magic Link with Password Protection', { tag: ['@feature:auth'] }, async ({ page }) => {

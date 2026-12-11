@@ -89,7 +89,7 @@ test.describe('E2: Org-Admin editiert Org Settings', () => {
         return { email, password, orgName, orgId, userId };
     }
 
-    test('Org-Admin editiert Org Name und speichert', { tag: ['@feature:admin:Org'] }, async ({ page, request }) => {
+    test('Org-Admin editiert Org Name und speichert', { tag: ['@feature:admin:Org', '@mobile'] }, async ({ page, request }) => {
         const { email, password, orgName } = await createOrgAdmin(request, adminToken);
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

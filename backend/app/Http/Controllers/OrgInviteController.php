@@ -88,7 +88,6 @@ class OrgInviteController extends Controller
     public function check($token)
     {
         $invite = OrgInvite::where('token', $token)
-            ->where('expires_at', '>', now())
             ->with('org')
             ->firstOrFail();
 
@@ -101,6 +100,7 @@ class OrgInviteController extends Controller
         return response()->json([
             'org_name' => $invite->org->name,
             'email' => $invite->email,
+            'expires_at' => $invite->expires_at?->toISOString(),
         ]);
     }
 

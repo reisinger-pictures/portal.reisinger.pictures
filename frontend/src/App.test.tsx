@@ -1,7 +1,7 @@
 import {render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
-import {ProtectedRoute} from './App';
+import {ProtectedRoute, TenantRedirect} from './App';
 import App from './App';
 import {useAuth} from './logic/useAuth';
 import {usePermissions} from './logic/usePermissions';
@@ -29,6 +29,11 @@ vi.mock('./ui/ProtectedDashboard', () => ({
 function CurrentLocation() {
     const location = useLocation();
     return <output aria-label="Aktuelle Route">{location.pathname}{location.search}{location.hash}</output>;
+}
+
+function CurrentState() {
+    const location = useLocation();
+    return <output aria-label="Navigationsstatus">{JSON.stringify(location.state)}</output>;
 }
 
 const routeCases: Array<{
@@ -244,12 +249,29 @@ describe('ProtectedRoute trailing-slash normalization', () => {
                     />
                 </Routes>
                 <CurrentLocation/>
+                <CurrentState/>
             </MemoryRouter>
         );
 
         expect(screen.getByRole('heading', {name: 'Portal'})).toBeInTheDocument();
         expect(screen.queryByRole('heading', {name: 'Bestellungen & Anfragen'})).not.toBeInTheDocument();
         expect(screen.getByRole('status', {name: 'Aktuelle Route'})).toHaveTextContent('/');
+        expect(screen.getByRole('status', {name: 'Navigationsstatus'})).toHaveTextContent('"featureDenied":"b2b"');
+    });
+});
+
+describe('TenantRedirect', () => {
+    it('preserves query and hash when replacing the tenant alias', () => {
+        render(
+            <MemoryRouter initialEntries={['/tenants/tenant-42?tab=members#invite']}>
+                <Routes>
+                    <Route path="/tenants/:id" element={<TenantRedirect/>}/>
+                    <Route path="/orgs/:id" element={<CurrentLocation/>}/>
+                </Routes>
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByRole('status', {name: 'Aktuelle Route'})).toHaveTextContent('/orgs/tenant-42?tab=members#invite');
     });
 });
 

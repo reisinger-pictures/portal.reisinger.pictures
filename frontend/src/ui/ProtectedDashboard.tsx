@@ -1,4 +1,5 @@
 import {Navigate, useLocation} from 'react-router-dom';
+import { t } from "@lingui/core/macro";
 import {useAuth} from '../logic/useAuth';
 import {usePermissions} from '../logic/usePermissions';
 import ManagementDashboard from './management/ManagementDashboard';
@@ -30,19 +31,37 @@ export default function ProtectedDashboard() {
     const {user, isLoading} = useAuth();
     const {isStaff} = usePermissions();
     const returnPath = safeReturnPath(location.state);
+    const state = typeof location.state === 'object' && location.state !== null
+        ? location.state as Record<string, unknown>
+        : {};
+    const featureDenied = state.featureDenied === 'b2b' || state.featureDenied === 'ea'
+        ? state.featureDenied
+        : null;
+    const featureDeniedMessage = featureDenied === 'b2b'
+        ? t`Dein Konto hat keinen Zugriff auf die Organisations- und Verwaltungsfunktionen.`
+        : featureDenied === 'ea'
+            ? t`Dein Konto hat keinen Zugriff auf den EA-Rechnungsbereich.`
+            : null;
 
     if (isLoading) return <div className="flex h-screen items-center justify-center"><span
         data-testid="app-loader" className="loading loading-spinner loading-lg"></span></div>;
 
     if (user && returnPath) return <Navigate to={returnPath} replace/>;
 
-    // Fallback für nicht angemeldete Gäste
-    if (!user) return <SearchView/>;
+    const dashboard = !user
+        ? <SearchView/>
+        : isStaff
+            ? <ManagementDashboard/>
+            : <ClientDashboard/>;
 
-    // Rollen-Weiche für authentifizierte Nutzer
-    if (isStaff) {
-        return <ManagementDashboard/>;
-    }
-
-    return <ClientDashboard/>;
+    return (
+        <>
+            {featureDeniedMessage && (
+                <div role="alert" className="alert alert-warning mx-auto mt-4 max-w-5xl">
+                    {featureDeniedMessage}
+                </div>
+            )}
+            {dashboard}
+        </>
+    );
 }

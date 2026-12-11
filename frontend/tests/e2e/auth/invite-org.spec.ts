@@ -90,7 +90,7 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
         return { email, password, orgName, orgId, userId };
     }
 
-    test('Org-Admin lädt User ein, der die konfigurierte Organisationsrolle erhält', { tag: ['@feature:auth:invite', '@feature:org-default-role'] }, async ({ page, request }) => {
+    test('Org-Admin lädt User ein, der die konfigurierte Organisationsrolle erhält', { tag: ['@feature:auth:invite', '@feature:org-default-role', '@mobile'] }, async ({ page, request }) => {
         const { email, password, orgId, orgName } = await createOrgAdmin(request, adminToken);
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

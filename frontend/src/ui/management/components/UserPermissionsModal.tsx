@@ -43,6 +43,7 @@ export default function UserPermissionsModal({
     const [brand, setBrand] = useState<string | null>(user.brand ?? null);
     const [canPurchaseUpgrades, setCanPurchaseUpgrades] = useState<boolean>(user.can_purchase_upgrades ?? false);
     const [isSaving, setIsSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
 
     const selectableGroupIds = new Set(flatGroups.map(group => group.id));
     const selectableGalleryIds = new Set(flatGalleries.map(gallery => gallery.id));
@@ -113,11 +114,15 @@ export default function UserPermissionsModal({
 
     const handleSave = async () => {
         if (isSaving) return;
+        setSaveError('');
         setIsSaving(true);
         try {
             await onSave(user.id, expectedRoleIds, selRoles, selGroups, selGalleries, canEditMeta, flatrateLevel, effectiveBrand, canPurchaseUpgrades);
-        } catch {
+        } catch (error: unknown) {
             // The parent reports the API error; retain the selected permissions.
+            setSaveError(error instanceof Error && error.message !== ''
+                ? error.message
+                : t`Fehler beim Speichern der Rechte.`);
             setIsSaving(false);
             return;
         }
@@ -140,7 +145,15 @@ export default function UserPermissionsModal({
             footer={
                 <div className="form-actions col-span-full mt-6">
                     <button type="button" className="btn btn-ghost" onClick={onClose}><Trans>Abbrechen</Trans></button>
-                    <button className="btn btn-primary" type="button" disabled={isSaving} onClick={handleSave}><Trans>Speichern</Trans></button>
+                    <button
+                        className="btn btn-primary"
+                        type="button"
+                        disabled={isSaving}
+                        onClick={handleSave}
+                        aria-describedby={saveError !== '' ? 'permissions-save-error' : undefined}
+                    >
+                        <Trans>Speichern</Trans>
+                    </button>
                 </div>
             }
         >
@@ -206,11 +219,11 @@ export default function UserPermissionsModal({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="border border-base-300 rounded-box p-4 h-64 overflow-y-auto">
+                    <div className="border border-base-300 rounded-box p-4 max-h-80 overflow-y-auto">
                         <div className="sticky top-0 bg-base-100 z-10 pb-2">
                             <h4 className="font-bold mb-2"><Trans>Rollen</Trans></h4>
                             <label htmlFor="permissions-role-search" className="sr-only"><Trans>Rollen durchsuchen</Trans></label>
-                            <input id="permissions-role-search" type="search" className="input input-bordered input-sm w-full min-h-11"
+                            <input id="permissions-role-search" type="search" autoFocus className="input input-bordered input-sm w-full min-h-11"
                                    placeholder={t`Rollen suchen`} value={roleSearch}
                                    onChange={event => setRoleSearch(event.target.value)} />
                         </div>
@@ -233,7 +246,7 @@ export default function UserPermissionsModal({
                         {roles && roles.length > 0 && filteredRoles.length === 0 &&
                             <p className="text-sm opacity-50 italic"><Trans>Keine passenden Rollen gefunden.</Trans></p>}
                     </div>
-                    <div className="border border-base-300 rounded-box p-4 h-64 overflow-y-auto">
+                    <div className="border border-base-300 rounded-box p-4 max-h-80 overflow-y-auto">
                         <div className="sticky top-0 bg-base-100 z-10 pb-2">
                             <h4 className="font-bold mb-2"><Trans>Gruppen</Trans></h4>
                             <label htmlFor="permissions-group-search" className="sr-only"><Trans>Gruppen durchsuchen</Trans></label>
@@ -267,7 +280,7 @@ export default function UserPermissionsModal({
                         {filteredGroups.length === 0 && filteredLegacyGroups.length === 0 &&
                             <p className="text-sm opacity-50 italic"><Trans>Keine passenden Gruppen gefunden.</Trans></p>}
                     </div>
-                    <div className="border border-base-300 rounded-box p-4 h-64 overflow-y-auto">
+                    <div className="border border-base-300 rounded-box p-4 max-h-80 overflow-y-auto">
                         <div className="sticky top-0 bg-base-100 z-10 pb-2">
                             <h4 className="font-bold mb-2"><Trans>Galerien</Trans></h4>
                             <label htmlFor="permissions-gallery-search" className="sr-only"><Trans>Galerien durchsuchen</Trans></label>
@@ -310,6 +323,11 @@ export default function UserPermissionsModal({
                             <p className="text-sm"><Trans>Mit dieser Rolle kann {userNameEdit} Nutzer in dieser Organisation verwalten und weitere Organisationsadministratoren ernennen. Prüfe die Auswahl sorgfältig, bevor du speicherst.</Trans></p>
                         </div>
                     </div>
+                )}
+                {saveError !== '' && (
+                    <p id="permissions-save-error" role="alert" className="alert alert-error mt-4">
+                        {saveError}
+                    </p>
                 )}
                 {isSuperAdmin && (
                     <div role="alert" className="alert alert-warning mt-4">

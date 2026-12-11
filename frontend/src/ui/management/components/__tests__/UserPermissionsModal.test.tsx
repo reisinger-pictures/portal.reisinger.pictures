@@ -200,6 +200,8 @@ describe('UserPermissionsModal', () => {
             />,
         );
 
+        expect(screen.getByRole('searchbox', {name: 'Rollen durchsuchen'})).toHaveFocus();
+
         const metadataCheckbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
         await eventUser.click(metadataCheckbox);
         await eventUser.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -209,6 +211,8 @@ describe('UserPermissionsModal', () => {
 
         expect(onClose).not.toHaveBeenCalled();
         expect(metadataCheckbox).toBeChecked();
+        expect(screen.getByRole('alert')).toHaveTextContent('Speichern fehlgeschlagen');
+        expect(screen.getByRole('button', {name: 'Speichern'})).toHaveAttribute('aria-describedby', 'permissions-save-error');
         expect(screen.getByText('Test User bearbeiten')).toBeInTheDocument();
     });
 });

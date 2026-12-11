@@ -89,7 +89,7 @@ test.describe('E5: Kein B2B-Label sichtbar für Org-Admin', () => {
         return { email, password, orgName, orgId, userId };
     }
 
-    test('Org-Admin sieht kein B2B-Label auf Dashboard, Organisationen und Benutzerseite', { tag: ['@feature:admin:Org'] }, async ({ page, request }) => {
+    test('Org-Admin sieht kein B2B-Label auf Dashboard, Organisationen und Benutzerseite', { tag: ['@feature:admin:Org', '@mobile'] }, async ({ page, request }) => {
         const { email, password } = await createOrgAdmin(request, adminToken);
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

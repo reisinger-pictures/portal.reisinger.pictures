@@ -9,6 +9,36 @@ vi.mock('../components/UIContext', () => ({
 }));
 
 describe('CreateUserModal', () => {
+    it('submits the validated name and email payload', async () => {
+        const eventUser = userEvent.setup();
+        const onCreate = vi.fn().mockResolvedValue(undefined);
+        renderWithProviders(
+            <CreateUserModal isOpen onClose={vi.fn()} onCreate={onCreate} />,
+        );
+
+        await eventUser.type(screen.getByLabelText('Name'), 'Anna Beispiel');
+        await eventUser.type(screen.getByLabelText('E-Mail Adresse'), 'anna@example.com');
+        await eventUser.click(screen.getByRole('button', {name: 'Nutzer anlegen & Einladen'}));
+
+        await waitFor(() => expect(onCreate).toHaveBeenCalledWith('Anna Beispiel', 'anna@example.com'));
+    });
+
+    it('rejects an invalid email before submitting', async () => {
+        const eventUser = userEvent.setup();
+        const onCreate = vi.fn().mockResolvedValue(undefined);
+        renderWithProviders(
+            <CreateUserModal isOpen onClose={vi.fn()} onCreate={onCreate} />,
+        );
+
+        await eventUser.type(screen.getByLabelText('Name'), 'Anna Beispiel');
+        await eventUser.type(screen.getByLabelText('E-Mail Adresse'), 'not-an-email');
+        await eventUser.click(screen.getByRole('button', {name: 'Nutzer anlegen & Einladen'}));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Ungültige E-Mail-Adresse');
+        expect(screen.getByLabelText('E-Mail Adresse')).toHaveAttribute('aria-invalid', 'true');
+        expect(onCreate).not.toHaveBeenCalled();
+    });
+
     it('marks the name and email fields as required', () => {
         const {container} = renderWithProviders(
             <CreateUserModal isOpen onClose={vi.fn()} onCreate={vi.fn()} />,

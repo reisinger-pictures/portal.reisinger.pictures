@@ -186,6 +186,36 @@ describe('ProtectedDashboard', () => {
         expect(screen.queryByTestId('management-dashboard')).not.toBeInTheDocument();
     });
 
+    it.each([
+        {
+            feature: 'b2b',
+            message: 'Dein Konto hat keinen Zugriff auf die Organisations- und Verwaltungsfunktionen.',
+        },
+        {
+            feature: 'ea',
+            message: 'Dein Konto hat keinen Zugriff auf den EA-Rechnungsbereich.',
+        },
+    ])('shows the $feature denial reason after redirect', ({feature, message}) => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: mockUser,
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+
+        render(
+            <MemoryRouter initialEntries={[{pathname: '/', state: {featureDenied: feature}}]}>
+                <ProtectedDashboard />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByRole('alert')).toHaveTextContent(message);
+        expect(screen.getByTestId('client-dashboard')).toBeInTheDocument();
+    });
+
     it('returns an authenticated user to a safe internal path after login', () => {
         vi.mocked(useAuth).mockReturnValue({
             user: mockUser,

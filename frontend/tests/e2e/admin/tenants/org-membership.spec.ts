@@ -34,7 +34,7 @@ import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
  *    organisation gave them are taken back.
  */
 
-const TAG = ['@regression', '@feature:admin:Org'];
+const TAG = ['@regression', '@feature:admin:Org', '@mobile'];
 
 /** Open the detail view of an organisation from the organisation list. */
 async function openOrgDetail(page: Page, orgName: string): Promise<void> {
@@ -94,7 +94,7 @@ test.describe('Organisation membership (sync and delete)', () => {
         expect(members?.map((member) => member.id)).not.toContain(currentMember.id);
     });
 
-    test('accepting another org invite switches membership without carrying org_admin', { tag: ['@feature:org-membership'] }, async ({ page, request }) => {
+    test('accepting another org invite switches membership without carrying org_admin', { tag: ['@feature:org-membership', '@mobile'] }, async ({ page, request }) => {
         const suffix = Math.random().toString(36).substring(2, 10);
         const orgA = await createOrgFixture(request, helper, `E2E Invite Source ${suffix}`);
         const orgB = await createOrgFixture(request, helper, `E2E Invite Destination ${suffix}`);

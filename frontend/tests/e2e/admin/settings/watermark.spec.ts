@@ -78,5 +78,15 @@ test.describe('Watermark Configuration', () => {
 
         const submitBtn = page.getByRole('button', { name: 'Wasserzeichen generieren & anwenden' });
         await expect(submitBtn).toBeEnabled({ timeout: 10000 });
+        const saveResponse = page.waitForResponse(response =>
+            response.url().includes('/api/management/settings/watermark')
+            && response.request().method() === 'POST',
+        );
+        await submitBtn.click();
+        expect((await saveResponse).ok()).toBeTruthy();
+        await expect(page.locator('.toast')).toContainText('Wasserzeichen erfolgreich generiert und gespeichert!');
+
+        await page.reload();
+        await expect(page.locator('main .label-text-alt.font-mono')).toContainText('50');
     });
 });

@@ -17,7 +17,7 @@ test.describe('G6: Gallery Tree Organisation Filter', () => {
         if (helper) await helper.teardown();
     });
 
-    test('Organisation filter hides groups assigned to other tenants', { tag: ['@feature:admin:Org'] }, async ({ page, request }) => {
+    test('Organisation filter hides groups assigned to other tenants', { tag: ['@feature:admin:Org', '@mobile'] }, async ({ page, request }) => {
         const adminToken = helper.getAdminToken();
         const headers = { 'Accept': 'application/json', 'Cookie': adminToken, ...browserAuthHeaders(adminToken)};
 

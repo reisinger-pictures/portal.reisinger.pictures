@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
@@ -22,15 +22,11 @@ export default function InviteView() {
     const navigate = useNavigate();
     const { mutate } = useSWRConfig();
     const { user, isLoading: authLoading } = useAuth();
-    // A transient guest is authenticated for gallery access, but must not be
-    // treated as a registered user by the automatic redemption path. Keeping
-    // the identity as a primitive also prevents a harmless auth-cache refresh
-    // from cancelling an in-flight redemption.
+    // A transient guest is authenticated for gallery access, but must still
+    // complete the same explicit invite confirmation as an anonymous visitor.
     const isRegisteredUser = user?.guest_id === null;
-    const userId = user?.id ?? null;
-    const autoRedeemStartedRef = useRef(false);
-    const autoRedeemAbortRef = useRef<AbortController | null>(null);
-    const [autoRedeeming, setAutoRedeeming] = useState(false);
+    const registeredEmail = user?.email ?? '';
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const [loading, setLoading] = useState(true);
     const [resolvedToken, setResolvedToken] = useState<string | null>(null);
@@ -55,8 +51,6 @@ export default function InviteView() {
         const requestToken = token;
         const controller = new AbortController();
         let cancelled = false;
-        autoRedeemStartedRef.current = false;
-
         const loadInvite = async () => {
             try {
                 const res = await fetch('/api/invites/' + requestToken, {
@@ -71,7 +65,8 @@ export default function InviteView() {
                 setRequiresPassword(data.requires_password);
                 setInviteName(data.invite_name || '');
                 setRegSuccess('');
-                setAutoRedeeming(false);
+                setAcceptPrivacy(false);
+                setIsSubmitting(false);
                 setResolvedToken(requestToken);
                 setError('');
                 setLoading(false);
@@ -81,7 +76,8 @@ export default function InviteView() {
                 setRequiresPassword(false);
                 setInviteName('');
                 setRegSuccess('');
-                setAutoRedeeming(false);
+                setAcceptPrivacy(false);
+                setIsSubmitting(false);
                 setResolvedToken(requestToken);
                 setError(err instanceof Error ? err.message : String(err));
                 setLoading(false);
@@ -92,10 +88,6 @@ export default function InviteView() {
         return () => {
             cancelled = true;
             controller.abort();
-            if (autoRedeemAbortRef.current) {
-                autoRedeemAbortRef.current.abort();
-                autoRedeemAbortRef.current = null;
-            }
         };
     }, [token]);
 
@@ -103,15 +95,23 @@ export default function InviteView() {
         e.preventDefault();
         setError('');
         setSubmitCount(count => count + 1);
+        setIsSubmitting(true);
 
         try {
-            const data = await apiMutate<RedeemInviteResponse>('/api/invites/redeem', 'POST', {
-                token,
-                name: name || null,
-                email: email || null,
-                password: password || null,
-                accept_privacy: acceptPrivacy
-            });
+            const payload = isRegisteredUser
+                ? {
+                    token,
+                    ...(requiresPassword ? {password: password || null} : {}),
+                    accept_privacy: acceptPrivacy,
+                }
+                : {
+                    token,
+                    name: name || null,
+                    email: email || null,
+                    password: password || null,
+                    accept_privacy: acceptPrivacy,
+                };
+            const data = await apiMutate<RedeemInviteResponse>('/api/invites/redeem', 'POST', payload);
             if (data.requires_mail_verification) {
                 setRegSuccess(data.message || t`Registrierung erfolgreich. Bitte bestätige deine E-Mail.`);
                 return;
@@ -123,64 +123,10 @@ export default function InviteView() {
             navigate('/' + data.full_path, {replace: true});
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : String(err));
+        } finally {
+            setIsSubmitting(false);
         }
     };
-
-    
-    useEffect(() => {
-        // Auto-redeem only for a registered user after the public invite lookup;
-        // transient guests must explicitly submit the privacy form themselves.
-        if (loading || authLoading || !token || resolvedToken !== token || userId === null || !isRegisteredUser || !galleryName || requiresPassword || error || autoRedeemStartedRef.current) {
-            return;
-        }
-
-        autoRedeemStartedRef.current = true;
-        const controller = new AbortController();
-        autoRedeemAbortRef.current = controller;
-        let cancelled = false;
-
-        const autoRedeem = async () => {
-            // Keep the state transition asynchronous, as required by the
-            // effect rules, and do not start a request after cleanup.
-            await Promise.resolve();
-            if (cancelled || controller.signal.aborted) return;
-
-            setAutoRedeeming(true);
-            try {
-                const resData = await apiMutate<RedeemInviteResponse>('/api/invites/redeem', 'POST', {
-                    token,
-                    accept_privacy: true
-                }, {signal: controller.signal});
-                if (cancelled || controller.signal.aborted) return;
-
-                if (resData.full_path) {
-                    // The redeem response already installed the new auth cookies.
-                    // Navigate first so an unrelated, slow SWR revalidation cannot
-                    // leave the invite route mounted after a successful redemption.
-                    navigate('/' + resData.full_path, {replace: true});
-                    await mutate('/api/auth/me', undefined, {revalidate: true});
-                } else {
-                    setAutoRedeeming(false);
-                    autoRedeemStartedRef.current = false;
-                }
-            } catch (err: unknown) {
-                if (cancelled || controller.signal.aborted) return;
-                console.error("Auto-redeem failed", err);
-                setError(t`Automatischer Beitritt fehlgeschlagen. Bitte manuell versuchen.`);
-                setAutoRedeeming(false);
-                autoRedeemStartedRef.current = false;
-            }
-        };
-
-        void autoRedeem();
-        return () => {
-            cancelled = true;
-            controller.abort();
-            if (autoRedeemAbortRef.current === controller) {
-                autoRedeemAbortRef.current = null;
-            }
-        };
-    }, [loading, authLoading, resolvedToken, userId, isRegisteredUser, galleryName, requiresPassword, error, token, navigate, mutate]);
 
     if (!token) {
         return <PageLayout>
@@ -190,7 +136,7 @@ export default function InviteView() {
         </PageLayout>;
     }
 
-    if (loading || authLoading || resolvedToken !== token || (autoRedeeming && user && galleryName && !requiresPassword && !error)) return <PageLayout>
+    if (loading || authLoading || resolvedToken !== token) return <PageLayout>
         <div className="flex h-full items-center justify-center"><span
             className="loading loading-spinner loading-lg text-primary"></span></div>
     </PageLayout>;
@@ -219,8 +165,36 @@ export default function InviteView() {
                             <span>{regSuccess}</span>
                         </div>
                     )}
-                                    {!regSuccess && inviteName && !requiresPassword ? (
-                            <form onSubmit={handleSubmit}>
+                    {!regSuccess && isRegisteredUser && (
+                        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
+                            <p className="text-sm opacity-80">
+                                {requiresPassword
+                                    ? <Trans>Du bist als <strong>{registeredEmail}</strong> angemeldet. Gib das Galerie-Passwort ein und bestätige die Datenschutzerklärung, bevor du die Galerie öffnest.</Trans>
+                                    : <Trans>Du bist als <strong>{registeredEmail}</strong> angemeldet. Bestätige die Datenschutzerklärung, bevor du die Galerie öffnest.</Trans>}
+                            </p>
+                            {requiresPassword && (
+                                <div className="form-control">
+                                    <label className="label"><span className="label-text font-bold text-warning"><Trans>Galerie-Passwort</Trans></span></label>
+                                    <PasswordInput required value={password} resetKey={submitCount} onChange={e => setPassword(e.target.value)} className="input-warning" />
+                                </div>
+                            )}
+                            <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
+                                <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptPrivacy} onChange={e => setAcceptPrivacy(e.target.checked)} />
+                                <span className="label-text text-sm leading-tight">
+                                    <Trans>Ich habe die <a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary">Datenschutzerklärung</a> gelesen und akzeptiert.</Trans>
+                                </span>
+                            </label>
+                            <button type="submit" className="btn btn-primary w-full text-lg" disabled={isSubmitting}>
+                                {isSubmitting
+                                    ? <span className="loading loading-spinner"></span>
+                                    : requiresPassword
+                                        ? <Trans>Galerie öffnen</Trans>
+                                        : <Trans>Einladung annehmen & Galerie öffnen</Trans>}
+                            </button>
+                        </form>
+                    )}
+                    {!regSuccess && !isRegisteredUser && inviteName && !requiresPassword ? (
+                        <form onSubmit={handleSubmit}>
                                 <div className="form-control mt-4 mb-4">
                                 <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
                                     <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptPrivacy} onChange={e => setAcceptPrivacy(e.target.checked)} />
@@ -230,10 +204,12 @@ export default function InviteView() {
                                 </label>
                             </div>
                             <div className="form-control">
-                                <button type="submit" className="btn btn-primary w-full text-lg"><Trans>Weiter als {inviteName}</Trans></button>
+                                <button type="submit" className="btn btn-primary w-full text-lg" disabled={isSubmitting}>
+                                    {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Weiter als {inviteName}</Trans>}
+                                </button>
                             </div>
                         </form>
-                    ) : (
+                    ) : !regSuccess && !isRegisteredUser ? (
                         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
                             {!regSuccess && !inviteName && (
                                 <>
@@ -277,12 +253,12 @@ export default function InviteView() {
                                 </label>
                                 </div>
                                 <div className="form-control mt-6">
-                                    <button type="submit" className="btn btn-primary w-full text-lg">
-                                        {inviteName ? t`Weiter als ${inviteName}` : t`Galerie öffnen`}
+                                    <button type="submit" className="btn btn-primary w-full text-lg" disabled={isSubmitting}>
+                                        {isSubmitting ? <span className="loading loading-spinner"></span> : inviteName ? t`Weiter als ${inviteName}` : t`Galerie öffnen`}
                                     </button>
-                                </div>
+                            </div>
                             </form>
-                        )}
+                    ) : null}
                     </div>
                 </div>
             </div>

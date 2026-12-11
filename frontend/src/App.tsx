@@ -69,8 +69,12 @@ export function ProtectedRoute({children, requiredFeature, guestFallback}: Prote
     }
     // D-98: the accounting role reaches the EA cockpit only; every other
     // management route stays with the non-accounting staff roles.
-    if (requiredFeature === 'b2b' && !hasManagementAccess(permissions)) return <Navigate to="/" replace/>;
-    if (requiredFeature === 'ea' && !hasEaAccess(permissions)) return <Navigate to="/" replace/>;
+    if (requiredFeature === 'b2b' && !hasManagementAccess(permissions)) {
+        return <Navigate to="/" replace state={{featureDenied: requiredFeature}}/>;
+    }
+    if (requiredFeature === 'ea' && !hasEaAccess(permissions)) {
+        return <Navigate to="/" replace state={{featureDenied: requiredFeature}}/>;
+    }
     return <>{children}</>;
 }
 
@@ -83,10 +87,12 @@ export function ProtectedRoute({children, requiredFeature, guestFallback}: Prote
 const SuspenseFallback = () => <div className="flex h-screen items-center justify-center"><span
     data-testid="app-loader-fallback" className="loading loading-spinner loading-lg text-primary"></span></div>;
 
-function TenantRedirect() {
+export function TenantRedirect() {
     const { id } = useParams<{ id: string }>();
-    if (!id) return <Navigate to="/orgs" replace />;
-    return <Navigate to={`/orgs/${encodeURIComponent(id)}`} replace />;
+    const location = useLocation();
+    const suffix = `${location.search}${location.hash}`;
+    if (!id) return <Navigate to={`/orgs${suffix}`} replace />;
+    return <Navigate to={`/orgs/${encodeURIComponent(id)}${suffix}`} replace />;
 }
 
 interface GlobalSWRConfigProps { children: React.ReactNode }
