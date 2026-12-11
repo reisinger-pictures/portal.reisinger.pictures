@@ -292,44 +292,64 @@ export default function EaWarehousePanel({year, month}: Props) {
                     </p>
                 ) : (
                     <>
-                    {/* SB-17: stehender Scroll-Hinweis wie im Belege-Panel. */}
-                    <p className="mt-4 flex items-center gap-1 text-xs opacity-70">
-                        <span className="iconify mdi--chevron-right" aria-hidden="true"/>
-                        <Trans>Tabelle horizontal scrollen, um alle Spalten zu sehen.</Trans>
-                    </p>
-                    <div className="overflow-x-auto mt-4">
-                        <table className="table table-sm">
-                            <thead>
-                                <tr>
-                                    <th><Trans>Tag</Trans></th>
-                                    <th><Trans>Beschreibung</Trans></th>
-                                    <th><Trans>Lieferant</Trans></th>
-                                    <th><Trans>Ausgaben-Art</Trans></th>
-                                    {/* SB-18: die Artenwahl bestimmt den Betriebsanteil — die Wirkung gehört in die Zeile. */}
-                                    <th className="text-right"><Trans>Betriebsanteil</Trans></th>
-                                    <th><Trans>Beleg</Trans></th>
-                                    <th className="text-right"><Trans>Betrag</Trans></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {rows.map((entry) => (
-                                    <tr key={entry.id}>
-                                        <td>{entry.day ?? '—'}</td>
-                                        <td>{entry.description}</td>
-                                        <td>{entry.supplier ?? '—'}</td>
-                                        <td>{entry.expense_kind ?? '—'}</td>
-                                        <td className="text-right">{entry.business_share === null ? '—' : `${entry.business_share} %`}</td>
-                                        {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
-                                        <td className="whitespace-nowrap" data-testid="ea-warehouse-receipt">{entry.receipt_no ?? '—'}</td>
-                                        <td className="text-right">{cents(entry.amount_cents)}</td>
+                        {/* SB-17: Karten statt der breiten Tabelle auf schmalen Viewports. */}
+                        <div className="md:hidden mt-4 space-y-3" data-testid="ea-warehouse-cards">
+                            {rows.map((entry) => (
+                                <article key={entry.id} className="card card-compact bg-base-200 border border-base-300">
+                                    <div className="card-body gap-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-semibold">{entry.description}</span>
+                                            <span className="font-semibold">{cents(entry.amount_cents)}</span>
+                                        </div>
+                                        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                                            <dt className="opacity-60"><Trans>Tag</Trans></dt>
+                                            <dd className="text-right">{entry.day ?? '—'}</dd>
+                                            <dt className="opacity-60"><Trans>Lieferant</Trans></dt>
+                                            <dd className="text-right">{entry.supplier ?? '—'}</dd>
+                                            <dt className="opacity-60"><Trans>Ausgaben-Art</Trans></dt>
+                                            <dd className="text-right">{entry.expense_kind ?? '—'}</dd>
+                                            <dt className="opacity-60"><Trans>Betriebsanteil</Trans></dt>
+                                            <dd className="text-right">{entry.business_share === null ? '—' : `${entry.business_share} %`}</dd>
+                                            <dt className="opacity-60"><Trans>Beleg</Trans></dt>
+                                            <dd className="text-right break-all">{entry.receipt_no ?? '—'}</dd>
+                                        </dl>
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                        <div className="hidden md:block overflow-x-auto mt-4" data-testid="ea-warehouse-desktop-list">
+                            <table className="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th><Trans>Tag</Trans></th>
+                                        <th><Trans>Beschreibung</Trans></th>
+                                        <th><Trans>Lieferant</Trans></th>
+                                        <th><Trans>Ausgaben-Art</Trans></th>
+                                        {/* SB-18: die Artenwahl bestimmt den Betriebsanteil — die Wirkung gehört in die Zeile. */}
+                                        <th className="text-right"><Trans>Betriebsanteil</Trans></th>
+                                        <th><Trans>Beleg</Trans></th>
+                                        <th className="text-right"><Trans>Betrag</Trans></th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    {rows.map((entry) => (
+                                        <tr key={entry.id}>
+                                            <td>{entry.day ?? '—'}</td>
+                                            <td>{entry.description}</td>
+                                            <td>{entry.supplier ?? '—'}</td>
+                                            <td>{entry.expense_kind ?? '—'}</td>
+                                            <td className="text-right">{entry.business_share === null ? '—' : `${entry.business_share} %`}</td>
+                                            {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
+                                            <td className="whitespace-nowrap" data-testid="ea-warehouse-receipt">{entry.receipt_no ?? '—'}</td>
+                                            <td className="text-right">{cents(entry.amount_cents)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                         <p className="text-sm mt-2">
                             <Trans>Summe Wareneingang: {warehouseTotal}</Trans>
                         </p>
-                    </div>
                     </>
                 )}
 

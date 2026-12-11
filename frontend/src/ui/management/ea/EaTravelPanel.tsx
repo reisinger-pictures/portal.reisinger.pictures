@@ -1214,12 +1214,61 @@ export default function EaTravelPanel({
 
                     {trips.data && trips.data.trips.length > 0 && (
                         <>
-                        {/* SB-17: stehender Scroll-Hinweis — die Lösch-Spalte liegt rechts außen. */}
-                        <p className="mt-4 flex items-center gap-1 text-xs opacity-70">
-                            <span className="iconify mdi--chevron-right" aria-hidden="true"/>
-                            <Trans>Tabelle horizontal scrollen, um alle Spalten zu sehen.</Trans>
-                        </p>
-                        <div className="overflow-x-auto mt-4">
+                        {/* SB-17: kompakte Karten halten Reisedaten und Löschen mobil erreichbar. */}
+                        <div className="md:hidden mt-4 space-y-3" data-testid="ea-travel-cards">
+                            {trips.data.trips.map((trip) => {
+                                const tripLabel = trip.receipt_no ?? String(trip.id);
+                                const noSplit = trip.day_plan === null || trip.day_plan.length === 0;
+                                const splitDays = trip.business_days ?? 0;
+                                const splitNights = trip.business_nights ?? 0;
+                                return (
+                                    <article key={trip.id} className="card card-compact bg-base-200 border border-base-300"
+                                        data-testid={`ea-travel-trip-card-${trip.id}`}>
+                                        <div className="card-body gap-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-semibold">{tripLabel}</span>
+                                                <span className="font-semibold">{cents(trip.total_cents)}</span>
+                                            </div>
+                                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                                                <dt className="opacity-60"><Trans>Fahrzeug</Trans></dt>
+                                                <dd className="text-right">{trip.vehicle}</dd>
+                                                <dt className="opacity-60"><Trans>Reiseziel</Trans></dt>
+                                                <dd className="text-right">{trip.country}</dd>
+                                                <dt className="opacity-60"><Trans>Tage</Trans></dt>
+                                                <dd className="text-right">{trip.days}</dd>
+                                                <dt className="opacity-60"><Trans>Kilometer</Trans></dt>
+                                                <dd className="text-right">{trip.kilometres.toLocaleString('de-AT')}</dd>
+                                                <dt className="opacity-60"><Trans>Aufteilung</Trans></dt>
+                                                <dd className="text-right" data-testid={`ea-travel-trip-card-split-${trip.id}`}>
+                                                    {noSplit
+                                                        ? <Trans>Keine Tages-/Nachtaufteilung gespeichert</Trans>
+                                                        : <Trans>{splitDays} Geschäftstage · {splitNights} Geschäftsnächte</Trans>}
+                                                </dd>
+                                                <dt className="opacity-60"><Trans>Betrieblich</Trans></dt>
+                                                <dd className="text-right">{cents(trip.business_cents)}</dd>
+                                                {trip.document_name !== null && (
+                                                    <>
+                                                        <dt className="opacity-60"><Trans>Beleg</Trans></dt>
+                                                        <dd className="text-right break-all"
+                                                            data-testid={`ea-travel-trip-card-document-${trip.id}`}>{trip.document_name}</dd>
+                                                    </>
+                                                )}
+                                            </dl>
+                                            <button
+                                                type="button"
+                                                className="btn btn-ghost btn-xs text-error-strong min-h-11 self-start"
+                                                onClick={() => void remove(trip)}
+                                                disabled={deletingId !== null}
+                                                aria-label={t`Reise ${tripLabel} löschen`}
+                                            >
+                                                <Trans>Löschen</Trans>
+                                            </button>
+                                        </div>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                        <div className="hidden md:block overflow-x-auto mt-4" data-testid="ea-travel-desktop-list">
                             <table className="table table-sm">
                                 <thead>
                                     <tr>

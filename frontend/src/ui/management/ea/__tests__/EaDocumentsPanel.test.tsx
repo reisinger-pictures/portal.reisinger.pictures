@@ -394,6 +394,8 @@ describe('EaDocumentsPanel signed upload', () => {
 
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
         const uploadCard = screen.getByTestId('ea-signed-upload-card-42');
+        expect(row.contains(uploadCard)).toBe(false);
+        expect(uploadCard.closest('table')).toBeNull();
         const chosen = new File(['%PDF-1.4 signed'], 'signiert.pdf', {type: 'application/pdf'});
         await userEvent.upload(within(uploadCard).getByLabelText('Signiertes PDF hochladen für korrektur-2026-01.pdf'), chosen);
 

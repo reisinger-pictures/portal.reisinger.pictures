@@ -173,4 +173,46 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(monthRail.getByTestId('ea-month-option-1')).toBeHidden();
     });
+
+    test('zeigt Wareneingänge und gespeicherte Reisen als schmale Karten', { tag: ['@feature:ea', '@mobile'] }, async ({ page }) => {
+        const superAdmin = await helper.createIsolatedUser('super_admin');
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+
+        const main = page.getByRole('main');
+        await page.getByRole('tab', {name: 'Reisen', exact: true}).click();
+        await expect(main.getByRole('heading', {name: 'Reisekosten', exact: true})).toBeVisible();
+        await expect(main.getByLabel('Fahrzeug').locator('option').first()).toBeAttached();
+        await main.getByLabel('Kilometer').fill('120');
+        await main.getByLabel('Reisetage', {exact: true}).fill('2');
+        await main.getByRole('button', {name: 'Reisekosten berechnen'}).click();
+        await expect(main.getByText('Betrieblicher Anteil')).toBeVisible();
+
+        const tripReceipt = `E2E-MOBILE-TRIP-${Date.now()}`;
+        await main.getByLabel('Belegnummer', {exact: true}).fill(tripReceipt);
+        await main.getByRole('button', {name: 'Reise speichern', exact: true}).click();
+        const tripCards = main.getByTestId('ea-travel-cards');
+        await expect(tripCards).toBeVisible();
+        await expect(tripCards).toContainText(tripReceipt);
+        await expect(main.getByTestId('ea-travel-desktop-list')).toBeHidden();
+
+        await page.getByRole('tab', {name: 'Wareneingang', exact: true}).click();
+        await expect(main.getByRole('heading', {name: 'Wareneingang', exact: true})).toBeVisible();
+        const kind = main.getByLabel('Ausgaben-Art', {exact: true});
+        await expect(kind.locator('option[value="Wareneinkäufe"]')).toBeAttached();
+        const warehouseReceipt = `E2E-MOBILE-WEB-${Date.now()}`;
+        await main.getByLabel('Tag', {exact: true}).fill('1');
+        await main.getByLabel('Betrag (€)', {exact: true}).fill('12,50');
+        await main.getByLabel('Beschreibung', {exact: true}).fill('Mobiler Wareneingang');
+        await main.getByLabel('Lieferant', {exact: true}).fill('E2E Lieferant');
+        await main.getByLabel('Belegnummer', {exact: true}).fill(warehouseReceipt);
+        await kind.selectOption('Wareneinkäufe');
+        await main.getByRole('button', {name: 'Wareneingang speichern'}).click();
+
+        const warehouseCards = main.getByTestId('ea-warehouse-cards');
+        await expect(warehouseCards).toBeVisible();
+        await expect(warehouseCards).toContainText(warehouseReceipt);
+        await expect(warehouseCards).toContainText('12,50');
+        await expect(main.getByTestId('ea-warehouse-desktop-list')).toBeHidden();
+    });
 });

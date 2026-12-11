@@ -9,6 +9,7 @@ import {
     clearManualInvoiceDraft,
     loadManualInvoiceDraft,
     saveManualInvoiceDraft,
+    type ManualInvoiceDraft,
 } from './manualInvoiceDraft';
 import {
     calculateEditorInvoiceTotal,
@@ -85,6 +86,28 @@ function getInvoiceDefaultDue(): string {
     return t`Zahlbar sofort nach Erhalt der Rechnung.`;
 }
 
+function createDefaultFormData(type: 'invoice' | 'offer'): DocumentFormData {
+    const isOffer = type === 'offer';
+    const date = new Date().toISOString().split('T')[0];
+    return {
+        type,
+        invoice_number: isOffer ? suggestOfferNumber() : '',
+        date,
+        due_date: isOffer ? getOfferValidUntil() : getInvoiceDefaultDue(),
+        service_date: isOffer ? '' : formatDateToDE(date),
+        validity: '',
+        customer_name: '',
+        customer_company: '',
+        customer_street: '',
+        customer_zip: '',
+        customer_city: '',
+        customer_country: '',
+        customer_email: '',
+        customer_uid: '',
+        terms_html: '',
+    };
+}
+
 export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     const {showToast, setUnsavedChanges} = useUI();
     const {user} = useAuth();
@@ -101,23 +124,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     // Leer heißt: noch keine Server-Vorschau und keine eigene Nummer —
     // das Feld behauptet dann auch keine Server-Nummer. Angebote behalten
     // ihren `A-`-Vorschlag (kein `r`-Kreis, keine Reservierung).
-    const [formData, setFormData] = useState<DocumentFormData>(() => ({
-        type,
-        invoice_number: isOffer ? ('A-' + new Date().getFullYear() + '-' + Math.floor(100 + Math.random() * 900)) : '',
-        date: new Date().toISOString().split('T')[0],
-        due_date: isOffer ? getOfferValidUntil() : getInvoiceDefaultDue(),
-        service_date: isOffer ? '' : formatDateToDE(new Date().toISOString().split('T')[0]),
-        validity: '',
-        customer_name: '',
-        customer_company: '',
-        customer_street: '',
-        customer_zip: '',
-        customer_city: '',
-        customer_country: '',
-        customer_email: '',
-        customer_uid: '',
-        terms_html: '',
-    }));
+    const [formData, setFormData] = useState<DocumentFormData>(() => createDefaultFormData(type));
     const [invoiceNumberDirty, setInvoiceNumberDirty] = useState(false);
     // RE-10: die beim Generieren tatsächlich gedruckte Nummer. Sobald sie
     // steht, ist die Nummer fest (kein „Vorschlag“ mehr) und das Feld
@@ -151,6 +158,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
 
     const [isDirty, setIsDirty] = useState(false);
     const [draftHydratedFor, setDraftHydratedFor] = useState<string | null>(null);
+    const [pendingDraft, setPendingDraft] = useState<ManualInvoiceDraft | null>(null);
     const isDraftReady = identityKey !== null && draftHydratedFor === identityKey;
 
     // Hydration beim Identitätswechsel direkt in der Renderphase anpassen
@@ -160,51 +168,16 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         setDraftHydratedFor(identityKey);
         const draftIdentity = {brand, userId: user.id};
         const saved = loadManualInvoiceDraft(draftIdentity, type);
-        if (saved === null) {
-            setFormData({
-                type,
-                invoice_number: isOffer ? suggestOfferNumber() : '',
-                date: new Date().toISOString().split('T')[0],
-                due_date: isOffer ? getOfferValidUntil() : getInvoiceDefaultDue(),
-                service_date: isOffer ? '' : formatDateToDE(new Date().toISOString().split('T')[0]),
-                validity: '',
-                customer_name: '',
-                customer_company: '',
-                customer_street: '',
-                customer_zip: '',
-                customer_city: '',
-                customer_country: '',
-                customer_email: '',
-                customer_uid: '',
-                terms_html: '',
-            });
-            setItems([{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
-            setDiscounts([]);
-            setDueDateOption('0');
-            setServiceDateDirty(false);
-            setInvoiceNumberDirty(false);
-            setIsDirty(false);
-            setReservedInvoiceNumber(null);
-            setUnsavedChanges(false);
-        } else {
-            setFormData({
-                ...saved.formData,
-                // A server preview is neither saved nor restored. The current
-                // read-only preview is fetched again and still reserves only
-                // when the document is generated (RE-10).
-                invoice_number: !isOffer && !saved.invoiceNumberDirty
-                    ? ''
-                    : saved.formData.invoice_number,
-            });
-            setItems(saved.items);
-            setDiscounts(saved.discounts);
-            setDueDateOption(saved.dueDateOption);
-            setServiceDateDirty(saved.serviceDateDirty);
-            setInvoiceNumberDirty(saved.invoiceNumberDirty);
-            setReservedInvoiceNumber(null);
-            setIsDirty(true);
-            setUnsavedChanges(true);
-        }
+        setPendingDraft(saved);
+        setFormData(createDefaultFormData(type));
+        setItems([{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
+        setDiscounts([]);
+        setDueDateOption('0');
+        setServiceDateDirty(false);
+        setInvoiceNumberDirty(false);
+        setIsDirty(false);
+        setReservedInvoiceNumber(null);
+        setUnsavedChanges(false);
     }
 
     useEffect(() => {
@@ -241,6 +214,42 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
             setIsDirty(true);
             setUnsavedChanges(true);
         }
+    };
+
+    const restoreSavedDraft = () => {
+        if (pendingDraft === null) return;
+        setFormData({
+            ...pendingDraft.formData,
+            // A server preview is neither saved nor restored. The current
+            // read-only preview is fetched again and still reserves only
+            // when the document is generated (RE-10).
+            invoice_number: !isOffer && !pendingDraft.invoiceNumberDirty
+                ? ''
+                : pendingDraft.formData.invoice_number,
+        });
+        setItems(pendingDraft.items);
+        setDiscounts(pendingDraft.discounts);
+        setDueDateOption(pendingDraft.dueDateOption);
+        setServiceDateDirty(pendingDraft.serviceDateDirty);
+        setInvoiceNumberDirty(pendingDraft.invoiceNumberDirty);
+        setReservedInvoiceNumber(null);
+        setIsDirty(true);
+        setUnsavedChanges(true);
+        setPendingDraft(null);
+    };
+
+    const discardSavedDraft = () => {
+        if (identity !== null) clearManualInvoiceDraft(identity, type);
+        setPendingDraft(null);
+        setFormData(createDefaultFormData(type));
+        setItems([{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
+        setDiscounts([]);
+        setDueDateOption('0');
+        setServiceDateDirty(false);
+        setInvoiceNumberDirty(false);
+        setReservedInvoiceNumber(null);
+        setIsDirty(false);
+        setUnsavedChanges(false);
     };
 
     const handleUpdateField = (field: string, value: string) => {
@@ -476,8 +485,11 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         isOffer,
         isDirty,
         isDraftReady,
+        hasPendingDraft: isDraftReady && pendingDraft !== null,
 
         // Handlers
+        restoreSavedDraft,
+        discardSavedDraft,
         handleUpdateField,
         handleOptionChange,
         handleServiceDateManualChange,

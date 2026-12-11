@@ -101,6 +101,9 @@ const baseDraft = {
     reservedInvoiceNumber: null,
     isInvoiceNumberReserved: false,
     invoiceNumberPreviewFailed: false,
+    hasPendingDraft: false,
+    restoreSavedDraft: vi.fn(),
+    discardSavedDraft: vi.fn(),
 };
 
 function renderView(props: { type?: 'invoice' | 'offer' } = {}) {
@@ -176,6 +179,28 @@ describe('ManagementManualInvoiceView', () => {
 
         renderView({ type: 'offer' });
         expect(screen.getByText('Angebotstext (Einleitung)')).toBeInTheDocument();
+    });
+
+    it('asks whether to restore or discard a saved draft before showing the form', async () => {
+        const user = userEvent.setup();
+        const restoreSavedDraft = vi.fn();
+        const discardSavedDraft = vi.fn();
+        vi.mocked(useInvoiceDraft).mockReturnValue({
+            ...baseDraft,
+            hasPendingDraft: true,
+            restoreSavedDraft,
+            discardSavedDraft,
+        });
+
+        renderView();
+
+        expect(screen.getByTestId('manual-invoice-saved-draft-prompt')).toBeVisible();
+        expect(screen.queryByTestId('invoice-items-table')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', {name: 'Entwurf wiederherstellen'}));
+        await user.click(screen.getByRole('button', {name: 'Entwurf verwerfen'}));
+
+        expect(restoreSavedDraft).toHaveBeenCalledTimes(1);
+        expect(discardSavedDraft).toHaveBeenCalledTimes(1);
     });
 
     it('renders additional terms WysiwygEditor when type is invoice', () => {

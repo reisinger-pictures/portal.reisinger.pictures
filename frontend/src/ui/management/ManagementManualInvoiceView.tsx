@@ -32,6 +32,9 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
         isGenerating,
         isOffer,
         isDirty,
+        hasPendingDraft,
+        restoreSavedDraft,
+        discardSavedDraft,
         handleUpdateField,
         handleOptionChange,
         handleServiceDateManualChange,
@@ -100,6 +103,30 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
     const submitBlocked = !isFormValid || missingFields.length > 0;
 
     if (!isSuperAdmin) return <div className="p-8"><ErrorMessage message={t`Keine Berechtigung.`}/></div>;
+
+    if (hasPendingDraft) {
+        return (
+            <div className="p-6 md:p-10 max-w-6xl mx-auto w-full">
+                <section className="card bg-base-100 border border-base-300 shadow-sm"
+                    aria-labelledby="manual-invoice-saved-draft-title" data-testid="manual-invoice-saved-draft-prompt">
+                    <div className="card-body">
+                        <h1 id="manual-invoice-saved-draft-title" className="card-title text-primary">
+                            <Trans>Gespeicherten Entwurf gefunden</Trans>
+                        </h1>
+                        <p><Trans>Möchten Sie den gespeicherten Entwurf wiederherstellen oder verwerfen?</Trans></p>
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" className="btn btn-primary min-h-11" onClick={restoreSavedDraft}>
+                                <Trans>Entwurf wiederherstellen</Trans>
+                            </button>
+                            <button type="button" className="btn btn-outline min-h-11" onClick={discardSavedDraft}>
+                                <Trans>Entwurf verwerfen</Trans>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        );
+    }
 
     return (
         <div

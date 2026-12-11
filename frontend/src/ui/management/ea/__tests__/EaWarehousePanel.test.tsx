@@ -212,6 +212,17 @@ describe('EaWarehousePanel Belegnummer (#173)', () => {
         expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
         expect(cell).toHaveClass('whitespace-nowrap');
     });
+
+    it('zeigt auf schmalen Viewports Karten anstelle der breiten Tabelle (SB-17)', () => {
+        renderPanel([warehouseEntry({receipt_no: 'KERSCHI-2026-05-ABCDEF'})]);
+
+        const cards = screen.getByTestId('ea-warehouse-cards');
+        expect(cards).toHaveClass('md:hidden');
+        expect(cards).toHaveTextContent('Druckerpapier');
+        expect(cards).toHaveTextContent('12,50 €');
+        expect(cards).toHaveTextContent('50 %');
+        expect(screen.getByTestId('ea-warehouse-receipt').closest('div')).toHaveClass('hidden', 'md:block');
+    });
 });
 
 // #404: Tagfeld im laufenden Monat auf heute begrenzt; die deutsche
@@ -296,7 +307,7 @@ describe('EaWarehousePanel · Sonderbuchungen-Reste (SB-05/16/18/19)', () => {
     it('zeigt den Betriebsanteil je Wareneingangszeile (SB-18)', () => {
         renderPanel([warehouseEntry()]);
 
-        expect(screen.getByText('50 %')).toBeVisible();
+        expect(screen.getAllByText('50 %')).toHaveLength(2);
     });
 
     // SB-19: ein Monatswechsel setzt begonnene Eingaben zurück.

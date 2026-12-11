@@ -112,7 +112,7 @@ export default function EaAusfuellhilfePanel({year}: Props) {
                                                         {fieldValue(field)}
                                                         {field.deviations.map((deviation) => (
                                                             <details className="inline-block ml-1" key={deviation.code}>
-                                                                <summary className="cursor-pointer text-warning-strong" title={deviation.text_de}>
+                                                                <summary className="min-h-11 cursor-pointer text-warning-strong" title={deviation.text_de}>
                                                                     ⚠ {deviation.code}
                                                                 </summary>
                                                                 <span className="block text-left text-sm">{deviation.text_de}</span>

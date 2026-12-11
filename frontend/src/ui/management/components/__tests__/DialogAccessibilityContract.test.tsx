@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -33,9 +35,9 @@ import { UserRole, type UserDetailed } from '../../../../logic/useUsers';
 //   2. Escape reaches the caller's `onClose`. A named but inert dialog is the
 //      failure mode that survives a role check, and it is the one users hit.
 //
-// The focus trap itself is not re-asserted here: ModalShell.test.tsx and
-// ModalDialogShell.test.tsx own that, and repeating it per consumer would only
-// test the shell eleven more times.
+// The focus-trap mechanics are covered by the shell/hook tests; the EA dialog
+// source-wiring contract below ensures each EA modal actually attaches that
+// shared trap rather than relying on one representative consumer.
 
 const user: UserDetailed = {
     id: 'user-1',
@@ -230,5 +232,32 @@ describe('shared dialog contract', () => {
         await eventUser.tab({shift: true});
         expect(close).toHaveFocus();
         expect(screen.getByRole('button', {name: 'Auslöser'})).not.toHaveFocus();
+    });
+});
+
+describe('EA dialog focus-trap wiring', () => {
+    const eaDialogFiles = [
+        'EaAssetCreateDialog.tsx',
+        'EaAssetDisposeDialog.tsx',
+        'EaAssetEditDialog.tsx',
+        'EaCorrectionDialog.tsx',
+        'EaDocumentIntakePreviewDialog.tsx',
+        'EaDocumentPreviewDialog.tsx',
+        'EaEntryDialog.tsx',
+        'EaEntryEditDialog.tsx',
+        'EaInterneAusgabeDialog.tsx',
+        'EaLeistungstauschDialog.tsx',
+        'EaMonthlySignatureUploadDialog.tsx',
+        'EaNutzungseinlageBelegDetailDialog.tsx',
+        'EaSignatureDialog.tsx',
+    ] as const;
+
+    it.each(eaDialogFiles)('%s attaches the shared focus trap to its modal dialog', (file) => {
+        const source = readFileSync(resolve(process.cwd(), 'src/ui/management/ea', file), 'utf8');
+
+        expect(source).toContain('useFocusTrap<HTMLDivElement>(true');
+        expect(source).toContain('ref={dialogRef}');
+        expect(source).toContain('role="dialog"');
+        expect(source).toContain('aria-modal="true"');
     });
 });

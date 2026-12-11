@@ -617,10 +617,11 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
         confirmMock.mockResolvedValue(true);
         renderPanel([savedTrip()], mutate);
 
-        expect(screen.getByText('RE-1')).toBeVisible();
+        expect(within(screen.getByTestId('ea-travel-trip-card-7')).getByText('RE-1')).toBeVisible();
         expect(screen.getAllByText(/80,00/).length).toBeGreaterThan(0);
 
-        await user.click(screen.getByRole('button', {name: 'Reise RE-1 löschen'}));
+        await user.click(within(screen.getByTestId('ea-travel-trip-card-7'))
+            .getByRole('button', {name: 'Reise RE-1 löschen'}));
 
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
             title: 'Reise löschen?',
@@ -645,6 +646,24 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
         expect(within(row).getByText('Keine Tages-/Nachtaufteilung gespeichert')).toBeVisible();
     });
 
+    it('zeigt gespeicherte Reisen mobil als Karten mit den wesentlichen Daten (SB-17)', () => {
+        renderPanel([savedTrip({
+            days: 10, nights: 6, business_days: 4, business_nights: 5,
+            day_plan: dayPlan(10, 4), night_plan: nightPlan(6, 5),
+        })]);
+
+        const cards = screen.getByTestId('ea-travel-cards');
+        const card = within(cards).getByTestId('ea-travel-trip-card-7');
+        expect(cards).toHaveClass('md:hidden');
+        expect(card).toHaveTextContent('RE-1');
+        expect(card).toHaveTextContent('Pkw');
+        expect(card).toHaveTextContent('Österreich');
+        expect(card).toHaveTextContent('4 Geschäftstage · 5 Geschäftsnächte');
+        expect(card).toHaveTextContent('80,00 €');
+        expect(within(card).getByRole('button', {name: 'Reise RE-1 löschen'})).toBeVisible();
+        expect(screen.getByTestId('ea-travel-trip-7').closest('div')).toHaveClass('hidden', 'md:block');
+    });
+
     it('zeigt die Aufteilung einer gespeicherten Reise in der Liste (#285)', () => {
         renderPanel([savedTrip({
             days: 10, nights: 6, business_days: 4, business_nights: 5,
@@ -660,11 +679,12 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
         confirmMock.mockResolvedValue(false);
         renderPanel([savedTrip()]);
 
-        await user.click(screen.getByRole('button', {name: 'Reise RE-1 löschen'}));
+        await user.click(within(screen.getByTestId('ea-travel-trip-card-7'))
+            .getByRole('button', {name: 'Reise RE-1 löschen'}));
 
         expect(confirmMock).toHaveBeenCalled();
         expect(deleteEaTravelTrip).not.toHaveBeenCalled();
-        expect(screen.getByText('RE-1')).toBeVisible();
+        expect(within(screen.getByTestId('ea-travel-trip-card-7')).getByText('RE-1')).toBeVisible();
     });
 
     it('zeigt die Hin-/Rückfahrt als Grund in jeder Tageszeile (EUE-071)', async () => {

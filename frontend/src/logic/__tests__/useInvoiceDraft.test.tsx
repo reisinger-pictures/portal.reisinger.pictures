@@ -441,7 +441,7 @@ describe('invoice number preview (#292)', () => {
 });
 
 describe('invoice draft persistence (RE-16)', () => {
-    it('restores a user-scoped draft and refreshes rather than restoring a stale number preview', () => {
+    it('offers restore for a user-scoped draft and refreshes rather than restoring a stale number preview', () => {
         const {result, unmount} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
         expect(result.current.isDraftReady).toBe(true);
 
@@ -460,10 +460,32 @@ describe('invoice draft persistence (RE-16)', () => {
         const restored = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
 
         expect(restored.result.current.isDraftReady).toBe(true);
+        expect(restored.result.current.hasPendingDraft).toBe(true);
+        expect(restored.result.current.isDirty).toBe(false);
+        expect(restored.result.current.formData.customer_name).toBe('');
+
+        act(() => restored.result.current.restoreSavedDraft());
+
+        expect(restored.result.current.hasPendingDraft).toBe(false);
         expect(restored.result.current.isDirty).toBe(true);
         expect(restored.result.current.formData.customer_name).toBe('Max Mustermann');
         expect(restored.result.current.formData.invoice_number).toBe(`R-${new Date().getFullYear()}-999`);
         expect(apiDownload).not.toHaveBeenCalled();
+    });
+
+    it('discards the pending draft without restoring its contents', () => {
+        const {result, unmount} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        act(() => result.current.handleUpdateField('customer_name', 'Max Mustermann'));
+        unmount();
+
+        const pending = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        expect(pending.result.current.hasPendingDraft).toBe(true);
+
+        act(() => pending.result.current.discardSavedDraft());
+
+        expect(pending.result.current.hasPendingDraft).toBe(false);
+        expect(pending.result.current.formData.customer_name).toBe('');
+        expect(loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice')).toBeNull();
     });
 
     it('preserves a manually entered number but clears persisted drafts after successful generation', async () => {

@@ -140,6 +140,7 @@ describe('EaAusfuellhilfePanel', () => {
         renderWithProviders(<EaAusfuellhilfePanel year={2026}/>);
 
         const summary = screen.getByText(/⚠ D-79/);
+        expect(summary).toHaveClass('min-h-11');
         expect(summary).toHaveAttribute('title', 'Das Portal verwendet den FSVG-Mindestsockel.');
         expect(summary.closest('details')).toHaveTextContent('Das Portal verwendet den FSVG-Mindestsockel.');
     });
