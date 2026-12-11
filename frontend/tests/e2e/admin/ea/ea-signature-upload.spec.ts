@@ -494,10 +494,31 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // die frische Bereitschaft. Ein Reload scheidet aus: nach ihm steht
         // die Application-Shell ohne den Portal-Sidebar-Link bereit, über
         // den `openBelege` sonst navigiert (CI 48890891019).
+        //
+        // Die Mount-Revalidierung darf aber nicht im SWR-Dedupe-Fenster
+        // (Default 2 s seit dem letzten Documents-Fetch beim signierten
+        // Upload) untergehen — sonst bleibt die Bereitschaft von vor der
+        // Buchung stehen und der Knopf für immer deaktiviert (CI
+        // 48893544769, enabled-Timeout an dieser Stelle). Deshalb das
+        // Fenster ablaufen lassen und den Refetch per Response abwarten.
+        const readinessResponse = await page.request.get(
+            `/api/management/ea/documents?year=${year}`, { headers });
+        expect(readinessResponse.ok(), await readinessResponse.text()).toBe(true);
+        const readiness = (await readinessResponse.json() as {
+            berichtigung_readiness?: Array<{ month: number; allowed: boolean }>;
+        }).berichtigung_readiness?.find((entry) => entry.month === month);
+        expect(readiness?.allowed, 'API-Bereitschaft nach der Buchung').toBe(true);
+
+        await page.waitForTimeout(2_100);
+        const documentsRefreshed = page.waitForResponse((response) =>
+            response.request().method() === 'GET'
+            && response.url().includes(`/api/management/ea/documents?year=${year}`),
+            { timeout: 20_000 });
         await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true }))
             .toBeVisible({ timeout: 20_000 });
+        expect((await documentsRefreshed).ok()).toBe(true);
 
         // Berichtigung über die UI erzeugen: Monat ist Pflicht, Hinweis sichtbar.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Berichtigung' });
