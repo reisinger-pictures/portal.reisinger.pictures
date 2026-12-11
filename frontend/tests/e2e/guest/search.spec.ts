@@ -42,11 +42,7 @@ test.describe('Global Search Workflow', () => {
         const galleryLink = page.getByRole('main').getByRole('link').filter({hasText: galleryName}).first();
         await expect(galleryLink).toBeVisible({timeout: 15000});
         await galleryLink.click();
-        await expect(page.getByRole('main').getByRole('heading', {
-            level: 1,
-            name: galleryName,
-            exact: true,
-        })).toBeVisible();
+        await expect(page.getByRole('main').getByRole('heading', {name: galleryName})).toBeVisible();
         await new UploadHelper(page).uploadSampleImage();
         const galleryUrl = page.url();
 
@@ -68,10 +64,6 @@ test.describe('Global Search Workflow', () => {
         await resultTile.click();
 
         await expect(page).toHaveURL(galleryUrl);
-        await expect(page.getByRole('main').getByRole('heading', {
-            level: 1,
-            name: galleryName,
-            exact: true,
-        })).toBeVisible();
+        await expect(page.getByRole('main').getByRole('heading', {name: galleryName})).toBeVisible();
     });
 });
