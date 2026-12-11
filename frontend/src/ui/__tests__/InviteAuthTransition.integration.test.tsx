@@ -158,6 +158,10 @@ describe('InviteView auth transition integration', () => {
         fireEvent.click(screen.getByRole('button', {name: 'invite'}));
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`/invite/${inviteToken}`));
         await waitFor(() => expect(fetchCalls.filter(url => url === `/api/invites/${inviteToken}`)).toHaveLength(2), {timeout: 5000});
+        // OR-09: registered users confirm explicitly (privacy checkbox +
+        // accept button) instead of the former auto-redeem on mount.
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', {name: 'Einladung annehmen & Galerie öffnen'}));
         await waitFor(() => expect(redeemCalls).toBe(2), {timeout: 5000});
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(galleryPath), {timeout: 5000});
         expect(redeemCalls).toBe(2);

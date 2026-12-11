@@ -68,9 +68,9 @@ describe('VolumePresetSettingsCard', () => {
 
         await user.click(screen.getByRole('button', { name: 'Neues Preset' }));
 
-        // The base price of the editor: 30,00 € as the machine-readable
-        // `30.00` the number input holds.
-        const basePrice = screen.getByDisplayValue('30.00');
+        // The base price of the editor: German euro text input (30,00) with
+        // the € sign as a child of its frame.
+        const basePrice = screen.getByLabelText('Basispreis pro Bild in Euro');
         const euro = within(screen.getByRole('dialog')).getAllByText('€')[0];
 
         const field = euro.parentElement as HTMLElement;
@@ -96,18 +96,19 @@ describe('VolumePresetSettingsCard', () => {
         await user.click(screen.getByRole('button', { name: 'Bearbeiten' }));
 
         const dialog = screen.getByRole('dialog');
-        // The price fields are the number inputs with a price step; the
-        // quantity field of a tier row has its own step and carries no sign.
+        // The price fields are the German euro text inputs (aria-label ends
+        // in „in Euro"); the quantity field of a tier row is a spinbutton
+        // and carries no sign.
         const priceInputs = within(dialog)
-            .getAllByRole('spinbutton')
-            .filter((input) => input.getAttribute('step') === '0.01');
+            .getAllByRole('textbox')
+            .filter((input) => (input.getAttribute('aria-label') ?? '').endsWith('in Euro'));
         const euros = within(dialog).getAllByText('€');
 
         // Every sign sits inside the frame of a price field …
         for (const euro of euros) {
             const field = euro.parentElement as HTMLElement;
             expect(field).toHaveClass('input');
-            expect(field.querySelector('input[type="number"]')).not.toBeNull();
+            expect(field.querySelector('input[inputmode="decimal"]')).not.toBeNull();
         }
 
         // … and every price field carries a sign.

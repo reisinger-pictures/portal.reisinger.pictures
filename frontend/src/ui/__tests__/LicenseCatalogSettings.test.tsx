@@ -137,7 +137,7 @@ describe('LicenseCatalogSettings', () => {
         const nameInput = screen.getByPlaceholderText('z.B. PR & Social Media');
         await user.type(nameInput, 'New Use Case');
 
-        const priceInput = screen.getByPlaceholderText('z.B. 150');
+        const priceInput = screen.getByPlaceholderText('z.B. 150,00');
         await user.type(priceInput, '200');
 
         const addButtons = screen.getAllByText('Hinzufügen');
@@ -189,7 +189,7 @@ describe('LicenseCatalogSettings', () => {
         const nameInputs = screen.getAllByPlaceholderText('z.B. Titelseite');
         await user.type(nameInputs[0], 'New Modifier');
 
-        const percentInputs = screen.getAllByPlaceholderText('z.B. 100');
+        const percentInputs = screen.getAllByPlaceholderText('z.B. 12,5');
         await user.type(percentInputs[0], '50');
 
         const addButtons = screen.getAllByText('Hinzufügen');
@@ -316,11 +316,11 @@ describe('LicenseCatalogSettings', () => {
         await waitFor(() => {
             const refreshedTitleInput = screen.getByDisplayValue('Server-aktualisierter Titel');
             const activeRow = refreshedTitleInput.closest('tr');
-            const percentageInput = activeRow?.querySelector('input[type="number"]');
+            const percentageInput = activeRow?.querySelector('input[inputmode="decimal"]');
             if (!percentageInput) throw new Error('Active modifier editor not found');
 
             expect(refreshedTitleInput).toHaveValue('Server-aktualisierter Titel');
-            expect(percentageInput).toHaveValue(75);
+            expect(percentageInput).toHaveValue('75');
         });
         expect(screen.getByRole('button', { name: 'Speichern' })).toBeInTheDocument();
         expect(screen.queryByDisplayValue('Ungespeicherter Titel')).not.toBeInTheDocument();
@@ -350,8 +350,9 @@ describe('LicenseCatalogSettings', () => {
         if (!row) throw new Error('Use-case row not found');
         await user.click(row.querySelector('button') as HTMLButtonElement);
 
-        // 500000 cents in the catalog, 5000 euro in the editor.
-        const priceInput = screen.getByDisplayValue('5000');
+        // 500000 cents in the catalog, 5.000,00 euro (German input format)
+        // in the editor; the € sign stays the joined badge next to it.
+        const priceInput = screen.getByDisplayValue('5.000,00');
         const euro = within(row).getByText('€');
 
         // The sign is a joined member of the field group…

@@ -222,7 +222,7 @@ describe('CartItemList', () => {
             },
         });
 
-        expect(screen.getByText(/2 Bilder × 30,00 € \(Tier 1\)/)).toBeInTheDocument();
+        expect(screen.getByText(/2 Bilder × 30,00 € \(Staffel 1\)/)).toBeInTheDocument();
     });
 
     it('hides volume banner when not in volume licensing mode', () => {

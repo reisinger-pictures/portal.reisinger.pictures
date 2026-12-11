@@ -45,7 +45,7 @@ export const EA_MONTH_OWNERS: readonly EaMonthOwner[] = [
     {
         spec: 'ea-monthly-signature-upload.spec.ts',
         year: 2026,
-        months: [3, 7, 8, 10],
+        months: [1, 3, 7, 8, 10],
         reason: 'uploads signed monthly PDFs and closes those months',
     },
     {
