@@ -173,7 +173,6 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         const main = await openBelege(page);
         const documentId = await createCorrection(page, main);
 
-        const row = correctionRow(main, documentId);
         const uploadCard = signedUploadCard(main, documentId);
         let posted = false;
         page.on('request', (request) => {

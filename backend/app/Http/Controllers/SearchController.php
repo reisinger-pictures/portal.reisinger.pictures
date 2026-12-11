@@ -170,8 +170,10 @@ class SearchController extends Controller
         $photoQuery->whereIn('gallery_id', $finalIds);
         $galleryQuery->whereIn('id', $finalIds);
 
-        $galleriesCapped = $galleryQuery->count() >= 50;
-        $photosCapped = $photoQuery->count() >= 100;
+        // Scout-Builder hat kein count(): die Kappungs-Flags folgen aus
+        // der begrenzten Treffermenge (take = Limit), wie unten geladen.
+        $galleriesCapped = $galleryQuery->take(50)->get()->count() >= 50;
+        $photosCapped = $photoQuery->take(100)->get()->count() >= 100;
         $galResults = $galleryQuery->take(50)->get()
             ->filter(fn (Gallery $gallery): bool => ! $gallery->effective_is_hidden)
             ->values();

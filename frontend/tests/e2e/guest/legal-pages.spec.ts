@@ -151,7 +151,7 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
     });
 
     test('Mobile guests can see legal links and a login entry without the drawer', { tag: ['@feature:legal', '@mobile'] }, async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
+        test.skip(test.info().project.name !== 'Mobile Chrome', 'Nur im Mobile-Projekt (Geräte-Viewport statt setViewportSize)');
         await page.goto('/');
 
         const main = page.getByRole('main');
