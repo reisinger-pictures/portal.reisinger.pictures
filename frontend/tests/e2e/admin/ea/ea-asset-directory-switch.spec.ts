@@ -13,7 +13,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * (D-10). Playwright läuft auf dem Entwicklungsrechner nicht (RAM-Policy); die
  * CI ist das Gate für diese Spec.
  */
-test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', () => {
+test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-month-2026-12']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

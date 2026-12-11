@@ -13,7 +13,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * zusätzlich die AfA-Kategorie als Katalogauswahl. Alle Locators sind über
  * `<main>` gescoped (D-10).
  */
-test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
+test.describe('EAR · Wirtschaftsgutarten (D-128)', {lock: ['ea-month-2026-12']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

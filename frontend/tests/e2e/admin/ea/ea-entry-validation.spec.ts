@@ -14,7 +14,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * Keine bekannten Flakes.
  */
-test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
+test.describe('EAR Buchungsvalidierung im Dialog (D-107)', {lock: ['ea-month-2026-12']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

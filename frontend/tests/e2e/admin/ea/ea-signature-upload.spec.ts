@@ -489,16 +489,15 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // oben lief über die API und hat diese Liste nicht neu geladen
         // (eine UI-Buchung ruft dagegen `revalidateEa()`) — die
         // Bereitschaft bliebe „nicht erlaubt" und der Knopf deaktiviert.
-        // Der Reload leert den SWR-Cache und lädt die Liste frisch; danach
-        // werden Belege, Jahr und Monat wie beim ersten Öffnen gewählt.
-        await page.reload();
-        await openBelege(page);
-        const yearSelectAfterReload = page.getByRole('combobox', { name: 'Jahr', exact: true });
-        await yearSelectAfterReload.selectOption(String(year));
-        await expect(yearSelectAfterReload).toHaveValue(String(year));
-        const toggleAfterReload = page.getByTestId('ea-months-toggle');
-        if (await toggleAfterReload.isVisible()) await toggleAfterReload.click();
-        await page.getByTestId(`ea-month-option-${month}`).click();
+        // Ein Tab-Wechsel mountet das Belege-Panel neu; SWR revalidiert die
+        // Dokumente beim Mount (nur Focus-Revalidierung ist aus) und holt
+        // die frische Bereitschaft. Ein Reload scheidet aus: nach ihm steht
+        // die Application-Shell ohne den Portal-Sidebar-Link bereit, über
+        // den `openBelege` sonst navigiert (CI 48890891019).
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Belege', exact: true }).click();
+        await expect(main.getByRole('heading', { name: 'Belege', exact: true }))
+            .toBeVisible({ timeout: 20_000 });
 
         // Berichtigung über die UI erzeugen: Monat ist Pflicht, Hinweis sichtbar.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Berichtigung' });

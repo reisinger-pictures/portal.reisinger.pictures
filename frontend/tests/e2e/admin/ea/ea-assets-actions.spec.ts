@@ -28,7 +28,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * All locators stay scoped to <main> and to the asset's own row (D-10).
  * Navigation is SPA-only; the E2E suite is a CI gate on this host (RAM policy).
  */
-test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
+test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', {lock: ['ea-month-2026-12']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

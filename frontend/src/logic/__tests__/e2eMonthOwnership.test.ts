@@ -95,8 +95,10 @@ describe('EA month ownership registry', () => {
     });
 
     it('excludes every state-shard spec from both parallel EA/Public entries', () => {
-        for (const entry of ['Desktop (EA/Public) 1/2', 'Desktop (EA/Public) 2/2',
-            'Mobile (EA/Public) 1/2', 'Mobile (EA/Public) 2/2']) {
+        for (const entry of ['Desktop (EA/Public) 1/4', 'Desktop (EA/Public) 2/4',
+            'Desktop (EA/Public) 3/4', 'Desktop (EA/Public) 4/4',
+            'Mobile (EA/Public) 1/4', 'Mobile (EA/Public) 2/4',
+            'Mobile (EA/Public) 3/4', 'Mobile (EA/Public) 4/4']) {
             const args = matrixArgs(entry);
             const invert = /--grep-invert "([^"]+)"/.exec(args);
             expect(invert, `${entry} has no --grep-invert`).not.toBeNull();

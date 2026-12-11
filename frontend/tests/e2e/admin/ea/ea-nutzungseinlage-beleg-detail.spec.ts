@@ -15,7 +15,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * the detail dialog. Locators stay scoped to <main> and to the asset's own
  * card (D-10); since #387 the card is the only markup at every width.
  */
-test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorschau (#112)', () => {
+test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorschau (#112)', {lock: ['ea-month-2026-12']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
