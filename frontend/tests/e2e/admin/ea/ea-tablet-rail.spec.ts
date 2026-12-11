@@ -56,7 +56,7 @@ test.describe('EAR-Cockpit im Tablet-Band 864 px (#167)', () => {
         await expect(activeCard).toHaveCount(1);
         await expect(activeCard.getByText('Saldo', { exact: true })).toBeVisible();
         await expect(activeCard.getByText('Einnahmen', { exact: true })).toBeVisible();
-        await expect(activeCard.getByText('Ausgaben', { exact: true })).toBeVisible();
+        await expect(activeCard.getByText('Ausgaben inkl. AfA', { exact: true })).toBeVisible();
 
         // Nach einer Monatswahl klappt die Leiste wieder zu und der Inhalt steht
         // erneut im ersten Viewport — die Liste schiebt ihn nicht dauerhaft weg.

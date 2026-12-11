@@ -114,7 +114,7 @@ test.describe('EA Jahreskarte (#204)', {lock: ['ea-month-2026-03', 'ea-month-202
             await expect(card.getByText(`Gesamtjahr ${YEAR}`)).toBeVisible();
             await expect(card.getByText('Saldo', { exact: true })).toBeVisible();
             await expect(card.getByText('Einnahmen', { exact: true })).toBeVisible();
-            await expect(card.getByText('Ausgaben', { exact: true })).toBeVisible();
+            await expect(card.getByText('Ausgaben betrieblich', { exact: true })).toBeVisible();
             // Erst wenn Buchungen geladen sind, trägt der Kopf den Badge; vorher
             // stünde die Karte mit Nullen da und die Summen-Invariante wäre leer.
             await expect(card.getByTestId('ea-year-indicator')).toBeVisible();

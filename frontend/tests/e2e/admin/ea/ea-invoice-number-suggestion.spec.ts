@@ -90,6 +90,13 @@ test.describe('EA Belegnummer-Vorschlag (#292)', () => {
             // 4) Eine selbst eingegebene Nummer überlebt eine frische Vorschau-Antwort.
             await sidebar.navigateTo('Manuelle Rechnung');
             await expect(page).toHaveURL(/.*\/admin-manual-invoice/);
+            // RE-16: der Entwurf aus Schritt 2 liegt noch im Browser — die
+            // Rückkehr zeigt den Restore-Prompt statt des Formulars.
+            const draftPrompt = main.getByTestId('manual-invoice-saved-draft-prompt');
+            const promptShown = await draftPrompt.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true).catch(() => false);
+            if (promptShown) {
+                await draftPrompt.getByRole('button', { name: 'Entwurf wiederherstellen' }).click();
+            }
             await expect(belegnummer()).toHaveValue(/^R-\d{4}-\d{3,}$/, { timeout: 20_000 });
             const custom = `E2E-${Date.now()}`;
             await belegnummer().fill(custom);

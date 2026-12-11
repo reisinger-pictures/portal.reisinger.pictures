@@ -177,8 +177,13 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         setInvoiceNumberDirty(false);
         setIsDirty(false);
         setReservedInvoiceNumber(null);
-        setUnsavedChanges(false);
+        // Kein setUnsavedChanges hier: fremder State darf nicht während des
+        // Renders gesetzt werden — der Sync-Effekt unten führt ihn nach.
     }
+
+    useEffect(() => {
+        if (isDraftReady) setUnsavedChanges(isDirty && pendingDraft === null);
+    }, [isDraftReady, isDirty, pendingDraft, setUnsavedChanges]);
 
     useEffect(() => {
         if (!isDraftReady || !user?.id || !isDirty || reservedInvoiceNumber !== null) return;
@@ -212,7 +217,6 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     const markDirty = () => {
         if (!isDirty) {
             setIsDirty(true);
-            setUnsavedChanges(true);
         }
     };
 
@@ -234,7 +238,6 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         setInvoiceNumberDirty(pendingDraft.invoiceNumberDirty);
         setReservedInvoiceNumber(null);
         setIsDirty(true);
-        setUnsavedChanges(true);
         setPendingDraft(null);
     };
 
@@ -249,7 +252,6 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         setInvoiceNumberDirty(false);
         setReservedInvoiceNumber(null);
         setIsDirty(false);
-        setUnsavedChanges(false);
     };
 
     const handleUpdateField = (field: string, value: string) => {
@@ -425,7 +427,6 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
             a.click();
             document.body.removeChild(a);
             setIsDirty(false);
-            setUnsavedChanges(false);
             if (identity !== null) clearManualInvoiceDraft(identity, type);
             if (!isOffer) {
                 setInvoiceNumberDirty(true);

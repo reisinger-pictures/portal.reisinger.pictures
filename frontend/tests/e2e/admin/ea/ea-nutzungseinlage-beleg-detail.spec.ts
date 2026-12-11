@@ -137,8 +137,8 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
             await expect(values).toContainText('Betriebliche Nutzung');
             await expect(values).toContainText('Beleg der Nutzungseinlage');
             await expect(values).toContainText('Erstellt am');
-            await expect(values).toContainText(/Theoretische AfA\s+800,00\s*€/);
-            await expect(values).toContainText(/Beleg der Nutzungseinlage\s+240,00\s*€/);
+            await expect(values).toContainText(/Theoretische AfA\s*800,00\s*€/);
+            await expect(values).toContainText(/Beleg der Nutzungseinlage\s*240,00\s*€/);
 
             // Read-only: die Vorschau ist da, es gibt kein Eingabefeld.
             const preview = detail.getByTestId('ea-nutzungseinlage-beleg-detail-preview');

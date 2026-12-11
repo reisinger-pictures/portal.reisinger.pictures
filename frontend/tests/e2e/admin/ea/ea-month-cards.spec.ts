@@ -42,7 +42,7 @@ const readMonthFigures = async (card: Locator): Promise<MonthFigures> => {
 async function expectMonthFigures(card: Locator): Promise<void> {
     await expect(card.getByText('Saldo', { exact: true })).toBeVisible();
     await expect(card.getByText('Einnahmen', { exact: true })).toBeVisible();
-    await expect(card.getByText('Ausgaben', { exact: true })).toBeVisible();
+    await expect(card.getByText('Ausgaben inkl. AfA', { exact: true })).toBeVisible();
 
     await expect.poll(async () => {
         const {income, expense, balance, className} = await readMonthFigures(card);

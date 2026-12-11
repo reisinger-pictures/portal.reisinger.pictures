@@ -174,7 +174,7 @@ test.describe('EAR cockpit navigation', () => {
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({timeout: 20_000});
 
-        await expect(main.getByText('CSV-Import', { exact: true })).toBeVisible();
+        await expect(main.getByRole('heading', { name: 'Buchungen importieren (CSV)' })).toBeVisible();
         await expect(main.getByText('CSV-Datei', { exact: true })).toBeVisible();
         await expect(main.getByText('CSV-Datei auswählen', { exact: true })).toBeVisible();
 
