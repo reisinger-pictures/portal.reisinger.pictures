@@ -131,6 +131,45 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(createEaAssetGroup).not.toHaveBeenCalled();
     });
 
+    it('zeigt im betrieblichen Panel nur Gruppen mit mehr als 50 %', () => {
+        setData([
+            group({id: 1, name: 'Betriebsgruppe', business_share: 75, scope: 'business'}),
+            group({id: 2, name: 'Private Gruppe', business_share: 50, scope: 'nutzungseinlage'}),
+        ]);
+
+        renderWithProviders(<EaAssetGroupsPanel scope="business"/>);
+
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+        expect(panel).toHaveAttribute('data-scope', 'business');
+        expect(within(panel).getByTestId('ea-asset-group-1')).toBeVisible();
+        expect(within(panel).queryByTestId('ea-asset-group-2')).not.toBeInTheDocument();
+    });
+
+    it('zeigt im Nutzungseinlagen-Panel Gruppen bis einschließlich 50 %', () => {
+        setData([
+            group({id: 1, name: 'Betriebsgruppe', business_share: 75, scope: 'business'}),
+            group({id: 2, name: 'Private Gruppe', business_share: 30, scope: 'nutzungseinlage'}),
+            group({id: 3, name: 'Gruppe mit 50 %', business_share: 50, scope: undefined}),
+        ]);
+
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
+
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+        expect(panel).toHaveAttribute('data-scope', 'nutzungseinlage');
+        expect(within(panel).getByTestId('ea-asset-group-2')).toBeVisible();
+        expect(within(panel).getByTestId('ea-asset-group-3')).toBeVisible();
+        expect(within(panel).queryByTestId('ea-asset-group-1')).not.toBeInTheDocument();
+    });
+
+    it('setzt den Betriebsanteil im neuen Nutzungseinlagen-Formular auf 50 %', () => {
+        setData([]);
+
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
+
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+        expect(within(panel).getByRole('combobox', {name: 'Betriebsanteil'})).toHaveValue('50');
+    });
+
     it('bietet nurgruppefreie Anlagegüter zur Zuordnung an', async () => {
         const user = userEvent.setup();
         setData(
@@ -232,7 +271,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         })]);
         vi.mocked(updateEaAssetGroup).mockResolvedValue({group: group({business_share: 0})});
 
-        renderWithProviders(<EaAssetGroupsPanel/>);
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
         const panel = screen.getByTestId('ea-asset-groups-panel');
         const select = within(panel).getByRole('combobox', {name: 'Betriebsanteil ändern'});
 
@@ -258,7 +297,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         setData([group({business_share: 30, scope: 'nutzungseinlage'})]);
         vi.mocked(updateEaAssetGroup).mockResolvedValue({group: group({business_share: 0})});
 
-        renderWithProviders(<EaAssetGroupsPanel/>);
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
         const panel = screen.getByTestId('ea-asset-groups-panel');
 
         await user.selectOptions(within(panel).getByRole('combobox', {name: 'Betriebsanteil ändern'}), '0');
@@ -309,16 +348,15 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(panel).getByRole('button', {name: 'Gruppe löschen'})).toBeEnabled();
     });
 
-    it('zeigt beide Scope-Badges und die Beleg der Nutzungseinlage-Jahre privater Gruppen', () => {
+    it('zeigt die Belege der Nutzungseinlage-Jahre privater Gruppen', () => {
         setData([
-            group({id: 1, name: 'Betriebsgruppe', business_share: 100, scope: 'business'}),
             group({
-                id: 2,
+                id: 1,
                 name: 'Privatgruppe',
                 business_share: 30,
                 scope: 'nutzungseinlage',
-                asset_ids: [2],
-                assets: [{id: 2, name: 'Privat-Notebook', invoice_no: 'R-2', cost_cents: 100000}],
+                asset_ids: [1],
+                assets: [{id: 1, name: 'Privat-Notebook', invoice_no: 'R-2', cost_cents: 100000}],
                 years: [{
                     year: 2026,
                     nutzungseinlage_beleg_no: 'EB-2026-002',
@@ -328,18 +366,14 @@ describe('EaAssetGroupsPanel (#57)', () => {
             }),
         ]);
 
-        renderWithProviders(<EaAssetGroupsPanel/>);
-        const business = screen.getByTestId('ea-asset-group-1');
-        const privateGroup = screen.getByTestId('ea-asset-group-2');
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
+        const privateGroup = screen.getByTestId('ea-asset-group-1');
 
-        expect(within(business).getByText('Betrieblich')).toBeVisible();
-        expect(within(business).queryByText('Privat')).not.toBeInTheDocument();
         expect(within(privateGroup).getByText('Privat')).toBeVisible();
         expect(within(privateGroup).queryByText('Betrieblich')).not.toBeInTheDocument();
         expect(within(privateGroup).getByText(/EB-2026-002/)).toBeVisible();
         expect(within(privateGroup).getByText(/30,00/)).toBeVisible();
-        expect(within(business).queryByTestId('ea-asset-group-years-1')).not.toBeInTheDocument();
-        expect(within(privateGroup).getByTestId('ea-asset-group-years-2')).toBeVisible();
+        expect(within(privateGroup).getByTestId('ea-asset-group-years-1')).toBeVisible();
     });
 
     it('zeigt die verknüpften Belege als eine Abrechnungseinheit (#59)', () => {
@@ -379,7 +413,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
             }],
         })]);
 
-        renderWithProviders(<EaAssetGroupsPanel/>);
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
         const card = screen.getByTestId('ea-asset-group-3');
         const years = within(card).getByTestId('ea-asset-group-years-3');
 
@@ -398,7 +432,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
             years: [],
         })]);
 
-        renderWithProviders(<EaAssetGroupsPanel/>);
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
         const years = within(screen.getByTestId('ea-asset-group-4'))
             .getByTestId('ea-asset-group-years-4');
 
@@ -423,7 +457,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
             }],
         })]);
 
-        renderWithProviders(<EaAssetGroupsPanel/>);
+        renderWithProviders(<EaAssetGroupsPanel scope="nutzungseinlage"/>);
         const years = within(screen.getByTestId('ea-asset-group-5'))
             .getByTestId('ea-asset-group-years-5');
 

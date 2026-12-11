@@ -1469,7 +1469,7 @@ export default function ManagementEaView() {
                                 onDraftHandled={() => setAssetDraft(null)}
                                 onSwitchScope={switchAssetScope}
                             />
-                            <EaAssetGroupsPanel/>
+                            <EaAssetGroupsPanel scope="business"/>
                         </div>
                     )}
 
@@ -1503,16 +1503,7 @@ export default function ManagementEaView() {
                                 onDraftHandled={() => setAssetDraft(null)}
                                 onSwitchScope={switchAssetScope}
                             />
-                            {/* AN-10: die Anlagegruppen (inkl. privater Gruppen) leben im Anlagenverzeichnis —
-                                von hier führt ein sichtbarer Sprung dorthin. */}
-                            <div className="rounded-box border border-base-300 bg-base-100 p-4 flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-sm"><Trans>Anlagegruppen — auch private — stehen im Anlagenverzeichnis.</Trans></p>
-                                <button type="button" className="btn btn-outline btn-sm min-h-11"
-                                        data-testid="ea-asset-groups-link"
-                                        onClick={() => selectTab('anlagen')}>
-                                    <Trans>Anlagegruppen verwalten</Trans>
-                                </button>
-                            </div>
+                            <EaAssetGroupsPanel scope="nutzungseinlage"/>
                         </div>
                     )}
 

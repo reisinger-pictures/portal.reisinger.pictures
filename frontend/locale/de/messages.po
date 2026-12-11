@@ -1753,12 +1753,12 @@ msgid "Anlagegruppen"
 msgstr "Anlagegruppen"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Anlagegruppen — auch private — stehen im Anlagenverzeichnis."
-msgstr "Anlagegruppen — auch private — stehen im Anlagenverzeichnis."
+#~ msgid "Anlagegruppen — auch private — stehen im Anlagenverzeichnis."
+#~ msgstr "Anlagegruppen — auch private — stehen im Anlagenverzeichnis."
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Anlagegruppen verwalten"
-msgstr "Anlagegruppen verwalten"
+#~ msgid "Anlagegruppen verwalten"
+#~ msgstr "Anlagegruppen verwalten"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Anlagegut"
@@ -8469,8 +8469,16 @@ msgid "Es sind aktuell keine Personen für diese Galerie freigeschaltet.<0/>Erst
 msgstr "Es sind aktuell keine Personen für diese Galerie freigeschaltet.<0/>Erstelle einen Einladungslink oder weise Nutzer zu, um Gästen Zugriff zu gewähren."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Es sind noch keine Anlagegruppen angelegt."
-msgstr "Es sind noch keine Anlagegruppen angelegt."
+#~ msgid "Es sind noch keine Anlagegruppen angelegt."
+#~ msgstr "Es sind noch keine Anlagegruppen angelegt."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Es sind noch keine betrieblichen Anlagegruppen angelegt."
+msgstr "Es sind noch keine betrieblichen Anlagegruppen angelegt."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Es sind noch keine privaten Anlagegruppen angelegt."
+msgstr "Es sind noch keine privaten Anlagegruppen angelegt."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #~ msgid "Es werden ausschließlich vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert."

@@ -39,10 +39,10 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 
-    async function openGroups(page: Page) {
+    async function openGroups(page: Page, tabName = 'Anlagenverzeichnis') {
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('EA Rechnung');
-        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+        await page.getByRole('tab', { name: tabName, exact: true }).click();
         const panel = page.getByRole('main').getByTestId('ea-asset-groups-panel');
         await expect(panel.getByRole('heading', { name: 'Anlagegruppen' })).toBeVisible();
         return panel;
@@ -72,7 +72,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         const lens = await createAsset(page, headers, `Objektiv-${suffix}`, 240000);
         const hood = await createAsset(page, headers, `Streulichtblende-${suffix}`, 60000);
 
-        const panel = await openGroups(page);
+        const panel = await openGroups(page, 'Nutzungseinlagen');
         const groupName = `Set-${suffix}`;
         // Der Label-Text enthält alle Options-Texte, daher ist der accessible
         // Name der Selects nie exakt "Betriebsanteil". Scope auf das einzige
@@ -108,6 +108,10 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         }
 
         await expect(card.getByText('2 Anlagegüter', { exact: true })).toBeVisible();
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+        await expect(panel.getByTestId(`ea-asset-group-${group?.id}`)).toHaveCount(0);
+        await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
+        await expect(panel.getByTestId(`ea-asset-group-${group?.id}`)).toBeVisible();
 
         const after = await page.request.get('/api/management/ea/asset-groups', { headers });
         const afterBody = await after.json() as {
@@ -280,5 +284,9 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
             response = await page.request.get('/api/management/ea/asset-groups', { headers });
             body = await response.json() as { groups: AssetGroup[] };
             expect(body.groups.find((entry) => entry.id === group?.id)?.business_share).toBe(30);
+            await expect(card).toHaveCount(0);
+            await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
+            await expect(page.getByRole('main').getByTestId('ea-asset-groups-panel')
+                .getByTestId(`ea-asset-group-${group?.id}`)).toBeVisible();
         });
 });

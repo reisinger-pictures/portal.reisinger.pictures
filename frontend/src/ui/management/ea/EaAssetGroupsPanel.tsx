@@ -50,15 +50,21 @@ const createGroupSchema = () => z.object({
 
 type GroupFormValues = z.infer<ReturnType<typeof createGroupSchema>>;
 
-const INITIAL: GroupFormValues = {
-    name: '',
-    businessShare: '100',
-};
+type EaAssetGroupScope = 'business' | 'nutzungseinlage';
 
-export default function EaAssetGroupsPanel() {
+const groupScope = (group: EaAssetGroup): EaAssetGroupScope =>
+    group.scope ?? (group.business_share <= 50 ? 'nutzungseinlage' : 'business');
+
+export default function EaAssetGroupsPanel({scope = 'business'}: {
+    scope?: EaAssetGroupScope;
+}) {
     const groups = useEaAssetGroups();
     const assets = useEaAssets();
     const { confirm } = useUI();
+    const initialValues: GroupFormValues = {
+        name: '',
+        businessShare: scope === 'business' ? '100' : '50',
+    };
     // #394/M6: one message line, two tones (like the assets panel) — a
     // rejected action must not render as success (alert-info/role=status).
     const [message, setMessageState] = useState<{text: string; tone: 'info' | 'error'} | null>(null);
@@ -78,14 +84,14 @@ export default function EaAssetGroupsPanel() {
     };
     const {register, handleSubmit, reset, formState: {errors, isValid}} = useForm<GroupFormValues>({
         resolver: zodResolver(createGroupSchema()),
-        defaultValues: INITIAL,
+        defaultValues: initialValues,
         // `onChange` keeps `isValid` live for the disabled create button. With
         // `onTouched` the last edited field stays untouched until focus moves,
         // so the button remained disabled after all fields were filled (#116).
         mode: 'onChange',
     });
 
-    const list = groups.data?.groups ?? [];
+    const list = (groups.data?.groups ?? []).filter((group) => groupScope(group) === scope);
     // Legacy rows without the group field are treated as ungrouped; assets with
     // a booked year are never offered because their grouping is immutable.
     const assignable = (assets.data?.assets ?? []).filter((asset) =>
@@ -103,7 +109,7 @@ export default function EaAssetGroupsPanel() {
             });
             await revalidateEa();
             const name = result.group.name;
-            reset(INITIAL);
+            reset(initialValues);
             setMessage(t`Gruppe ${name} wurde angelegt.`);
         } catch {
             setErrorMessage(t`Die Gruppe konnte nicht angelegt werden. Bitte erneut versuchen.`);
@@ -209,7 +215,8 @@ export default function EaAssetGroupsPanel() {
     };
 
     return (
-        <div className="card bg-base-100 border border-base-300 shadow-sm" data-testid="ea-asset-groups-panel">
+        <div className="card bg-base-100 border border-base-300 shadow-sm"
+            data-testid="ea-asset-groups-panel" data-scope={scope}>
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Anlagegruppen</Trans></h2>
                 <p className="text-sm opacity-70">
@@ -254,12 +261,15 @@ export default function EaAssetGroupsPanel() {
                 </form>
 
                 {list.length === 0 ? (
-                    <p className="mt-4"><Trans>Es sind noch keine Anlagegruppen angelegt.</Trans></p>
+                    <p className="mt-4">{scope === 'business'
+                        ? <Trans>Es sind noch keine betrieblichen Anlagegruppen angelegt.</Trans>
+                        : <Trans>Es sind noch keine privaten Anlagegruppen angelegt.</Trans>}</p>
                 ) : (
                     <div className="space-y-4 mt-4">
                         {list.map((group) => {
                             const memberCount = group.asset_ids.length;
                             const businessShare = group.business_share;
+                            const resolvedScope = groupScope(group);
                             // Legacy groups carry neither field: show zero receipts.
                             const documentCount = group.document_ids
                                 ? group.document_ids.length
@@ -271,10 +281,10 @@ export default function EaAssetGroupsPanel() {
                                     <div className="form-actions">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="font-semibold">{group.name}</span>
-                                            <span className={group.scope === 'business'
+                                            <span className={resolvedScope === 'business'
                                                 ? 'badge badge-success'
                                                 : 'badge badge-warning'}>
-                                                {group.scope === 'business'
+                                                {resolvedScope === 'business'
                                                     ? <Trans>Betrieblich</Trans>
                                                     : <Trans>Privat</Trans>}
                                             </span>
@@ -357,7 +367,7 @@ export default function EaAssetGroupsPanel() {
                                         )}
                                     </div>
 
-                                    {group.scope === 'nutzungseinlage' && (
+                                    {resolvedScope === 'nutzungseinlage' && (
                                         <div className="mt-3" data-testid={`ea-asset-group-years-${group.id}`}>
                                             {/* #394/M5: at 0 % group share there is no Beleg — the years read as rein privat, like the card. */}
                                             <h3 className="font-medium">{businessShare === 0

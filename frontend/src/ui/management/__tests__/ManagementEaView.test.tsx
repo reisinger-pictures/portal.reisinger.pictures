@@ -1761,13 +1761,23 @@ describe('ManagementEaView Shell-Tabs und Ladezustand (NAV)', () => {
         expect(panel).toHaveAttribute('id', 'ea-tabpanel-buchungen');
     });
 
-    // AN-10: aus den Nutzungseinlagen führt ein sichtbarer Sprung zu den Anlagegruppen.
-    it('verlinkt aus den Nutzungseinlagen zu den Anlagegruppen (AN-10)', () => {
+    it('zeigt Anlagegruppen direkt im Nutzungseinlagen-Tab statt eines Verweises', () => {
         mockHooks();
         renderView('/steuern?bereich=nutzungseinlagen&jahr=2026&monat=5');
 
-        expect(screen.getByTestId('ea-asset-groups-link')).toBeVisible();
-        expect(screen.getByTestId('ea-asset-groups-link')).toHaveTextContent('Anlagegruppen verwalten');
+        const panel = main().getByRole('tabpanel', {name: 'Nutzungseinlagen'});
+        expect(within(panel).getByTestId('ea-asset-groups-panel'))
+            .toHaveAttribute('data-scope', 'nutzungseinlage');
+        expect(screen.queryByTestId('ea-asset-groups-link')).not.toBeInTheDocument();
+    });
+
+    it('zeigt Anlagegruppen im Anlagenverzeichnis-Tab', () => {
+        mockHooks();
+        renderView('/steuern?bereich=anlagen&jahr=2026&monat=5');
+
+        const panel = main().getByRole('tabpanel', {name: 'Anlagenverzeichnis'});
+        expect(within(panel).getByTestId('ea-asset-groups-panel'))
+            .toHaveAttribute('data-scope', 'business');
     });
 
     it('hat keinen zweiten Einstellungen-Knopf im Kopf (NAV-08)', () => {
