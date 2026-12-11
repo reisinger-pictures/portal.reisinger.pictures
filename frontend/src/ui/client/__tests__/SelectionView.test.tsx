@@ -48,7 +48,7 @@ vi.mock('../components/ResponsiveImage', () => ({
 vi.mock('../components/GridPhotoActions', () => ({
     default: ({photo, ratePhoto}: {
         photo: {id: string};
-        ratePhoto: (photoId: string, rating: number, comment: string) => Promise<void>;
+        ratePhoto: (photoId: string, rating: number, comment: string) => Promise<boolean>;
     }) => (
         <button type="button" onClick={() => ratePhoto(photo.id, 5, 'Great!')}>
             Bewertung 5
@@ -298,6 +298,17 @@ describe('SelectionView rating regressions', () => {
         await waitFor(() => {
             expect(screen.getByRole('button', {name: /Auswahl wurde übermittelt/})).toBeDisabled();
         });
+        first.rerender(<SelectionView galleryData={{
+            ...galleryData,
+            gallery: {
+                ...galleryData.gallery!,
+                id: 'gallery-2',
+                slug: 'selection-gallery-2',
+                full_path: 'selection-gallery-2',
+                name: 'Another Selection Gallery',
+            },
+        }}/>);
+        expect(screen.getByRole('button', {name: 'Auswahl abschließen'})).toBeEnabled();
         first.unmount();
 
         // Empty filter result is a state with a way back, not a blank page:

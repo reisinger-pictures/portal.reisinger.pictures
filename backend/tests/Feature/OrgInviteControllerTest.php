@@ -188,8 +188,17 @@ class OrgInviteControllerTest extends TestCase
         ]);
 
         $this->getJson('/api/org-invites/expired-token')
-            ->assertStatus(200)
-            ->assertJsonPath('expires_at', $invite->expires_at?->toISOString());
+            ->assertStatus(410)
+            ->assertExactJson([
+                'expired' => true,
+                'expires_at' => $invite->expires_at?->toISOString(),
+            ]);
+    }
+
+    public function test_check_unknown_invite_returns_not_found(): void
+    {
+        $this->getJson('/api/org-invites/unknown-token')
+            ->assertStatus(404);
     }
 
     public function test_redeem_invite_creates_user_with_client_role(): void

@@ -64,4 +64,19 @@ describe('GridPhotoActions (FS-04)', () => {
 
         expect(ratePhoto).toHaveBeenCalledWith('p1', 5, '');
     });
+
+    it('shows saved feedback only after the save succeeds', async () => {
+        const user = userEvent.setup();
+        let resolveSave: (saved: boolean) => void = () => undefined;
+        const ratePhoto = vi.fn().mockReturnValue(new Promise<boolean>((resolve) => {
+            resolveSave = resolve;
+        }));
+        renderWithProviders(<GridPhotoActions photo={photo} ratePhoto={ratePhoto} />);
+
+        await user.click(screen.getByRole('radio', {name: '5 Sterne'}));
+
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        resolveSave(true);
+        expect(await screen.findByRole('status')).toHaveTextContent('Gespeichert');
+    });
 });

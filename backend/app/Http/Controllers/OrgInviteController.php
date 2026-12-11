@@ -97,6 +97,13 @@ class OrgInviteController extends Controller
             return response()->json(['error' => 'Einladung nicht gefunden.'], 404);
         }
 
+        if ($invite->expires_at === null || $invite->expires_at->lte(now())) {
+            return response()->json([
+                'expired' => true,
+                'expires_at' => $invite->expires_at?->toISOString(),
+            ], 410);
+        }
+
         return response()->json([
             'org_name' => $invite->org->name,
             'email' => $invite->email,

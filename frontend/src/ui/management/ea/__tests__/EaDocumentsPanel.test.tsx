@@ -492,6 +492,25 @@ describe('EaDocumentsPanel signed upload', () => {
         expect(within(row).queryByRole('link', {name: 'Signiertes PDF herunterladen'})).not.toBeInTheDocument();
     });
 
+    it('allows selecting the same signed PDF again after a failed upload', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        vi.mocked(uploadSignedEaDocument).mockRejectedValue(new Error('Upload failed'));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const input = within(screen.getByTestId('ea-signed-upload-card-42'))
+            .getByLabelText('Signiertes PDF hochladen für korrektur-2026-01.pdf');
+        const chosen = new File(['%PDF-1.4 signed'], 'signiert.pdf', {type: 'application/pdf'});
+
+        await userEvent.upload(input, chosen);
+        await screen.findByRole('alert');
+        await waitFor(() => expect(uploadSignedEaDocument).toHaveBeenCalledTimes(1));
+
+        await userEvent.upload(input, chosen);
+        await waitFor(() => expect(uploadSignedEaDocument).toHaveBeenCalledTimes(2));
+        expect(uploadSignedEaDocument).toHaveBeenNthCalledWith(2, 42, chosen);
+    });
+
     it('zeigt die gespeicherte OCR-Analyse und macht daraus keine Buchung (#183)', async () => {
         const user = userEvent.setup();
         vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());

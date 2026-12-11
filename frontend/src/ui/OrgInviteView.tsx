@@ -60,6 +60,22 @@ export default function OrgInviteView() {
                     signal: controller.signal
                 });
                 if (cancelled || controller.signal.aborted) return;
+                if (res.status === 410) {
+                    const data: unknown = await res.json();
+                    if (cancelled || controller.signal.aborted) return;
+                    if (typeof data === 'object' && data !== null && 'expired' in data && data.expired === true) {
+                        setOrgName('');
+                        setEmail('');
+                        setExpirationError(t`Diese Einladung ist abgelaufen.`);
+                        setResolvedToken(requestToken);
+                        setConfirmed(false);
+                        setShowSwitchConfirmation(false);
+                        setIsSubmitting(false);
+                        setError('');
+                        setLoading(false);
+                        return;
+                    }
+                }
                 if (!res.ok) throw new Error(t`Dieser Einladungslink ist ungültig.`);
                 const data = await res.json() as OrgInviteLookupResponse;
                 if (cancelled || controller.signal.aborted) return;

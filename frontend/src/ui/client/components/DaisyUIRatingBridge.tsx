@@ -5,7 +5,7 @@ import { Photo } from '../../../logic/useGallery';
 
 export interface DaisyUIRatingBridgeProps {
     photo: Photo;
-    ratePhoto: (id: string, rating: number, comment: string) => void;
+    ratePhoto: (id: string, rating: number, comment: string) => Promise<boolean>;
 }
 
 export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingBridgeProps) {
@@ -24,20 +24,39 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
     // FS-13: visible "saved" feedback after rating/commenting instead of the
     // placeholder's unverifiable promise; the keyboard hint explains the
     // 0–5 shortcut that used to exist only as a hover title.
-    const [saved, setSaved] = useState(false);
+    const [savedPhotoId, setSavedPhotoId] = useState<string | null>(null);
+    const [pendingByPhoto, setPendingByPhoto] = useState<Record<string, number>>({});
+    const saved = savedPhotoId === photo.id;
     const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => () => {
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     }, []);
-    const markSaved = () => {
-        setSaved(true);
+    const markSaved = (photoId: string) => {
+        setSavedPhotoId(photoId);
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-        savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
+        savedTimerRef.current = setTimeout(() => setSavedPhotoId(null), 2500);
     };
 
-    const handleRatingClick = (rating: number) => {
-        ratePhoto(photo.id, rating, comment);
-        markSaved();
+    const handleRatingClick = async (rating: number) => {
+        const photoId = photo.id;
+        setPendingByPhoto((previous) => ({
+            ...previous,
+            [photoId]: (previous[photoId] ?? 0) + 1,
+        }));
+        setSavedPhotoId(null);
+        try {
+            if (await ratePhoto(photoId, rating, comment)) markSaved(photoId);
+        } catch {
+            // SelectionView already presents the save failure.
+        } finally {
+            setPendingByPhoto((previous) => {
+                const pending = previous[photoId] ?? 0;
+                const next = {...previous};
+                if (pending <= 1) delete next[photoId];
+                else next[photoId] = pending - 1;
+                return next;
+            });
+        }
     };
 
     return (
@@ -45,8 +64,8 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
              onPointerDown={stopProp} onMouseDown={stopProp} onTouchStart={stopProp}>
 
             <div className="bg-base-100/90 backdrop-blur-md px-6 py-3 rounded-full shadow-2xl pointer-events-auto border border-base-content/10 flex items-center justify-center">
-                <div className="rating rating-lg gap-1" role="radiogroup" aria-label={t`Bewertung für ${photoLabel}`}>
-                    <input type="radio" name={`lightbox_rating_${photo.id}`} className="rating-hidden" checked={currentRating === 0} readOnly aria-label={t`Nicht bewerten`} onClick={() => handleRatingClick(0)} />
+                <div className="rating rating-lg gap-1" role="radiogroup" aria-label={t`Bewertung für ${photoLabel}`} aria-busy={(pendingByPhoto[photo.id] ?? 0) > 0}>
+                    <input type="radio" name={`lightbox_rating_${photo.id}`} className="rating-hidden" checked={currentRating === 0} readOnly aria-label={t`Nicht bewerten`} onClick={() => void handleRatingClick(0)} />
                     {[1, 2, 3, 4, 5].map(star => {
                         const starSuffix = star > 1 ? 'e' : '';
                         return (
@@ -58,7 +77,7 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
                             checked={currentRating === star}
                             readOnly
                             aria-label={star === 1 ? t`1 Stern` : t`${star} Sterne`}
-                            onClick={() => handleRatingClick(star)}
+                            onClick={() => void handleRatingClick(star)}
                             title={t`${star} Stern${starSuffix} (Shortcut: ${star})`}
                         />
                         );
@@ -83,7 +102,7 @@ export default function DaisyUIRatingBridge({ photo, ratePhoto }: DaisyUIRatingB
                 placeholder={t`Kommentar hinzufügen...`}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                onBlur={() => { if (comment !== (photo.comment || '')) { ratePhoto(photo.id, currentRating, comment); markSaved(); } }}
+                onBlur={() => { if (comment !== (photo.comment || '')) void handleRatingClick(currentRating); }}
                 onKeyDown={(e) => {
                     e.stopPropagation();
                     if(e.key === 'Enter') e.currentTarget.blur();

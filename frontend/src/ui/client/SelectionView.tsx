@@ -28,7 +28,8 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
     const [finishing, setFinishing] = useState(false);
     // KK-12: after a successful finish the action stays visibly done instead
     // of silently re-enabling for another send.
-    const [finished, setFinished] = useState(false);
+    const [finishedGalleryId, setFinishedGalleryId] = useState<string | null>(null);
+    const finished = gallery !== null && gallery !== undefined && finishedGalleryId === gallery.id;
 
     const [ratingFilter, setRatingFilter] = useState<string>('all');
     const filteredPhotos = photos.filter((p: Photo) => {
@@ -58,9 +59,11 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
     const handleRatePhoto = async (photoId: string, rating: number, comment: string) => {
         try {
             await latestDataRef.current.ratePhoto(photoId, rating, comment);
+            return true;
         } catch (error) {
-            if (typeof error === 'object' && error !== null && 'status' in error && error.status === 0) return;
+            if (typeof error === 'object' && error !== null && 'status' in error && error.status === 0) return false;
             showToast('error', error instanceof Error ? error.message : t`Bewertung konnte nicht gespeichert werden.`);
+            return false;
         }
     };
 
@@ -137,7 +140,7 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
         try {
             await apiMutate('/api/galleries/' + gallery.id + '/finish-rating', 'POST');
             showToast('success', t`Der Fotograf wurde erfolgreich benachrichtigt!`);
-            setFinished(true);
+            setFinishedGalleryId(gallery.id);
         } catch {
             showToast('error', t`Fehler beim Senden der Benachrichtigung.`);
         }

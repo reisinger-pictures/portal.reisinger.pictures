@@ -51,4 +51,29 @@ describe('DaisyUIRatingBridge (FS-04)', () => {
 
         expect(ratePhoto).toHaveBeenCalledWith('p1', 4, '');
     });
+
+    it('shows saved feedback only after the save succeeds', async () => {
+        const user = userEvent.setup();
+        let resolveSave: (saved: boolean) => void = () => undefined;
+        const ratePhoto = vi.fn().mockReturnValue(new Promise<boolean>((resolve) => {
+            resolveSave = resolve;
+        }));
+        renderWithProviders(<DaisyUIRatingBridge photo={photo} ratePhoto={ratePhoto} />);
+
+        await user.click(screen.getByRole('radio', {name: '4 Sterne'}));
+
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        resolveSave(true);
+        expect(await screen.findByRole('status')).toHaveTextContent('Gespeichert');
+    });
+
+    it('does not show saved feedback when the save fails', async () => {
+        const user = userEvent.setup();
+        const ratePhoto = vi.fn().mockResolvedValue(false);
+        renderWithProviders(<DaisyUIRatingBridge photo={photo} ratePhoto={ratePhoto} />);
+
+        await user.click(screen.getByRole('radio', {name: '4 Sterne'}));
+
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
 });

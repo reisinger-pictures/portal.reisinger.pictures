@@ -171,6 +171,7 @@ function SignedUploadCard({document, failure, busy, onUpload}: SignedUploadCardP
                     aria-label={t`Signiertes PDF hochladen für ${documentLabel}`}
                     onChange={(event) => {
                         const chosen = event.target.files?.[0];
+                        event.target.value = '';
                         if (chosen) onUpload(document.id, chosen);
                     }}
                     disabled={busy}

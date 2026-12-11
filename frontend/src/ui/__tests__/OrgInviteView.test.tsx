@@ -126,10 +126,9 @@ describe('OrgInviteView invite lookup', () => {
 
     it('distinguishes an expired invitation from an invalid link', async () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-            org_name: 'Abgelaufene Organisation',
-            email: 'expired@example.com',
+            expired: true,
             expires_at: new Date(Date.now() - 60_000).toISOString(),
-        }), {status: 200, headers: {'Content-Type': 'application/json'}}));
+        }), {status: 410, headers: {'Content-Type': 'application/json'}}));
         vi.stubGlobal('fetch', fetchMock);
 
         renderOrgInvite();
@@ -137,6 +136,8 @@ describe('OrgInviteView invite lookup', () => {
         await waitFor(() => expect(screen.getByText('Diese Einladung ist abgelaufen.')).toBeInTheDocument());
         expect(screen.queryByText('Dieser Einladungslink ist ungültig.')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Beitreten & Fortfahren'})).not.toBeInTheDocument();
+        expect(screen.queryByText('Abgelaufene Organisation')).not.toBeInTheDocument();
+        expect(screen.queryByDisplayValue('expired@example.com')).not.toBeInTheDocument();
     });
 
     it('warns a logged-in user about the organization switch and sends no redeem request on cancel (OR-01)', async () => {
