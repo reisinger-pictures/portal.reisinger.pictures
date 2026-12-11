@@ -88,6 +88,30 @@
           "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nfrom urllib.parse import unquote\nimport re\nroot = Path('.').resolve()\nlinks = re.compile(re.escape('[') + '[^]]*' + re.escape(']') + re.escape('(') + '([^)]+)' + re.escape(')'))\nskip = {'vendor', 'node_modules', '.agents', '.git'}\ncleanroom = Path('features/eur/cleanroom')\nbroken = 0\nfor page in Path('.').rglob('*.md'):\n    if set(page.parts) & skip or cleanroom in page.parents:\n        continue\n    for m in links.finditer(page.read_text(errors='replace')):\n        target = m.group(1).strip().split('#', 1)[0].split('?', 1)[0]\n        if not target or target.startswith(('/', '#', '//', 'http', 'mailto', 'tel', 'data')):\n            continue\n        if ':' in target.split('/')[0]:\n            continue\n        resolved = (page.parent / unquote(target)).resolve()\n        if resolved.is_relative_to(root) and not resolved.exists():\n            broken += 1\nprint(broken)\nPY"]
         }
       },
+      "e2e-spec-max-tests": {
+        "class": "an E2E spec file growing into an unshardable monolith",
+        "incident": "#460: Playwright --shard splits by file, not runtime — the largest EA/Public spec (ea-asset-share.spec.ts) sat in shard 1/2, which ran 7m43s (Desktop) / 9m11s (Mobile) in CI 48877714936 while its siblings finished in ~6m / ~4.7m; a file that keeps accreting tests becomes the permanent tail of every shard",
+        "unit": "test cases declared in the largest E2E spec file",
+        "direction": "ceiling",
+        "baseline": "fixed",
+        "tier": "fast",
+        "description": "counts test(/it( declarations (including .skip/.only/.fixme) by text scan in frontend/**/*.spec.ts and takes the maximum per file; describe blocks do not count. The ceiling is a deliberate constant at today's maximum (14, in ea-asset-directories.spec.ts and projects-board.spec.ts): adding a test to a file at the ceiling requires splitting the file (the paydown, #460 step 3) or a deliberate `ratchet baseline raise --reason`. The count is a text scan, not an AST parse — it says it counts declarations, and a declaration inside a string or comment would count too",
+        "count": {
+          "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nimport re\npat = re.compile(r'(?<![\\w.])(?:test|it)(?:\\.(?:skip|only|fixme))?\\s*\\(')\ncounts = [len(pat.findall(f.read_text(errors='replace'))) for f in Path('frontend').rglob('*.spec.ts') if 'node_modules' not in f.parts and 'dist' not in f.parts]\nprint(max(counts, default=0))\nPY"]
+        }
+      },
+      "unit-test-max-tests": {
+        "class": "a unit test file growing into an unreviewable monolith",
+        "incident": "prevention in this population, proven in the sibling one: the E2E class bit in #460 (CI 48877714936 shard imbalance); the unit extreme today is EaAssetsPanel.test.tsx with 150 declared cases in one file — past reviewable size long before any shard feels it",
+        "unit": "test cases declared in the largest unit test file",
+        "direction": "ceiling",
+        "baseline": "fixed",
+        "tier": "fast",
+        "description": "counts test(/it( declarations (including .skip/.only/.fixme) by text scan in frontend/**/*.test.ts and frontend/**/*.test.tsx and takes the maximum per file; describe blocks do not count. The ceiling is a deliberate constant at today's maximum (150, EaAssetsPanel.test.tsx): adding a test to a file at the ceiling requires splitting the file (the paydown) or a deliberate `ratchet baseline raise --reason`. Text scan, not an AST parse — a declaration inside a string or comment would count too",
+        "count": {
+          "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nimport re\npat = re.compile(r'(?<![\\w.])(?:test|it)(?:\\.(?:skip|only|fixme))?\\s*\\(')\nfiles = list(Path('frontend').rglob('*.test.ts')) + list(Path('frontend').rglob('*.test.tsx'))\ncounts = [len(pat.findall(f.read_text(errors='replace'))) for f in files if 'node_modules' not in f.parts and 'dist' not in f.parts]\nprint(max(counts, default=0))\nPY"]
+        }
+      },
       // The glossary is append-only: the baseline is `fixed`, so a growing
       // count passes but does not move the floor on check — the floor rises
       // only via `baseline update` in the commit that adds a term, and

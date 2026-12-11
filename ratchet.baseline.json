@@ -4,6 +4,10 @@
     "broken-feature-links": {
       "value": 0
     },
+    "e2e-spec-max-tests": {
+      "value": 14,
+      "reason": "2026-12-11: new fixed ceilings at current maxima (E2E spec 14, unit test file 150) per #460 file-size class; deliberate constant, raises only via baseline raise --reason"
+    },
     "gates-untouched": {
       "value": 0
     },
@@ -32,6 +36,10 @@
     },
     "rule-file-present": {
       "value": 1
+    },
+    "unit-test-max-tests": {
+      "value": 150,
+      "reason": "2026-12-11: new fixed ceilings at current maxima (E2E spec 14, unit test file 150) per #460 file-size class; deliberate constant, raises only via baseline raise --reason"
     },
     "unverified-commits": {
       "value": 2,
