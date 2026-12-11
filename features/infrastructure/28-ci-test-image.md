@@ -211,8 +211,10 @@ Die neue Aufteilung schätzt 3,0 / 5,5 / 4,2 / 5,2 min (Desktop) bei
 --workers=2, ausgenommen `client/` mit bewusst `--workers=1`
 (Checkout-/Quota-Flakes unter Parallelisierung, Commit `92221256`).
 Der Viertel-Split der EA/Public-Gruppen (#460, 2026-12-11) partitioniert
-dieselbe Dateiliste nur feiner nach; seine Entry-Dauern werden mit dem
-CI-Lauf zum einführenden Commit nachgemessen. Der
+dieselbe Dateiliste nur feiner nach; gemessen im CI-Run `48895620574`
+(2026-12-11, Head `6763eb584`, Job-Wandzeiten inkl. Setup): Desktop
+3m52s / 4m21s / 3m58s / 4m10s, Mobile 4m48s / 4m52s / 3m44s / 2m50s —
+alle unter dem 5-Minuten-Ziel je Shard. Der
 25-Minuten-Global-Budget (`1500000` ms) bleibt unverändert. Nach einer
 Matrix-Änderung müssen Entry-Dauern gemessen und Matrix, Image-Doku und
 E2E-Strategie gemeinsam aktualisiert werden.

@@ -35,6 +35,12 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *   signed-download link and the row was derived from that input.
  *   Attempt 3: the row is derived from the stable Öffnen download anchor,
  *   which survives the re-render and still carries the document id.
+ * - "Berichtigung nach der Signatur erzeugen, signieren und
+ *   Monatsabschluss-Prüfung" (CI 48893544769): the tab-remount documents
+ *   refetch fell inside SWR's 2s dedupingInterval since the signed-upload
+ *   fetch, so the #451 readiness stayed stale and the create button
+ *   remained disabled; fixed by outlasting the window and proving the
+ *   refetch via the documents GET (see the inline comment at the test).
  */
 test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-month-2026-09'}, () => {
     let helper: E2ESessionHelper;
