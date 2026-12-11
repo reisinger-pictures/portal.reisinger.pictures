@@ -57,7 +57,14 @@ test.describe('Org Management & Invoicing Workflow', () => {
             body: JSON.stringify({ message: 'Einladung konnte nicht versendet werden.' }),
         }));
         await inviteEmail.fill(guestEmail);
-        await modal.submitModal('Einladung Senden');
+        // The mocked 422 must reach the dialog's inline error state, so this
+        // submit cannot go through ModalHelper.submitModal: it throws on any
+        // non-ok mutation response by design (ModalHelper.ts, "the request was
+        // answered with an error status → this method throws"), which aborted
+        // the test before the alert assertions below could run (CI
+        // 48744236823). Click the dialog's own button instead; the successful
+        // resubmit after unroute below keeps submitModal.
+        await inviteDialog.getByRole('button', { name: 'Einladung Senden' }).click();
         await expect(inviteDialog.getByRole('alert')).toContainText('Einladung konnte nicht versendet werden.');
         await expect(inviteEmail).toHaveAttribute('aria-invalid', 'true');
         await page.unroute('**/api/management/orgs/*/invites');

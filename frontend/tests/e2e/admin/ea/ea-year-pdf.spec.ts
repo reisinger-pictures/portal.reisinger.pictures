@@ -52,7 +52,15 @@ test.describe('EAR Belege — Jahresbericht als PDF', {lock: 'ea-number-series-2
             response.request().method() === 'POST'
             && response.url().includes('/api/management/ea/documents/corrections'));
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Jahresbericht' });
-        await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
+        // Center before click (see ea-signature-upload.spec.ts
+        // clickCorrectionCreate): Playwright's minimal scroll aligns the
+        // button at the viewport edge on 390 px and the hit test lands on
+        // the preceding month field instead (CI 48744236823).
+        const createButton = main.getByRole('button', { name: 'Korrektur-PDF erstellen' });
+        await createButton.evaluate((element) => {
+            element.scrollIntoView({ block: 'center', inline: 'nearest' });
+        });
+        await createButton.click();
         const response = await created;
         expect(response.status()).toBe(201);
         const body = await response.json() as { document: { id: number; status: string; month: number | null } };

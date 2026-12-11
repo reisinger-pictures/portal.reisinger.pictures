@@ -64,6 +64,11 @@ test.describe('Global Search Workflow', () => {
         await resultTile.click();
 
         await expect(page).toHaveURL(galleryUrl);
-        await expect(page.getByRole('main').getByRole('heading', {name: galleryName})).toBeVisible();
+        // Exact + level 1: the search page's own h1 echoes the query
+        // ("Suchergebnisse für …") and its card carries the name as an h3, so
+        // the substring heading locator matched both while the SPA route was
+        // still swapping (strict-mode violation, CI 48744236823). The gallery
+        // detail h1 is exactly the gallery name (DeliveryView).
+        await expect(page.getByRole('main').getByRole('heading', {name: galleryName, exact: true, level: 1})).toBeVisible();
     });
 });

@@ -25,6 +25,12 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *   scroll wrapper; it never settled there. The loop now scrolls the wrapper
  *   itself (the real user affordance behind the hint) and asserts each
  *   action in the viewport instead of waiting on Playwright's scroll helper.
+ * - Same test, CI 48744236823: still a stackless 120 s timeout on Mobile
+ *   Chrome while the Desktop twin passed. The `nearest` alignment left the
+ *   row at the viewport edge and the clicks on preview/OCR never passed
+ *   their hit test (same signature as the correction-button interception
+ *   in ea-signature-upload.spec.ts). Loop and clicks now center the action
+ *   in both scroll axes before acting.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -207,8 +213,14 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             element.scrollLeft = element.scrollWidth;
         });
         for (const action of [preview, open, ocr, remove]) {
+            // Center instead of nearest: with `nearest` the row lands at the
+            // viewport edge on 390 px and the later Playwright clicks keep
+            // failing their hit test until the test timeout (stackless 120 s
+            // in CI 48744236823, same signature as the correction-button
+            // interception in ea-signature-upload). Centering is the scroll
+            // a user performs to reach the cut-off action column.
             await action.evaluate((element) => {
-                element.scrollIntoView({block: 'nearest', inline: 'nearest'});
+                element.scrollIntoView({block: 'center', inline: 'center'});
             });
             await expect(action).toBeVisible();
             await expect(action).toBeEnabled();
@@ -216,12 +228,18 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
         }
 
         // Nur die nicht-destruktiven Aktionen werden tatsächlich ausgelöst.
+        await preview.evaluate((element) => {
+            element.scrollIntoView({block: 'center', inline: 'center'});
+        });
         await preview.click();
         const previewDialog = main.getByRole('dialog', {name: `Vorschau: ${document.original_name}`});
         await expect(previewDialog).toBeVisible();
         await previewDialog.getByRole('button', {name: 'Schließen'}).click();
         await expect(previewDialog).toHaveCount(0);
 
+        await ocr.evaluate((element) => {
+            element.scrollIntoView({block: 'center', inline: 'center'});
+        });
         await ocr.click();
         const ocrDialog = main.getByRole('dialog', {name: `OCR-Hinweise: ${document.original_name}`});
         await expect(ocrDialog).toBeVisible();

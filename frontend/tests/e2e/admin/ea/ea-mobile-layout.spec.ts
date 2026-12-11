@@ -202,7 +202,13 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
         const reference = await referenceResponse.json() as {expense_kinds: unknown[]};
         expect(reference.expense_kinds.length).toBeGreaterThan(0);
         await expect(main.getByRole('heading', {name: 'Wareneingang', exact: true})).toBeVisible();
-        const kind = main.getByLabel('Ausgaben-Art', {exact: true});
+        // No `exact: true`: a wrapped select's accessible name includes the
+        // selected option's text ("Ausgaben-Art —"), so exact matching never
+        // resolves the control at all — the 20 s wait in CI 48744236823 timed
+        // out on the locator, not on the reference load (the travel flow above
+        // already proved `useEaReference` delivered `vehicle_types`, and
+        // ea-receipt-nowrap.spec.ts selects this same control without exact).
+        const kind = main.getByLabel('Ausgaben-Art');
         // The API diagnostic above proves the kinds exist; reaching the select
         // is the panel's own SWR reference load (`useEaReference`), which is
         // asynchronous like the heading waits in this spec (20 s there). The

@@ -67,7 +67,17 @@ test.describe('EA semantic colour tokens', () => {
 
             // EAR is a standalone sub-application without the portal sidebar.
             // Return through its explicit portal link before using the sidebar.
-            await page.getByRole('banner').getByRole('link', {name: 'Zurück zum Portal'}).click();
+            // Center-scroll first (same mobile hit-test remedy as the EA
+            // correction button): the CI failure was a stackless 120 s test
+            // timeout on Mobile Chrome (48744236823) with no locator call log,
+            // so the exact intercepted step is not in the log — centering the
+            // banner link keeps its click point away from the viewport edge
+            // regardless of which following click the timeout belonged to.
+            const portalLink = page.getByRole('banner').getByRole('link', {name: 'Zurück zum Portal'});
+            await portalLink.evaluate((element) => {
+                element.scrollIntoView({block: 'center', inline: 'center'});
+            });
+            await portalLink.click();
             await sidebar.navigateTo('Manuelle Rechnung');
             const invoiceMain = page.getByRole('main');
             const generate = invoiceMain.getByRole('button', {name: 'PDF Generieren'});

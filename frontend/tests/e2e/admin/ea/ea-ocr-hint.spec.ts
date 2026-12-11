@@ -71,7 +71,15 @@ test.describe('EAR Belege — OCR-Analyse (#54, #160, #183)', () => {
         // unsigniertes PDF. „Interne Ausgabe" nutzt denselben Endpunkt ohne das
         // Monats-Gate und ist unabhängig vom Belegstand des geteilten Brands.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Interne Ausgabe' });
-        await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
+        // Center before click (see ea-signature-upload.spec.ts
+        // clickCorrectionCreate): Playwright's minimal scroll aligns the
+        // button at the viewport edge on 390 px and the hit test lands on
+        // the preceding month field instead (CI 48744236823).
+        const createButton = main.getByRole('button', { name: 'Korrektur-PDF erstellen' });
+        await createButton.evaluate((element) => {
+            element.scrollIntoView({ block: 'center', inline: 'nearest' });
+        });
+        await createButton.click();
         const createResponse = await created;
         expect(createResponse.status()).toBe(201);
         const body = await createResponse.json() as { document: { id: number } };
@@ -85,7 +93,14 @@ test.describe('EAR Belege — OCR-Analyse (#54, #160, #183)', () => {
         const ocr = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().endsWith(`/api/management/ea/documents/${documentId}/ocr`));
-        await row.getByRole('button', { name: 'OCR-Hinweise' }).click();
+        // Same edge-alignment remedy inside the horizontal table scroll
+        // wrapper: center the row action before clicking (block nearest in
+        // the preview spec's loop showed the same mobile hit-test loop).
+        const ocrButton = row.getByRole('button', { name: 'OCR-Hinweise' });
+        await ocrButton.evaluate((element) => {
+            element.scrollIntoView({ block: 'center', inline: 'center' });
+        });
+        await ocrButton.click();
         // #228: der Klick muss sofort sichtbar antworten — der Dialog öffnet
         // sich vor der Antwort, die kompakte Zeile bleibt zusätzlich erhalten.
         await expect(main.getByRole('dialog', { name: /^OCR-Hinweise: / })).toBeVisible();

@@ -3,6 +3,7 @@ import {AuthHelper} from '../../helpers/AuthHelper';
 import {browserAuthHeadersFromPage} from '../../helpers/BrowserAuthHeaders';
 import {E2ESessionHelper} from '../../helpers/E2ESessionHelper';
 import {SidebarHelper} from '../../helpers/SidebarHelper';
+import {resetEaMonth} from '../../helpers/EaMonthResetHelper';
 
 /**
  * #311/#316 — the single „Monat signieren" entry point opens one dialog for
@@ -116,6 +117,16 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
 
     async function openMonth(page: Page, year: number, month: number): Promise<Locator> {
         await new SidebarHelper(page).navigateTo('EA Rechnung');
+        return selectMonth(page, year, month);
+    }
+
+    /**
+     * Rail selection without sidebar navigation — for the state after a
+     * reload, which restores the standalone EA view (no portal sidebar to
+     * navigate from; the reload below in the Jan test landed exactly there
+     * and `navigateTo` timed out on the missing shell link, CI 48744236823).
+     */
+    async function selectMonth(page: Page, year: number, month: number): Promise<Locator> {
         const main = page.getByRole('main');
         const yearSelect = page.getByRole('combobox', {name: 'Jahr', exact: true});
         await expect(yearSelect.locator(`option[value="${year}"]`)).toHaveCount(1, {timeout: 20_000});
@@ -309,6 +320,14 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             const headers = await login(page);
             const year = 2026;
             const month = 1;
+            // Locks serialize concurrency, not accumulation (#432): the Desktop
+            // and Mobile runs share this shard's database, so the second project
+            // (and every retry after a successful first attempt) would otherwise
+            // start from the already-signed January — the new booking dirties it
+            // and the upload is rejected `correction_required` with an empty
+            // toast (CI 48744236823). Same reset seam as ea-month-close /
+            // ea-signature-upload.
+            await resetEaMonth(page.request, headers, year, month);
             await completeMonth(page, headers, year, month);
 
             // Mirror the dialog download: preparation assigns the month's
@@ -364,7 +383,17 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             });
 
             const success = 'Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.';
-            await expect(page.locator('[role="alert"].toast-global')).toContainText(success);
+            // Diagnostic contract: a rejected upload shows its German server
+            // reason in the dialog error element while the toast stays empty.
+            // Poll both outcomes so a rejection fails here with that reason
+            // (`rejected: …`) instead of an unexplained empty-toast timeout.
+            await expect.poll(async () => {
+                const toast = await page.locator('[role="alert"].toast-global').textContent({timeout: 200}).catch(() => '');
+                if (toast?.includes(success)) return 'success';
+                if (await dialog.count() === 0) return 'pending';
+                const errorText = await dialog.getByTestId('ea-monthly-signature-error').textContent({timeout: 200}).catch(() => null);
+                return errorText ? `rejected: ${errorText}` : 'pending';
+            }, {timeout: 15_000}).toBe('success');
             await expect(dialog).toHaveCount(0);
 
             const stateResponse = await page.request.get(
@@ -378,7 +407,10 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             expect(state.report.status).toBe('closed');
 
             await page.reload();
-            const reopened = await openMonth(page, year, month);
+            // The reload restores the standalone EA view from the URL — there
+            // is no portal sidebar to navigate from, so select the month in
+            // the rail directly instead of via SidebarHelper.
+            const reopened = await selectMonth(page, year, month);
             await expect(reopened.getByRole('link', {name: 'Signiertes PDF herunterladen'}))
                 .toBeVisible({timeout: 20_000});
             await expect(reopened.getByTestId('ea-month-sign')).toHaveCount(0);
