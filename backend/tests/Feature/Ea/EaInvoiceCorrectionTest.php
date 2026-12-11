@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
+use App\Rules\NotFutureDate;
 use App\Services\Ea\EaInvoiceCorrectionService;
 use App\Services\Ea\EaInvoiceTakeoverData;
 use App\Services\Ea\EaInvoiceTakeoverService;
@@ -136,6 +137,61 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
             ->json('totals');
         $this->assertSame(3000, $totals['income_cents']);
         $this->assertSame(0, $totals['expense_cents']);
+    }
+
+    /**
+     * #454 (Owner Option 1 — API an UI): ein Zukunftsdatum der Korrektur wird
+     * serverseitig mit 422 abgelehnt; heute bleibt zulässig.
+     *
+     * @return array{year: int, month: int, day: int}
+     */
+    private function dateParts(\DateTimeInterface $date): array
+    {
+        return [
+            'year' => (int) $date->format('Y'),
+            'month' => (int) $date->format('n'),
+            'day' => (int) $date->format('j'),
+        ];
+    }
+
+    public function test_a_future_correction_date_is_rejected_and_today_is_accepted(): void
+    {
+        $this->bookInvoice(10000);
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload($this->dateParts(now()->addDay())))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('day');
+
+        $this->assertSame(NotFutureDate::MESSAGE, $response->json('errors.day.0'));
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame(0, EaAuditLog::where('action', 'invoice_correction_created')->count());
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload($this->dateParts(now())))
+            ->assertCreated();
+
+        $this->assertDatabaseCount('ea_entries', 2);
+    }
+
+    public function test_an_impossible_correction_date_is_rejected(): void
+    {
+        $this->bookInvoice(10000);
+
+        // #455: der 30. Februar ist kein Kalendertag.
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson(self::URL, $this->payload([
+                'year' => (int) now()->format('Y'),
+                'month' => 2,
+                'day' => 30,
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('day');
+
+        $this->assertSame(NotFutureDate::CALENDAR_MESSAGE, $response->json('errors.day.0'));
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame(0, EaAuditLog::where('action', 'invoice_correction_created')->count());
     }
 
     public function test_replay_returns_the_same_entry_without_a_second_row_or_audit(): void

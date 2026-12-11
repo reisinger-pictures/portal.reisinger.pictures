@@ -98,7 +98,9 @@ class EaInvoiceCorrectionService
             // Die Korrektur erzeugt eine Buchung; 2024/2025 sind reine Regeljahre.
             EaYear::assertBookable($year);
 
-            if ($month < 1 || $month > 12 || $day < 1 || $day > 31) {
+            // #455: Defense-in-depth unter der Controller-Validierung — auch
+            // ein direkter Service-Aufruf darf keinen 30. Februar erzeugen.
+            if (! checkdate($month, $day, $year)) {
                 throw new InvalidArgumentException('Ungültiges Buchungsdatum der Rechnungskorrektur.');
             }
 

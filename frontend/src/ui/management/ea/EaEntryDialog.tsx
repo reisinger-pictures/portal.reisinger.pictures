@@ -16,7 +16,7 @@ import {
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { UIContext } from '../../components/UIContext';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
-import { firstServerValidationError, isCalendarIsoDate, localTodayIsoDate } from '../../../logic/eaInputGuards';
+import { firstServerValidationError, hasReservedAngPrefix, isCalendarIsoDate, isFutureIsoDate, localTodayIsoDate } from '../../../logic/eaInputGuards';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { sortGerman } from '../../../logic/sortGerman';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
@@ -124,7 +124,11 @@ const createEaEntrySchema = () => z.object({
         return value.trim() !== '' && Number.isInteger(month) && month >= 1 && month <= 12;
     }, t`Monat zwischen 1 und 12 wählen`),
     // #80: the exact booking day, validated as an ISO date.
-    date: z.string().refine(isCalendarIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
+    // #453: spiegelt `NotFutureDate` der API (Formular hat `noValidate`, das
+    // HTML-`max` allein validiert nicht) — Zukunftsdaten sind ungültig.
+    date: z.string()
+        .refine(isCalendarIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`)
+        .refine((value) => !isFutureIsoDate(value), t`Das Datum darf nicht in der Zukunft liegen.`),
     // D-107: die Kategorie ist der Pflicht-Name der Einnahmen-/Ausgabenart aus
     // dem Katalog; es gibt kein Freitext-Feld mehr.
     kindType: z.string().min(1, t`Bitte eine Kategorie auswählen`),
@@ -135,7 +139,11 @@ const createEaEntrySchema = () => z.object({
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
     // #79: required and prefilled with a suggestion, but editable.
-    receiptNo: z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
+    // #459: Spiegel von `EaReceiptNumberGuard` (#211) — der reservierte
+    // ANG-Kreis wird ausschließlich für Anlagegüter vergeben.
+    receiptNo: z.string().trim().min(1, t`Bitte eine Belegnummer angeben`)
+        .refine((value) => !hasReservedAngPrefix(value),
+            t`Die Belegnummer darf nicht mit dem reservierten Präfix "ANG-" beginnen. ANG-Nummern werden ausschließlich für Anlagegüter vergeben.`),
     // D-104 / API: eine Buchung ohne Beschreibung ist unvollständig und wird
     // interaktiv blockiert, statt erst vom Server mit 422 abgelehnt zu werden.
     description: z.string().trim().min(1, t`Bitte eine Beschreibung angeben`)

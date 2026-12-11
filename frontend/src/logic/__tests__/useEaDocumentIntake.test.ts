@@ -168,6 +168,26 @@ describe('useEaDocumentIntake · Routing (D-132)', () => {
         expect(revalidateEa).toHaveBeenCalledTimes(1);
     });
 
+    // #456: eine als `manual_invoice` erkannte Rechnung mit Zukunftsdatum
+    // (aus dem `date` der Klassifikationsantwort) wird nicht übernommen,
+    // sondern vorab mit deutschem Hinweis blockiert.
+    it('blockiert eine Zukunfts-Rechnung statt sie zu übernehmen (#456)', async () => {
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({...invoice, date: '2999-01-01'});
+        const {result, onPreview, onBooked} = setup();
+
+        await result.current.start(pdf());
+
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+        expect(onBooked).not.toHaveBeenCalled();
+        expect(onPreview).not.toHaveBeenCalled();
+        expect(revalidateEa).not.toHaveBeenCalled();
+        expect(showToast).toHaveBeenCalledWith(
+            'error',
+            'Die Rechnung R-2026-301 kann nicht übernommen werden: Das Datum darf nicht in der Zukunft liegen.',
+        );
+        await waitFor(() => expect(result.current.error).toContain('Zukunft'));
+    });
+
     it('zeigt die deutsche 422-Ursache und bucht nichts', async () => {
         vi.mocked(classifyEaIntakeFile).mockResolvedValue(invoice);
         const cause = Object.assign(new Error('Der Monat 04/2026 ist abgeschlossen und kann keine neue Rechnungsbuchung aufnehmen.'), {

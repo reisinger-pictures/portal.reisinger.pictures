@@ -536,6 +536,11 @@ class EaEntryController extends Controller
             // Ein unverändertes Bestandsdatum bleibt im Update korrigierbar.
             'day' => [
                 'required', 'integer', 'min:1', 'max:31',
+                // #455: nur echte Kalendertage (kein 30. Februar) — auch für
+                // jede CSV-Zeile über dieselbe Validierung.
+                NotFutureDate::splitCalendarRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                ),
                 NotFutureDate::splitRule(
                     static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
                     $entry !== null && $entry->day !== null

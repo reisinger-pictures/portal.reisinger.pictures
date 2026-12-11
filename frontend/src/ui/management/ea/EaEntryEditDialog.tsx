@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
-import { firstServerValidationError, isCalendarIsoDate, localTodayIsoDate } from '../../../logic/eaInputGuards';
+import { firstServerValidationError, hasReservedAngPrefix, isCalendarIsoDate, isFutureIsoDate, localTodayIsoDate } from '../../../logic/eaInputGuards';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useUI } from '../../components/UIContext';
 import {
@@ -56,7 +56,15 @@ const entryDate = (entry: EaEntry): string => {
 // Abschlussvorbereitung) darf leer bleiben; mit gespeicherter Nummer bleibt
 // die Belegnummer Pflicht.
 const createEditSchema = (entry: EaEntry) => z.object({
-    date: z.string().refine(isCalendarIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
+    // #453: spiegelt `NotFutureDate::splitRule` der API — ein geändertes
+    // Zukunftsdatum ist ungültig, das unveränderte gespeicherte Datum einer
+    // Altbuchung bleibt gültig und speicherbar.
+    date: z.string()
+        .refine(isCalendarIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`)
+        .refine(
+            (value) => value.trim() === entryDate(entry) || !isFutureIsoDate(value),
+            t`Das Datum darf nicht in der Zukunft liegen.`,
+        ),
     // D-107: die Kategorie ist der Pflicht-Name der Art aus dem Katalog.
     kindType: z.string().trim().min(1, t`Bitte eine Kategorie auswählen`),
     // EUE-036: the journal checks flag a missing category/description, so a
@@ -71,9 +79,16 @@ const createEditSchema = (entry: EaEntry) => z.object({
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
     // BE-17: auch ein leerer String aus Altbeständen gilt als „keine Nummer“.
-    receiptNo: entry.receipt_no === null || entry.receipt_no.trim() === ''
+    // #459: Spiegel von `EaReceiptNumberGuard` (#211) — eine geänderte/neue
+    // ANG-Nummer ist ungültig; die unveränderte gespeicherte ANG-Nummer einer
+    // automatischen Entnahme bleibt dagegen gültig (Ausnahme nur unverändert).
+    receiptNo: (entry.receipt_no === null || entry.receipt_no.trim() === ''
         ? z.string().trim().max(64, t`Belegnummer darf höchstens 64 Zeichen lang sein`)
-        : z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
+        : z.string().trim().min(1, t`Bitte eine Belegnummer angeben`))
+        .refine(
+            (value) => value.trim() === (entry.receipt_no ?? '').trim() || !hasReservedAngPrefix(value),
+            t`Die Belegnummer darf nicht mit dem reservierten Präfix "ANG-" beginnen. ANG-Nummern werden ausschließlich für Anlagegüter vergeben.`,
+        ),
     // #172: optional own reference; 64 characters mirror the server rule.
     ownReceiptNo: z.string().trim().max(64, t`Eigene Belegnummer darf höchstens 64 Zeichen lang sein`),
     paymentMethod: z.string(),
@@ -152,6 +167,11 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const {data: reference} = useEaReference();
     const {data: documentsData} = useEaDocuments(entry.year);
     const currentDocument = linkedDocument(documentsData?.documents, entry);
+    // #457: Spiegel des API-Lösch-Guards (`EaDocumentController::destroy`) —
+    // eine signierte Fassung ist der Nachweis des Monats und wird nie gelöscht.
+    const currentDocumentSigned = currentDocument !== null
+        && (currentDocument.status === 'signed' || currentDocument.signed_storage_path !== null);
+    const signedRemoveReasonId = `${uid}-signed-remove-reason`;
     const editSchema = createEditSchema(entry);
 
     const kinds = entry.direction === 'income'
@@ -362,15 +382,27 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         // Warnung mit beiden Dokument-IDs melden statt den Erfolg zu widerrufen.
         if (currentDocument !== null && (removeReceipt || receiptFile !== null)) {
             const oldDocumentId = currentDocument.id;
-            try {
-                await deleteEaDocument(oldDocumentId);
-            } catch {
+            if (currentDocumentSigned) {
+                // #457: eine signierte Fassung wird nie gelöscht (API-422) —
+                // den garantiert scheiternden Löschversuch gar nicht erst
+                // anbieten, sondern ehrlich melden, dass sie bleibt.
                 showToast(
                     'error',
                     uploadedDocumentId !== null
-                        ? t`Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID ${uploadedDocumentId}. Der bisherige Beleg (Dokument ${oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht.`
-                        : t`Die Buchung wurde gespeichert. Der bisherige Beleg (Dokument ${oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht.`,
+                        ? t`Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID ${uploadedDocumentId}. Der signierte bisherige Beleg (Dokument ${oldDocumentId}) bleibt erhalten und kann nicht gelöscht werden.`
+                        : t`Die Buchung wurde gespeichert. Der signierte bisherige Beleg (Dokument ${oldDocumentId}) bleibt erhalten und kann nicht gelöscht werden.`,
                 );
+            } else {
+                try {
+                    await deleteEaDocument(oldDocumentId);
+                } catch {
+                    showToast(
+                        'error',
+                        uploadedDocumentId !== null
+                            ? t`Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID ${uploadedDocumentId}. Der bisherige Beleg (Dokument ${oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht.`
+                            : t`Die Buchung wurde gespeichert. Der bisherige Beleg (Dokument ${oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht.`,
+                    );
+                }
             }
         }
 
@@ -584,12 +616,22 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                 )}
                                 <div className="mt-2">
                                     {currentDocument !== null && (
-                                        <label className="label cursor-pointer justify-start gap-2 min-h-11">
-                                            <input type="checkbox" className="checkbox checkbox-sm"
-                                                   checked={removeReceipt}
-                                                   onChange={(event) => toggleRemoveReceipt(event.target.checked)}/>
-                                            <span className="text-sm"><Trans>Aktuellen Beleg löschen</Trans></span>
-                                        </label>
+                                        <>
+                                            <label className="label cursor-pointer justify-start gap-2 min-h-11">
+                                                <input type="checkbox" className="checkbox checkbox-sm"
+                                                       checked={removeReceipt}
+                                                       disabled={currentDocumentSigned}
+                                                       aria-describedby={currentDocumentSigned ? signedRemoveReasonId : undefined}
+                                                       onChange={(event) => toggleRemoveReceipt(event.target.checked)}/>
+                                                <span className="text-sm"><Trans>Aktuellen Beleg löschen</Trans></span>
+                                            </label>
+                                            {currentDocumentSigned && (
+                                                <span id={signedRemoveReasonId} className="block text-xs text-error-strong mt-1"
+                                                      data-testid="ea-entry-signed-document-remove-reason">
+                                                    <Trans>Ein Beleg mit signierter Fassung kann nicht gelöscht werden.</Trans>
+                                                </span>
+                                            )}
+                                        </>
                                     )}
                                 </div>
                                 <EaReceiptPicker

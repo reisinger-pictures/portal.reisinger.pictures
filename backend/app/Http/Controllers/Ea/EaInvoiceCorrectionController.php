@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Ea;
 use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
 use App\Models\EaEntry;
+use App\Rules\NotFutureDate;
 use App\Services\Ea\EaInvoiceCorrectionService;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -30,7 +31,17 @@ class EaInvoiceCorrectionController extends Controller
             'reason' => 'required|string|max:190',
             'year' => $this->yearRule(),
             'month' => 'required|integer|min:1|max:12',
-            'day' => 'required|integer|min:1|max:31',
+            // #454 (Owner Option 1: API an UI): keine Zukunftsdaten; dazu
+            // #455: nur echte Kalendertage (kein 30. Februar).
+            'day' => [
+                'required', 'integer', 'min:1', 'max:31',
+                NotFutureDate::splitCalendarRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                ),
+                NotFutureDate::splitRule(
+                    static fn (): array => [$request->input('year'), $request->input('month'), $request->input('day')],
+                ),
+            ],
         ]);
 
         try {

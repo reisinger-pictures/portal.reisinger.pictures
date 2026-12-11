@@ -477,6 +477,29 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         expect(within(section).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'})).not.toBeChecked();
     });
 
+    // #457: ein verknüpfter signierter Beleg kann im Dialog nicht zum Löschen
+    // angeboten werden — Checkbox gesperrt mit deutschem Grund; beim Ersetzen
+    // wird er nach dem Speichern auch nicht mehr zu löschen versucht.
+    it('bietet das Löschen eines signierten Belegs nicht an und versucht es nach dem Speichern nicht (#457)', async () => {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument({status: 'signed', signed_storage_path: 'ea/rp/signed/42/x.pdf'})]);
+        const dialog = renderEdit();
+
+        const section = within(dialog).getByTestId('ea-entry-receipt-section');
+        const remove = within(section).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'});
+        expect(remove).toBeDisabled();
+        expect(within(section).getByTestId('ea-entry-signed-document-remove-reason'))
+            .toHaveTextContent('Ein Beleg mit signierter Fassung kann nicht gelöscht werden.');
+        await user.click(remove);
+        expect(remove).not.toBeChecked();
+
+        await user.upload(within(dialog).getByLabelText('Beleg auswählen'), newPdf());
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        await waitFor(() => expect(updateEaEntry).toHaveBeenCalledTimes(1));
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+    });
+
     it('zeigt eine neu gewählte Ersatzdatei zusätzlich zum aktuellen Beleg als Vorschau (#298)', async () => {
         const user = userEvent.setup();
         renderDocuments([receiptDocument()]);
@@ -906,6 +929,75 @@ describe('EaEntryEditDialog · Zukunftsdatum (#404)', () => {
 
         expect(await within(dialog).findByRole('alert'))
             .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
+    });
+
+    // #453: ein geändertes Zukunftsdatum ist im Formular ungültig (Spiegel
+    // der API-422), das unveränderte Zukunftsdatum einer Altbuchung bleibt
+    // dagegen speicherbar.
+    it('lehnt ein geändertes Zukunftsdatum im Formular ab', async () => {
+        const dialog = renderEdit({...baseEntry, year: 2999, month: 1, day: 2});
+
+        fireEvent.change(within(dialog).getByLabelText('Datum'), {target: {value: '2999-01-03'}});
+
+        expect(await within(dialog).findByText('Das Datum darf nicht in der Zukunft liegen.')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
+    });
+
+    it('behält das unveränderte künftige Bestandsdatum als speicherbar', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, year: 2999, month: 1, day: 2});
+        const description = within(dialog).getByLabelText('Beschreibung');
+        await user.clear(description);
+        await user.type(description, 'Korrigiert');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        await waitFor(() => expect(updateEaEntry).toHaveBeenCalledTimes(1));
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({year: 2999, month: 1, day: 2}));
+    });
+});
+
+// #459: Spiegel von `EaReceiptNumberGuard` (#211) — im Bearbeiten-Dialog ist
+// eine geänderte/neue ANG-Nummer ungültig, die unveränderte gespeicherte
+// ANG-Nummer einer automatischen Entnahme bleibt dagegen speicherbar.
+describe('EaEntryEditDialog · reserviertes ANG-Präfix (#459)', () => {
+    const ANG_MESSAGE = 'Die Belegnummer darf nicht mit dem reservierten Präfix "ANG-" beginnen. ANG-Nummern werden ausschließlich für Anlagegüter vergeben.';
+
+    it('behält die unveränderte gespeicherte ANG-Nummer als speicherbar', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, receipt_no: 'ANG-2026-001'});
+        const description = within(dialog).getByLabelText('Beschreibung');
+        await user.clear(description);
+        await user.type(description, 'Korrigiert');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        await waitFor(() => expect(updateEaEntry).toHaveBeenCalledTimes(1));
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({receipt_no: 'ANG-2026-001'}));
+    });
+
+    it('lehnt eine Änderung auf eine andere ANG-Nummer im Formular ab', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, receipt_no: 'ANG-2026-001'});
+        const receiptNo = within(dialog).getByLabelText('Belegnummer');
+        await user.clear(receiptNo);
+        await user.type(receiptNo, 'ANG-2026-002');
+
+        expect(await within(dialog).findByText(ANG_MESSAGE)).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
+    });
+
+    it('lehnt eine neue ANG-Nummer auf einer Buchung ohne gespeicherte Nummer ab', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, receipt_no: null});
+        const receiptNo = within(dialog).getByLabelText('Belegnummer');
+        await user.type(receiptNo, 'ang-2026-009');
+
+        expect(await within(dialog).findByText(ANG_MESSAGE)).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
     });
 });
 

@@ -88,6 +88,23 @@ const readServerFailure = (cause: unknown): ServerFailure | null => {
 const hasSignedVersion = (document: EaDocument): boolean =>
     typeof document.signed_sha256 === 'string' && document.signed_sha256.length > 0;
 
+// #458: Spiegel von `EaAssetGroupService::hasBookedYear()` aus den Payloads —
+// dieselbe Regel wie in `EaAssetGroupsPanel` (Fix C1): ein gebuchtes
+// Mitgliedsjahr oder ein gebuchtes Gruppenjahr sperrt jede Mutation, also
+// werden solche Gruppen/Güter hier gar nicht erst als wählbar angeboten.
+const assetHasBookedYear = (asset: EaAsset): boolean =>
+    asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
+
+type DocumentGroupYear = EaAssetGroup['years'][number];
+const documentGroupYearIsBooked = (year: DocumentGroupYear): boolean =>
+    ('ea_entry_id' in year && typeof year.ea_entry_id === 'number') || year.status === 'booked';
+
+const documentGroupHasBookedYear = (group: EaAssetGroup, allAssets: readonly EaAsset[]): boolean => {
+    if (group.years.some(documentGroupYearIsBooked)) return true;
+    const memberIds = new Set(group.asset_ids);
+    return allAssets.some((asset) => memberIds.has(asset.id) && assetHasBookedYear(asset));
+};
+
 /** Beträge kommen als ganze Cent an; die Anzeige rechnet nur für die Ausgabe. */
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -672,14 +689,26 @@ function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
                                 <select className="select select-bordered select-sm"
                                     {...register(`positions.${index}.assetId`)}>
                                     <option value=""><Trans>Neues Anlagegut anlegen</Trans></option>
-                                    {sortedAssets.map((asset) => (
-                                        <option key={asset.id} value={asset.id}>{asset.name} · {cents(asset.cost_cents)}</option>
-                                    ))}
+                                    {sortedAssets.map((asset) => {
+                                        const booked = assetHasBookedYear(asset);
+                                        return (
+                                            <option key={asset.id} value={asset.id} disabled={booked}>
+                                                {asset.name} · {cents(asset.cost_cents)}
+                                                {booked && <> (<Trans>gebucht</Trans>)</>}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                                 {errors.positions?.[index]?.assetId && showError(touchedFields.positions?.[index]?.assetId) && (
                                     <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.assetId?.message}</span>
                                 )}
                             </label>
+                            {sortedAssets.some(assetHasBookedYear) && (
+                                <p className="text-xs opacity-70"
+                                   data-testid={`ea-document-position-${index}-booked-hint`}>
+                                    <Trans>Gebuchte Anlagegüter sind mit „gebucht“ markiert und nicht auswählbar.</Trans>
+                                </p>
+                            )}
                             {isExistingAsset && (
                                 <p className="text-xs opacity-70" data-testid={`ea-document-position-${index}-existing-hint`}>
                                     <Trans>Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs.</Trans>
@@ -809,16 +838,26 @@ function DocumentPositions({doc, groups, assets}: DocumentPositionsProps) {
                         {sortedGroups.map((group) => {
                             const groupName = group.name;
                             const isCurrentGroup = group.id === currentGroupId;
+                            const booked = documentGroupHasBookedYear(group, assets);
                             return (
-                                <option key={group.id} value={group.id}>
+                                <option key={group.id} value={group.id} disabled={booked}>
                                     {isCurrentGroup
-                                        ? <Trans>{groupName} (aktuell)</Trans>
-                                        : groupName}
+                                        ? (booked
+                                            ? <Trans>{groupName} (aktuell, gebucht)</Trans>
+                                            : <Trans>{groupName} (aktuell)</Trans>)
+                                        : (booked
+                                            ? <Trans>{groupName} (gebucht)</Trans>
+                                            : groupName)}
                                 </option>
                             );
                         })}
                     </select>
                 </label>
+                {sortedGroups.some((group) => documentGroupHasBookedYear(group, assets)) && (
+                    <span className="w-full text-xs opacity-70" data-testid="ea-document-group-booked-hint">
+                        <Trans>Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar.</Trans>
+                    </span>
+                )}
                 <button type="button" className="btn btn-outline btn-sm"
                     disabled={busy || groupSelection === '' || Number(groupSelection) === currentGroupId}
                     onClick={() => void onAssign()}>
@@ -999,6 +1038,9 @@ export default function EaDocumentsPanel({
     const signedUploadSectionTitleId = useId();
     const documents = useEaDocuments(year);
     const groups = useEaAssetGroups();
+    // #458: die Batch-Gruppenauswahl braucht dieselben Bestandsdaten wie der
+    // Split-Dialog, um gebuchte Gruppen als nicht wählbar zu markieren.
+    const assets = useEaAssets();
     /**
      * A background revalidation (or a failed one) must not blank the document
      * rows: their local editors and confirmations would unmount and the user
@@ -1548,6 +1590,7 @@ export default function EaDocumentsPanel({
     };
 
     const sortedBatchGroups = sortGerman(groups.data?.groups ?? [], (group) => group.name);
+    const batchAssets = assets.data?.assets ?? [];
     const batchNeedsGroupName = batchGroupSelection === '__new__';
     const batchDocumentCount = batchDocumentIds.length;
 
@@ -1665,12 +1708,25 @@ export default function EaDocumentsPanel({
                                         data-testid="ea-documents-group-batch-select"
                                         onChange={(event) => setBatchGroupSelection(event.target.value)}>
                                         <option value=""><Trans>Gruppe wählen</Trans></option>
-                                        {sortedBatchGroups.map((group) => (
-                                            <option key={group.id} value={group.id}>{group.name}</option>
-                                        ))}
+                                        {sortedBatchGroups.map((group) => {
+                                            const booked = documentGroupHasBookedYear(group, batchAssets);
+                                            const groupName = group.name;
+                                            return (
+                                                <option key={group.id} value={group.id} disabled={booked}>
+                                                    {booked
+                                                        ? <Trans>{groupName} (gebucht)</Trans>
+                                                        : groupName}
+                                                </option>
+                                            );
+                                        })}
                                         <option value="__new__"><Trans>Neue Gruppe anlegen</Trans></option>
                                     </select>
                                 </label>
+                                {sortedBatchGroups.some((group) => documentGroupHasBookedYear(group, batchAssets)) && (
+                                    <span className="w-full text-xs opacity-70" data-testid="ea-documents-group-batch-booked-hint">
+                                        <Trans>Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar.</Trans>
+                                    </span>
+                                )}
                                 {batchNeedsGroupName && (
                                     <>
                                         <label className="form-control">
@@ -1739,6 +1795,12 @@ export default function EaDocumentsPanel({
                                             && document.positions.length === 0;
                                         const splitBlockReason = t`Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden.`;
                                         const splitReasonId = `ea-document-split-reason-${document.id}`;
+                                        // #457: Spiegel des API-Lösch-Guards (`EaDocumentController::destroy`)
+                                        // — ein Beleg mit signierter Fassung ist der Nachweis des Monats.
+                                        const signedDeleteBlocked = document.status === 'signed'
+                                            || document.signed_storage_path !== null;
+                                        const signedDeleteReason = t`Ein Beleg mit signierter Fassung kann nicht gelöscht werden.`;
+                                        const signedDeleteReasonId = `ea-document-signed-delete-reason-${document.id}`;
 
                                         return (
                                             <tr key={document.id} data-testid={`ea-document-row-${document.id}`}>
@@ -1815,11 +1877,20 @@ export default function EaDocumentsPanel({
                                                         </button>
                                                         <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
                                                             aria-label={t`Löschen: ${name}`}
+                                                            disabled={signedDeleteBlocked}
+                                                            title={signedDeleteBlocked ? signedDeleteReason : undefined}
+                                                            aria-describedby={signedDeleteBlocked ? signedDeleteReasonId : undefined}
                                                             onClick={() => requestDelete(document)}>
                                                             {/* #230: deleting the file is "Löschen", in
                                                                 the row and in the dialog. */}
                                                             <Trans>Löschen</Trans>
                                                         </button>
+                                                        {signedDeleteBlocked && (
+                                                            <span id={signedDeleteReasonId} className="w-full text-xs text-error-strong"
+                                                                 data-testid={`ea-document-signed-delete-reason-${document.id}`}>
+                                                                {signedDeleteReason}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </td>
                                                 <td>

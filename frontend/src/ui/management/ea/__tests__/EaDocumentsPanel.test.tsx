@@ -11,7 +11,9 @@ import {
     uploadEaDocument,
     uploadSignedEaDocument,
     useEaAssetGroups,
+    useEaAssets,
     useEaDocuments,
+    type EaAsset,
     type EaAssetGroup,
     type EaDocument,
     type EaOcrAnalysis,
@@ -25,6 +27,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         ...actual,
         useEaDocuments: vi.fn(),
         useEaAssetGroups: vi.fn(),
+        useEaAssets: vi.fn(),
         createEaCorrectionDocument: vi.fn(),
         // #392-F4: die Vorbereitung läuft vor monthly/annual/assets.
         prepareEaClosing: vi.fn(),
@@ -106,6 +109,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(revalidateEa).mockResolvedValue(undefined);
     vi.mocked(useEaAssetGroups).mockReturnValue(swrResult<ReturnType<typeof useEaAssetGroups>>({groups: []}));
+    vi.mocked(useEaAssets).mockReturnValue(swrResult<ReturnType<typeof useEaAssets>>({assets: []}));
 });
 
 describe('EaDocumentsPanel upload control', () => {
@@ -802,6 +806,28 @@ describe('EaDocumentsPanel delete confirmation', () => {
         expect(screen.getByRole('dialog', {name: 'Beleg löschen?'})).toBeVisible();
         expect(revalidateEa).not.toHaveBeenCalled();
     });
+
+    // #457: für einen signierten Beleg wird „Löschen“ gar nicht angeboten —
+    // der Knopf ist gesperrt und nennt den deutschen Grund, statt erst die
+    // API-422 abzuwarten.
+    it('bietet Löschen für einen signierten Beleg nicht an und nennt den Grund (#457)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({
+                documents: [{...unsignedDocument, status: 'signed', signed_storage_path: 'ea/rp/signed/42/x.pdf'}],
+            }),
+        );
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByTestId('ea-document-row-42');
+        const remove = within(row).getByRole('button', {name: /^Löschen:/});
+        expect(remove).toBeDisabled();
+        expect(screen.getByTestId('ea-document-signed-delete-reason-42'))
+            .toHaveTextContent('Ein Beleg mit signierter Fassung kann nicht gelöscht werden.');
+
+        await userEvent.click(remove);
+        expect(screen.queryByRole('dialog', {name: 'Beleg löschen?'})).not.toBeInTheDocument();
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+    });
 });
 
 /** #173: the Belege table keeps a long receipt number on one line. */
@@ -1011,6 +1037,79 @@ describe('EaDocumentsPanel Gruppe lösen (#259)', () => {
         setGroups([groupFixture()]);
         rerender(<EaDocumentsPanel year={2026} month={1}/>);
         expect(screen.getByRole('button', {name: 'Gruppe lösen'})).toBeDisabled();
+    });
+});
+
+/** #458: gebuchte Gruppen/Güter sind in den Auswahlboxen nicht wählbar. */
+describe('EaDocumentsPanel gebuchte Gruppen und Güter (#458)', () => {
+    const freeAsset = {
+        id: 11, name: 'Freie Kamera', cost_cents: 50000, years: [],
+    } as unknown as EaAsset;
+    const bookedAsset = {
+        id: 12, name: 'Gebuchte Kamera', cost_cents: 30000, years: [{status: 'booked'}],
+    } as unknown as EaAsset;
+    const bookedGroup = groupFixture({
+        id: 2,
+        name: 'Gebuchte Gruppe',
+        years: [{
+            year: 2026,
+            nutzungseinlage_beleg_no: null,
+            nutzungseinlage_beleg_cents: null,
+            usage_percent: null,
+            ea_entry_id: 99,
+            status: 'booked',
+        }],
+    });
+    const memberBookedGroup = groupFixture({id: 3, name: 'Gruppe mit gebuchtem Gut', asset_ids: [12]});
+
+    function setAssets(assets: EaAsset[]) {
+        vi.mocked(useEaAssets).mockReturnValue(swrResult<ReturnType<typeof useEaAssets>>({assets}));
+    }
+
+    async function openPositionsDialog() {
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const row = screen.getByTestId('ea-document-row-42');
+        await userEvent.click(within(row).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
+        return within(screen.getByRole('dialog', {name: 'Auf Anlagegüter aufteilen: korrektur-2026-01.pdf'}));
+    }
+
+    it('markiert gebuchte Gruppen im Gruppen-Selektor als nicht wählbar', async () => {
+        setGroups([groupFixture(), bookedGroup, memberBookedGroup]);
+        setAssets([freeAsset, bookedAsset]);
+
+        const dialog = await openPositionsDialog();
+        const select = dialog.getByRole('combobox', {name: 'Beleg einer Gruppe zuordnen'});
+        expect(within(select).getByRole('option', {name: 'Kamera-Set'})).toBeEnabled();
+        expect(within(select).getByRole('option', {name: 'Gebuchte Gruppe (gebucht)'})).toBeDisabled();
+        expect(within(select).getByRole('option', {name: 'Gruppe mit gebuchtem Gut (gebucht)'})).toBeDisabled();
+        expect(dialog.getByTestId('ea-document-group-booked-hint'))
+            .toHaveTextContent('Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar.');
+    });
+
+    it('markiert Güter mit gebuchtem Jahr im Split-Formular als nicht wählbar', async () => {
+        setGroups([]);
+        setAssets([freeAsset, bookedAsset]);
+
+        const dialog = await openPositionsDialog();
+        const select = dialog.getByRole('combobox', {name: 'Bestehendes Anlagegut'});
+        expect(within(select).getByRole('option', {name: /Freie Kamera/})).toBeEnabled();
+        expect(within(select).getByRole('option', {name: /Gebuchte Kamera.*gebucht/})).toBeDisabled();
+        expect(dialog.getByTestId('ea-document-position-0-booked-hint'))
+            .toHaveTextContent('Gebuchte Anlagegüter sind mit „gebucht“ markiert und nicht auswählbar.');
+    });
+
+    it('markiert gebuchte Gruppen auch in der Batch-Auswahl als nicht wählbar', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        setGroups([groupFixture(), bookedGroup]);
+        setAssets([freeAsset]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const select = screen.getByTestId('ea-documents-group-batch-select');
+        expect(within(select).getByRole('option', {name: 'Kamera-Set'})).toBeEnabled();
+        expect(within(select).getByRole('option', {name: 'Gebuchte Gruppe (gebucht)'})).toBeDisabled();
+        expect(screen.getByTestId('ea-documents-group-batch-booked-hint')).toBeVisible();
     });
 });
 

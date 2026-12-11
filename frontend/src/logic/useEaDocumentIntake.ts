@@ -3,7 +3,7 @@ import {t} from '@lingui/core/macro';
 import {useUI} from '../ui/components/UIContext';
 import {documentTooLargeMessage, isAcceptedDocumentFile} from './useDocumentDrop';
 import {EA_DOCUMENT_ACCEPT, EA_DOCUMENT_MAX_BYTES, EA_INTAKE_ACCEPT, isEaDocumentTooLarge} from './eaUpload';
-import {isCalendarIsoDate} from './eaInputGuards';
+import {isCalendarIsoDate, isFutureIsoDate} from './eaInputGuards';
 import {
     classifyEaIntakeFile,
     revalidateEa,
@@ -164,6 +164,16 @@ async function routeEaIntakeFile(
     try {
         const decision = await classifyEaIntakeFile(file);
         if (decision.kind === 'manual_invoice') {
+            // #456: das Rechnungsdatum steht in der Klassifikations-Antwort
+            // (`date`). Liegt es in der Zukunft, würde die Übernahme erst am
+            // Server mit 422 scheitern — hier wird sie vorab blockiert statt
+            // geroutet. Die API bleibt die Autorität für alle übrigen Fälle.
+            if (isFutureIsoDate(decision.date)) {
+                const invoiceNumber = decision.invoice_number;
+                const message = t`Die Rechnung ${invoiceNumber} kann nicht übernommen werden: Das Datum darf nicht in der Zukunft liegen.`;
+                showToast('error', message);
+                return message;
+            }
             try {
                 const result = await takeOverEaInvoice(file);
                 const invoiceNumber = result.invoice_number;

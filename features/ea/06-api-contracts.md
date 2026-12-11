@@ -237,7 +237,11 @@ gespeicherte Buchung ohne Nummer (`receipt_no = null`, vor der
 Abschlussvorbereitung) darf im `PUT` leer/`null` bleiben; mit gespeicherter
 Nummer bleibt sie Pflicht. Das Buchungsdatum (`year`/`month`/`day`) darf
 nicht in der Zukunft liegen — heute ist erlaubt, ein unverändertes
-Bestandsdatum bleibt im Update korrigierbar (#404). Der Entity-Header einer
+Bestandsdatum bleibt im Update korrigierbar (#404). Zusätzlich muss
+`year`/`month`/`day` ein **echter Kalendertag** sein: der 30. Februar wird
+mit 422 auf `day` („Der Tag liegt nicht im gewählten Monat.") abgewiesen,
+der 29. Februar im Schaltjahr bleibt zulässig (#455) — auch für jede
+CSV-Zeile über dieselbe Validierung. Der Entity-Header einer
 Buchung trägt den Tag, nicht den Monatsersten.
 
 `POST /ea/entries` und `PUT /ea/entries/{id}` nehmen seit #172 zusätzlich das
@@ -408,6 +412,11 @@ zuerst über `external_id = invoice:<Nummer>`, sonst über
 `receipt_no = <Nummer>` mit `external_id` im Präfix
 `invoice-preparation:` (bezahlte Rechnungsvorbereitung, #384). `year`/`month`
 bezeichnen den Rückzahlungszeitraum und dürfen vom Rechnungsdatum abweichen.
+Das Rückzahlungsdatum (`year`/`month`/`day`) darf nicht in der Zukunft
+liegen — heute ist erlaubt; Zukunftsdaten werden mit 422 auf `day`
+abgewiesen (Owner-Entscheidung zu #454: API an UI angeglichen, wie die
+Buchungspfade). Zusätzlich muss es ein echter Kalendertag sein — der
+30. Februar wird ebenfalls mit 422 auf `day` abgewiesen (#455).
 Ein abgeschlossener oder signierter Zielmonat wird **nicht** mit 422
 abgewiesen: nach der Buchung wird er automatisch dirty markiert (D-136; die
 Route ist vom zentralen Guard ausgenommen und markiert selbst). Die externe
@@ -1011,7 +1020,11 @@ signed_monthly | preview`:
 - `manual_invoice` —
   `{kind, invoice_number, date, amount_cents, brand}` aus einem gültigen
   `%EAINVOICE:`-Marker (`EaInvoiceMarkerService`); `date` ist kanonisches
-  `Y-m-d`, `amount_cents` eine ganze Cent-Zahl.
+  `Y-m-d`, `amount_cents` eine ganze Cent-Zahl. Liegt `date` in der Zukunft,
+  blockiert der Intake-Client die Übernahme vorab mit deutschem Hinweis,
+  statt sie erst am Server scheitern zu lassen (#456); der
+  Takeover-Endpunkt bleibt die Autorität und weist Zukunftsdaten weiterhin
+  mit 422 ab.
 - `signed_document` — `{kind, reason, fingerprint}` mit
   `{kind, year, month, sha256, pre_marker_sha256}` aus einem `%EURDOC:`-Marker;
   die Datei gehört in den Signaturpfad und wird nie gebucht.

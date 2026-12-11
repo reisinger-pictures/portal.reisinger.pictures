@@ -24,6 +24,8 @@ final class NotFutureDate implements ValidationRule
 {
     public const MESSAGE = 'Das Datum darf nicht in der Zukunft liegen.';
 
+    public const CALENDAR_MESSAGE = 'Der Tag liegt nicht im gewählten Monat.';
+
     /**
      * ISO- und lesbare Datumsangaben (`paid_date`, `date` der manuellen
      * Rechnung, Stundenbuch-`date`). Unlesbare Werte überlässt die Regel den
@@ -40,8 +42,8 @@ final class NotFutureDate implements ValidationRule
 
     /**
      * Ob das Kalenderdatum Jahr/Monat/Tag in der Zukunft liegt. Ungültige
-     * Kalendertage (z. B. 31. Februar) gelten nicht als Zukunft — die
-     * Bereichsregeln des jeweiligen Endpunkts melden sie selbst.
+     * Kalendertage (z. B. 31. Februar) gelten nicht als Zukunft — Pfade, die
+     * echte Kalendertage verlangen, melden sie über {@see splitCalendarRule()}.
      */
     public static function isFuture(int $year, int $month, int $day): bool
     {
@@ -78,6 +80,36 @@ final class NotFutureDate implements ValidationRule
 
             if (self::isFuture($parts[0], $parts[1], $parts[2])) {
                 $fail(self::MESSAGE);
+            }
+        };
+    }
+
+    /**
+     * Closure-Regel für geteilte Datumsfelder (`year`/`month`/`day`), an das
+     * `day`-Feld angehängt: der Tag muss ein echter Kalendertag des gewählten
+     * Monats sein (z. B. kein 30. Februar). Werte, die keine ganze Zahl sind,
+     * oder Monate/Tage außerhalb der Bereichsregeln überlässt die Regel
+     * diesen; eine ungültige Kombination wird nie still als gültig gewertet.
+     *
+     * @param  callable(): array{0: mixed, 1: mixed, 2: mixed}  $dateParts
+     */
+    public static function splitCalendarRule(callable $dateParts): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($dateParts): void {
+            [$year, $month, $day] = $dateParts();
+
+            if (! self::isIntegerValue($year) || ! self::isIntegerValue($month) || ! self::isIntegerValue($day)) {
+                return;
+            }
+
+            [$year, $month, $day] = [(int) $year, (int) $month, (int) $day];
+
+            if ($year < 1 || $year > 32767 || $month < 1 || $month > 12 || $day < 1 || $day > 31) {
+                return;
+            }
+
+            if (! checkdate($month, $day, $year)) {
+                $fail(self::CALENDAR_MESSAGE);
             }
         };
     }

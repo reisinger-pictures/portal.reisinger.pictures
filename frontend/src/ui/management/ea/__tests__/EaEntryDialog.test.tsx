@@ -1299,6 +1299,45 @@ describe('EaEntryDialog · Zukunftsdatum (#404)', () => {
         expect(await screen.findByRole('alert'))
             .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
     });
+
+    // #453: die Schema-Regel (nicht nur das HTML-`max`) sperrt Zukunftsdaten
+    // im Formular, bevor überhaupt ein Request entsteht.
+    it('lehnt ein zukünftiges Datum im Formular mit deutschem Hinweis ab', async () => {
+        renderDialog();
+
+        fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2999-01-01'}});
+
+        expect(await screen.findByText('Das Datum darf nicht in der Zukunft liegen.')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+    });
+});
+
+// #459: der reservierte ANG-Kreis (Anlagegüter, #211) ist im Anlege-Schema
+// gesperrt — Spiegel von `EaReceiptNumberGuard`, bevor ein Request entsteht.
+describe('EaEntryDialog · reserviertes ANG-Präfix (#459)', () => {
+    stubPreviewUrls();
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaEntry).mockResolvedValue(undefined);
+    });
+
+    it('lehnt eine ANG-Belegnummer mit der deutschen Guard-Meldung ab', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        const receiptNo = screen.getByLabelText('Belegnummer');
+        await user.clear(receiptNo);
+        await user.type(receiptNo, 'ANG-2026-001');
+
+        expect(await screen.findByText('Die Belegnummer darf nicht mit dem reservierten Präfix "ANG-" beginnen. ANG-Nummern werden ausschließlich für Anlagegüter vergeben.')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+    });
 });
 
 // BE-09/BE-10/BE-11/BE-14: echtes Formular mit verknüpften Fehlern, ehrlicher

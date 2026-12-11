@@ -160,6 +160,11 @@ msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 #~ msgid "{0} (aktuell)"
 #~ msgstr "{0} (aktuell)"
 
+#. placeholder {0}: group.name
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "{0} (gebucht)"
+#~ msgstr "{0} (gebucht)"
+
 #. placeholder {0}: batchDocumentIds.length
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "{0} Belege ausgewählt"
@@ -312,8 +317,16 @@ msgid "{groupCount} Gruppen, {galleryCount} Galerien"
 msgstr "{groupCount} Gruppen, {galleryCount} Galerien"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "{groupName} (aktuell, gebucht)"
+msgstr "{groupName} (aktuell, gebucht)"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "{groupName} (aktuell)"
 msgstr "{groupName} (aktuell)"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "{groupName} (gebucht)"
+msgstr "{groupName} (gebucht)"
 
 #: src/ui/client/components/CartItemList.tsx
 msgid "{groupPayableCount} Bilder × {groupTotalPriceText} € (Staffel {groupTotalTierIndex})"
@@ -4828,6 +4841,11 @@ msgstr "Das Ausweisdokument konnte nicht heruntergeladen werden."
 msgid "Das bisherige Ausweisdokument wird durch <0>{pendingIdentityFilename}</0> ersetzt und geht dabei verloren."
 msgstr "Das bisherige Ausweisdokument wird durch <0>{pendingIdentityFilename}</0> ersetzt und geht dabei verloren."
 
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Das Datum darf nicht in der Zukunft liegen."
+msgstr "Das Datum darf nicht in der Zukunft liegen."
+
 #. placeholder {0}: MONTHS[crossMonthPeriod.month - 1]
 #. placeholder {1}: crossMonthPeriod.year
 #: src/ui/management/ea/EaHoursPanel.tsx
@@ -6193,6 +6211,11 @@ msgstr "Die Belegliste konnte nicht geladen werden. Prüfen Sie Ihre Verbindung 
 msgid "Die Belegnummer darf höchstens 64 Zeichen lang sein"
 msgstr "Die Belegnummer darf höchstens 64 Zeichen lang sein"
 
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Die Belegnummer darf nicht mit dem reservierten Präfix \"ANG-\" beginnen. ANG-Nummern werden ausschließlich für Anlagegüter vergeben."
+msgstr "Die Belegnummer darf nicht mit dem reservierten Präfix \"ANG-\" beginnen. ANG-Nummern werden ausschließlich für Anlagegüter vergeben."
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
 msgstr "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
@@ -6295,8 +6318,16 @@ msgid "Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID {upload
 msgstr "Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID {uploadedDocumentId}. Der bisherige Beleg (Dokument {oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID {uploadedDocumentId}. Der signierte bisherige Beleg (Dokument {oldDocumentId}) bleibt erhalten und kann nicht gelöscht werden."
+msgstr "Die Buchung wurde gespeichert, der neue Beleg hat die Dokument-ID {uploadedDocumentId}. Der signierte bisherige Beleg (Dokument {oldDocumentId}) bleibt erhalten und kann nicht gelöscht werden."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Die Buchung wurde gespeichert. Der bisherige Beleg (Dokument {oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht."
 msgstr "Die Buchung wurde gespeichert. Der bisherige Beleg (Dokument {oldDocumentId}) konnte nicht gelöscht werden und ist noch vorhanden — bitte löschen Sie ihn über die Belegübersicht."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Die Buchung wurde gespeichert. Der signierte bisherige Beleg (Dokument {oldDocumentId}) bleibt erhalten und kann nicht gelöscht werden."
+msgstr "Die Buchung wurde gespeichert. Der signierte bisherige Beleg (Dokument {oldDocumentId}) bleibt erhalten und kann nicht gelöscht werden."
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Die Buchungen konnten nicht aktualisiert werden. Der zuletzt geladene Stand bleibt sichtbar."
@@ -6620,6 +6651,15 @@ msgstr "Die Position konnte nicht entfernt werden."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Positionen überschreiten den Belegbetrag"
 msgstr "Die Positionen überschreiten den Belegbetrag"
+
+#. placeholder {0}: decision.invoice_number
+#: src/logic/useEaDocumentIntake.ts
+#~ msgid "Die Rechnung {0} kann nicht übernommen werden: Das Datum darf nicht in der Zukunft liegen."
+#~ msgstr "Die Rechnung {0} kann nicht übernommen werden: Das Datum darf nicht in der Zukunft liegen."
+
+#: src/logic/useEaDocumentIntake.ts
+msgid "Die Rechnung {invoiceNumber} kann nicht übernommen werden: Das Datum darf nicht in der Zukunft liegen."
+msgstr "Die Rechnung {invoiceNumber} kann nicht übernommen werden: Das Datum darf nicht in der Zukunft liegen."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die Rechnung {invoiceNumber} war bereits als Einnahme gebucht; sie wurde nicht diesem Gut zugeordnet."
@@ -7538,6 +7578,11 @@ msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchu
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ein Beleg kann mehreren Gütern zugeordnet sein."
 msgstr "Ein Beleg kann mehreren Gütern zugeordnet sein."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Ein Beleg mit signierter Fassung kann nicht gelöscht werden."
+msgstr "Ein Beleg mit signierter Fassung kann nicht gelöscht werden."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Ein bestehendes Anlagegut kann je Beleg nur eine Position haben"
@@ -9714,6 +9759,10 @@ msgstr "Gebraucht gekauft"
 msgid "Gebrauchte Güter werden linear abgeschrieben; degressive AfA ist ausgeschlossen."
 msgstr "Gebrauchte Güter werden linear abgeschrieben; degressive AfA ist ausgeschlossen."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "gebucht"
+msgstr "gebucht"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Gebucht"
 msgstr "Gebucht"
@@ -9721,6 +9770,14 @@ msgstr "Gebucht"
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Gebucht in {periodMonthName} {periodYear}"
 msgstr "Gebucht in {periodMonthName} {periodYear}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Gebuchte Anlagegüter sind mit „gebucht“ markiert und nicht auswählbar."
+msgstr "Gebuchte Anlagegüter sind mit „gebucht“ markiert und nicht auswählbar."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar."
+msgstr "Gebuchte Gruppen sind mit „gebucht“ markiert und nicht auswählbar."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Gebuchte Jahre bleiben unverändert"

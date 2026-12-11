@@ -147,6 +147,35 @@ class EaNotFutureDateApiTest extends EaBookkeepingTestCase
             ->assertJsonValidationErrors('day');
     }
 
+    public function test_entry_store_rejects_an_impossible_calendar_date(): void
+    {
+        $token = $this->tokenFor();
+
+        // #455: der 30. Februar existiert nie — die API lehnt ihn ab, statt
+        // ihn nur numerisch (Tag ≤ 31) durchzuwinken.
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/entries', $this->entryPayload([(int) now()->format('Y'), 2, 30]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('day');
+
+        $this->assertSame(NotFutureDate::CALENDAR_MESSAGE, $response->json('errors.day.0'));
+        $this->assertDatabaseCount('ea_entries', 0);
+    }
+
+    public function test_entry_store_accepts_a_valid_leap_day(): void
+    {
+        $token = $this->tokenFor();
+        $this->travelTo('2028-03-01 09:00:00');
+
+        // #455: der 29. Februar eines Schaltjahrs bleibt gültig.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/entries', $this->entryPayload([2028, 2, 29]))
+            ->assertCreated()
+            ->assertJsonPath('entry.day', 29);
+
+        $this->assertDatabaseCount('ea_entries', 1);
+    }
+
     public function test_csv_import_reports_a_future_row_and_creates_no_entry_for_it(): void
     {
         $token = $this->tokenFor();

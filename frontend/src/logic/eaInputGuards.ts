@@ -34,6 +34,15 @@ export const localTodayIsoDate = (): string => {
     return `${now.getFullYear()}-${month}-${day}`;
 };
 
+/**
+ * #459/#211: `ANG-` ist der reservierte Kreis der Anlagegut-Belegnummern.
+ * Spiegel von `EaReceiptNumberGuard`: getrimmt und großgeschrieben geprüft.
+ * Ob ein unveränderter Bestandswert ausgenommen ist, entscheidet der
+ * jeweilige Aufrufer (nur Bearbeiten, nur unverändert).
+ */
+export const hasReservedAngPrefix = (value: string): boolean =>
+    value.trim().toUpperCase().startsWith('ANG-');
+
 /** #404: liegt ein gültiges ISO-Datum nach dem lokalen Heute? */
 export const isFutureIsoDate = (value: string): boolean =>
     isCalendarIsoDate(value) && value > localTodayIsoDate();
