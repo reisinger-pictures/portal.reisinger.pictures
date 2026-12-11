@@ -71,15 +71,13 @@ test.describe('EAR Belege — OCR-Analyse (#54, #160, #183)', () => {
         // unsigniertes PDF. „Interne Ausgabe" nutzt denselben Endpunkt ohne das
         // Monats-Gate und ist unabhängig vom Belegstand des geteilten Brands.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Interne Ausgabe' });
-        // Center before click (see ea-signature-upload.spec.ts
-        // clickCorrectionCreate): Playwright's minimal scroll aligns the
-        // button at the viewport edge on 390 px and the hit test lands on
-        // the preceding month field instead (CI 48744236823).
+        // Keyboard activation like clickCorrectionCreate in
+        // ea-signature-upload.spec.ts: the mobile click hit test lands on
+        // the preceding month field even after pre-centering (CI
+        // 48744236823, 48750811312).
         const createButton = main.getByRole('button', { name: 'Korrektur-PDF erstellen' });
-        await createButton.evaluate((element) => {
-            element.scrollIntoView({ block: 'center', inline: 'nearest' });
-        });
-        await createButton.click();
+        await createButton.focus();
+        await page.keyboard.press('Enter');
         const createResponse = await created;
         expect(createResponse.status()).toBe(201);
         const body = await createResponse.json() as { document: { id: number } };
@@ -93,14 +91,12 @@ test.describe('EAR Belege — OCR-Analyse (#54, #160, #183)', () => {
         const ocr = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().endsWith(`/api/management/ea/documents/${documentId}/ocr`));
-        // Same edge-alignment remedy inside the horizontal table scroll
-        // wrapper: center the row action before clicking (block nearest in
-        // the preview spec's loop showed the same mobile hit-test loop).
+        // Same keyboard activation inside the horizontal table scroll
+        // wrapper: the mobile click hit test loops on the row actions
+        // (see ea-document-preview Mobil #229).
         const ocrButton = row.getByRole('button', { name: 'OCR-Hinweise' });
-        await ocrButton.evaluate((element) => {
-            element.scrollIntoView({ block: 'center', inline: 'center' });
-        });
-        await ocrButton.click();
+        await ocrButton.focus();
+        await page.keyboard.press('Enter');
         // #228: der Klick muss sofort sichtbar antworten — der Dialog öffnet
         // sich vor der Antwort, die kompakte Zeile bleibt zusätzlich erhalten.
         await expect(main.getByRole('dialog', { name: /^OCR-Hinweise: / })).toBeVisible();

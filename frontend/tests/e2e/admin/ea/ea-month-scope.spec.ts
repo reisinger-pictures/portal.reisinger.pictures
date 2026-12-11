@@ -163,6 +163,10 @@ test.describe('EAR Listen folgen dem Cockpit-Monat (#264)', {lock: ['ea-month-20
             await login(page);
             await new SidebarHelper(page).navigateTo('EA Rechnung');
             await page.getByRole('tab', {name: 'Monat', exact: true}).click();
+            // Isolated locked month (September) instead of the shared
+            // default month, whose checks other specs in the same job
+            // database can already have dirtied (CI 48750811312, Mobile).
+            await selectMonth(page, SCOPE_MONTH);
 
             const main = page.getByRole('main');
             await expect(main.getByRole('heading', {name: 'Monatsabschluss'}))

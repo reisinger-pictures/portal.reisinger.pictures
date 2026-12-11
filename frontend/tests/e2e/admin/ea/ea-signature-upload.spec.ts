@@ -92,11 +92,15 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
      * scroll a user performs; the click keeps full actionability checks.
      */
     async function clickCorrectionCreate(main: Locator) {
+        // Keyboard activation (focus + Enter): on the 390px mobile viewport
+        // Playwright's click keeps failing its hit test — after its own
+        // scroll alignment the click point lands on the preceding month
+        // label and retries until the test timeout (CI 48744236823,
+        // 48750811312), even with pre-centering. Focus + Enter is the real
+        // keyboard path and has no hit test.
         const createButton = main.getByRole('button', { name: 'Korrektur-PDF erstellen' });
-        await createButton.evaluate((element) => {
-            element.scrollIntoView({ block: 'center', inline: 'nearest' });
-        });
-        await createButton.click();
+        await createButton.focus();
+        await main.page().keyboard.press('Enter');
     }
 
     async function createCorrection(page: Page, main: Locator) {
