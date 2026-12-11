@@ -648,3 +648,93 @@ describe('invoice number reservation (RE-10)', () => {
         expect(result.current.reservedInvoiceNumber).toBe('EIGENE-001');
     });
 });
+
+// RE-16: die Vorschau ist ein reiner Lesevorgang — sie ruft den
+// Preview-Endpunkt mit demselben Payload wie das Erzeugen, öffnet das
+// PDF in einem neuen Tab und lässt Dirty-Status, gespeicherten Entwurf
+// und Reservierungsstatus unverändert.
+describe('manual invoice preview (RE-16)', () => {
+    function stubPreviewWindow() {
+        const previewLocation = {href: ''};
+        const close = vi.fn();
+        const previewWindow = {location: previewLocation, close} as unknown as Window;
+        const open = vi.spyOn(window, 'open').mockImplementation(() => previewWindow);
+        return {open, previewLocation, close};
+    }
+
+    it('calls the preview endpoint, opens the blob in a new tab and keeps dirty state and draft', async () => {
+        const createObjectURL = vi.fn(() => 'blob:preview');
+        const revokeObjectURL = vi.fn();
+        vi.stubGlobal('URL', {createObjectURL, revokeObjectURL});
+        const {open, previewLocation} = stubPreviewWindow();
+        vi.mocked(apiDownload).mockResolvedValue({
+            blob: new Blob(['pdf'], {type: 'application/pdf'}),
+            filename: 'Vorschau-R-2026-004.pdf',
+        });
+
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        act(() => {
+            result.current.handleUpdateField('customer_name', 'Max Mustermann');
+            result.current.loadExtractedData({items: [filledRow], discounts: []});
+        });
+        expect(result.current.isDirty).toBe(true);
+        expect(loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice')).not.toBeNull();
+
+        await act(async () => {
+            await result.current.handlePreview();
+        });
+
+        expect(open).toHaveBeenCalledWith('', '_blank');
+        expect(vi.mocked(apiDownload).mock.calls[0]?.[0]).toBe('/api/management/invoices/manual/preview');
+        const request = vi.mocked(apiDownload).mock.calls[0]?.[1];
+        if (!request || typeof request.body !== 'string') {
+            throw new Error('Manual invoice preview request body was not captured.');
+        }
+        // Gleicher Payload wie beim Erzeugen, inklusive Vorschau-Flag.
+        expect(JSON.parse(request.body) as {invoice_number_is_suggestion?: boolean})
+            .toEqual(expect.objectContaining({invoice_number_is_suggestion: true}));
+
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        expect(previewLocation.href).toBe('blob:preview');
+        // Nicht sofort widerrufen — der neue Tab muss das PDF laden können.
+        expect(revokeObjectURL).not.toHaveBeenCalled();
+
+        expect(result.current.isDirty).toBe(true);
+        expect(loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice')).not.toBeNull();
+        expect(result.current.reservedInvoiceNumber).toBeNull();
+        expect(result.current.isInvoiceNumberReserved).toBe(false);
+        expect(result.current.isGenerating).toBe(false);
+    });
+
+    it('closes the preview tab and shows the German server message on error, keeping dirty state and draft', async () => {
+        vi.stubGlobal('URL', {createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn()});
+        const {close} = stubPreviewWindow();
+        const takenMessage = 'Die Rechnungsnummer R-2026-004 ist bereits vergeben. Bitte eine andere Nummer verwenden.';
+        vi.mocked(apiDownload).mockRejectedValueOnce(Object.assign(
+            new Error('Die angegebenen Daten sind ungültig.'),
+            {info: {message: 'Die angegebenen Daten sind ungültig.', errors: {invoice_number: [takenMessage]}}},
+        ));
+        const showToast = vi.fn();
+        const value: UIContextType = {...noopToast, showToast};
+        const wrapper = ({children}: {children: ReactNode}) => (
+            <UIContext.Provider value={value}>{children}</UIContext.Provider>
+        );
+
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper});
+        act(() => {
+            result.current.handleUpdateField('customer_name', 'Max Mustermann');
+            result.current.loadExtractedData({items: [filledRow], discounts: []});
+        });
+
+        await act(async () => {
+            await result.current.handlePreview();
+        });
+
+        expect(close).toHaveBeenCalledTimes(1);
+        expect(showToast).toHaveBeenCalledWith('error', takenMessage);
+        expect(result.current.isDirty).toBe(true);
+        expect(loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice')).not.toBeNull();
+        expect(result.current.reservedInvoiceNumber).toBeNull();
+        expect(result.current.isGenerating).toBe(false);
+    });
+});

@@ -30,6 +30,27 @@ class InvoiceController extends Controller
 
     public function generateManualInvoice(GenerateManualInvoiceRequest $request)
     {
+        return $this->renderManualDocument($request, preview: false);
+    }
+
+    /**
+     * RE-16: PDF-Vorschau ohne jede Nebenwirkung — gleiche Validierung und
+     * Preisberechnung wie {@see generateManualInvoice()}, aber keine
+     * Nummernreservierung, kein Zählerverbrauch und kein fiskalischer
+     * Marker. Die Vorschau einer Rechnung ist damit kein ausgestelltes
+     * Dokument (die EA-Ablage weist sie als `marker_missing` ab); der
+     * Dateiname trägt zusätzlich `Vorschau-…`, weil die Blades den
+     * Dokumenttitel hart aus der Nummer ableiten und kein Vorschau-Label
+     * im Layout kennen. Angebote bleiben wie beim Erzeugen zustandslos
+     * und behalten ihren Smart-Doc-Payload.
+     */
+    public function previewManualInvoice(GenerateManualInvoiceRequest $request)
+    {
+        return $this->renderManualDocument($request, preview: true);
+    }
+
+    private function renderManualDocument(GenerateManualInvoiceRequest $request, bool $preview)
+    {
         $user = auth('api')->user();
         $validated = $request->validated();
         $validated['invoice_number'] = $this->normalizeInvoiceNumber(
@@ -69,6 +90,17 @@ class InvoiceController extends Controller
         $customerDetails = $this->invoiceService->prepareCustomerDetails($validated, $this->sanitizer);
 
         $isOffer = ($validated['type'] ?? 'invoice') === 'offer';
+
+        // RE-16: die Vorschau zeigt, was beim Erzeugen gedruckt würde —
+        // eine manuell getippte, bereits vergebene Nummer würde dort mit
+        // 422 abgewiesen und darf daher auch in der Vorschau nicht als
+        // druckbar erscheinen. Eine unveränderte Server-Vorschau wird
+        // dagegen unverändert gerendert (keine Umnummerierung — die
+        // bleibt dem Erzeugen vorbehalten, RE-10) und ein identischer
+        // Retry nach bereits erfolgter Erzeugung bleibt druckbar.
+        if ($preview && ! $isOffer && ! (bool) ($validated['invoice_number_is_suggestion'] ?? false)) {
+            $this->assertPreviewInvoiceNumberAvailable($validated, $date, $total);
+        }
         $docTitle = $isOffer ? 'ANGEBOT' : 'RECHNUNG';
         $filename = $isOffer ? 'Angebot-'.date('Y-m-d') : $validated['invoice_number'];
 
@@ -97,11 +129,11 @@ class InvoiceController extends Controller
         // Nummer verbrannt. Angebote bleiben unverändert zustandslos.
         $actualInvoiceNumber = $validated['invoice_number'];
         $output = DB::transaction(function () use (
-            $isOffer, $validated, $date, $total, $viewName, $docTitle,
+            $isOffer, $preview, $validated, $date, $total, $viewName, $docTitle,
             $snapshot, $mappedItems, $bankDetails, $pfx, $brandConfig,
             &$actualInvoiceNumber,
         ): string {
-            if (! $isOffer) {
+            if (! $isOffer && ! $preview) {
                 $actualInvoiceNumber = $this->reserveManualInvoiceNumber($validated, $date, $total);
                 $snapshot->invoice_number = $actualInvoiceNumber;
             }
@@ -124,7 +156,7 @@ class InvoiceController extends Controller
                 $offerData = $this->invoiceService->prepareOfferData($validated);
                 $payloadData = $this->invoiceService->generateOfferPayload($offerData);
                 $rendered .= "\n{$payloadData['marker']}\n";
-            } else {
+            } elseif (! $preview) {
                 $rendered = $this->invoiceMarkerService->append(
                     $rendered,
                     $this->invoiceMarkerService->issue(
@@ -139,7 +171,11 @@ class InvoiceController extends Controller
             return $rendered;
         });
 
-        if (! $isOffer) {
+        if ($preview) {
+            // RE-16: die Vorschau ist auch am Dateinamen als solche
+            // erkennbar und trägt nie eine reservierte/erzeugte Nummer.
+            $filename = 'Vorschau-'.$validated['invoice_number'];
+        } elseif (! $isOffer) {
             // RE-10: der Dateiname trägt die tatsächlich gedruckte Nummer
             // (bei einer Umnummerierung die neue) — das Frontend liest sie
             // daraus und zeigt dem Nutzer die verwendete Nummer.
@@ -181,6 +217,42 @@ class InvoiceController extends Controller
         }
 
         return $invoiceNumber;
+    }
+
+    /**
+     * RE-16: Vorschau-Kollision wie beim Erzeugen prüfen, ohne zu schreiben.
+     *
+     * Eine manuell getippte Nummer, die bereits reserviert ist oder in
+     * Vorbereitung, Buchung oder Snapshot existiert, weist das Erzeugen
+     * mit 422 ab — die Vorschau darf sie daher nicht als druckbar zeigen.
+     * Ein identischer Retry (gleiche Reservierung per Payload-Hash) würde
+     * beim Erzeugen dieselbe Nummer erneut drucken und bleibt auch in der
+     * Vorschau zulässig. Schreibt nichts und hebt keinen Zähler an.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function assertPreviewInvoiceNumberAvailable(array $validated, string $date, int $total): void
+    {
+        $brand = BrandRegistry::currentId();
+        $invoiceNumber = $validated['invoice_number'];
+
+        $existing = ManualInvoiceNumberReservation::where('brand', $brand)
+            ->where('invoice_number', $invoiceNumber)
+            ->first();
+
+        if ($existing !== null) {
+            $payloadHash = $this->manualInvoicePayloadHash($validated, $date, $total, $invoiceNumber);
+
+            if (! hash_equals((string) $existing->payload_hash, $payloadHash)) {
+                throw $this->invoiceNumberTaken($invoiceNumber);
+            }
+
+            return;
+        }
+
+        if ($this->invoiceNumberUsedElsewhere($brand, $invoiceNumber)) {
+            throw $this->invoiceNumberTaken($invoiceNumber);
+        }
     }
 
     /**

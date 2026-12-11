@@ -93,6 +93,7 @@ const baseDraft: ReturnType<typeof useInvoiceDraft> = {
     handleMultiUpdate: vi.fn(),
     loadExtractedData: vi.fn(),
     handleDownload: vi.fn(e => e.preventDefault()),
+    handlePreview: vi.fn(),
     total: 0,
     subtotal: 0,
     hasInvalidItems: false,
@@ -214,6 +215,54 @@ describe('ManagementManualInvoiceView', () => {
         renderView();
         await user.click(screen.getByText('Paket-Kalkulator'));
         expect(screen.getByTestId('calculator-modal')).toBeInTheDocument();
+    });
+
+    // RE-16: die Vorschau steht neben „PDF Generieren", ist bei gültigem
+    // Formular aktiv und ruft nur die Vorschau — kein Absenden des Formulars.
+    it('shows the preview button next to generate and calls handlePreview on click (RE-16)', async () => {
+        const user = userEvent.setup();
+        const handlePreview = vi.fn();
+        vi.mocked(useInvoiceDraft).mockReturnValue({
+            ...baseDraft,
+            handlePreview,
+            formData: {
+                ...baseDraft.formData,
+                invoice_number: 'R-2026-004',
+                date: '2026-04-14',
+                due_date: 'Zahlbar sofort.',
+            },
+            items: [{type: 'item', description: 'Leistung A', notes: '', qty: 1, price: 1000}],
+        });
+
+        renderView();
+
+        const generateButton = screen.getByText('PDF Generieren').closest('button') as HTMLElement;
+        const previewButton = screen.getByText('Vorschau').closest('button') as HTMLElement;
+        expect(previewButton).toBeEnabled();
+        expect(generateButton.compareDocumentPosition(previewButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+        await user.click(previewButton);
+        expect(handlePreview).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables the preview button with the shared missing-fields hint when blocked (RE-16/RE-11)', async () => {
+        const user = userEvent.setup();
+        const handlePreview = vi.fn();
+        vi.mocked(useInvoiceDraft).mockReturnValue({
+            ...baseDraft,
+            handlePreview,
+            isFormValid: false,
+        });
+
+        renderView();
+
+        const hint = screen.getByTestId('manual-invoice-submit-hint');
+        const previewButton = screen.getByText('Vorschau').closest('button') as HTMLElement;
+        expect(previewButton).toBeDisabled();
+        expect(previewButton).toHaveAttribute('aria-describedby', hint.id);
+
+        await user.click(previewButton);
+        expect(handlePreview).not.toHaveBeenCalled();
     });
 
     it('submit button is disabled when form is invalid', () => {

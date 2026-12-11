@@ -8640,6 +8640,10 @@ msgstr "Fehler beim Erstellen"
 msgid "Fehler beim Erstellen der Einladung."
 msgstr "Fehler beim Erstellen der Einladung."
 
+#: src/logic/useInvoiceDraft.ts
+msgid "Fehler beim Erstellen der Vorschau (Bitte Eingaben prüfen)."
+msgstr "Fehler beim Erstellen der Vorschau (Bitte Eingaben prüfen)."
+
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Fehler beim Erstellen des Contact Sheets."
@@ -17961,6 +17965,7 @@ msgstr "Vorlage"
 
 #: src/ui/client/components/CartItemList.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "Vorschau"
 msgstr "Vorschau"
 

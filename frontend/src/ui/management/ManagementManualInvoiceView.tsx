@@ -52,6 +52,7 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
         handleMultiUpdate,
         loadExtractedData,
         handleDownload,
+        handlePreview,
         subtotal,
         total,
         hasInvalidItems,
@@ -212,12 +213,18 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
                     </div>
                 )}
 
-                <div className="form-actions pt-4 pb-20">
+                <div className="form-actions pt-4 pb-20 flex flex-wrap gap-3">
                     <button type="submit" disabled={isGenerating || isExtracting || submitBlocked}
                             className="btn btn-primary btn-lg shadow-xl"
                             aria-busy={isGenerating || isExtracting}
                             aria-describedby={missingFields.length > 0 ? 'manual-invoice-submit-hint' : undefined}>
                         {isGenerating ? <span className="loading loading-spinner"></span> : <Trans>PDF Generieren</Trans>}
+                    </button>
+                    <button type="button" onClick={() => void handlePreview()}
+                            disabled={isGenerating || isExtracting || submitBlocked}
+                            className="btn btn-outline btn-lg shadow-xl"
+                            aria-describedby={missingFields.length > 0 ? 'manual-invoice-submit-hint' : undefined}>
+                        <Trans>Vorschau</Trans>
                     </button>
                 </div>
                 {missingFields.length > 0 && (

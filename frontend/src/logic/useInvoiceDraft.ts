@@ -71,6 +71,35 @@ function getInvoiceTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {
     }
 }
 
+const PREVIEW_URL_REVOKE_DELAY_MS = 60_000;
+
+/**
+ * RE-16: die Vorschau in einem neuen Tab öffnen. Das Fenster wurde vor dem
+ * Request geöffnet, damit der Popup-Blocker den Nutzer-Klick sieht; war er
+ * blockiert (`null`), übernimmt ein `_blank`-Anker. Die Object-URL wird erst
+ * verzögert freigegeben, damit der bereits geöffnete Tab das PDF laden kann,
+ * statt ihn mit sofortigem Revoke auf eine tote URL zu zeigen.
+ */
+function openPdfPreview(blob: Blob, previewWindow: Window | null): void {
+    const url = URL.createObjectURL(blob);
+    if (previewWindow !== null) {
+        previewWindow.location.href = url;
+    } else {
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+    }
+    window.setTimeout(() => {
+        if (typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(url);
+        }
+    }, PREVIEW_URL_REVOKE_DELAY_MS);
+}
+
 function getOfferValidUntil(): string {
     const d = new Date();
     d.setDate(d.getDate() + 14);
@@ -393,23 +422,33 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         setDiscounts(prev => data.discounts.length > 0 ? data.discounts : prev);
     };
 
-    const handleDownload = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsGenerating(true);
+    // RE-10/RE-16: Erzeugen und Vorschau senden denselben Payload — die
+    // Vorschau zeigt exakt das Dokument, das der Server erzeugen würde.
+    const buildManualDocumentRequest = () => {
         const requestedNumber = effectiveFormData.invoice_number;
         // RE-10: nur die unveränderte Server-Vorschau darf der Server bei
         // einer Kollision auf die nächste freie Nummer umnummerieren;
         // eine manuell getippte Nummer bleibt eine feste Identität (422).
         const isSuggestion = suggestedNumber !== undefined && suggestedNumber === requestedNumber;
+        return {
+            requestedNumber,
+            body: JSON.stringify({
+                ...effectiveFormData,
+                ...(isSuggestion ? {invoice_number_is_suggestion: true} : {}),
+                items: serializeManualInvoiceLines(items, discounts),
+            }),
+        };
+    };
+
+    const handleDownload = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsGenerating(true);
         try {
+            const {requestedNumber, body} = buildManualDocumentRequest();
             const {blob, filename} = await apiDownload('/api/management/invoices/manual', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-                body: JSON.stringify({
-                    ...effectiveFormData,
-                    ...(isSuggestion ? {invoice_number_is_suggestion: true} : {}),
-                    items: serializeManualInvoiceLines(items, discounts),
-                }),
+                body,
             });
             // Der Server trägt die tatsächlich gedruckte Nummer im
             // Dateinamen (`Content-Disposition`); daraus liest der Hook
@@ -444,6 +483,30 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
             }
         } catch (error: unknown) {
             let niceMsg = getInvoiceErrorMessage(error, t`Fehler beim Generieren (Bitte Eingaben prüfen).`);
+            if (niceMsg.includes('items.') && niceMsg.includes('description')) niceMsg = t`Bitte alle Titel/Namen bei den Leistungen ausfüllen.`;
+            showToast('error', niceMsg);
+        }
+        setIsGenerating(false);
+    };
+
+    // RE-16: die nebenwirkungsfreie Vorschau — gleicher Payload wie beim
+    // Erzeugen, aber kein Dirty-Reset, kein gelöschter Entwurf und keine
+    // reservierte Nummer. Einzige Zustandsänderung ist das Generating-Flag.
+    const handlePreview = async () => {
+        if (isGenerating) return;
+        const previewWindow = window.open('', '_blank');
+        setIsGenerating(true);
+        try {
+            const {body} = buildManualDocumentRequest();
+            const {blob} = await apiDownload('/api/management/invoices/manual/preview', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+                body,
+            });
+            openPdfPreview(blob, previewWindow);
+        } catch (error: unknown) {
+            previewWindow?.close();
+            let niceMsg = getInvoiceErrorMessage(error, t`Fehler beim Erstellen der Vorschau (Bitte Eingaben prüfen).`);
             if (niceMsg.includes('items.') && niceMsg.includes('description')) niceMsg = t`Bitte alle Titel/Namen bei den Leistungen ausfüllen.`;
             showToast('error', niceMsg);
         }
@@ -508,6 +571,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         handleMultiUpdate,
         loadExtractedData,
         handleDownload,
+        handlePreview,
 
         // Derived
         subtotal,

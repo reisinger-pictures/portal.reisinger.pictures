@@ -637,6 +637,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/orders/quote-link', [QuoteController::class, 'generateQuoteLink'])->name('api.management.orders.quote-link');
     Route::post('/management/orders/{id}/send-quote', [QuoteController::class, 'sendQuote'])->name('api.management.orders.send-quote');
     Route::post('/management/invoices/manual', [InvoiceController::class, 'generateManualInvoice'])->name('api.management.invoices.manual');
+    Route::post('/management/invoices/manual/preview', [InvoiceController::class, 'previewManualInvoice'])->name('api.management.invoices.manual.preview');
     Route::post('/management/invoices/extract-offer', [QuoteController::class, 'extractOffer'])->name('api.management.invoices.extract-offer');
     Route::middleware(['super_admin'])->group(function () {
         Route::get('/management/products', [ProductController::class, 'index'])->name('api.management.products.index');
