@@ -2748,6 +2748,7 @@ msgstr "Beitritt: {autoJoinLabel}"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
+#: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Beleg"
 msgstr "Beleg"
@@ -8085,6 +8086,7 @@ msgid "Entwurf speichern"
 msgstr "Entwurf speichern"
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
+#: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "Entwurf verwerfen"
 msgstr "Entwurf verwerfen"
 
@@ -8095,6 +8097,10 @@ msgstr "Entwurf verwerfen?"
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 msgid "Entwurf verworfen"
 msgstr "Entwurf verworfen"
+
+#: src/ui/management/ManagementManualInvoiceView.tsx
+msgid "Entwurf wiederherstellen"
+msgstr "Entwurf wiederherstellen"
 
 #: src/ui/management/ManagementMailDraftDetailView.tsx
 #~ msgid "Entwurf wird geladen …"
@@ -9800,6 +9806,10 @@ msgstr "Gespeichert!"
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Gespeicherte Reisen"
 msgstr "Gespeicherte Reisen"
+
+#: src/ui/management/ManagementManualInvoiceView.tsx
+msgid "Gespeicherten Entwurf gefunden"
+msgstr "Gespeicherten Entwurf gefunden"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Geteiltes Flatrate-Budget (€)"
@@ -12525,6 +12535,10 @@ msgstr "Mobiles Blitz-Setup"
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 msgid "Mobiles Blitz-Setup (+50€)"
 msgstr "Mobiles Blitz-Setup (+50€)"
+
+#: src/ui/management/ManagementManualInvoiceView.tsx
+msgid "Möchten Sie den gespeicherten Entwurf wiederherstellen oder verwerfen?"
+msgstr "Möchten Sie den gespeicherten Entwurf wiederherstellen oder verwerfen?"
 
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Möchtest du das Projekt \"{name}\" wirklich löschen?"
@@ -16695,8 +16709,8 @@ msgstr "Tabelle horizontal scrollen, um alle Aktionen zu sehen."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
-msgid "Tabelle horizontal scrollen, um alle Spalten zu sehen."
-msgstr "Tabelle horizontal scrollen, um alle Spalten zu sehen."
+#~ msgid "Tabelle horizontal scrollen, um alle Spalten zu sehen."
+#~ msgstr "Tabelle horizontal scrollen, um alle Spalten zu sehen."
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Tabelle löschen"
