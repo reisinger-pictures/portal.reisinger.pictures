@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Mcp;
 
+use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
 use App\Models\Gallery;
 use App\Models\GalleryInvite;
@@ -12,6 +13,7 @@ use App\Models\MolliePaymentAttempt;
 use App\Models\Order;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WorkflowItem;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -247,6 +249,46 @@ final class McpWave3InvitesRolesOrdersTest extends TestCase
 
         $this->rpcTool($secret, 'order.status', ['id' => $foreign->id], 3)
             ->assertJsonPath('result.isError', true);
+
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+    }
+
+    public function test_order_workflow_project_tools_link_and_unlink_within_the_brand(): void
+    {
+        $admin = $this->userWithRole(UserRole::ADMIN);
+        [, $secret] = $this->issue($admin, ['order.management.update']);
+
+        $order = Order::factory()->create(['brand' => 'rp']);
+        $project = WorkflowItem::factory()->create([
+            'brand' => 'rp',
+            'owner_id' => $admin->id,
+            'project_status' => ProjectStatus::ANFRAGE->value,
+            'photo_status' => null,
+        ]);
+        $foreignProject = WorkflowItem::factory()->create([
+            'brand' => 'fremd',
+            'owner_id' => $admin->id,
+            'project_status' => ProjectStatus::ANFRAGE->value,
+            'photo_status' => null,
+        ]);
+
+        $link = $this->rpcTool($secret, 'order.link_workflow_project', [
+            'id' => $order->id, 'workflow_project_id' => $project->id,
+        ]);
+        $this->assertOkResult($link, 'order.link_workflow_project');
+        $link->assertJsonPath('result.structuredContent.result.order.workflow_project_id', $project->getKey())
+            ->assertJsonPath('result.structuredContent.result.order.workflow_project.name', $project->name);
+        $this->assertSame($project->getKey(), $order->fresh()->workflow_project_id);
+
+        $this->rpcTool($secret, 'order.link_workflow_project', [
+            'id' => $order->id, 'workflow_project_id' => $foreignProject->id,
+        ], 2)->assertJsonPath('result.isError', true);
+        $this->assertSame($project->getKey(), $order->fresh()->workflow_project_id);
+
+        $unlink = $this->rpcTool($secret, 'order.unlink_workflow_project', ['id' => $order->id], 3);
+        $this->assertOkResult($unlink, 'order.unlink_workflow_project');
+        $this->assertNull($order->fresh()->workflow_project_id);
 
         Mail::assertNothingSent();
         Mail::assertNothingQueued();

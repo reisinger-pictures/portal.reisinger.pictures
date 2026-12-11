@@ -6,6 +6,7 @@ namespace Tests\Feature\Mcp;
 
 use App\Enums\UserRole;
 use App\Models\InvoiceSnapshot;
+use App\Models\ManualInvoiceNumberReservation;
 use App\Models\McpToolCall;
 use App\Models\Order;
 use App\Models\Role;
@@ -127,6 +128,44 @@ final class McpManualDocumentToolsTest extends TestCase
         $this->assertStringContainsString('%OFFER_JWT:', $pdf);
         $this->assertStringNotContainsString('%EAINVOICE:', $pdf);
         $this->assertSame(0, InvoiceSnapshot::query()->count());
+    }
+
+    public function test_preview_tools_render_the_pdf_without_reserving_a_number(): void
+    {
+        [, $secret] = $this->issue($this->userWithRole(UserRole::SUPER_ADMIN), ['invoice.manual_preview']);
+
+        $response = $this->rpcTool($secret, 'manual_invoice_preview', $this->arguments('R-MCP-2026-010'))
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonPath('result.structuredContent.document_type', 'invoice')
+            ->assertJsonPath('result.structuredContent.filename', 'Vorschau-R-MCP-2026-010.pdf')
+            ->assertJsonPath('result.content.1.type', 'resource');
+
+        $pdf = base64_decode((string) $response->json('result.content.1.resource.blob'), true);
+        $this->assertIsString($pdf);
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        // Eine Vorschau trägt nie den fiskalischen Marker.
+        $this->assertStringNotContainsString('%EAINVOICE:', $pdf);
+        $this->assertSame(0, ManualInvoiceNumberReservation::query()->count());
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+        $this->assertSame(0, InvoiceSnapshot::query()->count());
+    }
+
+    public function test_offer_preview_keeps_the_offer_payload(): void
+    {
+        [, $secret] = $this->issue($this->userWithRole(UserRole::SUPER_ADMIN), ['invoice.manual_preview']);
+
+        $response = $this->rpcTool($secret, 'manual_offer_preview', $this->arguments('A-MCP-2026-010'))
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonPath('result.structuredContent.document_type', 'offer');
+
+        $pdf = base64_decode((string) $response->json('result.content.1.resource.blob'), true);
+        $this->assertIsString($pdf);
+        $this->assertStringContainsString('%OFFER_JWT:', $pdf);
+        $this->assertSame(0, ManualInvoiceNumberReservation::query()->count());
     }
 
     public function test_both_tools_force_the_document_type_server_side(): void

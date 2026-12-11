@@ -508,6 +508,24 @@ final class McpToolRegistry
                 'required' => ['id', 'status'],
                 'handler' => ['verb' => 'PUT', 'uri' => '/api/management/orders/{id}/status', 'route' => ['id'], 'query' => [], 'body' => ['status']],
             ],
+            [
+                'name' => 'order.link_workflow_project',
+                'capability' => 'admin',
+                'description' => 'Verknüpft eine Bestellung der eigenen Marke mit einem Board-Projekt derselben Marke. Es wird nichts versendet; fremde Marken, unbekannte und weich gelöschte Projekte weist der Server mit einer deutschen 422 ab.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'workflow_project_id' => 'string'],
+                'required' => ['id', 'workflow_project_id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/orders/{id}/workflow-project', 'route' => ['id'], 'query' => [], 'body' => ['workflow_project_id']],
+            ],
+            [
+                'name' => 'order.unlink_workflow_project',
+                'capability' => 'admin',
+                'description' => 'Löst die Verknüpfung einer Bestellung der eigenen Marke zu ihrem Board-Projekt. Es wird nichts versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/orders/{id}/workflow-project', 'route' => ['id'], 'query' => [], 'body' => [], 'fixed' => ['workflow_project_id' => null]],
+            ],
         ],
         // The quote token is a link credential: it is forwarded as a query
         // argument to the existing public decode route but is deliberately not
@@ -2785,6 +2803,35 @@ final class McpToolRegistry
                 'handler' => [
                     'mode' => 'binary', 'document_type' => 'offer', 'fixed' => ['type' => 'offer'],
                     'verb' => 'POST', 'uri' => '/api/management/invoices/manual', 'route' => [], 'query' => [],
+                    'body' => self::MANUAL_DOCUMENT_BODY,
+                ],
+            ],
+        ],
+        'invoice.manual_preview' => [
+            [
+                'name' => 'manual_invoice_preview',
+                'capability' => 'super_admin',
+                'description' => 'Rendert die Rechnung als PDF-Vorschau, ohne eine Rechnungsnummer zu reservieren, etwas zu speichern oder zu versenden.',
+                'annotations' => self::READ,
+                'schema' => self::MANUAL_DOCUMENT_SCHEMA,
+                'required' => ['invoice_number', 'date', 'due_date', 'items'],
+                // `type` is fixed server-side (same split as the create tools).
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'invoice', 'fixed' => ['type' => 'invoice'],
+                    'verb' => 'POST', 'uri' => '/api/management/invoices/manual/preview', 'route' => [], 'query' => [],
+                    'body' => self::MANUAL_DOCUMENT_BODY,
+                ],
+            ],
+            [
+                'name' => 'manual_offer_preview',
+                'capability' => 'super_admin',
+                'description' => 'Rendert das Angebot als PDF-Vorschau, ohne etwas zu speichern oder zu versenden.',
+                'annotations' => self::READ,
+                'schema' => self::MANUAL_DOCUMENT_SCHEMA,
+                'required' => ['invoice_number', 'date', 'due_date', 'items'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'offer', 'fixed' => ['type' => 'offer'],
+                    'verb' => 'POST', 'uri' => '/api/management/invoices/manual/preview', 'route' => [], 'query' => [],
                     'body' => self::MANUAL_DOCUMENT_BODY,
                 ],
             ],

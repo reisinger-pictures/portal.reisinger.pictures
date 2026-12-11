@@ -272,7 +272,7 @@ Belegs `ea.document.group` mit `id` aufrufen und `group_id` weglassen.
 | `user.update` | `user.update` | super_admin | Schreib, Rollen und Zuordnungen |
 | `order.read` | `order.list`, `order.get`, `order.status` | alle | Lese, eigene Bestellungen; `order.status` mit Mollie-Nachschlagung und möglicher `applyVerifiedPayment()`-Nebenwirkung |
 | `order.management.read` | `order.list_managed` | admin+ | Lese, Bestellungen der eigenen Marke |
-| `order.management.update` | `order.update_status` | admin+ | Schreib; `cancelled`/`paid` behalten die Mollie-Prüfungen, ohne Versand |
+| `order.management.update` | `order.update_status`, `order.link_workflow_project`, `order.unlink_workflow_project` | admin+ | Schreib; Statuswechsel behalten die Mollie-Prüfungen, Projektverknüpfung ohne Versand |
 | `workflow.project.read` | `workflow.project.list` | admin+ | Lese |
 | `workflow.photo_job.read` | `workflow.photo_job.list` | photographer/super_admin | Lese |
 | `workflow.project.create` | `workflow.project.create` | admin+ | Schreib, lokal |
@@ -315,6 +315,7 @@ Belegs `ea.document.group` mit `id` aufrufen und `group_id` weglassen.
 | `trash.read` | `trash.list` | admin+ | Lese |
 | `trash.restore` | `trash.restore` | admin+ | Schreib, Wiederherstellung |
 | `invoice.manual_create` | `manual_invoice_create`, `manual_offer_create` | super_admin | PDF-Render, nicht persistiert |
+| `invoice.manual_preview` | `manual_invoice_preview`, `manual_offer_preview` | super_admin | PDF-Vorschau ohne Nummernreservierung, nicht persistiert |
 | `settings.read` | `settings.brand_config`, `settings.license_pricing`, `settings.calculator_terms` | alle | Lese, öffentliche Endpunkte ohne Bank-/Firmendaten |
 | `settings.license_terms.read` | `settings.license_terms` | super_admin | Lese, vollständige Preisparameter in ganzen Cent |
 | `settings.management.read` | `settings.watermark_get`, `settings.watermark_svg`, `settings.brand_settings`, `settings.system_info` | admin+ | Lese, keine Konfigurationsänderung |
