@@ -86,9 +86,12 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
 
     test('erfasst offene Monate und meldet Anzahl sowie übersprungene Monate', {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
         const headers = await login(page);
+        const now = new Date();
+        const decemberEligible = now.getFullYear() > batchYear
+            || (now.getFullYear() === batchYear && now.getMonth() === 11);
 
         // Vor dem Mounten des Cockpits: der Jahres-Selector liest `active_years`
-        // einmal beim Laden, die Fixture muss also schon stehen.
+        // einmal beim Laden, die Fixtures müssen also schon stehen.
         const fixture = await page.request.post('/api/management/ea/entries', {
             headers,
             data: {
@@ -108,9 +111,49 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
         expect(fixture.status(), `Batch-Fixture-Buchung nicht angelegt: ${await fixture.text()}`).toBe(201);
         fixtureEntryId = (await fixture.json() as {entry: {id: number}}).entry.id;
 
+        // Die Dezember-AfA muss vor der Sammelsignatur vorbereitet werden.
+        // Beide Nachweise laufen in demselben Test, weil ein erfolgreicher
+        // Batch den Dezember unwiderruflich signiert und die Vorbereitung danach
+        // korrekt an der Monatssperre scheitern würde.
+        let afaReceipt: string | null = null;
+        if (decemberEligible) {
+            const assetName = `E2E-AFA-DEZ-${Date.now()}`;
+            const assetResponse = await page.request.post('/api/management/ea/assets', {
+                headers,
+                data: {
+                    name: assetName,
+                    invoice_no: `R-${assetName}`,
+                    supplier: 'Lieferant',
+                    purchase_date: '2026-01-15',
+                    cost_cents: 240000,
+                    useful_life_years: 3,
+                    business_share: 100,
+                    method: 'linear',
+                },
+            });
+            expect(assetResponse.status(), `AfA-Gut nicht angelegt: ${await assetResponse.text()}`).toBe(201);
+            const asset = (await assetResponse.json() as {asset: {id: number}}).asset;
+            afaReceipt = `AV-${asset.id}-${batchYear}`;
+        }
+        const afaEntries = async () => {
+            if (afaReceipt === null) return [];
+            const receipt = afaReceipt;
+            const list = await page.request.get(`/api/management/ea/entries?year=${batchYear}`, {headers});
+            expect(list.ok(), `Buchungsliste nicht lesbar: ${await list.text()}`).toBe(true);
+            return ((await list.json()) as {
+                entries: Array<{
+                    receipt_no: string | null;
+                    month: number;
+                    day: number;
+                    direction: string;
+                    amount_cents: number;
+                }>;
+            }).entries.filter((entry) => entry.receipt_no === receipt);
+        };
+        expect(await afaEntries()).toHaveLength(0);
+
         const main = await openSignatureTab(page);
 
-        // Der Batch hält sich aus 2026 heraus (siehe Dateikommentar).
         // Der Jahres-Wechsel sitzt im Seitenkopf. `getByLabel('Jahr',
         // { exact: true })` matcht hier nicht, weil der Label-TextContent die
         // Optionstexte enthält (gemessen: Substring 1, exact 0); die Rolle samt
@@ -137,6 +180,10 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
         await expect(dialog.getByTestId('ea-signature-batch-preview')).toContainText('Betroffene Monate');
         await expect(dialog.getByTestId('ea-signature-batch-month-1')).toContainText('unvollständig');
         await expect(dialog.getByTestId('ea-signature-batch-month-2')).toContainText('offen – wird als signiert erfasst');
+        if (decemberEligible) {
+            await expect(dialog.getByTestId('ea-signature-batch-month-12'))
+                .toContainText('Abschlussvorbereitung ausstehend');
+        }
         await expect(dialog.getByTestId('ea-signature-batch-preview-count')).toContainText('Monate werden als signiert erfasst.');
         // MS-01: der Dialog selbst sagt, dass der Batch nur erfasst — kein PDF-Upload, kein Abschluss.
         await expect(dialog.getByTestId('ea-signature-batch-explanation')).toContainText('Es wird keine PDF hochgeladen und kein Monat abgeschlossen.');
@@ -195,98 +242,9 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
             expect(row, `Signatur für Monat ${created.month} fehlt in der GET-Liste`).toBeDefined();
             expect(row?.provider).toBe('test-signaturdienst');
         }
-    });
-
-    // #402/Item 4 (#392-F3): der Batch bereitet das Jahr vor dem Lauf vor —
-    // die Dezember-AfA wird erst durch diese Vorbereitung gebucht. Die
-    // Buchung wird vor/nach dem Batch per GET belegt; der Dezember ist nur
-    // signierbar, wenn er im Plan liegt (laufender Dezember oder später).
-    // In der seriellen Datei kann der erste Fall den Dezember schon erfasst
-    // haben — dann steht er in der Vorschau auf „bereits signiert“ statt
-    // „pending_afa“; der AfA-Nachweis vor/nach bleibt davon unberührt.
-    test('Batch bucht die offene Dezember-AfA über die Vorbereitung und signiert den Dezember',
-        {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
-            const headers = await login(page);
-            const suffix = Date.now();
-
-            const fixture = await page.request.post('/api/management/ea/entries', {
-                headers,
-                data: {
-                    year: batchYear,
-                    month: 1,
-                    day: 10,
-                    direction: 'expense',
-                    kind_type: 'Software',
-                    category: 'Software',
-                    business_share: 100,
-                    amount_cents: 1000,
-                    receipt_no: `E2E-AFA-${suffix}`,
-                    description: 'E2E Dezember-AfA-Fixture',
-                },
-            });
-            expect(fixture.status(), `AfA-Fixture-Buchung nicht angelegt: ${await fixture.text()}`).toBe(201);
-            fixtureEntryId = (await fixture.json() as {entry: {id: number}}).entry.id;
-
-            const assetName = `E2E-AFA-DEZ-${suffix}`;
-            const assetResponse = await page.request.post('/api/management/ea/assets', {
-                headers,
-                data: {
-                    name: assetName,
-                    invoice_no: `R-${assetName}`,
-                    supplier: 'Lieferant',
-                    purchase_date: '2026-01-15',
-                    cost_cents: 240000,
-                    useful_life_years: 3,
-                    business_share: 100,
-                    method: 'linear',
-                },
-            });
-            expect(assetResponse.status(), `AfA-Gut nicht angelegt: ${await assetResponse.text()}`).toBe(201);
-            const asset = (await assetResponse.json() as {asset: {id: number}}).asset;
-            const afaReceipt = `AV-${asset.id}-${batchYear}`;
-
-            const afaEntries = async () => {
-                const list = await page.request.get(`/api/management/ea/entries?year=${batchYear}`, {headers});
-                expect(list.ok(), `Buchungsliste nicht lesbar: ${await list.text()}`).toBe(true);
-                return ((await list.json()) as {
-                    entries: Array<{
-                        receipt_no: string | null;
-                        month: number;
-                        day: number;
-                        direction: string;
-                        amount_cents: number;
-                    }>;
-                }).entries.filter((entry) => entry.receipt_no === afaReceipt);
-            };
-            expect(await afaEntries()).toHaveLength(0);
-
-            const now = new Date();
-            const decemberEligible = now.getFullYear() > batchYear
-                || (now.getFullYear() === batchYear && now.getMonth() === 11);
-
-            const main = await openSignatureTab(page);
-            const yearSelect = page.getByRole('combobox', {name: 'Jahr', exact: true});
-            await yearSelect.selectOption(String(batchYear));
-            await expect(yearSelect).toHaveValue(String(batchYear));
-
-            await main.getByTestId('ea-signature-batch-open').click();
-            const dialog = main.getByTestId('ea-signature-batch-dialog');
-            await expect(dialog).toBeVisible();
-            if (decemberEligible) {
-                await expect(dialog.getByTestId('ea-signature-batch-month-12'))
-                    .toContainText(/Abschlussvorbereitung ausstehend|bereits signiert/);
-            }
-
-            const requested = page.waitForResponse((response) =>
-                response.request().method() === 'POST'
-                && response.url().includes('/api/management/ea/signatures/sign-all'));
-            await dialog.getByLabel('Anbieter').selectOption({label: 'Test-Signaturdienst'});
-            await dialog.getByLabel('Notiz').fill('E2E Dezember-AfA');
-            await dialog.getByTestId('ea-signature-batch-confirm').click();
-            expect((await requested).ok()).toBeTruthy();
-            await expect(dialog).toHaveCount(0);
-
-            // Die Vorbereitung hat die 31.12.-AfA gebucht (240000 / 3 Jahre).
+        // Die Vorbereitung hat die 31.12.-AfA gebucht (240000 / 3 Jahre),
+        // bevor der Batch den Dezember signiert.
+        if (decemberEligible) {
             const booked = await afaEntries();
             expect(booked).toHaveLength(1);
             expect(booked[0]?.month).toBe(12);
@@ -294,23 +252,22 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
             expect(booked[0]?.direction).toBe('expense');
             expect(booked[0]?.amount_cents).toBe(80000);
 
-            if (decemberEligible) {
-                const signatures = await page.request.get(`/api/management/ea/signatures?year=${batchYear}`, {headers});
-                expect(signatures.ok(), `Signaturliste nicht lesbar: ${await signatures.text()}`).toBe(true);
-                const signatureBody = await signatures.json() as {
-                    signatures: Array<{month: number; provider: string}>;
-                };
-                expect(signatureBody.signatures.some(
-                    (signature) => signature.month === 12 && signature.provider === 'test-signaturdienst',
-                )).toBe(true);
+            const signatures = await page.request.get(`/api/management/ea/signatures?year=${batchYear}`, {headers});
+            expect(signatures.ok(), `Signaturliste nicht lesbar: ${await signatures.text()}`).toBe(true);
+            const signatureBody = await signatures.json() as {
+                signatures: Array<{month: number; provider: string}>;
+            };
+            expect(signatureBody.signatures.some(
+                (signature) => signature.month === 12 && signature.provider === 'test-signaturdienst',
+            )).toBe(true);
 
-                const monthState = await page.request.get(
-                    `/api/management/ea/month?year=${batchYear}&month=12`, {headers});
-                expect(monthState.ok()).toBe(true);
-                const state = await monthState.json() as {signature: {status: string}};
-                expect(state.signature.status).toBe('signed');
-            }
-        });
+            const monthState = await page.request.get(
+                `/api/management/ea/month?year=${batchYear}&month=12`, {headers});
+            expect(monthState.ok()).toBe(true);
+            const state = await monthState.json() as {signature: {status: string}};
+            expect(state.signature.status).toBe('signed');
+        }
+    });
 
     test('Abbrechen schließt den Sammel-Dialog ohne Signatur', {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
         await login(page);

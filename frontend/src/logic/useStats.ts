@@ -46,8 +46,7 @@ export function useStats(page = 1, tier: string | null = null) {
     if (tier) queryParams.set('tier', tier);
     const qsStats = queryParams.toString() ? '?' + queryParams.toString() : '';
     
-    queryParams.set('page', page.toString());
-    const qsLogs = '?' + queryParams.toString();
+    const qsLogs = '?page=' + page.toString();
 
     const {data: stats, isLoading: statsLoading} = useSWR<StatsData>('/api/management/stats' + qsStats, fetcher);
     const {data: logs, isLoading: logsLoading} = useSWR<PaginatedLogs>('/api/management/logs' + qsLogs, fetcher);

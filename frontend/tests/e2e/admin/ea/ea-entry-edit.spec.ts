@@ -372,9 +372,10 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', {lock: 'ea-month-20
      * #393-HIGH1/#402: eine gebuchte Vorbereitung trägt vor der
      * Abschlussvorbereitung keine Nummer (`receipt_no: null`) — der
      * Bearbeiten-Dialog öffnet sie nummerlos, das Feld ist kein
-     * Pflichtfeld, und eine reine Beschreibungsänderung lässt sie null.
+     * Pflichtfeld, und eine explizite Übernahme der Systemkategorie vergibt
+     * keine neue Belegnummer.
      */
-    test('bearbeitet eine nummerlose mark-paid-Buchung nur über die Beschreibung',
+    test('bearbeitet eine nummerlose mark-paid-Buchung ohne Belegnummer zu vergeben',
         {tag: ['@feature:ea-entry-edit', '@regression'], lock: ['ea-month-2026-05', 'ea-number-series-2026']},
         async ({page}) => {
             const headers = await login(page);
@@ -437,6 +438,10 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', {lock: 'ea-month-20
             await expect(receiptField).toHaveValue('');
             expect(await receiptField.evaluate((element: HTMLInputElement) => element.required)).toBe(false);
 
+            const categoryMismatch = editDialog.getByTestId('ea-entry-category-mismatch');
+            await expect(categoryMismatch).toContainText('Rechnung');
+            await categoryMismatch.getByRole('button', {name: 'Kategorie aus der Art übernehmen'}).click();
+            await expect(categoryMismatch).toHaveCount(0);
             await editDialog.getByLabel('Beschreibung').fill(description);
             await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
             await expect(editDialog).toHaveCount(0);
@@ -444,11 +449,12 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', {lock: 'ea-month-20
             const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
             expect(entriesResponse.ok()).toBe(true);
             const entries = (await entriesResponse.json() as {
-                entries: Array<{id: number; receipt_no: string | null; description: string | null}>;
+                entries: Array<{id: number; receipt_no: string | null; description: string | null; category: string | null}>;
             }).entries;
             const updated = entries.find((entry) => entry.id === targetId);
             expect(updated?.receipt_no).toBeNull();
             expect(updated?.description).toBe(description);
+            expect(updated?.category).toBe('Dienstleistung');
         });
 
     /**

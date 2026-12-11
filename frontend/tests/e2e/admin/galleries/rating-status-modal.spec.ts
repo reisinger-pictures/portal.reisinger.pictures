@@ -2,6 +2,9 @@ import {expect, test} from '@playwright/test';
 import {AuthHelper} from '../../helpers/AuthHelper';
 import {E2ESessionHelper} from '../../helpers/E2ESessionHelper';
 import {GalleryHelper} from '../../helpers/GalleryHelper';
+import {FormHelper} from '../../helpers/FormHelper';
+import {ModalHelper} from '../../helpers/ModalHelper';
+import {SidebarHelper} from '../../helpers/SidebarHelper';
 import {UploadHelper} from '../../helpers/UploadHelper';
 
 test.describe('Rating status modal', () => {
@@ -27,11 +30,12 @@ test.describe('Rating status modal', () => {
         // gallery must be created as a selection gallery through the real modal.
         await galleryHelper.createAndOpenSelectionGallery(galleryName);
 
-        const ratingsButton = page.getByRole('button', { name: 'Bewertungen...' });
+        const main = page.getByRole('main');
+        const ratingsButton = main.getByRole('button', { name: 'Bewertungen...' });
         await expect(ratingsButton).toBeVisible({ timeout: 15000 });
         await ratingsButton.click();
 
-        const dialog = page.getByRole('dialog', { name: 'Bewertungen & Status' });
+        const dialog = main.getByRole('dialog', { name: 'Bewertungen & Status' });
         await expect(dialog).toBeVisible({ timeout: 5000 });
         // Both sections are fed by the real rating endpoints for an empty
         // gallery, so their headings are the proof that the modal rendered its
@@ -44,9 +48,9 @@ test.describe('Rating status modal', () => {
         await expect(dialog.getByText('Noch keine Bewertungen vorhanden.')).toBeVisible();
     });
 
-    // FS-21: with a real photo and an assigned client, the modal shows the
-    // person's progress against the gallery's photo count.
-    test('shows an assigned client with zero progress before any rating', { tag: ['@feature:admin:galleries'] }, async ({ page }) => {
+    // Selection galleries are private and cannot be assigned directly. An
+    // invited guest becomes visible in rating status after their first rating.
+    test('shows an invited guest and their rating progress', { tag: ['@feature:admin:galleries'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         await auth.login(testUser.email, testUser.password);
 
@@ -57,16 +61,51 @@ test.describe('Rating status modal', () => {
 
         await new UploadHelper(page).uploadSampleImage();
 
-        const client = await helper.createIsolatedUser('client', { assignGalleryId: galleryId });
+        const guestName = `Rating Guest ${Math.random().toString(36).substring(2, 8)}`;
+        const modal = new ModalHelper(page);
+        const form = new FormHelper(page, modal);
+        const main = page.getByRole('main');
+        await main.getByRole('button', { name: 'Einladungslink...' }).click();
+        await form.fillInviteModal({type: 'personal', name: guestName});
+        await modal.clickButton('Generieren');
+        await expect(main.getByText('Erfolgreich generiert!')).toBeVisible();
+        const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
+        await main.getByRole('dialog').getByTestId('modal-actions')
+            .getByRole('button', {name: 'Schließen', exact: true}).click();
 
-        const ratingsButton = page.getByRole('button', { name: 'Bewertungen...' });
+        await auth.logout();
+        await page.goto(inviteLink);
+        await expect(main.getByRole('heading', {name: 'Willkommen zur Fotoauswahl'})).toBeVisible();
+        await main.getByRole('checkbox', {name: /datenschutzerklärung/i}).check();
+        await main.getByRole('button', {name: `Weiter als ${guestName}`}).click();
+        await expect(main.getByRole('heading', {name: galleryName})).toBeVisible();
+
+        const photoLink = main.locator('a[data-photo-id]').first();
+        await expect(photoLink).toBeVisible({timeout: 15000});
+        await photoLink.click();
+        const lightbox = page.locator('.pswp');
+        await expect(lightbox.getByRole('button', {name: /close/i})).toBeVisible();
+        const ratingResponse = page.waitForResponse(response =>
+            /\/api\/photos\/[^/]+\/rate(?:\?|$)/.test(response.url())
+            && response.request().method() === 'POST',
+        );
+        await page.keyboard.press('5');
+        expect((await ratingResponse).ok()).toBe(true);
+        await lightbox.getByRole('button', {name: /close/i}).click();
+
+        await auth.logout();
+        await auth.login(testUser.email, testUser.password);
+        await new SidebarHelper(page).navigateTo('Galerien');
+        await galleryHelper.openGallery(galleryName);
+
+        const ratingsButton = main.getByRole('button', { name: 'Bewertungen...' });
         await expect(ratingsButton).toBeVisible({ timeout: 15000 });
         await ratingsButton.click();
 
-        const dialog = page.getByRole('dialog', { name: 'Bewertungen & Status' });
+        const dialog = main.getByRole('dialog', { name: 'Bewertungen & Status' });
         await expect(dialog).toBeVisible({ timeout: 15000 });
-        await expect(dialog.getByText(client.email)).toBeVisible({ timeout: 15000 });
-        await expect(dialog.getByText(/0 von 1 Bildern bewertet/)).toBeVisible();
-        await expect(dialog.getByText('Noch keine Bewertungen vorhanden.')).toBeVisible();
+        await expect(dialog.getByText(guestName)).toBeVisible({ timeout: 15000 });
+        await expect(dialog.getByText(/1 von 1 Bildern bewertet/)).toBeVisible();
+        await expect(dialog.getByText('sample.jpg')).toBeVisible();
     });
 });

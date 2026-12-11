@@ -1,4 +1,5 @@
 import { Page, expect } from '@playwright/test';
+import {visibleCenter} from './dragGeometry';
 
 export class KanbanHelper {
     constructor(private page: Page) {}
@@ -111,18 +112,10 @@ export class KanbanHelper {
             throw new Error(`dragCard: missing bounding box (card=${cardText}, target=${targetLabel})`);
         }
 
-        const source = {
-            x: cardBox.x + cardBox.width / 2,
-            y: cardBox.y + cardBox.height / 2,
-        };
-        const destination = {
-            x: targetBox.x + targetBox.width / 2,
-            y: targetBox.y + Math.min(30, targetBox.height / 2),
-        };
         const viewport = this.page.viewportSize();
-        const pointIsVisible = (point: { x: number; y: number }) =>
-            !!viewport && point.x >= 0 && point.x <= viewport.width && point.y >= 0 && point.y <= viewport.height;
-        if (!pointIsVisible(source) || !pointIsVisible(destination)) {
+        const source = viewport ? visibleCenter(cardBox, viewport) : null;
+        const destination = viewport ? visibleCenter(targetBox, viewport) : null;
+        if (!source || !destination) {
             throw new Error(
                 `dragCard: source and target must be in the desktop viewport (card=${cardText}, target=${targetLabel}; `
                 + `source=${JSON.stringify(source)}, destination=${JSON.stringify(destination)}, viewport=${JSON.stringify(viewport)}, `

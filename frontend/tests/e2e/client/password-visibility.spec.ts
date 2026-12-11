@@ -42,15 +42,15 @@ test.describe('Password visibility toggle', () => {
         const secret = main.getByTestId('mcp-secret-url');
         await expect(secret).toBeVisible();
         await expect(secret).toHaveAttribute('type', 'password');
-        const toggle = main.getByRole('button', { name: 'Passwort anzeigen' });
+        const toggle = main.getByRole('button', { name: 'URL anzeigen' });
         await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
         await toggle.click();
         await expect(secret).toHaveAttribute('type', 'text');
         await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-        await expect(toggle).toHaveAttribute('title', 'Passwort verbergen');
+        await expect(toggle).toHaveAttribute('title', 'URL verbergen');
 
-        // The accessible name stays stable ("Passwort anzeigen"); only the title
+        // The accessible name stays stable ("URL anzeigen"); only the title
         // changes while visible, so keep clicking the same toggle to hide again.
         await toggle.click();
         await expect(secret).toHaveAttribute('type', 'password');
@@ -66,7 +66,7 @@ test.describe('Password visibility toggle', () => {
         const dialog = main.getByRole('dialog');
         const revealed = dialog.getByTestId('mcp-revealed-url');
         await expect(revealed).toHaveAttribute('type', 'password');
-        await dialog.getByRole('button', { name: 'Passwort anzeigen' }).click();
+        await dialog.getByRole('button', { name: 'URL anzeigen' }).click();
         await expect(revealed).toHaveAttribute('type', 'text');
         await dialog.getByRole('button', { name: 'Fertig' }).click();
         await expect(main.getByRole('dialog')).toHaveCount(0);

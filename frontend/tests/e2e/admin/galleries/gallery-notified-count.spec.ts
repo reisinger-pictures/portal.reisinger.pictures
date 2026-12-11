@@ -92,9 +92,9 @@ test.describe('The subscriber count of a gallery', () => {
 
         const send = new NetworkHelper(page).waitForApi('/send-custom-email', 'POST');
         await dialog.getByRole('button', { name: 'Nachricht Senden' }).click();
-        // Der Versand fragt jetzt endgültig nach (Empfängerzahl + Betreff im
-        // globalen Bestätigungsdialog) — erst die Bestätigung sendet.
-        const confirmModal = page.locator('.modal-global');
+        // The confirmation dialog lives inside <main>; only its explicit
+        // confirmation sends the message.
+        const confirmModal = main.getByRole('dialog', { name: 'Nachricht endgültig senden?' });
         await expect(confirmModal.getByRole('heading', { name: 'Nachricht endgültig senden?' })).toBeVisible();
         await expect(confirmModal).toContainText('1 Abonnent:innen');
         await confirmModal.getByRole('button', { name: 'Endgültig senden' }).click();
@@ -121,7 +121,7 @@ test.describe('The subscriber count of a gallery', () => {
         await main.getByRole('dialog', { name: 'Nachricht an Kunden senden' })
             .getByRole('button', { name: 'Nachricht Senden' })
             .click();
-        const secondConfirm = page.locator('.modal-global');
+        const secondConfirm = main.getByRole('dialog', { name: 'Nachricht endgültig senden?' });
         await expect(secondConfirm.getByRole('heading', { name: 'Nachricht endgültig senden?' })).toBeVisible();
         await expect(secondConfirm).toContainText('2 Abonnent:innen');
         await secondConfirm.getByRole('button', { name: 'Endgültig senden' }).click();

@@ -2,6 +2,7 @@ import {test, expect} from '@playwright/test';
 import {AuthHelper} from '../../helpers/AuthHelper';
 import {E2ESessionHelper} from '../../helpers/E2ESessionHelper';
 import {SidebarHelper} from '../../helpers/SidebarHelper';
+import {contrastRatio} from '../../helpers/contrast';
 
 /**
  * #163-#166: check computed colors on real EA summary values and the actual
@@ -22,28 +23,6 @@ test.describe('EA semantic colour tokens', () => {
     test.afterEach(async () => {
         if (helper) await helper.teardown();
     });
-
-    const contrastRatio = (foreground: string, background: string): number => {
-        const luminance = (color: string): number => {
-            const match = color.match(/rgba?\(([^)]+)\)/);
-            if (!match?.[1]) throw new Error(`Unsupported computed color: ${color}`);
-            const channels = match[1].split(/[,\s/]+/).filter(Boolean).slice(0, 3).map(Number);
-            if (channels.length !== 3 || channels.some((channel) => !Number.isFinite(channel))) {
-                throw new Error(`Unsupported computed color: ${color}`);
-            }
-            const [red, green, blue] = channels.map((channel) => {
-                const value = channel / 255;
-                return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-            }) as [number, number, number];
-            return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-        };
-        const foregroundLuminance = luminance(foreground);
-        const backgroundLuminance = luminance(background);
-        const [high, low] = foregroundLuminance > backgroundLuminance
-            ? [foregroundLuminance, backgroundLuminance]
-            : [backgroundLuminance, foregroundLuminance];
-        return Number(((high + 0.05) / (low + 0.05)).toFixed(2));
-    };
 
     test('real summary text and a disabled primary action keep their measured contrast',
         {tag: ['@feature:ea-contrast']}, async ({page}) => {
