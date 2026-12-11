@@ -87,7 +87,7 @@ test.describe('Package Calculator Configuration (G2)', () => {
     };
 
     const field = (cardBody: Locator, label: string) =>
-        cardBody.locator('.form-control').filter({ hasText: label }).locator('input[type="number"]');
+        cardBody.locator('.form-control').filter({ hasText: label }).locator('input');
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);

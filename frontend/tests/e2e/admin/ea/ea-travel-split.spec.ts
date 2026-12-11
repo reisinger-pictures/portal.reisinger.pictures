@@ -70,8 +70,14 @@ test.describe('Reise mit Tages-/Nachtaufteilung (#285)', () => {
             await main.getByRole('button', {name: 'Reise speichern', exact: true}).click();
             await expect(main.getByText(/Reise gespeichert und gebucht\. Belegnummer:/)).toBeVisible();
 
-            const row = main.getByRole('row', {name: new RegExp(receiptNo)});
-            await expect(row).toBeVisible();
-            await expect(row).toContainText('4 Geschäftstage · 5 Geschäftsnächte');
+            if (isMobile) {
+                const tripCard = main.getByTestId('ea-travel-cards').locator('article').filter({hasText: receiptNo});
+                await expect(tripCard).toBeVisible();
+                await expect(tripCard).toContainText('4 Geschäftstage · 5 Geschäftsnächte');
+            } else {
+                const row = main.getByRole('row', {name: new RegExp(receiptNo)});
+                await expect(row).toBeVisible();
+                await expect(row).toContainText('4 Geschäftstage · 5 Geschäftsnächte');
+            }
         });
 });

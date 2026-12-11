@@ -62,12 +62,18 @@ test.describe('MCP · Aktions-Entwürfe', () => {
             const main = page.getByRole('main');
             await expect(main.getByTestId('action-drafts-view')).toBeVisible();
 
-            const row = main.getByTestId('action-draft-row').filter({ hasText: summary });
-            await expect(row).toBeVisible();
-            await expect(row.getByTestId('action-draft-summary-link')).toHaveText(summary);
-            await expect(row).toContainText('Galerie-Mail');
+            const isMobile = test.info().project.name === 'Mobile Chrome';
+            const entry = isMobile
+                ? main.getByTestId('action-draft-card').filter({ hasText: summary })
+                : main.getByTestId('action-draft-row').filter({ hasText: summary });
+            await expect(entry).toBeVisible();
+            await expect(entry).toContainText(summary);
+            await expect(entry).toContainText('Galerie-Mail');
 
-            await row.getByTestId('action-draft-summary-link').click();
+            const openLink = isMobile
+                ? entry.getByRole('link', { name: `Aktions-Entwurf ${summary} öffnen` })
+                : entry.getByTestId('action-draft-summary-link');
+            await openLink.click();
             await expect(page).toHaveURL(url => url.pathname === `/aktionen/${draft.id}`);
 
             const detail = main.getByTestId('action-draft-detail-view');
@@ -85,8 +91,14 @@ test.describe('MCP · Aktions-Entwürfe', () => {
 
             await new SidebarHelper(page).navigateTo('Aktions-Entwürfe');
             const main = page.getByRole('main');
-            await main.getByTestId('action-draft-row').filter({ hasText: summary })
-                .getByTestId('action-draft-summary-link').click();
+            const isMobile = test.info().project.name === 'Mobile Chrome';
+            const entry = isMobile
+                ? main.getByTestId('action-draft-card').filter({ hasText: summary })
+                : main.getByTestId('action-draft-row').filter({ hasText: summary });
+            const openLink = isMobile
+                ? entry.getByRole('link', { name: `Aktions-Entwurf ${summary} öffnen` })
+                : entry.getByTestId('action-draft-summary-link');
+            await openLink.click();
 
             const detail = main.getByTestId('action-draft-detail-view');
             await expect(detail.getByTestId('action-draft-complete')).toBeVisible();

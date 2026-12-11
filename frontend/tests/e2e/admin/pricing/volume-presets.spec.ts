@@ -35,7 +35,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         await page.getByRole('button', { name: 'Neues Preset' }).click();
         const modal = page.locator('.modal-open').last();
         await expect(modal).toBeVisible();
-        await modal.locator('input[type="text"]').fill(presetName);
+        await modal.getByPlaceholder('z.B. Werbung, Standard, Event').fill(presetName);
 
         // Basispreis (ab 0 Bildern) → 50,00 € (ES-06: German euro text)
         await modal.getByLabel('Basispreis pro Bild in Euro').fill('50,00');
@@ -52,7 +52,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         // 2. Create a second preset and promote it to default
         await page.getByRole('button', { name: 'Neues Preset' }).click();
         const modal2 = page.locator('.modal-open').last();
-        await modal2.locator('input[type="text"]').fill(`${presetName} 2`);
+        await modal2.getByPlaceholder('z.B. Werbung, Standard, Event').fill(`${presetName} 2`);
         await modal2.getByRole('button', { name: 'Speichern' }).click();
         await expect(page.locator('.toast')).toContainText('Preset gespeichert');
 
@@ -65,7 +65,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         const firstRow2 = page.locator('tr').filter({ has: page.getByText(presetName, { exact: true }) }).first();
         await firstRow2.getByRole('button', { name: 'Bearbeiten' }).click();
         const modal3 = page.locator('.modal-open').last();
-        await expect(modal3.locator('input[type="text"]')).toHaveValue(presetName);
+        await expect(modal3.getByPlaceholder('z.B. Werbung, Standard, Event')).toHaveValue(presetName);
         await modal3.getByRole('button', { name: 'Speichern' }).click();
         await expect(page.locator('.toast')).toContainText('Preset gespeichert');
 

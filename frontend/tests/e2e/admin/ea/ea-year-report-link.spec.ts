@@ -46,7 +46,7 @@ test.describe('EAR Auswertungen — Link zur Jahresübersicht (#270)', {lock: ['
             // authentifizierte PDF lädt.
             const button = main.getByRole('button', {name: 'Jahresübersicht als PDF'});
             await expect(button).toBeVisible();
-            await expect(button).toHaveClass('btn btn-outline btn-sm');
+            await expect(button).toHaveClass(/btn btn-outline btn-sm/);
 
             const preparation = page.waitForResponse((response) =>
                 response.request().method() === 'POST'

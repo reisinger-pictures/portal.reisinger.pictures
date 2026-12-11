@@ -458,9 +458,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         });
 
     // #402/Item 7: eine markierte Einnahmen-Rechnung auf der Karte wird
-    // serverseitig als Einnahme übernommen (kein Beleg!), nicht dem Gut
-    // zugeordnet — der Mock-Beleg dafür steht in EaAssetsPanel.test.tsx.
-    test('markierte Rechnung per Karten-Drop bucht eine Einnahme ohne Beleg',
+    // serverseitig als Einnahme übernommen und als Beleg gespeichert, aber
+    // nicht dem Gut zugeordnet — der Mock-Beleg steht in EaAssetsPanel.test.tsx.
+    test('markierte Rechnung per Karten-Drop bucht eine Einnahme ohne Zuordnung zum Gut',
         { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
             const headers = await login(page);
             const name = `DROP-EIN-${Date.now()}`;
@@ -503,8 +503,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await expect(row.getByTestId('ea-asset-drop-feedback'))
                 .toContainText(`Die markierte Rechnung ${invoiceNumber} über 149,00 € wurde als Einnahme gebucht und nicht diesem Gut zugeordnet.`, { timeout: 20_000 });
 
-            // Die Einnahme steht im Journal; ein Beleg wurde nicht erzeugt
-            // und am Gut hängt weiterhin nichts.
+            // Die Übernahme speichert den EA-Beleg, ordnet ihn aber keinem Gut
+            // zu. Das Journal enthält genau die Einnahme; die Anlagenkarte
+            // behält daher weiterhin keine zugeordneten Dokumente.
             await expect.poll(async () => {
                 const list = await page.request.get(`/api/management/ea/entries?year=${year}`, {headers});
                 if (!list.ok()) return false;
@@ -520,7 +521,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             const documentsBody = await documentsResponse.json() as {
                 documents: Array<{receipt_no: string | null}>;
             };
-            expect(documentsBody.documents.some((document) => document.receipt_no === invoiceNumber)).toBe(false);
+            expect(documentsBody.documents.some((document) => document.receipt_no === invoiceNumber)).toBe(true);
 
             const assetsResponse = await page.request.get('/api/management/ea/assets', {headers});
             expect(assetsResponse.ok()).toBe(true);

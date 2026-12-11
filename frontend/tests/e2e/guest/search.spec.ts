@@ -56,7 +56,9 @@ test.describe('Global Search Workflow', () => {
         await searchInput.press('Enter');
 
         await expect(page).toHaveURL(new RegExp(`/search\\?q=${encodeURIComponent(galleryName)}`));
-        await expect(main.getByRole('heading', {name: new RegExp(galleryName)})).toBeVisible();
+        // The results heading echoes the query and the gallery card carries
+        // the name as its own heading — scope to the first (page) heading.
+        await expect(main.getByRole('heading', {name: new RegExp(galleryName)}).first()).toBeVisible();
         const resultTile = main.getByRole('link').filter({hasText: galleryName}).first();
         await expect(resultTile).toBeVisible({timeout: 15000});
         await resultTile.click();

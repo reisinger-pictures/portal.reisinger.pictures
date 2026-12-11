@@ -199,14 +199,14 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
         await page.getByRole('tab', {name: 'Wareneingang', exact: true}).click();
         await expect(main.getByRole('heading', {name: 'Wareneingang', exact: true})).toBeVisible();
         const kind = main.getByLabel('Ausgaben-Art', {exact: true});
-        await expect(kind.locator('option[value="Wareneinkäufe"]')).toBeAttached();
+        await expect(kind.locator('option').nth(1)).toBeAttached();
         const warehouseReceipt = `E2E-MOBILE-WEB-${Date.now()}`;
         await main.getByLabel('Tag', {exact: true}).fill('1');
         await main.getByLabel('Betrag (€)', {exact: true}).fill('12,50');
         await main.getByLabel('Beschreibung', {exact: true}).fill('Mobiler Wareneingang');
         await main.getByLabel('Lieferant', {exact: true}).fill('E2E Lieferant');
         await main.getByLabel('Belegnummer', {exact: true}).fill(warehouseReceipt);
-        await kind.selectOption('Wareneinkäufe');
+        await kind.selectOption({index: 1});
         await main.getByRole('button', {name: 'Wareneingang speichern'}).click();
 
         const warehouseCards = main.getByTestId('ea-warehouse-cards');

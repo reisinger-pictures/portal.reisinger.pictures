@@ -25,7 +25,7 @@ test.describe('System Info Page (G10)', () => {
 
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 
-        const systemInfoSection = page.locator('main').locator('text=System Info');
+        const systemInfoSection = page.locator('main').getByText('Systeminformationen', { exact: true });
         await expect(systemInfoSection.first()).toBeVisible({ timeout: 10000 });
 
         const systemInfoBox = systemInfoSection.first().locator('..').locator('..');

@@ -74,14 +74,16 @@ test.describe('Product Batch Edit Workflow', () => {
         await batchEditBtn.click();
         
         // Beide Outputs modifizieren (nur die sichtbaren Input-Felder)
-        const descInputs = page.locator('input[placeholder="Optional"]:visible');
-        const priceInputs = page.locator('input[type="number"]:visible');
-        
-        await descInputs.nth(0).fill('Updated Desc 1');
-        await priceInputs.nth(0).fill('150');
-        
-        await descInputs.nth(1).fill('Updated Desc 2');
-        await priceInputs.nth(1).fill('250');
+        const firstDescription = page.getByRole('textbox', { name: `Beschreibung für Batch Item 1 ${uniqueId}` });
+        const firstPrice = page.getByRole('textbox', { name: `Wert für Batch Item 1 ${uniqueId}` });
+        const secondDescription = page.getByRole('textbox', { name: `Beschreibung für Batch Item 2 ${uniqueId}` });
+        const secondPrice = page.getByRole('textbox', { name: `Wert für Batch Item 2 ${uniqueId}` });
+
+        await firstDescription.fill('Updated Desc 1');
+        await firstPrice.fill('150');
+
+        await secondDescription.fill('Updated Desc 2');
+        await secondPrice.fill('250');
         
         // Unten in der Tabelle Speichern klicken
         await page.locator('button:has-text("Speichern"):visible').last().click();
@@ -111,13 +113,13 @@ test.describe('Product Batch Edit Workflow', () => {
 
         await page.locator('button:has-text("Massenbearbeitung"):visible').first().click();
 
-        const priceInputs = page.locator('input[type="number"]:visible');
-        await priceInputs.nth(0).fill('');
+        const priceInput = page.getByRole('textbox', { name: `Wert für Batch Item 1 ${uniqueId}` });
+        await priceInput.fill('');
         await page.locator('button:has-text("Speichern"):visible').last().click();
 
         await expect(page.getByText(/gültigen Wert ein/).and(page.locator(':visible')).first()).toBeVisible();
         // Batch mode is still open: the price fields are still there.
-        await expect(priceInputs.first()).toBeVisible();
+        await expect(priceInput).toBeVisible();
 
         // The stored price of the first item (seeded as 100 cents) is untouched.
         const listResponse = await request.get('/api/management/products', {

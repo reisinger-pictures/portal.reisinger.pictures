@@ -54,11 +54,14 @@ test.describe('MCP · Papierkorb', () => {
             await expect(main.getByTestId('trash-view')).toBeVisible();
             await main.getByLabel('Bereich', { exact: true }).selectOption('text_snippet');
 
-            const row = main.getByTestId('trash-row').filter({ hasText: title });
-            await expect(row).toBeVisible();
-            await expect(row).toContainText('Textbausteine');
+            const isMobile = test.info().project.name === 'Mobile Chrome';
+            const entry = isMobile
+                ? main.getByTestId('trash-card').filter({ hasText: title })
+                : main.getByTestId('trash-row').filter({ hasText: title });
+            await expect(entry).toBeVisible();
+            await expect(entry).toContainText('Textbausteine');
 
-            await row.getByRole('button', { name: /wiederherstellen/i }).click();
+            await entry.getByRole('button', { name: /wiederherstellen/i }).click();
             const dialog = main.getByRole('dialog', { name: 'Eintrag wiederherstellen' });
             await expect(dialog).toBeVisible();
             await expect(dialog.getByTestId('trash-restore-dialog')).toBeVisible();
@@ -66,7 +69,7 @@ test.describe('MCP · Papierkorb', () => {
 
             await dialog.getByRole('button', { name: 'Wiederherstellen', exact: true }).click();
             await expect(dialog).toHaveCount(0);
-            await expect(row).toHaveCount(0);
+            await expect(entry).toHaveCount(0);
             await expect(page.getByText(`„${title}“ wurde wiederhergestellt.`)).toBeVisible();
 
             await expect.poll(async () => {

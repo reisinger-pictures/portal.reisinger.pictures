@@ -101,7 +101,7 @@ test.describe('Client Selection Workflow', () => {
         await expect(page.locator('a.pswp-item')).toHaveCount(0);
 
         // Filter: "Meine Favoriten"
-        await page.getByRole('main').getByRole('button', { name: 'Favoriten', exact: true }).click();
+        await page.getByRole('main').getByRole('button', { name: 'Nur bewertete Bilder anzeigen' }).click();
         await expect(page.locator('a.pswp-item')).toHaveCount(1);
 
         // PhotoSwipe aufrufen

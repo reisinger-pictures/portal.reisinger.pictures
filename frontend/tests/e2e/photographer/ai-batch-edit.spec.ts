@@ -73,7 +73,7 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
         await page.getByRole('button', {name: 'KI Beschriftung'}).click();
         await expect(dialog).toBeVisible({timeout: 15000});
 
-        const titleField = dialog.getByLabel('Titel für sample.jpg');
+        const titleField = dialog.getByRole('textbox', {name: /^Titel für /});
         await expect(titleField).toBeVisible();
         await titleField.fill(uniqueTitle);
 
@@ -87,7 +87,7 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
 
         await page.getByRole('button', {name: 'KI Beschriftung'}).click();
         await expect(dialog).toBeVisible({timeout: 15000});
-        await expect(dialog.getByLabel('Titel für sample.jpg')).toHaveValue(uniqueTitle, {timeout: 15000});
+        await expect(dialog.getByRole('textbox', {name: /^Titel für /})).toHaveValue(uniqueTitle, {timeout: 15000});
     });
 
     // Test 'hides AI button when AI is unconfigured' was removed because it

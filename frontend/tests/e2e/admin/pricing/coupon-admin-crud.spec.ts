@@ -4,6 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
+import { ToastHelper } from '../../helpers/ToastHelper';
 import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
 
 const sampleImagePath = path.resolve(process.cwd(), '../backend/tests/Fixtures/sample.jpg');
@@ -368,6 +369,7 @@ test.describe('Coupon Admin CRUD', () => {
             data: { code: duplicateCode, type: 'fixed', value: 500, scope_type: 'global', active: true },
             headers: couHeaders,
         });
+        expect(createRes.ok(), `Duplicate-coupon fixture setup failed: ${createRes.status()}`).toBe(true);
         const createResJson = await createRes.json();
         if (createResJson?.coupon?.id) helper.trackCoupon(createResJson.coupon.id);
 
@@ -380,9 +382,10 @@ test.describe('Coupon Admin CRUD', () => {
         await expect(dialog).toBeVisible();
         const codeInput = dialog.getByPlaceholder('z.B. SOMMER2026');
         await codeInput.fill(duplicateCode);
+        await dialog.getByLabel('Betrag in €').fill('5,00');
         await dialog.getByRole('button', { name: 'Speichern' }).click();
 
-        await expect(page.locator('.toast')).toContainText(/already|bereits|existiert/i);
+        await new ToastHelper(page).expectToast(/already|bereits|existiert/i);
         // The drawer is still open and the typed code survived the failure.
         await expect(dialog).toBeVisible();
         await expect(codeInput).toHaveValue(duplicateCode);

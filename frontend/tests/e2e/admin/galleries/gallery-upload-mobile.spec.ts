@@ -35,7 +35,10 @@ test.describe('Gallery upload on mobile (GA-10)', () => {
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
 
         const main = page.getByRole('main');
-        const pickerButton = main.getByRole('button', { name: 'Dateien auswählen', exact: true });
+        // The visually-hidden file input and its visible trigger share an
+        // accessible name; scope to the actual button so the picker is unique.
+        const pickerButton = main.locator('button').filter({ hasText: 'Dateien auswählen' });
+        await expect(pickerButton).toHaveCount(1);
         await expect(pickerButton).toBeVisible({ timeout: 15000 });
 
         const box = await pickerButton.boundingBox();

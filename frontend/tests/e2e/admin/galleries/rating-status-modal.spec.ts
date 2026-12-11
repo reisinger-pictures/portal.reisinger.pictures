@@ -104,8 +104,9 @@ test.describe('Rating status modal', () => {
 
         const dialog = main.getByRole('dialog', { name: 'Bewertungen & Status' });
         await expect(dialog).toBeVisible({ timeout: 15000 });
-        await expect(dialog.getByText(guestName)).toBeVisible({ timeout: 15000 });
-        await expect(dialog.getByText(/1 von 1 Bildern bewertet/)).toBeVisible();
+        const guestRow = dialog.getByRole('row').filter({ hasText: guestName });
+        await expect(guestRow).toHaveCount(1, { timeout: 15000 });
+        await expect(guestRow).toContainText(/1 von 1 Bildern bewertet/);
         await expect(dialog.getByText('sample.jpg')).toBeVisible();
     });
 });
