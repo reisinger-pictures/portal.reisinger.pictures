@@ -95,9 +95,9 @@
         "direction": "ceiling",
         "baseline": "fixed",
         "tier": "fast",
-        "description": "counts test(/it( declarations (including .skip/.only/.fixme) by text scan in frontend/**/*.spec.ts and takes the maximum per file; describe blocks do not count. The ceiling is a deliberate constant at today's maximum (14, in ea-asset-directories.spec.ts and projects-board.spec.ts): adding a test to a file at the ceiling requires splitting the file (the paydown, #460 step 3) or a deliberate `ratchet baseline raise --reason`. The count is a text scan, not an AST parse — it says it counts declarations, and a declaration inside a string or comment would count too",
+        "description": "counts test(/it( declarations (including .skip/.only/.fixme) by text scan in frontend/**/*.spec.ts and takes the maximum per file; describe blocks do not count. The ceiling is a deliberate constant at today's maximum (14, in ea-asset-directories.spec.ts and projects-board.spec.ts): adding a test to a file at the ceiling requires splitting the file (the paydown, #460 step 3) or a deliberate `ratchet baseline raise --reason`. The count is a text scan, not an AST parse — it says it counts declarations, and a declaration inside a string or comment would count too. The counter fails closed (counter error, never a vacuous green) when no spec files match",
         "count": {
-          "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nimport re\npat = re.compile(r'(?<![\\w.])(?:test|it)(?:\\.(?:skip|only|fixme))?\\s*\\(')\ncounts = [len(pat.findall(f.read_text(errors='replace'))) for f in Path('frontend').rglob('*.spec.ts') if 'node_modules' not in f.parts and 'dist' not in f.parts]\nprint(max(counts, default=0))\nPY"]
+          "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nimport re\npat = re.compile(r'(?<![\\w.])(?:test|it)(?:\\.(?:skip|only|fixme))?\\s*\\(')\ncounts = [len(pat.findall(f.read_text(errors='replace'))) for f in Path('frontend').rglob('*.spec.ts') if 'node_modules' not in f.parts and 'dist' not in f.parts]\nimport sys\nif not counts: sys.exit('no E2E spec files matched — the counter must not pass vacuously')\nprint(max(counts))\nPY"]
         }
       },
       "unit-test-max-tests": {
@@ -107,9 +107,9 @@
         "direction": "ceiling",
         "baseline": "fixed",
         "tier": "fast",
-        "description": "counts test(/it( declarations (including .skip/.only/.fixme) by text scan in frontend/**/*.test.ts and frontend/**/*.test.tsx and takes the maximum per file; describe blocks do not count. The ceiling is a deliberate constant at today's maximum (150, EaAssetsPanel.test.tsx): adding a test to a file at the ceiling requires splitting the file (the paydown) or a deliberate `ratchet baseline raise --reason`. Text scan, not an AST parse — a declaration inside a string or comment would count too",
+        "description": "counts test(/it( declarations (including .skip/.only/.fixme) by text scan in frontend/**/*.test.ts and frontend/**/*.test.tsx and takes the maximum per file; describe blocks do not count. The ceiling is a deliberate constant at today's maximum (150, EaAssetsPanel.test.tsx): adding a test to a file at the ceiling requires splitting the file (the paydown) or a deliberate `ratchet baseline raise --reason`. Text scan, not an AST parse — a declaration inside a string or comment would count too. The counter fails closed (counter error, never a vacuous green) when no test files match",
         "count": {
-          "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nimport re\npat = re.compile(r'(?<![\\w.])(?:test|it)(?:\\.(?:skip|only|fixme))?\\s*\\(')\nfiles = list(Path('frontend').rglob('*.test.ts')) + list(Path('frontend').rglob('*.test.tsx'))\ncounts = [len(pat.findall(f.read_text(errors='replace'))) for f in files if 'node_modules' not in f.parts and 'dist' not in f.parts]\nprint(max(counts, default=0))\nPY"]
+          "command": ["sh", "-c", "python3 - <<'PY'\nfrom pathlib import Path\nimport re\npat = re.compile(r'(?<![\\w.])(?:test|it)(?:\\.(?:skip|only|fixme))?\\s*\\(')\nfiles = list(Path('frontend').rglob('*.test.ts')) + list(Path('frontend').rglob('*.test.tsx'))\ncounts = [len(pat.findall(f.read_text(errors='replace'))) for f in files if 'node_modules' not in f.parts and 'dist' not in f.parts]\nimport sys\nif not counts: sys.exit('no unit test files matched — the counter must not pass vacuously')\nprint(max(counts))\nPY"]
         }
       },
       // The glossary is append-only: the baseline is `fixed`, so a growing
