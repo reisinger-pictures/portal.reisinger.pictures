@@ -52,7 +52,7 @@ test.describe('EAR Belege — Jahresbericht als PDF', {lock: 'ea-number-series-2
             response.request().method() === 'POST'
             && response.url().includes('/api/management/ea/documents/corrections'));
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Jahresbericht' });
-        // Keyboard activation like clickCorrectionCreate in
+        // Keyboard activation mirroring activateCorrectionCreate in
         // ea-signature-upload.spec.ts: the mobile click hit test lands on
         // the preceding month field even after pre-centering (CI
         // 48744236823, 48750811312).

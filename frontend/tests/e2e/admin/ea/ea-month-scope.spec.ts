@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { resetEaMonth } from '../../helpers/EaMonthResetHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
@@ -160,12 +161,14 @@ test.describe('EAR Listen folgen dem Cockpit-Monat (#264)', {lock: ['ea-month-20
 
     test('Prüfungen: ein OK mit Hinweis kennzeichnet den Hinweis als informativ (#255)',
         {tag: ['@regression']}, async ({page}) => {
-            await login(page);
+            const headers = await login(page);
+            // Reset the shared September month first: a month lock only
+            // serializes runs, it does not clear earlier data from this
+            // spec or the job database. The checks below need the truly
+            // empty month (CI 48750811312, Mobile).
+            await resetEaMonth(page.request, headers, YEAR, SCOPE_MONTH);
             await new SidebarHelper(page).navigateTo('EA Rechnung');
             await page.getByRole('tab', {name: 'Monat', exact: true}).click();
-            // Isolated locked month (September) instead of the shared
-            // default month, whose checks other specs in the same job
-            // database can already have dirtied (CI 48750811312, Mobile).
             await selectMonth(page, SCOPE_MONTH);
 
             const main = page.getByRole('main');

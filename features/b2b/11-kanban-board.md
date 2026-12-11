@@ -325,11 +325,14 @@ zwischen dem kaufmännischen Board-Vorgang und dem Portal-Kauf fest
   Name ist nicht verfügbar, bis das Projekt wiederhergestellt oder die
   Verknüpfung gelöst wird.
 - Die Bestellansicht zeigt je Bestellung ein Select „Board-Projekt“ mit
-  den für den Akteur sichtbaren Board-Projekten; der verknüpfte Name
-  wird auch dann gezeigt, wenn das Projekt (etwa nach weichem Löschen)
-  nicht mehr in der Liste steht. Die Board-Karte zeigt keine Zahl
-  verknüpfter Bestellungen — das Projekte-Payload bleibt die Allow-Liste
-  aus §6, eine Zählung ist kein Teil dieser Entscheidung.
+  den für den Akteur sichtbaren Board-Projekten; den Namen eines
+  verknüpften Projekts zeigt sie zusätzlich, solange das Projekt lebt,
+  aber nicht in der Liste steht. Nach weichem Löschen löst die
+  Relation zu `null` auf und das Select fällt auf die ID zurück, bis die
+  Verknüpfung gelöst oder das Projekt wiederhergestellt wird. Die
+  Board-Karte zeigt keine Zahl verknüpfter Bestellungen — das
+  Projekte-Payload bleibt die Allow-Liste aus §6, eine Zählung ist kein
+  Teil dieser Entscheidung.
 - Manuelle Angebote und Rechnungen (`type=offer|invoice`) bleiben
   transiente PDF-Dokumente: ein Angebot speichert nichts, eine manuelle
   Rechnung nur die Nummernreservierung. Das PDF kennt kein

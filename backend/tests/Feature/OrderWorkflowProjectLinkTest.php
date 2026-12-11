@@ -144,6 +144,71 @@ final class OrderWorkflowProjectLinkTest extends TestCase
         $this->assertNull(Order::query()->findOrFail($order->id)->workflow_project_id);
     }
 
+    public function test_soft_deleted_board_project_is_rejected_with_the_same_german_422(): void
+    {
+        [$admin, $token] = $this->adminWithToken();
+        $order = Order::factory()->create(['brand' => Brand::B2B]);
+        $project = $this->boardProject($admin);
+        $project->deleteBy($admin);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->putJson("/api/management/orders/{$order->id}/workflow-project", [
+                'workflow_project_id' => $project->getKey(),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error', self::REJECTION);
+
+        $this->assertNull(Order::query()->findOrFail($order->id)->workflow_project_id);
+    }
+
+    public function test_brand_bound_admin_cannot_reach_a_foreign_brand_order(): void
+    {
+        [, $token] = $this->adminWithToken();
+        $foreignOrder = Order::factory()->create(['brand' => 'srp']);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->putJson("/api/management/orders/{$foreignOrder->id}/workflow-project", [
+                'workflow_project_id' => null,
+            ])
+            ->assertNotFound();
+    }
+
+    public function test_reserved_null_brand_actor_is_denied(): void
+    {
+        $actor = User::factory()->create(['brand' => null]);
+        $actor->roles()->attach(Role::firstOrCreate(['name' => UserRole::ADMIN->value]));
+        $order = Order::factory()->create(['brand' => Brand::B2B]);
+
+        // The guard rejects the reserved actor in Sanctum mode, the
+        // controller repeats the denial for the legacy driver; both are a
+        // denial (mirrors ReservedNullBrandTrustBoundaryTest).
+        $expected = config('auth.migration.driver') === 'sanctum' ? 401 : 403;
+
+        $this->withHeaders(['Authorization' => 'Bearer '.AuthTokenFactory::forUser($actor)])
+            ->putJson("/api/management/orders/{$order->id}/workflow-project", [
+                'workflow_project_id' => null,
+            ])
+            ->assertStatus($expected);
+
+        $this->assertNull(Order::query()->findOrFail($order->id)->workflow_project_id);
+    }
+
+    public function test_customer_order_payload_never_carries_the_board_linkage(): void
+    {
+        [$admin] = $this->adminWithToken();
+        $customer = User::factory()->create(['brand' => Brand::B2B]);
+        $order = Order::factory()->create(['user_id' => $customer->getKey(), 'brand' => Brand::B2B]);
+        $project = $this->boardProject($admin);
+        $order->update(['workflow_project_id' => $project->getKey()]);
+
+        $this->withHeaders(['Authorization' => 'Bearer '.AuthTokenFactory::forUser($customer)])
+            ->getJson('/api/orders')
+            ->assertOk()
+            ->assertJsonPath('0.id', $order->id)
+            ->assertJsonMissingPath('0.workflow_project_id')
+            ->assertJsonMissingPath('0.workflow_project');
+    }
+
     public function test_regular_user_cannot_link_a_board_project(): void
     {
         $user = User::factory()->create();

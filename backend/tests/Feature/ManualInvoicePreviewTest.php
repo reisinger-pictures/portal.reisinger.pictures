@@ -195,4 +195,47 @@ class ManualInvoicePreviewTest extends TestCase
             'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
         ]);
     }
+
+    public function test_preview_of_an_identical_retry_stays_printable_without_a_second_reservation(): void
+    {
+        $token = $this->actingAsSuperAdmin();
+
+        // Erzeugen belegt die Nummer; die Vorschau desselben Payloads findet
+        // dieselbe Reservierung per Payload-Hash und bleibt druckbar.
+        $this->generate($token)->assertOk();
+        $this->assertSame(1, ManualInvoiceNumberReservation::count());
+
+        $response = $this->preview($token);
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $this->streamedBytes($response));
+        $this->assertSame(1, ManualInvoiceNumberReservation::count());
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 7,
+        ]);
+        // Manuelle Dokumente persistieren keinen Snapshot (weder Erzeugen
+        // noch Vorschau); der Beweis „keine zweite Reservierung“ läuft
+        // über Reservierungs-Count und unveränderten Zähler.
+        $this->assertSame(0, InvoiceSnapshot::count());
+
+        // Ein abweichender Payload mit derselben manuell getippten Nummer
+        // ist kein Retry und wird auch in der Vorschau abgewiesen.
+        $this->preview($token, ['customer_name' => 'Andere Sitzung'])
+            ->assertStatus(422)
+            ->assertJsonPath(
+                'errors.invoice_number.0',
+                'Die Rechnungsnummer R-2026-0007 ist bereits vergeben. Bitte eine andere Nummer verwenden.',
+            );
+    }
+
+    public function test_regular_user_cannot_preview_a_manual_document(): void
+    {
+        $user = User::factory()->create();
+        $token = AuthTokenFactory::forUser($user);
+
+        $this->preview($token)->assertForbidden();
+
+        $this->assertSame(0, ManualInvoiceNumberReservation::count());
+        $this->assertSame(0, InvoiceSnapshot::count());
+    }
 }

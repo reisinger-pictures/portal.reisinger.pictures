@@ -71,7 +71,7 @@ test.describe('EAR Belege — OCR-Analyse (#54, #160, #183)', () => {
         // unsigniertes PDF. „Interne Ausgabe" nutzt denselben Endpunkt ohne das
         // Monats-Gate und ist unabhängig vom Belegstand des geteilten Brands.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Interne Ausgabe' });
-        // Keyboard activation like clickCorrectionCreate in
+        // Keyboard activation mirroring activateCorrectionCreate in
         // ea-signature-upload.spec.ts: the mobile click hit test lands on
         // the preceding month field even after pre-centering (CI
         // 48744236823, 48750811312).

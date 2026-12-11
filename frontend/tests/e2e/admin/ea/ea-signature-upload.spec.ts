@@ -82,16 +82,18 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
     }
 
     /**
-     * Center the create button before clicking: on the 390 px viewport
-     * Playwright's minimal scroll-into-view aligns the button at the
-     * viewport edge, where the hit test lands on the preceding month field
-     * (`<span class="label-text">Monat des Korrektur-PDF</span> … intercepts
-     * pointer events`, CI 48744236823 — the button itself sits in its own
-     * action row below the grid, EaDocumentsPanel.tsx `form-actions mt-4`,
-     * so this is scroll alignment, not layout overlap). Centering is the
-     * scroll a user performs; the click keeps full actionability checks.
+     * Activate the create button via keyboard (focus + Enter).
+     *
+     * On the 390 px viewport Playwright's click keeps failing its hit test:
+     * after its own scroll alignment the click point lands on the preceding
+     * month label (`<span class="label-text">Monat des Korrektur-PDF</span>`
+     * intercepts pointer events, CI 48744236823/48750811312) and retries
+     * until the test timeout, even with pre-centering. The button sits in
+     * its own action row below the grid (`EaDocumentsPanel.tsx`
+     * `form-actions mt-4`), so this is scroll alignment, not layout
+     * overlap. Focus + Enter is the real keyboard path and has no hit test.
      */
-    async function clickCorrectionCreate(main: Locator) {
+    async function activateCorrectionCreate(main: Locator) {
         // Keyboard activation (focus + Enter): on the 390px mobile viewport
         // Playwright's click keeps failing its hit test — after its own
         // scroll alignment the click point lands on the preceding month
@@ -121,7 +123,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // unsigniertes PDF. „Interne Ausgabe" nutzt denselben Endpunkt ohne das
         // Monats-Gate und ist unabhängig vom Belegstand des geteilten Brands.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Interne Ausgabe' });
-        await clickCorrectionCreate(main);
+        await activateCorrectionCreate(main);
         const response = await created;
         expect(response.status()).toBe(201);
         const body = await response.json() as { document: { id: number; status: string } };
@@ -381,7 +383,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
             const created = page.waitForResponse((response) =>
                 response.request().method() === 'POST'
                 && response.url().includes('/api/management/ea/documents/corrections'));
-            await clickCorrectionCreate(main);
+            await activateCorrectionCreate(main);
             monthlyResponse = await created;
             // Die Antwort trägt bei 422 die Number und die fehlenden Belegnummern;
             // als Assertions-Nachricht landet sie in künftigen CI-Logs.
@@ -492,7 +494,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         const correctionCreated = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().includes('/api/management/ea/documents/corrections'));
-        await clickCorrectionCreate(main);
+        await activateCorrectionCreate(main);
         const correctionResponse = await correctionCreated;
         // Die Antwort trägt bei 422 die konkrete Ablehnung; als Assertions-
         // Nachricht landet sie in künftigen CI-Logs.
