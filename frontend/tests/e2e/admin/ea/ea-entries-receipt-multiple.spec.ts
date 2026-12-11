@@ -20,6 +20,13 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * across the whole year, which is exactly the behaviour under test.
  *
  * Panel locators stay inside <main> (D-10), the year selector inside <header>.
+ *
+ * Flaky history (CI 48877714936) — file:
+ * frontend/tests/e2e/admin/ea/ea-entries-receipt-multiple.spec.ts
+ * - "zählt über beide Richtungen, auch beim Leistungstausch (D-115)"
+ *   Cause: first-attempt API create returned 422 instead of 201, retry green;
+ *   the response body (= cause) was not logged at the time — the helpers now
+ *   attach it as the expect message.
  */
 test.describe('EAR mehrfach verwendete Belegnummern (#262)', {lock: 'ea-month-2026-05'}, () => {
     let helper: E2ESessionHelper;
@@ -93,7 +100,7 @@ test.describe('EAR mehrfach verwendete Belegnummern (#262)', {lock: 'ea-month-20
                 receipt_no: receipt,
             },
         });
-        expect(response.status()).toBe(201);
+        expect(response.status(), await response.text()).toBe(201);
     }
 
     async function createBarter(page: Page, headers: Record<string, string>, receipt: string): Promise<void> {
@@ -109,7 +116,7 @@ test.describe('EAR mehrfach verwendete Belegnummern (#262)', {lock: 'ea-month-20
                 expense: {type: 'Leistungstausch', amount_cents: 25000, business_share: 100},
             },
         });
-        expect(response.status()).toBe(201);
+        expect(response.status(), await response.text()).toBe(201);
     }
 
     /** Die Zeile/Karte, die am jeweiligen Viewport tatsächlich gerendert wird. */

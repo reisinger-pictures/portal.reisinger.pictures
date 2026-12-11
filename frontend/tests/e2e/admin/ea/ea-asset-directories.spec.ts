@@ -721,8 +721,10 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await expect(iconDialog).toHaveCount(0);
             await expect(panel.getByTestId('ea-batch-bar')).toHaveCount(0);
 
-            // Edit from the card.
-            await card.getByRole('button', { name: 'Bearbeiten' }).click();
+            // Edit from the card. `exact: true` selects the text button only —
+            // the card's icon button ("Anlagegut bearbeiten: …", #438) also
+            // contains "Bearbeiten" in its accessible name.
+            await card.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
             const dialog = main.getByRole('dialog', { name: 'Anlagegut bearbeiten' });
             await expect(dialog).toBeVisible();
             await dialog.getByLabel('Bezeichnung').fill(renamed);

@@ -25,6 +25,13 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * and edited through the real entries API (POST/PUT/DELETE are untouched).
  * Locators in the panel are scoped to <main> (D-10), the year selector to
  * <header>.
+ *
+ * Flaky history (CI 48877714936) — file:
+ * frontend/tests/e2e/admin/ea/ea-entries-columns.spec.ts
+ * - "blendet beide leeren Spalten aus und hält die Aktionen in einer Zeile"
+ *   Cause: first-attempt API create returned 422 instead of 201, retry green;
+ *   the response body (= cause) was not logged at the time — the helper now
+ *   attaches it as the expect message.
  */
 test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'}, () => {
     let helper: E2ESessionHelper;
@@ -158,7 +165,7 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'},
                 ...(input.ownReceipt === undefined ? {} : {own_receipt_no: input.ownReceipt}),
             },
         });
-        expect(response.status()).toBe(201);
+        expect(response.status(), await response.text()).toBe(201);
     }
 
     function tableOf(main: Locator, direction: 'income' | 'expense'): Locator {

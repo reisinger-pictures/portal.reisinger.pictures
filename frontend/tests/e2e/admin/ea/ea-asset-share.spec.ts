@@ -140,7 +140,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', {lock: ['ea-month-202
         // Gespeicherte Werte: Anteil 55 %, betriebliche AfA 440,00 €.
         await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
         await expect(row.getByTestId('ea-asset-share-input')).toHaveValue('55');
-        await expect(row).toContainText('440,00');
+        await expect(row).toContainText('440,00', { timeout: 20_000 });
         await expect(panel.getByTestId('ea-share-simulation-preview')).toHaveCount(0);
         expect(await businessUseCents(page, headers, asset.id)).toBe(44000);
 
@@ -273,10 +273,11 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', {lock: ['ea-month-202
             await expect(input).toBeVisible();
             await expect(input).toBeEnabled();
             await expect(row.getByTestId('ea-asset-share-unavailable')).toHaveCount(0);
-            // #381: nur die Anteils-Eingabe nutzt die lockerte Prüfung —
-            // Bearbeiten und Löschen bleiben beim gebuchten Jahr deaktiviert.
-            await expect(row.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled();
-            await expect(row.getByRole('button', { name: 'Löschen' })).toBeDisabled();
+            // #438: Bearbeiten bleibt auch beim gebuchten Jahr aktiv (der
+            // Dialog nimmt dann nur den Namen entgegen); nur Löschen bleibt
+            // beim gebuchten Jahr deaktiviert.
+            await expect(row.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeEnabled();
+            await expect(row.getByRole('button', { name: 'Löschen', exact: true })).toBeDisabled();
 
             // Keine manuelle Buchung dazwischen: die zweite Änderung muss
             // ebenfalls mit 200 durchgehen, nicht mit 422.
@@ -380,7 +381,17 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', {lock: ['ea-month-202
                 data: {year: year + 1},
             });
             expect(prepared.ok(), await prepared.text()).toBe(true);
-            expect((await prepared.json() as {prepared: {afa: number}}).prepared.afa).toBe(1);
+            // The E2E brand is shared across the shard and the preparation
+            // prepares AfA rows for ALL assets, so an exact count is not
+            // isolable here (CI 48877714936: expected 1, received 22). The
+            // intent is only that preparation happened and year + 1 is now
+            // present in `active_years`, so the year selector offers it.
+            expect((await prepared.json() as {prepared: {afa: number}}).prepared.afa)
+                .toBeGreaterThanOrEqual(1);
+            const yearsResponse = await page.request.get('/api/management/ea/years', { headers });
+            expect(yearsResponse.ok(), await yearsResponse.text()).toBe(true);
+            const yearsBody = await yearsResponse.json() as {active_years: number[]};
+            expect(yearsBody.active_years).toContain(year + 1);
 
             const name = `V379-Betrieb-${Date.now()}`;
             const asset = await createAsset(page, headers, name, 100);

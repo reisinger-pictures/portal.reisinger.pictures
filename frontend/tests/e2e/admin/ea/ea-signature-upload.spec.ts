@@ -101,6 +101,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // 48750811312), even with pre-centering. Focus + Enter is the real
         // keyboard path and has no hit test.
         const createButton = main.getByRole('button', { name: 'Korrektur-PDF erstellen' });
+        await expect(createButton).toBeEnabled({ timeout: 20_000 });
         await createButton.focus();
         await main.page().keyboard.press('Enter');
     }
@@ -483,6 +484,22 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         expect(dirtyState.signature.required).toBe('correction');
         expect(dirtyState.signature.signed_pdf).toBe(true);
 
+        // #451: Die „Korrektur-PDF erstellen"-Schaltfläche hängt an der
+        // Berichtigungsbereitschaft der geladenen Belegliste. Die Buchung
+        // oben lief über die API und hat diese Liste nicht neu geladen
+        // (eine UI-Buchung ruft dagegen `revalidateEa()`) — die
+        // Bereitschaft bliebe „nicht erlaubt" und der Knopf deaktiviert.
+        // Der Reload leert den SWR-Cache und lädt die Liste frisch; danach
+        // werden Belege, Jahr und Monat wie beim ersten Öffnen gewählt.
+        await page.reload();
+        await openBelege(page);
+        const yearSelectAfterReload = page.getByRole('combobox', { name: 'Jahr', exact: true });
+        await yearSelectAfterReload.selectOption(String(year));
+        await expect(yearSelectAfterReload).toHaveValue(String(year));
+        const toggleAfterReload = page.getByTestId('ea-months-toggle');
+        if (await toggleAfterReload.isVisible()) await toggleAfterReload.click();
+        await page.getByTestId(`ea-month-option-${month}`).click();
+
         // Berichtigung über die UI erzeugen: Monat ist Pflicht, Hinweis sichtbar.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Berichtigung' });
         await expect(main.getByTestId('ea-berichtigung-hint')).toContainText('nach der Signatur');
@@ -490,6 +507,8 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         await expect(monthSelect).toBeEnabled();
         expect(await monthSelect.getAttribute('required')).not.toBeNull();
         await expect(monthSelect).toHaveValue(String(month));
+        await expect(main.getByRole('button', { name: 'Korrektur-PDF erstellen' }))
+            .toBeEnabled({ timeout: 20_000 });
 
         const correctionCreated = page.waitForResponse((response) =>
             response.request().method() === 'POST'

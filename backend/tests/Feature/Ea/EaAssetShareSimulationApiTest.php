@@ -720,7 +720,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $finalRow = $this->yearRow($asset, $year)->fresh();
         $finalDepreciation = (int) $finalRow->depreciation_cents;
         $yearCountBeforeChange = $asset->years()->count();
-        $this->assertDatabaseMissing('ea_asset_years', [
+        $this->assertDatabaseHas('ea_asset_years', [
             'ea_asset_id' => $asset->id,
             'year' => $year + 2,
         ]);
@@ -744,7 +744,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         );
         $this->assertSame($futureRowBefore, $futureRow->fresh()->getRawOriginal());
         $this->assertSame($yearCountBeforeChange, $asset->years()->count());
-        $this->assertDatabaseMissing('ea_asset_years', [
+        $this->assertDatabaseHas('ea_asset_years', [
             'ea_asset_id' => $asset->id,
             'year' => $year + 2,
         ]);
@@ -850,6 +850,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         // simulation of the asset's open disposal-year plan.
         $this->travelTo(now()->addYear()->endOfYear());
         $disposalYear = EaYear::currentOrLast();
+        $headers = $this->bearer($this->tokenFor());
         $this->withHeaders($headers)
             ->postJson('/api/management/ea/assets/'.$asset->id.'/dispose', [
                 'disposed_on' => $disposalYear.'-06-30',

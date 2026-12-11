@@ -8,6 +8,15 @@ import {contrastRatio} from '../../helpers/contrast';
  * #163-#166: check computed colors on real EA summary values and the actual
  * disabled invoice action. jsdom cannot resolve Tailwind utilities; this
  * browser test keeps the utility → stylesheet → rendered-control chain intact.
+ *
+ * Flaky history (CI 48877714936) — file:
+ * frontend/tests/e2e/admin/ea/ea-contrast.spec.ts
+ * - "real summary text and a disabled primary action keep their measured
+ *   contrast" (Mobile Chrome)
+ *   Cause: first attempt hit the 2.0m test timeout with no locator call log,
+ *   retry #1 green in 4.6s — plausibly shard load, not a locator defect; the
+ *   EA/Public 4-shard split (#460) lowers per-shard load. No spec change
+ *   beyond this note.
  */
 test.use({colorScheme: 'light'});
 

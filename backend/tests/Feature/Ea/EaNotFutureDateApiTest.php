@@ -164,8 +164,8 @@ class EaNotFutureDateApiTest extends EaBookkeepingTestCase
 
     public function test_entry_store_accepts_a_valid_leap_day(): void
     {
-        $token = $this->tokenFor();
         $this->travelTo('2028-03-01 09:00:00');
+        $token = $this->tokenFor();
 
         // #455: der 29. Februar eines Schaltjahrs bleibt gültig.
         $this->withHeaders($this->bearer($token))
