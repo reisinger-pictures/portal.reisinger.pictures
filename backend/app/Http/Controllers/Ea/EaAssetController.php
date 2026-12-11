@@ -51,8 +51,7 @@ class EaAssetController extends Controller
     /** #84: gebuchte Jahre sind final; eine Korrektur ist dann unzulässig. */
     private const BOOKED_ASSET_MESSAGE = 'Ein Anlagegut mit gebuchtem Jahr darf nicht geändert werden. Gebuchte AfA-Jahre bleiben unverändert.';
 
-    /** #379: ein ausgeschiedener Stamm behält seinen Anteil; die Karte zeigt denselben Grund am Anteilsfeld. */
-    private const DISPOSED_ASSET_MESSAGE = 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.';
+    private const DISPOSED_ASSET_SHARE_CHANGE_MESSAGE = 'Bei einem ausgeschiedenen Anlagegut kann nur der Betriebsanteil allein geändert werden.';
 
     /** #84: ein gebuchtes AfA-Jahr hängt an einer Buchung und darf nicht verwaisen. */
     private const BOOKED_ASSET_DELETE_MESSAGE = 'Ein Anlagegut mit gebuchtem AfA-Jahr kann nicht gelöscht werden. Gebuchte Jahre bleiben unverändert.';
@@ -159,6 +158,9 @@ class EaAssetController extends Controller
         $asset = EaAsset::forCurrentBrand()->findOrFail($id);
 
         $data = $this->validateAsset($request, $asset);
+        $previousShare = (int) $asset->business_share;
+        $isDisposed = $asset->disposed_on !== null || $asset->status === 'disposed';
+        $shareChanged = (int) $data['business_share'] !== $previousShare;
 
         // DEG-013/014: der Wechsel zur linearen AfA ist dauerhaft — es gibt
         // keinen Schreibpfad zurück auf degressiv. Ein rein lineares Gut ohne
@@ -167,17 +169,14 @@ class EaAssetController extends Controller
             || ($asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
                 && $asset->years()->where('method', DepreciationCalculator::METHOD_LINEAR)->exists());
 
-        if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE && $alreadySwitched) {
-            return response()->json([
-                'error' => 'Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich.',
-            ], 422);
-        }
-
         // Portal #57: wie beim Anlegen bestimmt die Gruppe den effektiven
         // Anteil; ohne Angabe bleibt die bestehende Zuordnung erhalten.
         $groupId = array_key_exists('ea_asset_group_id', $data)
             ? ($data['ea_asset_group_id'] === null ? null : (int) $data['ea_asset_group_id'])
             : ($asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id);
+        if ($isDisposed && $shareChanged && $groupId !== null) {
+            return response()->json(['error' => self::DISPOSED_ASSET_SHARE_CHANGE_MESSAGE], 422);
+        }
         $group = $groupId === null ? null : EaAssetGroup::forCurrentBrand()->findOrFail($groupId);
 
         // D-89 fail closed: eine Gruppe mit gebuchtem Jahr ist gesperrt.
@@ -194,20 +193,25 @@ class EaAssetController extends Controller
         $requestedScope = isset($data['scope']) ? (string) $data['scope'] : null;
         $scope = $this->deriveScope($effectiveShare, $requestedScope, $group !== null);
         if ($requestedScope !== null && $requestedScope !== $scope) {
+            if ($isDisposed && $shareChanged) {
+                return response()->json(['error' => self::DISPOSED_ASSET_SHARE_CHANGE_MESSAGE], 422);
+            }
+
             return response()->json(['error' => self::SCOPE_CONFLICT_MESSAGE], 422);
         }
         // D-131/#289: eine Altzeile ohne Scope wird einmal normalisiert und
         // überall konsistent verglichen.
         if ($scope !== $asset->resolvedScope()) {
+            if ($isDisposed && $shareChanged) {
+                return response()->json(['error' => self::DISPOSED_ASSET_SHARE_CHANGE_MESSAGE], 422);
+            }
+
             return response()->json(['error' => self::SCOPE_CHANGE_MESSAGE], 422);
         }
         $data['scope'] = $scope;
         $data['is_nutzungseinlage'] = $scope === 'nutzungseinlage';
 
         $calculator = new DepreciationCalculator(new RuleValues);
-        if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE) {
-            $this->creationService->assertDegressiveAllowed($data, $calculator);
-        }
         $purchaseDate = Carbon::parse($data['purchase_date']);
         $month = (int) $purchaseDate->format('n');
 
@@ -215,7 +219,6 @@ class EaAssetController extends Controller
         // Aufräumschritt findet und welche Gruppe neu gerechnet werden muss.
         $previousGroupId = $asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id;
         $previousCostCents = (int) $asset->cost_cents;
-        $previousShare = (int) $asset->business_share;
         $previousUsefulLife = (int) $asset->useful_life_years;
         $previousPurchaseDate = $asset->purchase_date?->toDateString();
         $previousKind = $asset->asset_kind ?? EaAsset::KIND_MOVABLE;
@@ -241,12 +244,28 @@ class EaAssetController extends Controller
             $previousBuildingRate,
         );
 
-        // #379: ein ausgeschiedenes Anlagegut behält seinen Anteil — nur die
-        // Anteilsänderung ist gesperrt; Vorschau, Karte und Speichern nennen
-        // denselben deutschen Grund.
-        $isDisposed = $asset->disposed_on !== null || $asset->status === 'disposed';
-        if ($isDisposed && (int) $data['business_share'] !== $previousShare) {
-            return response()->json(['error' => self::DISPOSED_ASSET_MESSAGE], 422);
+        $disposalYear = $asset->disposed_on === null
+            ? null
+            : (int) Carbon::parse((string) $asset->disposed_on)->format('Y');
+        // Only a share change on a disposed asset is restricted to a pure
+        // share change with unchanged metadata; non-share edits keep the
+        // normal update path.
+        if ($isDisposed
+            && $shareChanged
+            && (! $pureShareChange
+                || ! $this->hasUnchangedDisposedShareMetadata($asset, $data)
+                || $groupId !== null
+                || $disposalYear === null)) {
+            return response()->json(['error' => self::DISPOSED_ASSET_SHARE_CHANGE_MESSAGE], 422);
+        }
+
+        if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE && $alreadySwitched) {
+            return response()->json([
+                'error' => 'Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich.',
+            ], 422);
+        }
+        if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE) {
+            $this->creationService->assertDegressiveAllowed($data, $calculator);
         }
 
         if ($this->hasBookedYear($asset) && ! $pureShareChange) {
@@ -264,13 +283,61 @@ class EaAssetController extends Controller
             $scope,
             $changeYear,
             $changeMonth,
+            $isDisposed && $shareChanged ? $disposalYear : null,
         );
 
         DB::transaction(function () use (
             $asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare,
             $previousUsefulLife, $previousPurchaseDate, $previousKind, $previousBuildingRate,
             $pureShareChange, $auditExtra, $effectiveShare, $previousEffectiveShare, $groupId,
+            $isDisposed, $shareChanged, $disposalYear,
         ): void {
+            // A disposed asset must keep its shortened final year and removed
+            // following years. Recalculate existing, unbooked rows in place.
+            if ($isDisposed && $shareChanged) {
+                $asset->fill($data)->save();
+                $share = (int) $asset->business_share;
+                $years = $asset->years()
+                    ->where('year', '<=', $disposalYear)
+                    ->whereNull('ea_entry_id')
+                    ->where('status', '!=', 'booked')
+                    ->get();
+
+                foreach ($years as $year) {
+                    $depreciationCents = (int) $year->depreciation_cents;
+                    $privateUseCents = Share::apply($depreciationCents, 100 - $share);
+                    $updates = [
+                        'private_use_percent' => 100 - $share,
+                        'private_use_cents' => $privateUseCents,
+                        'business_use_cents' => $depreciationCents - $privateUseCents,
+                    ];
+
+                    if ($asset->isNutzungseinlage()) {
+                        $theoreticalCents = $year->theoretical_depreciation_cents === null
+                            ? $depreciationCents
+                            : (int) $year->theoretical_depreciation_cents;
+                        $updates['usage_percent'] = $share;
+                        $updates['nutzungseinlage_beleg_cents'] = Share::apply($theoreticalCents, $share);
+                    }
+
+                    $year->forceFill($updates)->save();
+                }
+
+                $this->syncAffectedGroups(
+                    $asset,
+                    $previousGroupId,
+                    $previousCostCents,
+                    $previousShare,
+                    $previousUsefulLife,
+                    $previousPurchaseDate,
+                    $previousKind,
+                    $previousBuildingRate,
+                );
+                $this->audit('updated', $asset, $auditExtra);
+
+                return;
+            }
+
             // Portal #59: zuerst mit den ALTEN Werten aufräumen — die Entnahme
             // wird über Belegnummer und Positionsschlüssel gefunden. Nach dem
             // Speichern einer neuen Belegnummer wäre die alte Buchung nicht
@@ -517,6 +584,49 @@ class EaAssetController extends Controller
     }
 
     /**
+     * A disposed-asset share update must not smuggle in descriptive or
+     * depreciation-eligibility edits alongside the share.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function hasUnchangedDisposedShareMetadata(EaAsset $asset, array $data): bool
+    {
+        $fields = [
+            'name',
+            'supplier_invoice_no',
+            'supplier',
+            'category',
+            'is_used',
+            'is_immaterial',
+            'immaterial_exception',
+            'special_depreciation',
+            'is_electric_vehicle',
+            'notes',
+        ];
+        $booleanFields = [
+            'is_used',
+            'is_immaterial',
+            'special_depreciation',
+            'is_electric_vehicle',
+        ];
+
+        foreach ($fields as $field) {
+            if (! array_key_exists($field, $data)) {
+                continue;
+            }
+
+            $requested = in_array($field, $booleanFields, true)
+                ? (bool) $data[$field]
+                : $data[$field];
+            if ($requested !== $asset->getAttribute($field)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Audit-Zusatz für die Berichtigung (D-136). Alle Werte werden vor dem
      * Löschen offener Jahreszeilen und vor `fill()` berechnet. Gebuchte Zeilen
      * fließen nur in die Monatszuordnung ein, nicht in den Betragsdelta.
@@ -532,9 +642,14 @@ class EaAssetController extends Controller
         string $scope,
         int $changeYear,
         int $changeMonth,
+        ?int $throughYear = null,
     ): array {
         $months = [];
-        $bookingYears = $asset->years()->pluck('year')
+        $bookingYearsQuery = $asset->years();
+        if ($throughYear !== null) {
+            $bookingYearsQuery->where('year', '<=', $throughYear);
+        }
+        $bookingYears = $bookingYearsQuery->pluck('year')
             ->map(static fn (mixed $year): int => (int) $year)
             ->all();
 
@@ -563,10 +678,13 @@ class EaAssetController extends Controller
         }
 
         $deltaCents = 0;
-        $openYears = $asset->years()
+        $openYearsQuery = $asset->years()
             ->whereNull('ea_entry_id')
-            ->where('status', '!=', 'booked')
-            ->get(['depreciation_cents', 'business_use_cents']);
+            ->where('status', '!=', 'booked');
+        if ($throughYear !== null) {
+            $openYearsQuery->where('year', '<=', $throughYear);
+        }
+        $openYears = $openYearsQuery->get(['depreciation_cents', 'business_use_cents']);
 
         foreach ($openYears as $year) {
             $depreciationCents = (int) $year->depreciation_cents;

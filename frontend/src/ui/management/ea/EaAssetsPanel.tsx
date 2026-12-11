@@ -156,6 +156,13 @@ const hasBookedYear = (asset: EaAsset): boolean =>
  */
 const hasShareBlockingBookedYear = (asset: EaAsset, year: number): boolean => {
     if (!hasBookedYear(asset)) return false;
+    if (asset.status === 'disposed' || asset.disposed_on != null) {
+        // A pure share change for a disposed asset leaves booked years
+        // untouched; only a booked row in the selected year blocks editing.
+        const selectedYear = asset.years.find((row) => row.year === year);
+        return selectedYear !== undefined
+            && (selectedYear.ea_entry_id != null || selectedYear.status === 'booked');
+    }
     if (scopeOf(asset) !== 'nutzungseinlage'
         || asset.status !== 'active'
         || asset.disposed_on != null
@@ -182,9 +189,12 @@ const hasShareBlockingBookedYear = (asset: EaAsset, year: number): boolean => {
 type ShareGapReason = 'disposed' | 'booked' | 'group' | 'land' | 'missing-year';
 
 const shareGapReason = (asset: EaAsset, year: number, booked: boolean): ShareGapReason | null => {
-    // #379: ein ausgeschiedener Stamm behält seinen Anteil — Vorschau und
-    // Speichern lehnen denselben Wechsel mit demselben Grund ab.
-    if (asset.disposed_on != null || asset.status === 'disposed') return 'disposed';
+    const disposalYear = asset.disposed_on == null
+        ? null
+        : Number(asset.disposed_on.slice(0, 4));
+    if (asset.status === 'disposed' || asset.disposed_on != null) {
+        if (disposalYear === null || !Number.isInteger(disposalYear) || year > disposalYear) return 'disposed';
+    }
     if (booked) return 'booked';
     if (asset.ea_asset_group_id != null) return 'group';
     if (asset.asset_kind === 'land') return 'land';
@@ -200,7 +210,7 @@ const missingYearHintText = (): string =>
 
 const shareGapHint = (gap: ShareGapReason, selectedYear: number): string =>
     gap === 'disposed'
-        ? t`Ein ausgeschiedenes Anlagegut kann nicht geändert werden.`
+        ? t`Ein ausgeschiedenes Anlagegut kann nur bis zum Ausscheidungsjahr geändert werden.`
         : gap === 'booked'
             ? t`Gebuchte Jahre bleiben unverändert`
             : gap === 'group'
@@ -1072,12 +1082,12 @@ export default function EaAssetsPanel({
     const batchMin = batchBounds.min;
     const batchMax = batchBounds.max;
     const batchShareValid = isDirectoryShare(batchShareNumber, scope);
-    // #379: ein ausgeschiedenes Gut ist für die Batch-Anteilsänderung ebenso
-    // nicht auswählbar — der Server lehnt seinen Anteilwechsel ab. Auswahl
-    // bleibt auf die AN-01-visibleAssets beschränkt (Suche schließt Verborgenes aus).
-    const selectableAssets = visibleAssets.filter((asset) => !hasShareBlockingBookedYear(asset, year)
-        && asset.disposed_on == null && asset.status !== 'disposed');
-    const selectedAssets = visibleAssets.filter((asset) => selectedIds.includes(asset.id));
+    // Auswahl und Batch-Speicherung verwenden denselben Grund wie das
+    // Anteilsfeld; ausgeschiedene Güter bleiben bis zum Ausscheidungsjahr wählbar.
+    const selectableAssets = visibleAssets.filter((asset) =>
+        isShareSaveable(asset, year, hasShareBlockingBookedYear(asset, year)));
+    const selectedAssets = visibleAssets.filter((asset) => selectedIds.includes(asset.id)
+        && isShareSaveable(asset, year, hasShareBlockingBookedYear(asset, year)));
     const selectedCount = selectedAssets.length;
     const allSelectableSelected = selectableAssets.length > 0
         && selectedCount === selectableAssets.length;
@@ -2127,8 +2137,6 @@ export default function EaAssetsPanel({
                                 const isGwg = gwgEligible(asset, year, gwgLimitCents);
                                 const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
                                 const booked = hasShareBlockingBookedYear(asset, year);
-                                const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
-                                // #379: ausgeschiedene Güter behalten ihren Anteil.
                                 const isDisposed = asset.disposed_on != null || asset.status === 'disposed';
                                 // #113, Owner 2026-12-10: das Anteilsfeld speichert
                                 // während der Eingabe; der Zustand steht in der Karte.
@@ -2190,12 +2198,12 @@ export default function EaAssetsPanel({
                                                     <label className="inline-flex size-11 -m-3 items-center justify-center">
                                                         <input type="checkbox" className="checkbox checkbox-sm shrink-0"
                                                             aria-label={t`Anlagegut auswählen`}
-                                                            checked={selectedIds.includes(asset.id)}
+                                                            checked={selectedIds.includes(asset.id) && shareEditable}
                                                             onChange={() => toggleSelection(asset.id)}
-                                                            disabled={booked || isDisposed || isBatchBusy}
-                                                            title={isDisposed
-                                                                ? t`Ein ausgeschiedenes Anlagegut kann nicht geändert werden.`
-                                                                : bookedTitle} />
+                                                            disabled={!shareEditable || isBatchBusy}
+                                                            title={shareGap === null
+                                                                ? undefined
+                                                                : shareGapHint(shareGap, year)} />
                                                     </label>
                                                     <DisabledReason busy={isBatchBusy} booked={booked} />
                                                 </div>

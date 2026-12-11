@@ -3771,32 +3771,59 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge.parentElement?.className).toContain('basis-full');
     });
 
-    // #379: das Anteilsfeld ist bei einer ausgeschiedenen Nutzungseinlage
-    // bereits in der Karte gesperrt — mit demselben deutschen Grund, den
-    // Vorschau und Speichern serverseitig ablehnen. Kein Feld, kein PUT.
-    it('sperrt das Anteilsfeld einer ausgeschiedenen Nutzungseinlage mit dem Servergrund (#379)', () => {
-        setAssets(asset({
+    it('allows a disposed asset share change through its disposal year and blocks following years', async () => {
+        const user = userEvent.setup();
+        const disposedAsset = asset({
             id: 2,
             name: 'Ausgeschiedene NE mit Zeile',
             business_share: 25,
+            purchase_date: '2024-01-15',
             scope: 'nutzungseinlage',
             is_nutzungseinlage: true,
             status: 'disposed',
             disposed_on: '2026-06-30',
-            years: [plan({scope: 'nutzungseinlage'})],
-        }));
+            years: [
+                plan({year: 2025, scope: 'nutzungseinlage', status: 'booked', ea_entry_id: 99}),
+                plan({scope: 'nutzungseinlage'}),
+            ],
+        });
+        serveStatefulAssets([disposedAsset]);
 
-        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+        const disposalYearView = renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const card = assetCards().getByRole('article');
-        expect(within(card).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
-        const unavailable = within(card).getByTestId('ea-asset-share-unavailable');
-        expect(unavailable).toHaveTextContent('Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
-        expect(unavailable).toHaveAttribute('title', 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
-        expect(updateEaAsset).not.toHaveBeenCalled();
-        // Die Batch-Auswahl setzt Anteile im selben Schritt — ein
-        // ausgeschiedenes Gut ist dafür ebenso nicht auswählbar.
-        expect(within(card).getByLabelText('Anlagegut auswählen')).toBeDisabled();
+        const disposalYearCard = assetCards().getByRole('article');
+        const input = within(disposalYearCard).getByTestId('ea-asset-share-input');
+        expect(input).toHaveValue(25);
+        const selection = within(disposalYearCard).getByLabelText('Anlagegut auswählen');
+        expect(selection).toBeEnabled();
+        await user.click(selection);
+        expect(selection).toBeChecked();
+        await user.click(selection);
+
+        await user.clear(input);
+        await user.type(input, '40');
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(2, expect.objectContaining({
+            business_share: 40,
+        })), {timeout: 2000});
+        await waitFor(() => expect(within(disposalYearCard).getByTestId('ea-asset-share-state'))
+            .toHaveTextContent('Gespeichert'));
+        expect(within(disposalYearCard).getByTestId('ea-asset-share-input')).toHaveValue(40);
+
+        disposalYearView.unmount();
+        renderPanel(<EaAssetsPanel year={2027} scope="nutzungseinlage"/>);
+
+        const followingYearCard = assetCards().getByRole('article');
+        expect(within(followingYearCard).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
+        const unavailable = within(followingYearCard).getByTestId('ea-asset-share-unavailable');
+        expect(unavailable).toHaveTextContent(
+            'Ein ausgeschiedenes Anlagegut kann nur bis zum Ausscheidungsjahr geändert werden.',
+        );
+        expect(unavailable).toHaveAttribute(
+            'title',
+            'Ein ausgeschiedenes Anlagegut kann nur bis zum Ausscheidungsjahr geändert werden.',
+        );
+        expect(within(followingYearCard).getByLabelText('Anlagegut auswählen')).toBeDisabled();
+        expect(updateEaAsset).toHaveBeenCalledTimes(1);
     });
 
     it('zeigt Stichtag und Erlös als Status im bestehenden Verzeichnis (#348)', () => {

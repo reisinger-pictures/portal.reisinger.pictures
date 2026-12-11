@@ -1259,8 +1259,7 @@ schreibt den offenen AfA-Plan neu und ersetzt die automatische Entnahme, statt
 eine zweite anzulegen. Die Entnahme bleibt über ihren stabilen `external_id`
 (#384, s. o.) idempotent und damit über Korrekturen stabil. Fehlerfälle: fremde
 ID → 404; ein gebuchtes AfA-Jahr → 422 (außer bei einer reinen
-Anteilsänderung, D-136); eine Anteilsänderung an einem ausgeschiedenen
-Anlagegut → 422 (#379); Rückwechsel von linear auf degressiv nach
+Anteilsänderung, D-136); Rückwechsel von linear auf degressiv nach
 vollzogenem Wechsel → 422; eine gesperrte Gruppe → 422. Einen 422-Pfad über
 einen abgeschlossenen oder signierten Entnahme-, Gruppen- oder
 Kaufmonat gibt es nicht: die Änderung wird ausgeführt, und die betroffenen
@@ -1271,6 +1270,14 @@ fachlichen Monate selbst). Dasselbe gilt bereits für `POST /ea/assets`. Eine Ä
 die Gruppenentnahme neu und rechnet die **Belege der Nutzungseinlage** neu, wenn
 Mitgliedschaft, Kosten, Anteil, Nutzungsdauer oder Kaufdatum des Mitglieds
 geändert wurde; die Jahresbeträge hängen an Nutzungsdauer und Kaufdatum.
+Die #379-Anteilssperre ist durch die Owner-Entscheidung vom 2026-12-11
+superseded: Bei einem ausgeschiedenen, ungruppierten Anlagegut ist eine reine
+Anteilsänderung bis einschließlich Ausscheidungsjahr erlaubt; ein gleichzeitiger
+Namens- oder sonstiger Stammdatenwechsel bleibt mit 422 abgelehnt. Dabei werden
+nur bestehende ungebuchte Jahreszeilen bis zum Ausscheidungsjahr in-place
+aufgeteilt. AfA-Gesamtbeträge, Ausscheidungsbuchungen und Folgejahreszeilen
+bleiben unverändert; Folgejahreszeilen ohne ausgestellten NE-Beleg werden bei
+der Ausscheidung entfernt.
 
 `POST /ea/assets/share-simulation` ist die **read-only Vorschau** einer
 Anteilsänderung je Anlagegut (Issue #113). Body:
@@ -1280,7 +1287,11 @@ jedes Gut ist brand-scoped, ein fremdes oder unbekanntes Gut wird mit 422
 abgelehnt, ohne Werte zu offenbaren. `business_share` gilt in 5-%-Schritten
 und nur innerhalb des Verzeichnisses des Guts (privat 0–50 %, betrieblich
 50–100 %; D-131/#289); ein Wechsel zwischen den Verzeichnissen bleibt dem
-eigenen Wechselpfad `POST /ea/assets/{id}/switch-directory` vorbehalten. Abgelehnt werden außerdem ausgeschiedene Anlagegüter (ihr Anteil bleibt unverändert; #379) und gebuchte AfA-Jahre —
+eigenen Wechselpfad `POST /ea/assets/{id}/switch-directory` vorbehalten. Die
+Vorschau eines ausgeschiedenen Anlageguts ist bis einschließlich
+Ausscheidungsjahr möglich und liest die vorhandene (gegebenenfalls gekürzte)
+Jahreszeile; Folgejahre werden mit „Ein ausgeschiedenes Anlagegut kann nicht
+geändert werden." abgelehnt. Gebuchte AfA-Jahre werden ebenfalls abgelehnt —
 bei einer aktiven, ungruppierten Nutzungseinlage ist jedoch genau die
 31.12.-Buchung des laufenden Buchungsjahrs aus #377 kein Ablehnungsgrund,
 sonst wäre nach der ersten automatischen Buchung keine weitere Änderung

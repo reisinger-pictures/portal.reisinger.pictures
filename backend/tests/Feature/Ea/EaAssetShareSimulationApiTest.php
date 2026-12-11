@@ -696,34 +696,187 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->assertSame(500, (int) $created->nutzungseinlage_beleg_cents);
     }
 
-    /**
-     * #379: eine ausgeschiedene Nutzungseinlage kann ihren Anteil weder in
-     * der Vorschau ändern noch speichern — beide Male mit demselben
-     * deutschen Grund, den auch das Anteilsfeld in der Karte zeigt.
-     */
-    public function test_a_disposed_nutzungseinlage_cannot_change_its_share_in_preview_or_write(): void
+    public function test_a_disposed_nutzungseinlage_share_change_updates_only_through_its_disposal_year(): void
     {
         $headers = $this->bearer($this->tokenFor());
         $asset = $this->createAssetViaApi($headers, 30, 'Ausgeschiedene NE');
-        $asset->forceFill(['status' => 'disposed', 'disposed_on' => '2026-06-30'])->save();
+        $year = EaYear::currentOrLast();
+        $futureYear = $year + 1;
+        $futureRow = $asset->years()->where('year', $futureYear)->firstOrFail();
+        $futureRow->forceFill([
+            'nutzungseinlage_beleg_no' => 'NE-'.$futureYear.'-AUSGESTELLT',
+            'nutzungseinlage_beleg_created_at' => now()->subDay(),
+            'usage_percent' => 30,
+            'nutzungseinlage_beleg_cents' => 24000,
+        ])->save();
+        $futureRowBefore = $futureRow->fresh()->getRawOriginal();
 
-        $simulation = $this->withHeaders($headers)->postJson(self::URL, [
-            'year' => EaYear::currentOrLast(),
-            'changes' => [['id' => $asset->id, 'business_share' => 40]],
+        $this->withHeaders($headers)
+            ->postJson('/api/management/ea/assets/'.$asset->id.'/dispose', [
+                'disposed_on' => $year.'-06-30',
+            ])
+            ->assertCreated();
+
+        $finalRow = $this->yearRow($asset, $year)->fresh();
+        $finalDepreciation = (int) $finalRow->depreciation_cents;
+        $yearCountBeforeChange = $asset->years()->count();
+        $this->assertDatabaseMissing('ea_asset_years', [
+            'ea_asset_id' => $asset->id,
+            'year' => $year + 2,
         ]);
 
-        $simulation->assertUnprocessable()
-            ->assertJsonValidationErrors('changes.0.id');
-        $this->assertStringContainsString(
-            'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.',
-            (string) $simulation->json('message'),
-        );
+        $this->updateAssetViaApi($headers, $asset, 40, 'Ausgeschiedene NE')->assertOk();
 
-        $this->updateAssetViaApi($headers, $asset, 40, 'Ausgeschiedene NE')
+        $this->assertSame(40, (int) $asset->refresh()->business_share);
+        $updatedFinalRow = $this->yearRow($asset, $year)->fresh();
+        $privateUseCents = Share::apply($finalDepreciation, 60);
+        $this->assertSame($finalDepreciation, (int) $updatedFinalRow->depreciation_cents);
+        $this->assertSame(60, (int) $updatedFinalRow->private_use_percent);
+        $this->assertSame($privateUseCents, (int) $updatedFinalRow->private_use_cents);
+        $this->assertSame($finalDepreciation - $privateUseCents, (int) $updatedFinalRow->business_use_cents);
+        $this->assertSame(40, (int) $updatedFinalRow->usage_percent);
+        $theoreticalCents = $updatedFinalRow->theoretical_depreciation_cents === null
+            ? $finalDepreciation
+            : (int) $updatedFinalRow->theoretical_depreciation_cents;
+        $this->assertSame(
+            Share::apply($theoreticalCents, 40),
+            (int) $updatedFinalRow->nutzungseinlage_beleg_cents,
+        );
+        $this->assertSame($futureRowBefore, $futureRow->fresh()->getRawOriginal());
+        $this->assertSame($yearCountBeforeChange, $asset->years()->count());
+        $this->assertDatabaseMissing('ea_asset_years', [
+            'ea_asset_id' => $asset->id,
+            'year' => $year + 2,
+        ]);
+
+        $audit = EaAuditLog::forCurrentBrand()
+            ->where('action', 'updated')
+            ->where('subject_id', $asset->id)
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertNotContains(['year' => $futureYear, 'month' => 12], $audit->payload['affected_months']);
+    }
+
+    public function test_a_disposed_business_asset_share_change_preserves_the_shortened_plan_and_disposal_bookings(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $year = EaYear::currentOrLast();
+        $asset = $this->createAssetViaApi($headers, 100, 'Ausgeschiedenes Betriebsgut');
+        $disposal = $this->withHeaders($headers)
+            ->postJson('/api/management/ea/assets/'.$asset->id.'/dispose', [
+                'disposed_on' => $year.'-12-10',
+                'disposal_proceeds_cents' => 125000,
+            ])
+            ->assertCreated();
+        $finalRow = $this->yearRow($asset, $year)->fresh();
+        $finalDepreciation = (int) $finalRow->depreciation_cents;
+        $finalBookValue = (int) $finalRow->book_value_cents;
+        $yearCountBeforeChange = $asset->years()->count();
+        $bookingIds = array_column($disposal->json('bookings'), 'id');
+        $this->assertNotEmpty($bookingIds);
+        $bookingsBefore = EaEntry::forCurrentBrand()
+            ->whereIn('id', $bookingIds)
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (EaEntry $entry): array => $entry->getRawOriginal())
+            ->all();
+
+        $this->updateAssetViaApi($headers, $asset, 80, 'Ausgeschiedenes Betriebsgut')->assertOk();
+
+        $updatedFinalRow = $this->yearRow($asset, $year)->fresh();
+        $privateUseCents = Share::apply($finalDepreciation, 20);
+        $this->assertSame(80, (int) $asset->refresh()->business_share);
+        $this->assertSame($finalDepreciation, (int) $updatedFinalRow->depreciation_cents);
+        $this->assertSame($finalBookValue, (int) $updatedFinalRow->book_value_cents);
+        $this->assertSame(20, (int) $updatedFinalRow->private_use_percent);
+        $this->assertSame($privateUseCents, (int) $updatedFinalRow->private_use_cents);
+        $this->assertSame($finalDepreciation - $privateUseCents, (int) $updatedFinalRow->business_use_cents);
+        $this->assertSame($yearCountBeforeChange, $asset->years()->count());
+        $this->assertDatabaseMissing('ea_asset_years', [
+            'ea_asset_id' => $asset->id,
+            'year' => $year + 1,
+        ]);
+        $bookingsAfter = EaEntry::forCurrentBrand()
+            ->whereIn('id', $bookingIds)
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (EaEntry $entry): array => $entry->getRawOriginal())
+            ->all();
+        $this->assertSame($bookingsBefore, $bookingsAfter);
+    }
+
+    public function test_a_disposed_asset_rejects_a_share_change_combined_with_a_name_change(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $year = EaYear::currentOrLast();
+        $name = 'Ausgeschiedenes Gut';
+        $asset = $this->createAssetViaApi($headers, 30, $name);
+        $this->withHeaders($headers)
+            ->postJson('/api/management/ea/assets/'.$asset->id.'/dispose', [
+                'disposed_on' => $year.'-06-30',
+            ])
+            ->assertCreated();
+
+        $this->updateAssetViaApi($headers, $asset, 40, 'Umbenanntes Gut')
             ->assertUnprocessable()
-            ->assertJsonPath('error', 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+            ->assertJsonPath(
+                'error',
+                'Bei einem ausgeschiedenen Anlagegut kann nur der Betriebsanteil allein geändert werden.',
+            );
 
         $this->assertSame(30, (int) $asset->refresh()->business_share);
+        $this->assertSame($name, $asset->name);
+
+        // A name-only edit without a share change keeps the normal update
+        // path on a disposed asset.
+        $this->updateAssetViaApi($headers, $asset, 30, 'Nur umbenanntes Gut')
+            ->assertOk()
+            ->assertJsonPath('asset.name', 'Nur umbenanntes Gut')
+            ->assertJsonPath('asset.business_share', 30);
+        $this->assertSame('Nur umbenanntes Gut', $asset->refresh()->name);
+        $this->assertSame(30, (int) $asset->business_share);
+    }
+
+    public function test_disposed_asset_share_simulation_is_limited_to_the_disposal_year(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $asset = $this->createAssetViaApi($headers, 100, 'Simulation Ausscheidungsjahr');
+        $year = EaYear::currentOrLast();
+        $this->withHeaders($headers)->postJson('/api/management/ea/closing-preparation', [
+            'year' => $year,
+        ])->assertOk()->assertJsonPath('prepared.afa', 1);
+
+        // A prior booked year remains final but must not prevent a share-only
+        // simulation of the asset's open disposal-year plan.
+        $this->travelTo(now()->addYear()->endOfYear());
+        $disposalYear = EaYear::currentOrLast();
+        $this->withHeaders($headers)
+            ->postJson('/api/management/ea/assets/'.$asset->id.'/dispose', [
+                'disposed_on' => $disposalYear.'-06-30',
+            ])
+            ->assertCreated();
+
+        $finalRow = $this->yearRow($asset, $disposalYear);
+        $depreciationCents = (int) $finalRow->depreciation_cents;
+        $privateUseCents = Share::apply($depreciationCents, 20);
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => $disposalYear,
+            'changes' => [['id' => $asset->id, 'business_share' => 80]],
+        ])->assertOk()
+            ->assertJsonPath('assets.0.simulated_business_use_cents', $depreciationCents - $privateUseCents)
+            ->assertJsonPath('assets.0.current_entnahme_cents', 0)
+            ->assertJsonPath('assets.0.simulated_entnahme_cents', 0)
+            ->assertJsonPath('entnahme_delta_cents', 0);
+
+        $followingYear = $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => $disposalYear + 1,
+            'changes' => [['id' => $asset->id, 'business_share' => 80]],
+        ]);
+        $followingYear->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+        $this->assertStringContainsString(
+            'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.',
+            (string) $followingYear->json('message'),
+        );
     }
 
     /**

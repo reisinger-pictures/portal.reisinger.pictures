@@ -369,61 +369,69 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', {lock: ['ea-month-202
             expect(afterBody.assets.find((candidate) => candidate.id === businessAsset.id)?.business_share).toBe(55);
         });
 
-    // #379: eine ausgeschiedene Nutzungseinlage behält ihren Anteil — das
-    // Anteilsfeld ist in der Karte gesperrt und nennt denselben Grund, mit
-    // dem der Server die Anteilsänderung per PUT ablehnt.
-    test('sperrt das Anteilsfeld einer ausgeschiedenen Nutzungseinlage mit dem Servergrund',
+    test('allows a disposed business asset share change in its final year only',
         { tag: ['@regression', '@feature:ea-asset-share'] }, async ({ page }) => {
             const headers = await login(page);
-            const name = `V379-NE-${Date.now()}`;
-            const asset = await createAsset(page, headers, name, 30);
-            expect(asset.scope).toBe('nutzungseinlage');
+            // Future years are selectable only after a booking exists there.
+            // Prepare another asset so 2027 is present in `active_years`.
+            await createAsset(page, headers, `V379-Aktives-Jahr-${Date.now()}`, 100);
+            const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+                headers,
+                data: {year: year + 1},
+            });
+            expect(prepared.ok(), await prepared.text()).toBe(true);
+            expect((await prepared.json() as {prepared: {afa: number}}).prepared.afa).toBe(1);
+
+            const name = `V379-Betrieb-${Date.now()}`;
+            const asset = await createAsset(page, headers, name, 100);
+            expect(asset.scope).toBe('business');
 
             const disposed = await page.request.post(`/api/management/ea/assets/${asset.id}/dispose`, {
                 headers,
-                data: { disposed_on: `${year}-06-30` },
+                data: {disposed_on: `${year}-12-10`, disposal_proceeds_cents: 125000},
             });
             // #348: die erste Ausscheidung antwortet mit 201, nur ein Replay
             // liefert 200 (06-api-contracts.md „Ausscheidung mit Stichtag").
             expect(disposed.status(), await disposed.text()).toBe(201);
 
             const main = await openAssets(page);
-            await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
-            const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
+            const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
             const row = visibleAsset(panel, name);
             await expect(row).toBeVisible({ timeout: 20_000 });
             await expect(row.getByTestId('ea-asset-disposed-badge'))
-                .toContainText(`ausgeschieden am 30.06.${year}`);
+                .toContainText(`ausgeschieden am 10.12.${year}`);
 
-            await expect(row.getByTestId('ea-asset-share-input')).toHaveCount(0);
-            const unavailable = row.getByTestId('ea-asset-share-unavailable');
-            await expect(unavailable)
-                .toHaveText('Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
-            await expect(unavailable)
-                .toHaveAttribute('title', 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
-            await expect(row.getByLabel('Anlagegut auswählen')).toBeDisabled();
+            const selection = row.getByLabel('Anlagegut auswählen');
+            await expect(selection).toBeEnabled();
+            await selection.check();
+            await expect(selection).toBeChecked();
+            await selection.uncheck();
 
-            // Derselbe Grund serverseitig: die Anteilsänderung wird mit 422
-            // abgelehnt und der gespeicherte Anteil bleibt 30 %.
-            const update = await page.request.put(`/api/management/ea/assets/${asset.id}`, {
-                headers,
-                data: {
-                    name,
-                    supplier: 'Lieferant',
-                    purchase_date: `${year}-01-15`,
-                    cost_cents: 240000,
-                    useful_life_years: 3,
-                    business_share: 40,
-                    method: 'linear',
-                },
-            });
-            expect(update.status(), await update.text()).toBe(422);
-            const updateBody = await update.json() as { error?: string };
-            expect(updateBody.error).toBe('Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+            const input = row.getByTestId('ea-asset-share-input');
+            await expect(input).toBeVisible();
+            const update = assetUpdate(page, asset.id);
+            await input.fill('80');
+            const updateResponse = await update;
+            expect(updateResponse.status(), await updateResponse.text()).toBe(200);
+            await expect(row.getByTestId('ea-asset-share-state')).toHaveText('Gespeichert');
+            await expect(input).toHaveValue('80');
 
-            const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
-            expect(assetsResponse.ok()).toBe(true);
-            const assetsBody = await assetsResponse.json() as { assets: Array<{ id: number; business_share: number }> };
-            expect(assetsBody.assets.find((candidate) => candidate.id === asset.id)?.business_share).toBe(30);
+            const planResponse = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, {headers});
+            expect(planResponse.ok(), await planResponse.text()).toBe(true);
+            const planBody = await planResponse.json() as {
+                asset: {years: Array<{year: number}>};
+            };
+            expect(planBody.asset.years.map((candidate) => candidate.year)).toContain(year);
+            expect(planBody.asset.years.map((candidate) => candidate.year)).not.toContain(year + 1);
+
+            const yearSelect = main.getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(String(year + 1));
+            await expect(yearSelect).toHaveValue(String(year + 1));
+            const followingYearRow = visibleAsset(panel, name);
+            await expect(followingYearRow).toBeVisible({timeout: 20_000});
+            await expect(followingYearRow.getByTestId('ea-asset-share-input')).toHaveCount(0);
+            await expect(followingYearRow.getByTestId('ea-asset-share-unavailable'))
+                .toHaveText('Ein ausgeschiedenes Anlagegut kann nur bis zum Ausscheidungsjahr geändert werden.');
+            await expect(followingYearRow.getByLabel('Anlagegut auswählen')).toBeDisabled();
         });
 });

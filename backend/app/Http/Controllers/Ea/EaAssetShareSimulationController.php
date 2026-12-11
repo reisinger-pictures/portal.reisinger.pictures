@@ -54,6 +54,8 @@ final class EaAssetShareSimulationController extends Controller
     /** Eine Vorschau betrifft die sichtbare Auswahl einer Ansicht, nicht den Bestand. */
     private const MAX_CHANGES = 50;
 
+    private const DISPOSED_ASSET_MESSAGE = 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.';
+
     /** D-131/#289: 50 % liegt in beiden Verzeichnissen (5-%-Schritte). */
     private const SHARE_BOUNDS = [
         'nutzungseinlage' => [0, 50],
@@ -124,7 +126,7 @@ final class EaAssetShareSimulationController extends Controller
             $asset = $assets->get($change['id']);
             $plan = $assetYears->get($change['id']);
 
-            $this->assertSimulatable($asset, $plan, $index);
+            $this->assertSimulatable($asset, $plan, $year, $index);
             $this->assertDirectoryShare($asset, $change['business_share'], $index);
 
             // #376: eine aktive Nutzungseinlage ohne Zeile im gewählten Jahr
@@ -147,8 +149,13 @@ final class EaAssetShareSimulationController extends Controller
             $simulatedAfa += $simulatedUseCents - $currentUseCents;
 
             $existingEntnahme = $this->existingEntnahme($asset);
+            $isDisposed = $asset->disposed_on !== null || $asset->status === 'disposed';
             $purchaseYear = (int) Carbon::parse($asset->purchase_date)->format('Y');
-            $simulatedEntnahmeCents = $this->projectedEntnahmeCents($asset, $change['business_share']);
+            // A disposed asset's share-only write preserves all disposal and
+            // acquisition bookings; it does not recreate or adjust Entnahme.
+            $simulatedEntnahmeCents = $isDisposed
+                ? $existingEntnahme['amount_cents']
+                : $this->projectedEntnahmeCents($asset, $change['business_share']);
             $istNutzungseinlage = $this->istNutzungseinlage($asset);
 
             // #372: die NE bucht der Schreibpfad direkt aus der theoretischen
@@ -165,11 +172,13 @@ final class EaAssetShareSimulationController extends Controller
                 ? $this->previousNutzungseinlageCents($asset, $plan, $year, $theoreticalCents)
                 : 0;
 
-            if ($existingEntnahme['year'] === $year) {
-                $entnahmeDelta -= $existingEntnahme['amount_cents'];
-            }
-            if ($simulatedEntnahmeCents > 0 && $purchaseYear === $year) {
-                $entnahmeDelta += $simulatedEntnahmeCents;
+            if (! $isDisposed) {
+                if ($existingEntnahme['year'] === $year) {
+                    $entnahmeDelta -= $existingEntnahme['amount_cents'];
+                }
+                if ($simulatedEntnahmeCents > 0 && $purchaseYear === $year) {
+                    $entnahmeDelta += $simulatedEntnahmeCents;
+                }
             }
 
             $rows[] = [
@@ -304,7 +313,9 @@ final class EaAssetShareSimulationController extends Controller
 
     /**
      * Ein Gruppenmitglied folgt dem Gruppenanteil und ein gebuchtes Jahr ist
-     * final. Ohne AfA-Zeile im gewählten Jahr gibt es für betriebliche Güter
+     * final. Bei ausgeschiedenen Gütern bleiben frühere Buchungen unberührt;
+     * die Vorschau betrifft nur die offene Zeile im Ausscheidungsjahr.
+     * Ohne AfA-Zeile im gewählten Jahr gibt es für betriebliche Güter
      * nichts zu projizieren; eine aktive Nutzungseinlage ist die Ausnahme
      * (#376), weil der Schreibpfad die Zeile beim Übernehmen neu anlegt. Nach
      * #377 ist auch ihre automatische 31.12.-Buchung des laufenden Jahres kein
@@ -312,7 +323,7 @@ final class EaAssetShareSimulationController extends Controller
      * Fall wird mit seinem eigenen Grund abgelehnt, damit die Vorschau nicht
      * mehr verspricht, als das Speichern leistet.
      */
-    private function assertSimulatable(?EaAsset $asset, ?EaAssetYear $plan, int $index): void
+    private function assertSimulatable(?EaAsset $asset, ?EaAssetYear $plan, int $year, int $index): void
     {
         if (! $asset instanceof EaAsset) {
             throw ValidationException::withMessages([
@@ -326,11 +337,19 @@ final class EaAssetShareSimulationController extends Controller
             ]);
         }
 
-        // #379: derselbe Grund wie im Schreibpfad (`EaAssetController`) und
-        // wie am gesperrten Anteilsfeld der Karte.
-        if ($asset->disposed_on !== null || $asset->status === 'disposed') {
+        $isDisposed = $asset->disposed_on !== null || $asset->status === 'disposed';
+        if ($isDisposed
+            && ($asset->disposed_on === null || $year > (int) Carbon::parse((string) $asset->disposed_on)->format('Y'))) {
             throw ValidationException::withMessages([
-                'changes.'.$index.'.id' => 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.',
+                'changes.'.$index.'.id' => self::DISPOSED_ASSET_MESSAGE,
+            ]);
+        }
+
+        if ($isDisposed
+            && $plan instanceof EaAssetYear
+            && ($plan->status === 'booked' || $plan->ea_entry_id !== null)) {
+            throw ValidationException::withMessages([
+                'changes.'.$index.'.id' => 'Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden. Gebuchte AfA-Jahre bleiben unverändert.',
             ]);
         }
 
@@ -338,7 +357,7 @@ final class EaAssetShareSimulationController extends Controller
             static fn (EaAssetYear $year): bool => $year->status === 'booked' || $year->ea_entry_id !== null,
         );
 
-        if ($hasBookedYear && ! $this->canProjectAfterBooking($asset)) {
+        if (! $isDisposed && $hasBookedYear && ! $this->canProjectAfterBooking($asset)) {
             throw ValidationException::withMessages([
                 'changes.'.$index.'.id' => 'Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden. Gebuchte AfA-Jahre bleiben unverändert.',
             ]);
