@@ -723,7 +723,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(assetCards().queryByRole('button', {name: 'AfA buchen'})).not.toBeInTheDocument();
     });
 
-    it('zeigt Bearbeiten und Löschen nur für ungebuchte Anlagen (#84)', () => {
+    it('zeigt Bearbeiten auch für gebuchte Anlagen, Löschen nur für ungebuchte (#84, #438)', () => {
         setAssets(
             asset({id: 1, name: 'Offenes Gut', years: [plan()]}),
             asset({id: 2, name: 'Gebuchtes Gut', years: [plan({ea_entry_id: 5})]}),
@@ -736,7 +736,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         expect(within(openRow).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
         expect(within(openRow).getByRole('button', {name: 'Löschen'})).toBeEnabled();
-        expect(within(bookedRow).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
+        // #438: Bearbeiten (Text und Icon) bleibt enabled — der Dialog nimmt
+        // für gebuchte Güter nur den Namen entgegen; Löschen bleibt gesperrt.
+        expect(within(bookedRow).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
+        expect(within(bookedRow).getByLabelText('Anlagegut bearbeiten')).toBeEnabled();
         expect(within(bookedRow).getByRole('button', {name: 'Löschen'})).toBeDisabled();
     });
 
@@ -756,10 +759,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         expect(within(openRow).queryByTestId('ea-disabled-reason')).not.toBeInTheDocument();
 
-        // One sentence next to the selection checkbox, one at the head of the
-        // action column; the action buttons point at the second one.
+        // #438: one visible reason at the head of the action column. Only the
+        // disabled Löschen button points at it — Bearbeiten is enabled and
+        // must not carry a blocking description.
         const reasons = within(bookedRow).getAllByTestId('ea-disabled-reason');
-        expect(reasons).toHaveLength(2);
+        expect(reasons).toHaveLength(1);
         for (const reason of reasons) {
             expect(reason).toBeVisible();
             expect(reason).toHaveTextContent('Gebuchte Jahre bleiben unverändert');
@@ -767,10 +771,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const actions = within(bookedRow).getByTestId('ea-asset-actions');
         const actionReason = within(actions).getByTestId('ea-disabled-reason');
-        for (const name of ['Bearbeiten', 'Löschen']) {
-            const button = within(bookedRow).getByRole('button', {name});
-            expect(button).toHaveAttribute('aria-describedby', actionReason.id);
-        }
+        expect(within(bookedRow).getByRole('button', {name: 'Löschen'}))
+            .toHaveAttribute('aria-describedby', actionReason.id);
+        expect(within(bookedRow).getByRole('button', {name: 'Bearbeiten'}))
+            .not.toHaveAttribute('aria-describedby', actionReason.id);
     });
 
     it('bearbeitet ein ungebuchtes Anlagegut über den vorbelegten Dialog (#84)', async () => {
@@ -1191,10 +1195,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const visibleNames = () => assetCards().getAllByRole('article')
             .map((card) => within(card).getByRole('heading').textContent);
 
-        // Default bleibt die Erfassungsreihenfolge der API.
-        expect(visibleNames()).toEqual(['Zeta', 'Alpha']);
-
-        await user.selectOptions(sort, 'name');
+        // #435: die Standardsortierung ist „Name A–Z" — kein „Wie erfasst" und
+        // kein separates Name-Angebot mehr.
+        const sortOptions = [...(sort as HTMLSelectElement).options];
+        expect(sortOptions.map((option) => option.textContent)).toContain('Name A–Z');
+        expect(sortOptions.map((option) => option.textContent)).not.toContain('Wie erfasst');
+        expect(sortOptions.map((option) => option.value)).not.toContain('name');
         expect(visibleNames()).toEqual(['Alpha', 'Zeta']);
 
         await user.selectOptions(sort, 'purchase-desc');
@@ -1809,8 +1815,15 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const card = assetCards().getByRole('article');
         expect(within(card).getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
         expect(within(card).getByRole('option', {name: 'Beleg zum Anhängen wählen'})).toBeInTheDocument();
-        expect(within(card).getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
+        expect(within(card).getByText('Ein Beleg kann mehreren Gütern zugeordnet sein.'))
             .toBeVisible();
+        // #439: kompakter Block — Select und Upload-Button in einer
+        // umbrechenden Zeile, der Hinweis als eine schmale Zeile ohne Kappung.
+        const hint = within(card).getByText('Ein Beleg kann mehreren Gütern zugeordnet sein.');
+        expect(hint).not.toHaveClass('max-w-40');
+        const picker = within(card).getByLabelText('Beleg zum Anhängen wählen');
+        expect(picker.parentElement).toHaveClass('flex', 'flex-wrap');
+        expect(within(card).getByText('Neuen Beleg hochladen')).toBeVisible();
     });
 
     it('kennzeichnet bereits zugeordnete Belege und lässt das Anhängen unverändert zu (#215)', async () => {
@@ -1879,7 +1892,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // #215: Lösen und Anhängen bleiben daneben unverändert bedienbar.
         expect(assetCards().getByRole('button', {name: 'Lösen'})).toBeVisible();
         expect(assetCards().getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
-        expect(assetCards().getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
+        expect(assetCards().getByText('Ein Beleg kann mehreren Gütern zugeordnet sein.'))
             .toBeVisible();
         open.mockRestore();
     });
@@ -1997,152 +2010,31 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(assetCards().getByText('Elektroauto')).toBeVisible();
     });
 
-    it('setzt den Betriebsanteil für ausgewählte Anlagen nach Bestätigung sequenziell (Owner 2026-11-28)', async () => {
+    // #436 (Owner, Option 1): ein gebuchtes Jahr allein sperrt das Anteilsfeld
+    // nicht mehr — die reine Anteilsänderung prüft der Server.
+    it('speichert den Anteil eines gebuchten Betriebsguts über das Kartenfeld (#436)', async () => {
         const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
-        setAssets(
-            asset({id: 1, name: 'Kamera A'}),
-            asset({id: 2, name: 'Kamera B'}),
-        );
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const rowA = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
-        const rowB = assetCards().getByText('Kamera B').closest('article') as HTMLElement;
-        await user.click(within(rowA).getByLabelText('Anlagegut auswählen'));
-        await user.click(within(rowB).getByLabelText('Anlagegut auswählen'));
-        expect(screen.getByTestId('ea-batch-count')).toHaveTextContent('2 ausgewählt');
-
-        const share = screen.getByTestId('ea-batch-share');
-        await user.clear(share);
-        await user.type(share, '80');
-        await user.click(screen.getByTestId('ea-batch-apply'));
-
-        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
-            title: 'Betriebsanteil für 2 Anlagen setzen?',
+        vi.mocked(updateEaAsset).mockImplementation(async (id, payload) => ({
+            asset: asset({id, name: payload.name, business_share: payload.business_share}),
         }));
-        // #394/H2: the confirm promises only the in-directory set — no
-        // fictitious directory move.
-        expect(confirmMock.mock.calls[0][0].message).toContain('80 %');
-        expect(confirmMock.mock.calls[0][0].message).toContain('bleibt im Anlagenverzeichnis (50–100 %)');
-        expect(confirmMock.mock.calls[0][0].message).not.toContain('gehören ins Anlagenverzeichnis');
-
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2));
-        expect(updateEaAsset).toHaveBeenNthCalledWith(1, 1, expect.objectContaining({
-            business_share: 80,
-            is_nutzungseinlage: false,
-        }));
-        expect(updateEaAsset).toHaveBeenNthCalledWith(2, 2, expect.objectContaining({
-            business_share: 80,
-            is_nutzungseinlage: false,
-        }));
-        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/auf 80 % gesetzt/);
-        // The batch writes bookings too — the month rail/year total must
-        // refresh with the assets, not only after a reload.
-        await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
-    });
-
-    // #394/H2: a cross-directory batch value is clamped out before it can be
-    // applied — the apply button stays disabled and the band hint applies.
-    it('klemmt den Batch auf das Verzeichnis-Band und nennt die Grenzen (#394/H2)', async () => {
-        const user = userEvent.setup();
-        setAssets(asset({id: 1, name: 'Kamera A'}));
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const row = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
-        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
-
-        const share = screen.getByTestId('ea-batch-share');
-        expect(share).toHaveAttribute('min', '50');
-        expect(share).toHaveAttribute('max', '100');
-        await user.clear(share);
-        await user.type(share, '40');
-
-        expect(screen.getByTestId('ea-batch-apply')).toBeDisabled();
-        expect(screen.getByTestId('ea-batch-share-hint')).toHaveTextContent('50–100 %');
-        expect(share).toHaveAttribute('aria-invalid', 'true');
-        expect(share).toHaveAttribute('aria-describedby', 'ea-batch-share-hint');
-        expect(updateEaAsset).not.toHaveBeenCalled();
-    });
-
-    // #394/H1: exactly 50 % via batch sends the stored directory with it.
-    it('sendet beim Batch auf genau 50 % den gespeicherten Verzeichniswert (#394/H1)', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
-        setAssets(asset({id: 1, name: 'Grenz-Gut', business_share: 80, scope: 'business'}));
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const row = assetCards().getByText('Grenz-Gut').closest('article') as HTMLElement;
-        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
-        const share = screen.getByTestId('ea-batch-share');
-        await user.clear(share);
-        await user.type(share, '50');
-        await user.click(screen.getByTestId('ea-batch-apply'));
-
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
-            business_share: 50,
-            scope: 'business',
-            is_nutzungseinlage: false,
-        })));
-    });
-
-    // #394/M4: at 0 % the batch says rein privat — no automatic Beleg claim.
-    it('meldet beim Batch auf 0 % „rein privat – keine Buchung“ statt eines Belegs (#394/M4)', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
-        setAssets(asset({
-            id: 1, name: 'Privat-Gut', business_share: 30,
-            scope: 'nutzungseinlage', is_nutzungseinlage: true,
-        }));
-
-        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
-
-        const row = assetCards().getByText('Privat-Gut').closest('article') as HTMLElement;
-        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
-        const share = screen.getByTestId('ea-batch-share');
-        expect(share).toHaveAttribute('min', '0');
-        expect(share).toHaveAttribute('max', '50');
-        await user.clear(share);
-        await user.type(share, '0');
-        await user.click(screen.getByTestId('ea-batch-apply'));
-
-        expect(confirmMock.mock.calls[0][0].message).toContain('Rein privat – keine Buchung');
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
-            business_share: 0,
-            is_nutzungseinlage: true,
-        })));
-        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
-            .toHaveTextContent(/Rein privat – keine Buchung/));
-        expect(screen.getByTestId('ea-assets-panel')).not.toHaveTextContent(/automatisch im Hintergrund erzeugt/);
-    });
-
-    it('setzt den Betriebsanteil nicht ohne Bestätigung (Owner 2026-11-28)', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(false);
-        setAssets(asset({id: 1, name: 'Kamera A'}));
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const row = assetCards().getByText('Kamera A').closest('article') as HTMLElement;
-        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
-        await user.click(screen.getByTestId('ea-batch-apply'));
-
-        expect(confirmMock).toHaveBeenCalled();
-        expect(updateEaAsset).not.toHaveBeenCalled();
-    });
-
-    it('verhindert die Auswahl gebuchter Anlagen bei der Batch-Änderung (Owner 2026-11-28)', () => {
-        setAssets(asset({id: 1, name: 'Gebuchtes Gut', years: [plan({ea_entry_id: 5})]}));
+        setAssets(asset({id: 1, name: 'Gebuchtes Gut', business_share: 60, years: [plan({ea_entry_id: 5})]}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const row = assetCards().getByText('Gebuchtes Gut').closest('article') as HTMLElement;
-        expect(within(row).getByLabelText('Anlagegut auswählen')).toBeDisabled();
+        const input = within(row).getByTestId('ea-asset-share-input');
+        expect(input).toBeEnabled();
+        expect(within(row).queryByTestId('ea-asset-share-unavailable')).not.toBeInTheDocument();
+
+        await user.clear(input);
+        await user.type(input, '80');
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            name: 'Gebuchtes Gut',
+            business_share: 80,
+            cost_cents: 200000,
+            supplier: 'Händler',
+        })), {timeout: 3000});
     });
 
     it('rendert eine Karte je Anlagegut mit Werten, Status und Auswahl im ein- bis zweispaltigen Raster (#154, #387)', () => {
@@ -2172,11 +2064,13 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(first.getByText('Restbuchwert 2026')).toBeVisible();
         expect(first.getByTestId('ea-asset-book-value')).toHaveTextContent(/1\.800,00/);
         expect(first.getByTestId('ea-asset-status')).toHaveTextContent('Offen');
-        const selectCheckbox = first.getByLabelText('Anlagegut auswählen');
-        expect(selectCheckbox).toBeEnabled();
-        // F3: 44-px-Tap-Target per Label-Wrapper, die Box selbst bleibt klein.
-        expect(selectCheckbox.parentElement?.tagName).toBe('LABEL');
-        expect(selectCheckbox.parentElement).toHaveClass('inline-flex', 'size-11', '-m-3');
+        // #438: die Icon-Schaltfläche oben rechts ersetzt die Auswahl — sie
+        // öffnet denselben Dialog wie der Text-Button und hat ein 44-px-Ziel.
+        const editIcon = first.getByLabelText('Anlagegut bearbeiten');
+        expect(editIcon).toBeEnabled();
+        expect(editIcon).toHaveClass('btn', 'btn-ghost', 'min-h-11', 'min-w-11');
+        expect(first.queryByLabelText('Anlagegut auswählen')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-batch-bar')).not.toBeInTheDocument();
         expect(first.getByRole('button', {name: 'Bearbeiten'})).toBeVisible();
         expect(first.getByLabelText('Beleg zum Anhängen wählen')).toBeInTheDocument();
     });
@@ -2199,17 +2093,18 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
     });
 
-    it('wählt ein Anlagegut über die Karte für die Batch-Änderung aus (#154)', async () => {
+    it('öffnet den Bearbeiten-Dialog über die Icon-Schaltfläche der Karte (#438)', async () => {
         const user = userEvent.setup();
         setAssets(asset({id: 1, name: 'Kamera A'}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const card = assetCards().getByRole('article');
-        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
+        await user.click(within(card).getByLabelText('Anlagegut bearbeiten'));
 
-        expect(screen.getByTestId('ea-batch-count')).toHaveTextContent('1 ausgewählt');
-        expect(screen.getByTestId('ea-batch-apply')).toBeEnabled();
+        const dialog = await screen.findByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Kamera A');
+        expect(screen.queryByTestId('ea-batch-bar')).not.toBeInTheDocument();
     });
 
     it('öffnet den Bearbeiten-Dialog aus der Karte (#154)', async () => {
@@ -2274,6 +2169,13 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toHaveClass('min-h-11', 'md:min-h-0');
         expect(badge).not.toHaveClass('badge', 'badge-success', 'whitespace-nowrap', 'w-16', 'max-w-20', 'break-words', 'truncate');
         expect(badge.querySelector('.truncate')).toBeNull();
+        // #434: die nummerierte Schaltfläche bleibt in der Karte — Breitenkappe
+        // am Button, umbrechendes Label in eigener Spanne, Icon schrumpft nicht.
+        expect(badge).toHaveClass('max-w-full');
+        const badgeLabel = [...badge.querySelectorAll('span')].find((span) => span.textContent?.includes('EB-2026-123456'));
+        expect(badgeLabel).toBeDefined();
+        expect(badgeLabel).toHaveClass('min-w-0', 'break-words');
+        expect(badge.querySelector('[aria-hidden="true"]')).toHaveClass('shrink-0');
         // Führendes Icon ist dekorativ und ändert den Namen nicht.
         expect(badge.querySelector('[aria-hidden="true"]')).not.toBeNull();
     });
@@ -2323,7 +2225,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     // #113, Owner 2026-12-10: Anteil je Anlagegut — gespeichert während der
     // Eingabe (Debounce 600 ms, Blur-Flush), Zustand in der Karte, keine
     // Vorschau, keine Bestätigung, kein Knopf außerhalb der Karte.
-    it('begrenzt den Anteil je Karte auf das Verzeichnis und blendet gebuchte Güter aus (#113)', () => {
+    it('begrenzt den Anteil je Karte auf das Verzeichnis; gebuchte Güter zeigen ihn weiter (#113, #436)', () => {
         setAssets(
             asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
             asset({id: 2, name: 'Gebuchtes Gut', scope: 'business', years: [plan({status: 'booked'})]}),
@@ -2339,9 +2241,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(businessInput).toHaveAttribute('step', '5');
 
         const bookedCard = assetCards().getByText('Gebuchtes Gut').closest('article') as HTMLElement;
-        expect(within(bookedCard).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
-        expect(within(bookedCard).getByTestId('ea-asset-share-unavailable'))
-            .toHaveAttribute('title', 'Gebuchte Jahre bleiben unverändert');
+        // #436: das gebuchte Jahr allein blendet das Feld nicht mehr aus.
+        expect(within(bookedCard).getByTestId('ea-asset-share-input')).toBeEnabled();
+        expect(within(bookedCard).queryByTestId('ea-asset-share-unavailable')).not.toBeInTheDocument();
         expect(updateEaAsset).not.toHaveBeenCalled();
     });
 
@@ -2736,91 +2638,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(state()).not.toHaveTextContent('Gespeichert');
     });
 
-    it('lässt keinen Einzel-Speicher nach dem Batch-Setzen landen (#388 NEW-5)', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
-        const input = within(card).getByTestId('ea-asset-share-input');
-
-        // A=55 in flight, B=70 queued behind it.
-        await user.clear(input);
-        await user.type(input, '55');
-        await user.tab();
-        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
-        await user.click(input);
-        await user.clear(input);
-        await user.type(input, '70');
-        await user.tab();
-        expect(updateEaAsset).toHaveBeenCalledTimes(1);
-
-        // Batch 80 for the same asset: its PUT is the second call.
-        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
-        const batchShare = screen.getByTestId('ea-batch-share');
-        await user.clear(batchShare);
-        await user.type(batchShare, '80');
-        await user.click(screen.getByTestId('ea-batch-apply'));
-        await waitFor(() => expect(calls).toHaveLength(2), {timeout: 3000});
-        expect(calls[1]!.businessShare).toBe(80);
-
-        // A lands after the batch started: no queued B PUT may follow it.
-        calls[0]!.settle();
-        await new Promise((resolve) => { setTimeout(resolve, 150); });
-        expect(updateEaAsset).toHaveBeenCalledTimes(2);
-        expect(calls).toHaveLength(2);
-
-        // The batch PUT settles last and stays the persisted value.
-        calls[1]!.settle();
-        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
-            .toHaveTextContent(/auf 80 % gesetzt/), {timeout: 3000});
-        await waitFor(() => expect(input).toHaveValue(80), {timeout: 3000});
-        await new Promise((resolve) => { setTimeout(resolve, 150); });
-
-        expect(updateEaAsset).toHaveBeenCalledTimes(2);
-        expect(calls.map((call) => call.businessShare)).toEqual([55, 80]);
-        expect(shares.get(1)).toBe(80);
-    });
-
-    it('schreibt einen früher gespeicherten Anteil nach dem Batch-Setzen erneut (#388 NEW-6)', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
-        const input = within(card).getByTestId('ea-asset-share-input');
-        const state = () => within(card).getByTestId('ea-asset-share-state');
-
-        // Per-field save 55.
-        await user.clear(input);
-        await user.type(input, '55');
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
-        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
-
-        // Batch overwrite to 70.
-        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
-        const batchShare = screen.getByTestId('ea-batch-share');
-        await user.clear(batchShare);
-        await user.type(batchShare, '70');
-        await user.click(screen.getByTestId('ea-batch-apply'));
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2), {timeout: 3000});
-        expect(updateEaAsset).toHaveBeenNthCalledWith(2, 1, expect.objectContaining({business_share: 70}));
-        await waitFor(() => expect(input).toHaveValue(70), {timeout: 3000});
-
-        // Re-entering 55 must save again: after the batch it is no longer
-        // the persisted baseline, and the card must not claim „Gespeichert".
-        await user.clear(input);
-        await user.type(input, '55');
-        expect(state()).toHaveTextContent('Speichern folgt …');
-        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(3), {timeout: 3000});
-        expect(updateEaAsset).toHaveBeenNthCalledWith(3, 1, expect.objectContaining({business_share: 55}));
-        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
-    });
-
     it('setzt role="alert" nur, solange der Fehlertext selbst angezeigt wird (#388 NEW-7)', async () => {
         const user = userEvent.setup();
         serveStatefulAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
@@ -2847,147 +2664,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(state()).toHaveTextContent('Speichern folgt …');
         expect(state()).not.toHaveAttribute('role', 'alert');
         expect(state()).toHaveAttribute('role', 'status');
-    });
-
-    // PUT sequence asserted below: 55 (A, batch-superseded) → 80 (batch) →
-    // 55 (B, replacement flight) → 60 (C, queued behind B).
-    it('lässt einen abgelösten Flug mit gleichem Wert nicht in den Ersatzflug eingreifen — PUT-Folge 55→80→55→60 (#388 NEW-8)', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
-        const input = within(card).getByTestId('ea-asset-share-input');
-        const state = () => within(card).getByTestId('ea-asset-share-state');
-
-        // Flight A=55 (deferred), started via the blur flush.
-        await user.clear(input);
-        await user.type(input, '55');
-        await user.tab();
-        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
-        expect(calls[0]!.businessShare).toBe(55);
-
-        // The batch (80) supersedes A and completes.
-        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
-        const batchShare = screen.getByTestId('ea-batch-share');
-        await user.clear(batchShare);
-        await user.type(batchShare, '80');
-        await user.click(screen.getByTestId('ea-batch-apply'));
-        await waitFor(() => expect(calls).toHaveLength(2), {timeout: 3000});
-        expect(calls[1]!.businessShare).toBe(80);
-        calls[1]!.settle();
-        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
-            .toHaveTextContent(/auf 80 % gesetzt/), {timeout: 3000});
-        await waitFor(() => expect(input).toHaveValue(80), {timeout: 3000});
-
-        // Flight B re-enters A's value (55) as a new deferred flight.
-        await user.clear(input);
-        await user.type(input, '55');
-        await user.tab();
-        await waitFor(() => expect(calls).toHaveLength(3), {timeout: 3000});
-        expect(calls[2]!.businessShare).toBe(55);
-        expect(state()).toHaveTextContent('Wird gespeichert');
-
-        // C=60 queued behind B via the blur-flush path.
-        await user.click(input);
-        await user.clear(input);
-        await user.type(input, '60');
-        await user.tab();
-        expect(calls).toHaveLength(3);
-
-        // A settles last-but-one: same value, different flight. It must not
-        // set „Gespeichert" prematurely, delete B's marker or fire C in
-        // parallel.
-        calls[0]!.settle();
-        await new Promise((resolve) => { setTimeout(resolve, 150); });
-        expect(state()).toHaveTextContent('Wird gespeichert');
-        expect(state()).not.toHaveTextContent('Gespeichert');
-        expect(calls).toHaveLength(3);
-        // B's marker is intact: flushing C again only re-queues it.
-        await user.click(input);
-        await user.tab();
-        expect(calls).toHaveLength(3);
-
-        // Settling B fires C exactly once, after B.
-        calls[2]!.settle();
-        await waitFor(() => expect(calls).toHaveLength(4), {timeout: 3000});
-        expect(calls.map((call) => call.businessShare)).toEqual([55, 80, 55, 60]);
-
-        calls[3]!.settle();
-        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
-        await waitFor(() => expect(input).toHaveValue(60), {timeout: 3000});
-        await new Promise((resolve) => { setTimeout(resolve, 150); });
-
-        expect(updateEaAsset).toHaveBeenCalledTimes(4);
-        expect(calls.map((call) => call.businessShare)).toEqual([55, 80, 55, 60]);
-        expect(shares.get(1)).toBe(60);
-    });
-
-    it('lässt Entwurf und Queue eines nicht ausgewählten Guts beim Batch unberührt (#388 NEW-9)', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        const {calls, shares} = serveDeferredAssets([
-            asset({id: 1, name: 'Kamera S', scope: 'business'}),
-            asset({id: 2, name: 'Kamera U', scope: 'business'}),
-        ]);
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const cardS = assetCards().getByText('Kamera S').closest('article') as HTMLElement;
-        const cardU = assetCards().getByText('Kamera U').closest('article') as HTMLElement;
-        const inputS = within(cardS).getByTestId('ea-asset-share-input');
-        const inputU = within(cardU).getByTestId('ea-asset-share-input');
-        const stateU = () => within(cardU).getByTestId('ea-asset-share-state');
-
-        // U: flight 55 (deferred) with 70 queued behind it.
-        await user.clear(inputU);
-        await user.type(inputU, '55');
-        await user.tab();
-        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
-        expect(calls[0]!.id).toBe(2);
-        expect(calls[0]!.businessShare).toBe(55);
-        await user.click(inputU);
-        await user.clear(inputU);
-        await user.type(inputU, '70');
-        await user.tab();
-        expect(calls).toHaveLength(1);
-
-        // Batch 80 applies to S only and completes.
-        await user.click(within(cardS).getByLabelText('Anlagegut auswählen'));
-        const batchShare = screen.getByTestId('ea-batch-share');
-        await user.clear(batchShare);
-        await user.type(batchShare, '80');
-        await user.click(screen.getByTestId('ea-batch-apply'));
-        await waitFor(() => expect(calls).toHaveLength(2), {timeout: 3000});
-        expect(calls[1]!.id).toBe(1);
-        expect(calls[1]!.businessShare).toBe(80);
-        calls[1]!.settle();
-        await waitFor(() => expect(screen.getByTestId('ea-assets-panel'))
-            .toHaveTextContent(/auf 80 % gesetzt/), {timeout: 3000});
-        await waitFor(() => expect(inputS).toHaveValue(80), {timeout: 3000});
-
-        // U is untouched by the batch: draft, saving state and queue stand.
-        expect(inputU).toHaveValue(70);
-        expect(stateU()).toHaveTextContent('Wird gespeichert');
-
-        // U's flight settles: the queued 70 fires exactly once, after it.
-        calls[0]!.settle();
-        await waitFor(() => expect(calls).toHaveLength(3), {timeout: 3000});
-        expect(calls.map((call) => [call.id, call.businessShare]))
-            .toEqual([[2, 55], [1, 80], [2, 70]]);
-
-        calls[2]!.settle();
-        await waitFor(() => expect(stateU()).toHaveTextContent('Gespeichert'), {timeout: 3000});
-        await waitFor(() => expect(inputU).toHaveValue(70), {timeout: 3000});
-        await new Promise((resolve) => { setTimeout(resolve, 150); });
-
-        expect(updateEaAsset).toHaveBeenCalledTimes(3);
-        expect(calls.filter((call) => call.id === 2).map((call) => call.businessShare))
-            .toEqual([55, 70]);
-        expect(shares.get(1)).toBe(80);
-        expect(shares.get(2)).toBe(70);
     });
 
     it('verwirft einen Anteilsentwurf beim Jahreswechsel, ohne zu speichern (#113)', async () => {
@@ -3193,9 +2869,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(document.activeElement).toBe(input);
     });
 
-    // AN-08: die kleinen Controls (Kopf, Suche, Batch, Anteilsfeld) tragen
-    // das 44-px-Tap-Target unter md.
-    it('gibt Kopf-, Such-, Batch- und Anteilsfeld-Controls min-h-11 unter md (AN-08)', () => {
+    // AN-08: die kleinen Controls (Kopf, Suche, Anteilsfeld) tragen das
+    // 44-px-Tap-Target unter md.
+    it('gibt Kopf-, Such- und Anteilsfeld-Controls min-h-11 unter md (AN-08)', () => {
         setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
@@ -3203,8 +2879,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByTestId('ea-asset-create-open')).toHaveClass('min-h-11', 'md:min-h-0');
         expect(screen.getByTestId('ea-asset-search')).toHaveClass('min-h-11', 'md:min-h-0');
         expect(screen.getByTestId('ea-asset-sort')).toHaveClass('min-h-11', 'md:min-h-0');
-        expect(screen.getByTestId('ea-batch-share')).toHaveClass('min-h-11', 'md:min-h-0');
-        expect(screen.getByTestId('ea-batch-apply')).toHaveClass('min-h-11', 'md:min-h-0');
         const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
         expect(within(card).getByTestId('ea-asset-share-input')).toHaveClass('min-h-11', 'md:min-h-0');
     });
@@ -3265,10 +2939,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     });
 
     // #377/D-136: der erste automatische NE-Beleg bucht das laufende Jahr. Eine
-    // reine Anteilsänderung bleibt trotzdem möglich. #381: nur die Anteils-
-    // Eingabe nutzt die lockerte Prüfung — Bearbeiten und Löschen bleiben
-    // beim gebuchten Jahr deaktiviert, weil der Server Nicht-Anteilsänderungen
-    // weiterhin mit 422 ablehnt.
+    // reine Anteilsänderung bleibt trotzdem möglich. #438: Bearbeiten bleibt
+    // enabled (Dialog: nur der Name); Löschen bleibt beim gebuchten Jahr gesperrt.
     it('lässt eine Nutzungseinlage mit automatisch gebuchtem NE-Beleg weitere Anteilsänderungen zu (#377, D-136, #381)', async () => {
         const user = userEvent.setup();
         setAssets(
@@ -3309,9 +2981,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const badge = within(row).getByTestId('ea-asset-status-action');
         expect(badge).toHaveTextContent('Beleg der Nutzungseinlage NE-2026-001');
         expect(badge).toHaveAttribute('type', 'button');
-        // #381: Bearbeiten/Löschen bleiben bei gebuchtem Jahr deaktiviert —
-        // nur die Anteils-Eingabe nutzt die lockerte #377-Prüfung.
-        expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
+        // #438: Bearbeiten bleibt enabled, Löschen bleibt gesperrt.
+        expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
         expect(within(row).getByRole('button', {name: 'Löschen'})).toBeDisabled();
 
         await user.clear(shareInput);
@@ -3322,13 +2993,14 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             is_nutzungseinlage: true,
         })), {timeout: 3000});
 
-        // Ein gebuchtes AfA-Jahr eines Betriebsguts bleibt unverändert gesperrt.
+        // #436: auch ein gebuchtes Betriebsgut zeigt das Anteilsfeld; #438:
+        // Bearbeiten bleibt enabled (Name-Dialog), Löschen bleibt gesperrt.
         rerender(<EaAssetsPanel year={2026} scope="business"/>);
         const bookedRow = assetCards().getByText('Gebuchtes Betriebsgut').closest('article') as HTMLElement;
-        expect(within(bookedRow).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
-        expect(within(bookedRow).getByTestId('ea-asset-share-unavailable'))
-            .toHaveAttribute('title', 'Gebuchte Jahre bleiben unverändert');
-        expect(within(bookedRow).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
+        expect(within(bookedRow).getByTestId('ea-asset-share-input')).toBeEnabled();
+        expect(within(bookedRow).queryByTestId('ea-asset-share-unavailable')).not.toBeInTheDocument();
+        expect(within(bookedRow).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
+        expect(within(bookedRow).getByRole('button', {name: 'Löschen'})).toBeDisabled();
     });
 
     it('zeigt „Beleg der Nutzungseinlage offen" als sachlichen Hinweis ohne manuellen Schritt (#217, #245, #377)', () => {
@@ -3403,6 +3075,14 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         })).toBe(badge);
         expect(badge).toHaveClass('min-h-11', 'md:min-h-0');
         expect(badge).not.toHaveTextContent(/^Beleg der Nutzungseinlage$/);
+        // #434: auch die nummerlose Variante bleibt in der Karte — max-w-full
+        // am Button, Label-Spanne umbrechend, Icon schrumpft nicht.
+        expect(badge).toHaveClass('max-w-full');
+        const numberlessLabel = [...badge.querySelectorAll('span')]
+            .find((span) => span.textContent?.includes('Nummer folgt mit der Abschlussvorbereitung'));
+        expect(numberlessLabel).toBeDefined();
+        expect(numberlessLabel).toHaveClass('min-w-0', 'break-words');
+        expect(badge.querySelector('[aria-hidden="true"]')).toHaveClass('shrink-0');
 
         await user.click(badge);
 
@@ -3620,7 +3300,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     });
 
     // D-131/#289: gebuchte Jahre bleiben byte-identisch, dürfen den Wechsel
-    // aber nicht sperren; nur Bearbeiten/Löschen sind bei Buchung gesperrt.
+    // aber nicht sperren; nur Löschen ist bei Buchung gesperrt (#438).
     it('lässt den Wechsel auch bei gebuchten Jahren zu', async () => {
         const user = userEvent.setup();
         setAssets(asset({
@@ -3636,7 +3316,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const row = assetCards().getByText('Gebuchtes Grenz-Gut').closest('article') as HTMLElement;
         const switchButton = within(row).getByTestId('ea-asset-directory-switch-open');
         expect(switchButton).toBeEnabled();
-        expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
+        expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
         expect(within(row).getByRole('button', {name: 'Löschen'})).toBeDisabled();
 
         await user.click(switchButton);
@@ -3794,11 +3474,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const disposalYearCard = assetCards().getByRole('article');
         const input = within(disposalYearCard).getByTestId('ea-asset-share-input');
         expect(input).toHaveValue(25);
-        const selection = within(disposalYearCard).getByLabelText('Anlagegut auswählen');
-        expect(selection).toBeEnabled();
-        await user.click(selection);
-        expect(selection).toBeChecked();
-        await user.click(selection);
 
         await user.clear(input);
         await user.type(input, '40');
@@ -3822,7 +3497,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             'title',
             'Ein ausgeschiedenes Anlagegut kann nur bis zum Ausscheidungsjahr geändert werden.',
         );
-        expect(within(followingYearCard).getByLabelText('Anlagegut auswählen')).toBeDisabled();
         expect(updateEaAsset).toHaveBeenCalledTimes(1);
     });
 

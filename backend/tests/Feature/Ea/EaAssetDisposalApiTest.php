@@ -100,12 +100,16 @@ class EaAssetDisposalApiTest extends EaBookkeepingTestCase
     {
         $asset = $this->createAsset(25);
 
+        // #441: der Erlös wird für eine Nutzungseinlage immer auf 0 gesetzt,
+        // auch wenn der Client einen Wert mitsendet.
         $response = $this->withHeaders($this->bearer($this->token))
             ->postJson($this->url($asset), ['disposed_on' => '2026-06-30', 'disposal_proceeds_cents' => 5000]);
 
         $response->assertCreated()
             ->assertJsonPath('asset.status', 'disposed')
+            ->assertJsonPath('asset.disposal_proceeds_cents', 0)
             ->assertJsonCount(0, 'bookings');
+        $this->assertSame(0, (int) $asset->fresh()->disposal_proceeds_cents);
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('external_id', 'like', EaAssetDisposalService::EXTERNAL_PREFIX.$asset->id.':%')->count());
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());

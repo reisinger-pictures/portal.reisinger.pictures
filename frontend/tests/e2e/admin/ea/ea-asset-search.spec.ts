@@ -84,9 +84,10 @@ test.describe('EAR Anlagenverzeichnis — Suche und Sortierung (AN-01)', () => {
                 .toContain('1 von');
 
             // Sortierung wirkt auf der gefilterten Menge (hier: beide Treffer).
+            // #435: der Standard ist „Name A–Z" (Wert `default`).
             await search.fill(`E2E-Suche-${stamp}`);
             await expect(panel.locator('article:visible')).toHaveCount(2, {timeout: 15_000});
-            await panel.getByTestId('ea-asset-sort').selectOption('name');
+            await panel.getByTestId('ea-asset-sort').selectOption('default');
             const headings = panel.locator('article:visible h3');
             await expect(headings.first()).toBeVisible();
             expect(await headings.nth(0).textContent()).toBe(alpha);

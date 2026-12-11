@@ -314,6 +314,103 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
     }
 
     /**
+     * #438: eine reine Namensänderung bleibt nach gebuchten Jahren möglich,
+     * ohne Planzeilen, Buchungen oder die Entnahme zu berühren.
+     */
+    public function test_a_booked_asset_can_be_renamed_without_touching_plan_or_entries(): void
+    {
+        $asset = $this->createAsset([
+            'name' => 'Gebuchtes Gut',
+            'invoice_no' => 'CORR-RENAME-1',
+            'business_share' => 100,
+        ]);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
+
+        $yearsBefore = EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)
+            ->orderBy('year')->get()->toArray();
+        $entriesBefore = EaEntry::forCurrentBrand()->get()->toArray();
+
+        $this->withHeaders($this->bearer($this->token))->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->payload([
+                'name' => 'Umbenannt',
+                'invoice_no' => 'CORR-RENAME-1',
+                'business_share' => 100,
+            ]),
+        )->assertOk()->assertJsonPath('asset.name', 'Umbenannt');
+
+        $this->assertSame('Umbenannt', $asset->refresh()->name);
+        $this->assertSame(
+            $yearsBefore,
+            EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
+                ->orderBy('year')->get()->toArray(),
+        );
+        $this->assertSame($entriesBefore, EaEntry::forCurrentBrand()->get()->toArray());
+    }
+
+    public function test_a_booked_asset_rejects_a_rename_combined_with_a_share_change(): void
+    {
+        $asset = $this->createAsset([
+            'name' => 'Gebuchtes Gut',
+            'invoice_no' => 'CORR-RENAME-2',
+            'business_share' => 100,
+        ]);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
+
+        $response = $this->withHeaders($this->bearer($this->token))->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->payload([
+                'name' => 'Umbenannt',
+                'invoice_no' => 'CORR-RENAME-2',
+                'business_share' => 80,
+            ]),
+        );
+
+        $response->assertUnprocessable();
+        $this->assertStringContainsString('gebuchtem Jahr', (string) $response->json('error'));
+        $this->assertSame('Gebuchtes Gut', $asset->refresh()->name);
+        $this->assertSame(100, (int) $asset->business_share);
+    }
+
+    public function test_a_booked_asset_rejects_a_rename_combined_with_a_cost_change(): void
+    {
+        $asset = $this->createAsset([
+            'name' => 'Gebuchtes Gut',
+            'invoice_no' => 'CORR-RENAME-3',
+            'business_share' => 100,
+        ]);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
+            ->assertOk()
+            ->assertJsonPath('prepared.afa', 1);
+
+        $response = $this->withHeaders($this->bearer($this->token))->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->payload([
+                'name' => 'Umbenannt',
+                'invoice_no' => 'CORR-RENAME-3',
+                'cost_cents' => 300000,
+                'business_share' => 100,
+            ]),
+        );
+
+        $response->assertUnprocessable();
+        $this->assertStringContainsString('gebuchtem Jahr', (string) $response->json('error'));
+        $this->assertSame('Gebuchtes Gut', $asset->refresh()->name);
+        $this->assertSame(240000, (int) $asset->cost_cents);
+    }
+
+    /**
      * D-136: die reine Anteilsänderung bleibt nach gebuchten Jahren möglich.
      * Nur offene Jahreszeilen werden neu geplant; gebuchte Zeilen und die
      * vorhandene Entnahme bleiben byte-identisch. Der Audit trägt bereits die

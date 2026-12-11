@@ -388,7 +388,7 @@ export function createEaAsset(payload: EaCreateAssetPayload): Promise<{asset: Ea
     return apiMutate('/api/management/ea/assets', 'POST', payload);
 }
 
-/** #84: correct an unbooked asset; booked years stay immutable (422). */
+/** #84/#438: correct an asset; on a booked asset only a pure name or pure share change passes (422 otherwise). */
 export function updateEaAsset(id: number, payload: EaCreateAssetPayload): Promise<{asset: EaAsset}> {
     return apiMutate(`/api/management/ea/assets/${id}`, 'PUT', payload);
 }

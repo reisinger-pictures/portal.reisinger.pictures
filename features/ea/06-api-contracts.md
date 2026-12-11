@@ -1243,8 +1243,13 @@ Betriebsanteil (D-131/#289). Bei jedem anderen Anteil leitet der Server den
 Verzeichniswert aus dem Anteil ab (`< 50` → `nutzungseinlage`, `> 50` →
 `business`) und lehnt einen widersprüchlichen clientseitigen Wert mit einer
 deutschen 422 ab; eine Anlagegruppe hat keinen eigenen Scope und bleibt bei 50 %
-eine Nutzungseinlage. Ohne `scope` bleibt 50 % eine Nutzungseinlage. Der
-Bearbeiten-Pfad sendet bei 50 % den gespeicherten Scope, damit das Gut in seinem
+eine Nutzungseinlage. Ohne `scope` bleibt 50 % eine Nutzungseinlage. Beim
+Anlegen (`POST /ea/assets`, #443) gilt dieselbe Strenge: Ein explizit
+mitgesendeter, vom abgeleiteten Wert abweichender `scope` wird mit
+derselben deutschen 422 abgelehnt (z. B. Anteil 30 mit
+`scope: business`); ein übereinstimmender Wert und das Fehlen von `scope`
+bleiben akzeptiert, bei genau 50 % bleibt der mitgesendete Wert maßgeblich.
+Der Bearbeiten-Pfad sendet bei 50 % den gespeicherten Scope, damit das Gut in seinem
 Verzeichnis bleibt. Eine Anteilsänderung, die das Verzeichnis des gespeicherten
 Guts wechseln würde, wird mit einer deutschen 422 abgewiesen, die den
 Verzeichniswechsel-Beleg und die Begründung nennt. Altzeilen ohne Scope werden
@@ -1253,14 +1258,23 @@ gespeicherte Scope entscheidet bei genau 50 % über Planart und Buchung: nur
 `nutzungseinlage` folgt dem D-130-Verbrauchsplan, `business` dem betrieblichen
 Festplan mit 1-ct-Erinnerungswert.
 
-`PUT /ea/assets/{id}` korrigiert ein noch nicht gebuchtes Anlagegut
-(`EaCreateAssetPayload`; `business_share` in 5-%-Schritten). Der Endpunkt
+`PUT /ea/assets/{id}` korrigiert ein Anlagegut
+(`EaCreateAssetPayload`; `business_share` in 5-%-Schritten). Bei gebuchten
+Jahren sind nur zwei reine Änderungen zulässig: die reine
+Anteilsänderung (D-136) und die reine Namensänderung (#438). Der Endpunkt
 schreibt den offenen AfA-Plan neu und ersetzt die automatische Entnahme, statt
 eine zweite anzulegen. Die Entnahme bleibt über ihren stabilen `external_id`
 (#384, s. o.) idempotent und damit über Korrekturen stabil. Fehlerfälle: fremde
 ID → 404; ein gebuchtes AfA-Jahr → 422 (außer bei einer reinen
-Anteilsänderung, D-136); Rückwechsel von linear auf degressiv nach
-vollzogenem Wechsel → 422; eine gesperrte Gruppe → 422. Einen 422-Pfad über
+Anteilsänderung (D-136) oder einer reinen Namensänderung (#438));
+Rückwechsel von linear auf degressiv nach
+vollzogenem Wechsel → 422; eine gesperrte Gruppe → 422. Die reine
+Namensänderung (#438) ändert nur `name` — Anteil, Gruppe, Scope, Kosten,
+Nutzungsdauer, Kaufdatum, Art, Gebäudesatz, Methode, degressiver Satz und
+alle übrigen Stammdaten bleiben gleich —, schreibt nur den Stamm (keine
+Plan-Neuschreibung, keine Buchungserzeugung) und ist auch bei gebuchten
+Jahren und bei ausgeschiedenen Gütern zulässig; jede Kombination mit einer
+weiteren Änderung bleibt mit der Gebucht-Jahr-Meldung abgelehnt. Einen 422-Pfad über
 einen abgeschlossenen oder signierten Entnahme-, Gruppen- oder
 Kaufmonat gibt es nicht: die Änderung wird ausgeführt, und die betroffenen
 Monate — vorhandene Entnahme, alte und neue Gruppenbuchung sowie der Monat
@@ -1273,7 +1287,10 @@ geändert wurde; die Jahresbeträge hängen an Nutzungsdauer und Kaufdatum.
 Die #379-Anteilssperre ist durch die Owner-Entscheidung vom 2026-12-11
 superseded: Bei einem ausgeschiedenen, ungruppierten Anlagegut ist eine reine
 Anteilsänderung bis einschließlich Ausscheidungsjahr erlaubt; ein gleichzeitiger
-Namens- oder sonstiger Stammdatenwechsel bleibt mit 422 abgelehnt. Dabei werden
+Namens- oder sonstiger Stammdatenwechsel bleibt mit 422 abgelehnt. Eine
+reine Namensänderung ohne Anteilsänderung ist beim ausgeschiedenen Gut
+dagegen zulässig (#438, s. o.) und berührt Plan und Buchungen nicht.
+Dabei werden
 nur bestehende ungebuchte Jahreszeilen bis zum Ausscheidungsjahr in-place
 aufgeteilt. AfA-Gesamtbeträge, Ausscheidungsbuchungen und Folgejahreszeilen
 bleiben unverändert; Folgejahreszeilen ohne ausgestellten NE-Beleg werden bei
@@ -1635,7 +1652,10 @@ zurückgenommen) und nicht nur Stammfelder ersetzen:
   Einnahme auf `e1a_code = 9060` („Verkauf Anlagegüter") und Restbuchwert als
   Ausgabe auf `9210` („Restbuchwert verkaufter Anlagegüter"), Monat und Tag aus
   dem Stichtag. Bei Restbuchwert 0 ct entsteht kein 9210-Abgang. Eine
-  Nutzungseinlage antwortet mit `bookings: []` und ohne `ea_entries`-Zeile.
+  Nutzungseinlage antwortet mit `bookings: []` und ohne `ea_entries`-Zeile;
+  `disposal_proceeds_cents` ist für eine Nutzungseinlage immer 0 (#441) —
+  ein mitgesendeter Wert wird serverseitig auf 0 gesetzt, das Feld wird für
+  Nutzungseinlagen wiederverwendet.
   Idempotenz über `external_id = ea_disposal:<id>:<jahr>:proceeds|residual`
   (Unique-Index pro Brand) und einem gesperrten Neulesen des Stammes.
 - `POST /ea/assets/{id}/dispose/undo` ohne Body. Nur solange der Stichtagsmonat

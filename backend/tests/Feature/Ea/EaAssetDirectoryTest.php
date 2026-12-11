@@ -67,6 +67,27 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
             ->assertJsonValidationErrors('scope');
     }
 
+    /**
+     * #443: ein explizit mitgesendeter Verzeichniswert muss zum abgeleiteten
+     * Wert passen; ohne Angabe wird er aus dem Anteil abgeleitet.
+     */
+    public function test_create_rejects_a_scope_that_differs_from_the_derived_scope(): void
+    {
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(30) + ['scope' => 'business'])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
+
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(30) + ['scope' => 'nutzungseinlage'])
+            ->assertCreated()
+            ->assertJsonPath('asset.scope', 'nutzungseinlage');
+
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(30))
+            ->assertCreated()
+            ->assertJsonPath('asset.scope', 'nutzungseinlage');
+    }
+
     public function test_the_index_filters_by_scope_and_stays_brand_scoped(): void
     {
         $token = $this->tokenFor();

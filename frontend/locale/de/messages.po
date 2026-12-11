@@ -235,8 +235,8 @@ msgid "{batchDocumentCount} Belege ausgewählt"
 msgstr "{batchDocumentCount} Belege ausgewählt"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
-msgstr "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
+#~ msgid "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
+#~ msgstr "{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "{changedShareCount} geändert"
@@ -482,8 +482,8 @@ msgid "{savedCount} von {changedCount} Einträgen gespeichert, {failureCount} fe
 msgstr "{savedCount} von {changedCount} Einträgen gespeichert, {failureCount} fehlgeschlagen. Bitte korrigieren Sie die markierten Zeilen."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "{selectedCount} ausgewählt"
-msgstr "{selectedCount} ausgewählt"
+#~ msgid "{selectedCount} ausgewählt"
+#~ msgstr "{selectedCount} ausgewählt"
 
 #: src/ui/components/McpPermissionPicker.tsx
 msgid "{selectedPermissions} von {totalPermissions} Berechtigungen · {selectedTools} von {totalTools} Tools aktiv"
@@ -1377,7 +1377,6 @@ msgstr "Alle Auflösungen"
 msgid "Alle ausklappen"
 msgstr "Alle ausklappen"
 
-#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Alle auswählen"
 msgstr "Alle auswählen"
@@ -1775,10 +1774,11 @@ msgid "Anlagegut ausscheiden"
 msgstr "Anlagegut ausscheiden"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Anlagegut auswählen"
-msgstr "Anlagegut auswählen"
+#~ msgid "Anlagegut auswählen"
+#~ msgstr "Anlagegut auswählen"
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anlagegut bearbeiten"
 msgstr "Anlagegut bearbeiten"
 
@@ -3564,8 +3564,8 @@ msgstr "Betriebsanteil für {assetName}"
 #~ msgstr "Betriebsanteil für {count} {assetWord} übernehmen?"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Betriebsanteil für {count} Anlagen setzen?"
-msgstr "Betriebsanteil für {count} Anlagen setzen?"
+#~ msgid "Betriebsanteil für {count} Anlagen setzen?"
+#~ msgstr "Betriebsanteil für {count} Anlagen setzen?"
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Betriebsanteil in 5-%-Schritten von {shareMin} bis {shareMax} angeben"
@@ -3583,12 +3583,12 @@ msgid "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 msgstr "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Betriebsanteil setzen"
-msgstr "Betriebsanteil setzen"
+#~ msgid "Betriebsanteil setzen"
+#~ msgstr "Betriebsanteil setzen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Betriebsanteil setzen (%)"
-msgstr "Betriebsanteil setzen (%)"
+#~ msgid "Betriebsanteil setzen (%)"
+#~ msgstr "Betriebsanteil setzen (%)"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Betriebsanteil und Zeiten"
@@ -5534,16 +5534,16 @@ msgid "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe geb
 msgstr "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
-msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
-msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Rein privat – keine Buchung entsteht erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
-msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Rein privat – keine Buchung entsteht erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Rein privat – keine Buchung entsteht erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Rein privat – keine Buchung entsteht erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
@@ -5568,8 +5568,8 @@ msgstr "Der Betriebsanteil konnte nicht gespeichert werden. Bitte prüfen Sie de
 #~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({0}–{1} %)."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({batchMin}–{batchMax} %)."
-msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({batchMin}–{batchMax} %)."
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({batchMin}–{batchMax} %)."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt im Anlagenverzeichnis ({batchMin}–{batchMax} %)."
 
 #. placeholder {0}: batchBounds.min
 #. placeholder {1}: batchBounds.max
@@ -5578,8 +5578,8 @@ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt un
 #~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({0}–{1} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({batchMin}–{batchMax} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
-msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({batchMin}–{batchMax} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({batchMin}–{batchMax} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt und bleibt in den Nutzungseinlagen ({batchMin}–{batchMax} %). Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
@@ -5594,8 +5594,8 @@ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt un
 #~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {count} Anlagen wird auf 0 % gesetzt. Rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
-msgstr "Der Betriebsanteil von {count} Anlagen wird auf 0 % gesetzt. Rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf 0 % gesetzt. Rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf 0 % gesetzt. Rein privat – keine Buchung: Es entsteht weder ein Beleg der Nutzungseinlage noch eine Buchung."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil von {name} wird für {memberCount} Anlagegüter von {oldShare} % auf {share} % geändert. {effectText}"
@@ -5618,16 +5618,16 @@ msgstr "Der Betriebsanteil von {name} wurde auf 0 % gesetzt. Rein privat – kei
 #~ msgstr "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
-msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
+#~ msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
+#~ msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
-msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
+#~ msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
+#~ msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
-msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
+#~ msgid "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
+#~ msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf 0 % gesetzt. Rein privat – keine Buchung."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Der bisherige Beleg {name} hängt an {linkedCount} Buchungen (Belegnummer {docReceiptNo}). Wenn Sie ihn ersetzen, verlieren die anderen Buchungen ihren Beleg. Der neue Beleg wird nur mit dieser Buchung verknüpft."
@@ -7497,8 +7497,12 @@ msgid "Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchun
 msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchung speichern\"."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
-msgstr "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
+#~ msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
+#~ msgstr "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ein Beleg kann mehreren Gütern zugeordnet sein."
+msgstr "Ein Beleg kann mehreren Gütern zugeordnet sein."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Ein bestehendes Anlagegut kann je Beleg nur eine Position haben"
@@ -18372,8 +18376,8 @@ msgid "Widerrufsrecht"
 msgstr "Widerrufsrecht"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Wie erfasst"
-msgstr "Wie erfasst"
+#~ msgid "Wie erfasst"
+#~ msgstr "Wie erfasst"
 
 #: src/ui/components/PhotoHistoryModal.tsx
 #: src/ui/management/ManagementTrashView.tsx

@@ -66,7 +66,11 @@ final class EaAssetDisposalService
     {
         $date = Carbon::parse((string) $data['disposed_on']);
         $year = (int) $date->format('Y');
-        $proceeds = max(0, (int) ($data['disposal_proceeds_cents'] ?? 0));
+        // #441: das Feld wird für eine Nutzungseinlage wiederverwendet und ist
+        // dort immer 0 — eine Nutzungseinlage erzielt keinen Verkaufserlös.
+        $proceeds = $asset->resolvedScope() === 'nutzungseinlage'
+            ? 0
+            : max(0, (int) ($data['disposal_proceeds_cents'] ?? 0));
         $reason = isset($data['reason']) ? trim((string) $data['reason']) : '';
 
         try {

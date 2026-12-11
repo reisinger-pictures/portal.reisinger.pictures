@@ -126,6 +126,8 @@ class EaAssetController extends Controller
         $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
         $requestedScope = isset($data['scope']) ? (string) $data['scope'] : null;
         $scope = $this->deriveScope($effectiveShare, $requestedScope, $group !== null);
+        // #443: ein explizit mitgesendeter, vom abgeleiteten Wert abweichender
+        // Verzeichniswert ist eine 422 — ohne Angabe wird abgeleitet.
         if ($requestedScope !== null && $requestedScope !== $scope) {
             return response()->json(['error' => self::SCOPE_CONFLICT_MESSAGE], 422);
         }
@@ -244,6 +246,21 @@ class EaAssetController extends Controller
             $previousBuildingRate,
         );
 
+        // #438: eine reine Namensänderung ist auch nach gebuchten Jahren und
+        // bei ausgeschiedenen Gütern zulässig — sie schreibt nur den Stamm.
+        $pureNameChange = $this->isPureNameChange(
+            $asset,
+            $data,
+            $groupId,
+            $scope,
+            $previousShare,
+            $previousCostCents,
+            $previousUsefulLife,
+            $previousPurchaseDate,
+            $previousKind,
+            $previousBuildingRate,
+        );
+
         $disposalYear = $asset->disposed_on === null
             ? null
             : (int) Carbon::parse((string) $asset->disposed_on)->format('Y');
@@ -259,6 +276,20 @@ class EaAssetController extends Controller
             return response()->json(['error' => self::DISPOSED_ASSET_SHARE_CHANGE_MESSAGE], 422);
         }
 
+        // #438: der eigene Schreibpfad für die reine Namensänderung löscht
+        // keine Planzeilen, schreibt keinen Plan neu und erzeugt keine
+        // Buchung — damit bleibt auch ein ausgeschiedenes, gebuchtes Gut
+        // byte-identisch, statt über den Normalpfad Jahre wieder entstehen
+        // zu lassen. Das Audit trägt keine Anteilsänderung.
+        if ($pureNameChange && ($isDisposed || $this->hasBookedYear($asset))) {
+            DB::transaction(function () use ($asset, $data): void {
+                $asset->fill($data)->save();
+                $this->audit('updated', $asset, []);
+            });
+
+            return response()->json(['asset' => $this->serialize($asset->refresh())]);
+        }
+
         if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE && $alreadySwitched) {
             return response()->json([
                 'error' => 'Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich.',
@@ -268,7 +299,7 @@ class EaAssetController extends Controller
             $this->creationService->assertDegressiveAllowed($data, $calculator);
         }
 
-        if ($this->hasBookedYear($asset) && ! $pureShareChange) {
+        if ($this->hasBookedYear($asset) && ! $pureShareChange && ! $pureNameChange) {
             return response()->json(['error' => self::BOOKED_ASSET_MESSAGE], 422);
         }
 
@@ -572,6 +603,7 @@ class EaAssetController extends Controller
             : (int) $data['building_rate_per_10000'];
 
         return (int) $data['business_share'] !== $previousShare
+            && (string) ($data['name'] ?? $asset->name) === (string) $asset->name
             && $groupId === ($asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id)
             && $scope === $asset->resolvedScope()
             && (int) $data['cost_cents'] === $previousCostCents
@@ -581,6 +613,87 @@ class EaAssetController extends Controller
             && $newBuildingRate === $previousBuildingRate
             && (string) $data['method'] === (string) $asset->method
             && (int) ($data['degressive_rate'] ?? 0) === (int) ($asset->degressive_rate ?? 0);
+    }
+
+    /**
+     * #438: eine reine Namensänderung darf auch ein Gut mit gebuchtem Jahr
+     * (oder ein ausgeschiedenes Gut) speichern, ohne Plan oder Buchungen zu
+     * berühren. Jede andere Änderung bleibt neben dem Namen unverändert.
+     * Die Werte stammen aus dem validierten Request und den Vorwerten des
+     * noch unveränderten Stamms.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function isPureNameChange(
+        EaAsset $asset,
+        array $data,
+        ?int $groupId,
+        string $scope,
+        int $previousShare,
+        int $previousCostCents,
+        int $previousUsefulLife,
+        ?string $previousPurchaseDate,
+        string $previousKind,
+        ?int $previousBuildingRate,
+    ): bool {
+        $newKind = (string) ($data['asset_kind'] ?? $previousKind);
+        $newBuildingRate = $data['building_rate_per_10000'] === null
+            ? null
+            : (int) $data['building_rate_per_10000'];
+
+        return (string) ($data['name'] ?? '') !== (string) $asset->name
+            && (int) $data['business_share'] === $previousShare
+            && $groupId === ($asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id)
+            && $scope === $asset->resolvedScope()
+            && (int) $data['cost_cents'] === $previousCostCents
+            && (int) ($data['useful_life_years'] ?? 0) === $previousUsefulLife
+            && (string) $data['purchase_date'] === $previousPurchaseDate
+            && $newKind === $previousKind
+            && $newBuildingRate === $previousBuildingRate
+            && (string) $data['method'] === (string) $asset->method
+            && (int) ($data['degressive_rate'] ?? 0) === (int) ($asset->degressive_rate ?? 0)
+            && $this->hasUnchangedPureNameMetadata($asset, $data);
+    }
+
+    /**
+     * #438: alle beschreibenden Stammdaten neben dem Namen bleiben gleich.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function hasUnchangedPureNameMetadata(EaAsset $asset, array $data): bool
+    {
+        $fields = [
+            'supplier_invoice_no',
+            'supplier',
+            'category',
+            'is_used',
+            'is_immaterial',
+            'immaterial_exception',
+            'special_depreciation',
+            'is_electric_vehicle',
+            'notes',
+        ];
+        $booleanFields = [
+            'is_used',
+            'is_immaterial',
+            'special_depreciation',
+            'is_electric_vehicle',
+        ];
+
+        foreach ($fields as $field) {
+            if (! array_key_exists($field, $data)) {
+                continue;
+            }
+
+            $requested = in_array($field, $booleanFields, true)
+                ? (bool) $data[$field]
+                : $data[$field];
+            if ($requested !== $asset->getAttribute($field)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

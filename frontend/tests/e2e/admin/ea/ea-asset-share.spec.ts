@@ -401,12 +401,6 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', {lock: ['ea-month-202
             await expect(row.getByTestId('ea-asset-disposed-badge'))
                 .toContainText(`ausgeschieden am 10.12.${year}`);
 
-            const selection = row.getByLabel('Anlagegut auswählen');
-            await expect(selection).toBeEnabled();
-            await selection.check();
-            await expect(selection).toBeChecked();
-            await selection.uncheck();
-
             const input = row.getByTestId('ea-asset-share-input');
             await expect(input).toBeVisible();
             const update = assetUpdate(page, asset.id);
@@ -432,6 +426,5 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', {lock: ['ea-month-202
             await expect(followingYearRow.getByTestId('ea-asset-share-input')).toHaveCount(0);
             await expect(followingYearRow.getByTestId('ea-asset-share-unavailable'))
                 .toHaveText('Ein ausgeschiedenes Anlagegut kann nur bis zum Ausscheidungsjahr geändert werden.');
-            await expect(followingYearRow.getByLabel('Anlagegut auswählen')).toBeDisabled();
         });
 });

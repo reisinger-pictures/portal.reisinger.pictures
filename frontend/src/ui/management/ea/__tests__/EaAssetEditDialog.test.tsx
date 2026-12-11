@@ -58,6 +58,18 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     ...overrides,
 });
 
+const bookedPlanYear: EaAsset['years'][number] = {
+    year: 2026,
+    method: 'linear',
+    depreciation_cents: 21366,
+    book_value_cents: 128194,
+    private_use_percent: 0,
+    private_use_cents: 0,
+    business_use_cents: 21366,
+    status: 'booked',
+    ea_entry_id: 9,
+};
+
 describe('EaAssetEditDialog (#84)', () => {
     beforeEach(() => {
         vi.mocked(updateEaAsset).mockReset();
@@ -264,6 +276,47 @@ describe('EaAssetEditDialog (#84)', () => {
         // AN-09: mit der effektiven Prozentzahl (D-89).
         expect(within(dialog).getByTestId('ea-edit-group-share-hint'))
             .toHaveTextContent('Anteil folgt der Anlagegruppe (30 %)');
+    });
+
+    // #438: ein gebuchtes Gut (auch ausgeschieden) lässt nur den Namen zu —
+    // alle anderen Felder sind deaktiviert und der Submit sendet die
+    // gespeicherten Werte unverändert zurück.
+    it.each([
+        ['gebuchtes', asset({years: [bookedPlanYear]})],
+        ['ausgeschiedenes und gebuchtes', asset({status: 'disposed', disposed_on: '2026-06-30', years: [bookedPlanYear]})],
+    ])('beschränkt ein %s Gut im Dialog auf den Namen (#438)', async (_label, bookedAsset) => {
+        const user = userEvent.setup();
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: bookedAsset});
+        renderWithProviders(<EaAssetEditDialog asset={bookedAsset} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const name = within(dialog).getByLabelText('Bezeichnung');
+        expect(name).toBeEnabled();
+        expect(within(dialog).getByLabelText('Wirtschaftsgutart')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Rechnungsnummer des Lieferanten')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Lieferant')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Anschaffungsdatum')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toBeDisabled();
+        expect(within(dialog).getByLabelText('AfA-Kategorie')).toBeDisabled();
+
+        await user.clear(name);
+        await user.type(name, 'Canon 16mm umbenannt');
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            name: 'Canon 16mm umbenannt',
+            supplier_invoice_no: 'L-4711',
+            supplier: 'Händler',
+            purchase_date: '2022-03-09',
+            cost_cents: 149560,
+            useful_life_years: 7,
+            business_share: 100,
+            category: 'Kamera',
+            method: 'linear',
+            degressive_rate: null,
+        })));
     });
 
     // AN-12: die AfA-Wirkungsvorschau steht auch im Edit-Dialog, bevor

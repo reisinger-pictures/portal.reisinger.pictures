@@ -123,8 +123,10 @@ export interface EaAssetEditDialogProps {
 }
 
 /**
- * #84: corrects an unbooked asset master. Booked AfA years stay immutable —
- * the directory disables this action for them and the API rejects it (422).
+ * #84/#438: corrects an unbooked asset master. A booked asset (any booked
+ * year row) may only be renamed here — every other field is disabled and
+ * the submit sends the stored values back unchanged; the API accepts
+ * exactly that pure name change and rejects everything else (422).
  */
 export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEditDialogProps) {
     const [isSaving, setIsSaving] = useState(false);
@@ -142,6 +144,8 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
             : asset.is_nutzungseinlage === true ? 'nutzungseinlage' : 'business';
     // #394/M1: a group member's share follows the group — field disabled.
     const isGroupMember = asset.ea_asset_group_id != null;
+    // #438: any booked year row restricts the dialog to the name field.
+    const isBooked = asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
     // #394/H3: the share stays inside the current directory's band.
     const shareBand = isGroupMember
         ? null
@@ -282,7 +286,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
         const method: EaCreateAssetPayload['method'] =
             !isLand && !isBuilding && asset.method === 'degressive' ? 'degressive' : 'linear';
         try {
-            const result = await updateEaAsset(asset.id, {
+            const payload: EaCreateAssetPayload = {
                 name: values.name.trim(),
                 supplier_invoice_no: values.supplierInvoiceNo.trim() || null,
                 supplier: values.supplier.trim(),
@@ -301,7 +305,22 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 // D-131/#289: genau 50 % darf in beiden Verzeichnissen liegen;
                 // nur dort übermittelt der Client den bestehenden Scope.
                 ...(Number(values.businessShare) === 50 ? {scope: currentScope} : {}),
-            });
+            };
+            // #438: bei einem gebuchten Gut geht nur der Name hinaus — alle
+            // anderen Werte sind die gespeicherten, unverändert zurück.
+            if (isBooked) {
+                payload.supplier_invoice_no = asset.supplier_invoice_no ?? null;
+                payload.supplier = asset.supplier;
+                payload.purchase_date = asset.purchase_date.slice(0, 10);
+                payload.cost_cents = asset.cost_cents;
+                payload.useful_life_years = asset.useful_life_years;
+                payload.asset_kind = asset.asset_kind ?? 'movable';
+                payload.building_rate_per_10000 = asset.building_rate_per_10000 ?? null;
+                payload.business_share = asset.business_share;
+                payload.degressive_rate = method === 'degressive' ? (asset.degressive_rate ?? null) : null;
+                payload.category = (asset.asset_kind ?? 'movable') === 'land' ? null : (asset.category ?? '');
+            }
+            const result = await updateEaAsset(asset.id, payload);
             onSaved(result.asset);
             onClose();
         } catch (error) {
@@ -332,7 +351,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
                     <label className="form-control md:col-span-2">
                         <span className="label-text"><Trans>Wirtschaftsgutart</Trans></span>
-                        <select className="select select-bordered" {...register('assetKind')}
+                        <select className="select select-bordered" {...register('assetKind')} disabled={isBooked}
                             aria-label={t`Wirtschaftsgutart`} data-testid="ea-asset-kind">
                             <option value="movable"><Trans>Bewegliches Wirtschaftsgut</Trans></option>
                             <option value="building"><Trans>Gebäude</Trans></option>
@@ -365,27 +384,27 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     <label className="form-control">
                         <span className="label-text"><Trans>Rechnungsnummer des Lieferanten</Trans></span>
                         <input type="text" className="input input-bordered" maxLength={64}
-                            {...register('supplierInvoiceNo')} />
+                            {...register('supplierInvoiceNo')} disabled={isBooked} />
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Lieferant</Trans></span>
-                        <input type="text" className="input input-bordered" aria-invalid={showError('supplier') && errors.supplier ? true : undefined} aria-describedby={showError('supplier') && errors.supplier ? 'ea-asset-edit-supplier-error' : undefined} {...register('supplier')} required />
+                        <input type="text" className="input input-bordered" aria-invalid={showError('supplier') && errors.supplier ? true : undefined} aria-describedby={showError('supplier') && errors.supplier ? 'ea-asset-edit-supplier-error' : undefined} {...register('supplier')} disabled={isBooked} required />
                         {showError('supplier') && errors.supplier && <span id="ea-asset-edit-supplier-error" className="text-error-strong text-xs mt-1">{errors.supplier.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Anschaffungsdatum</Trans></span>
-                        <input type="date" className="input input-bordered" max={today} aria-invalid={showError('purchaseDate') && errors.purchaseDate ? true : undefined} aria-describedby={showError('purchaseDate') && errors.purchaseDate ? 'ea-asset-edit-purchaseDate-error' : undefined} {...register('purchaseDate')} required />
+                        <input type="date" className="input input-bordered" max={today} aria-invalid={showError('purchaseDate') && errors.purchaseDate ? true : undefined} aria-describedby={showError('purchaseDate') && errors.purchaseDate ? 'ea-asset-edit-purchaseDate-error' : undefined} {...register('purchaseDate')} disabled={isBooked} required />
                         {showError('purchaseDate') && errors.purchaseDate && <span id="ea-asset-edit-purchaseDate-error" className="text-error-strong text-xs mt-1">{errors.purchaseDate.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Anschaffungskosten (€)</Trans></span>
-                        <input type="text" inputMode="decimal" className="input input-bordered" aria-invalid={showError('costEuro') && errors.costEuro ? true : undefined} aria-describedby={showError('costEuro') && errors.costEuro ? 'ea-asset-edit-costEuro-error' : undefined} {...register('costEuro')} required />
+                        <input type="text" inputMode="decimal" className="input input-bordered" aria-invalid={showError('costEuro') && errors.costEuro ? true : undefined} aria-describedby={showError('costEuro') && errors.costEuro ? 'ea-asset-edit-costEuro-error' : undefined} {...register('costEuro')} disabled={isBooked} required />
                         {showError('costEuro') && errors.costEuro && <span id="ea-asset-edit-costEuro-error" className="text-error-strong text-xs mt-1">{errors.costEuro.message}</span>}
                     </label>
                     {!isLand && (
                         <label className="form-control">
                             <span className="label-text"><Trans>Nutzungsdauer (Jahre)</Trans></span>
-                            <input type="number" min={2} max={99} className="input input-bordered" aria-invalid={showError('usefulLife') && errors.usefulLife ? true : undefined} aria-describedby={showError('usefulLife') && errors.usefulLife ? 'ea-asset-edit-usefulLife-error' : undefined} {...register('usefulLife')} required />
+                            <input type="number" min={2} max={99} className="input input-bordered" aria-invalid={showError('usefulLife') && errors.usefulLife ? true : undefined} aria-describedby={showError('usefulLife') && errors.usefulLife ? 'ea-asset-edit-usefulLife-error' : undefined} {...register('usefulLife')} disabled={isBooked} required />
                             {showError('usefulLife') && errors.usefulLife && <span id="ea-asset-edit-usefulLife-error" className="text-error-strong text-xs mt-1">{errors.usefulLife.message}</span>}
                         </label>
                     )}
@@ -393,7 +412,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                         <label className="form-control">
                             <span className="label-text"><Trans>AfA-Satz pro Jahr</Trans></span>
                             {/* #235: 2,5 % ist die Vorgabe und bleibt zuerst (numerische/fachliche Reihenfolge), daher bewusst nicht alphabetisch sortiert. */}
-                            <select className="select select-bordered" aria-invalid={showError('buildingRate') && errors.buildingRate ? true : undefined} aria-describedby={showError('buildingRate') && errors.buildingRate ? 'ea-asset-edit-buildingRate-error' : undefined} {...register('buildingRate')}
+                            <select className="select select-bordered" aria-invalid={showError('buildingRate') && errors.buildingRate ? true : undefined} aria-describedby={showError('buildingRate') && errors.buildingRate ? 'ea-asset-edit-buildingRate-error' : undefined} {...register('buildingRate')} disabled={isBooked}
                                 data-testid="ea-building-rate" required>
                                 <option value="250"><Trans>2,5 % pro Jahr</Trans></option>
                                 <option value="150"><Trans>1,5 % pro Jahr</Trans></option>
@@ -408,7 +427,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                             id="ea-asset-edit-share"
                             aria-invalid={showError('businessShare') && errors.businessShare ? true : undefined}
                             aria-describedby={showError('businessShare') && errors.businessShare ? 'ea-asset-edit-share-error' : undefined}
-                            disabled={isGroupMember} />
+                            disabled={isGroupMember || isBooked} />
                         {isGroupMember && (
                             <span className="text-xs opacity-70 mt-1" data-testid="ea-edit-group-share-hint">
                                 <Trans>Anteil folgt der Anlagegruppe ({groupShare} %)</Trans>
@@ -419,7 +438,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     {!isLand && !isBuilding && asset.method === 'degressive' && (
                         <label className="form-control">
                             <span className="label-text"><Trans>Degressiver Satz (%)</Trans></span>
-                            <input type="number" min={1} max={30} step={1} className="input input-bordered" aria-invalid={showError('degressiveRate') && errors.degressiveRate ? true : undefined} aria-describedby={showError('degressiveRate') && errors.degressiveRate ? 'ea-asset-edit-degressiveRate-error' : undefined} {...register('degressiveRate')} required />
+                            <input type="number" min={1} max={30} step={1} className="input input-bordered" aria-invalid={showError('degressiveRate') && errors.degressiveRate ? true : undefined} aria-describedby={showError('degressiveRate') && errors.degressiveRate ? 'ea-asset-edit-degressiveRate-error' : undefined} {...register('degressiveRate')} disabled={isBooked} required />
                             {showError('degressiveRate') && errors.degressiveRate && <span id="ea-asset-edit-degressiveRate-error" className="text-error-strong text-xs mt-1">{errors.degressiveRate.message}</span>}
                         </label>
                     )}
@@ -428,7 +447,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                             <span className="label-text"><Trans>AfA-Kategorie</Trans></span>
                             {/* #210: Der Katalog ist maßgeblich; Altwerte bleiben auswählbar, es gibt keinen Freitext. */}
                             <select className="select select-bordered" data-testid="ea-asset-category"
-                                aria-invalid={showError('category') && errors.category ? true : undefined} aria-describedby={showError('category') && errors.category ? 'ea-asset-edit-category-error' : undefined} {...register('category', {onChange: () => setCategoryEdited(true)})} required>
+                                aria-invalid={showError('category') && errors.category ? true : undefined} aria-describedby={showError('category') && errors.category ? 'ea-asset-edit-category-error' : undefined} {...register('category', {onChange: () => setCategoryEdited(true)})} disabled={isBooked} required>
                                 <option value="">—</option>
                                 {categoryOptions.map((option) => (
                                     <option key={option} value={option}>{option}</option>

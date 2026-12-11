@@ -676,11 +676,11 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
     /**
      * #154/UX-02, #387: the card is the only layout at every width. On a phone
-     * it must carry selection, edit and receipt assignment and must not push
-     * the page into horizontal scrolling. (The former #185 table-hiding
+     * it must carry the edit icon, edit and receipt assignment and must not
+     * push the page into horizontal scrolling. (The former #185 table-hiding
      * regression is superseded: there is no table left to hide.)
      */
-    test('bedient Auswahl, Bearbeiten und Belegzuordnung aus der Mobile-Karte (UX-02)',
+    test('bedient Bearbeiten-Icon, Bearbeiten und Belegzuordnung aus der Mobile-Karte (UX-02)',
         { tag: ['@feature:ea-assets', '@mobile', '@regression'] }, async ({ page }) => {
             test.skip(test.info().project.name !== 'Mobile Chrome', 'Der Mobile-Lauf misst die einspaltige Karte; die zweispaltige Breite misst der Falt-Test bei 1536 px');
 
@@ -713,10 +713,13 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
                 - document.documentElement.clientWidth);
             expect(overflow).toBeLessThanOrEqual(1);
 
-            // Selection: the per-row checkbox now lives on the card.
-            await card.getByLabel('Anlagegut auswählen').check();
-            await expect(panel.getByTestId('ea-batch-count')).toContainText('1 ausgewählt');
-            await card.getByLabel('Anlagegut auswählen').uncheck();
+            // #438: die Icon-Schaltfläche der Karte öffnet denselben Dialog.
+            await card.getByRole('button', { name: 'Anlagegut bearbeiten' }).click();
+            const iconDialog = main.getByRole('dialog', { name: 'Anlagegut bearbeiten' });
+            await expect(iconDialog).toBeVisible();
+            await iconDialog.getByRole('button', { name: 'Schließen' }).click();
+            await expect(iconDialog).toHaveCount(0);
+            await expect(panel.getByTestId('ea-batch-bar')).toHaveCount(0);
 
             // Edit from the card.
             await card.getByRole('button', { name: 'Bearbeiten' }).click();
