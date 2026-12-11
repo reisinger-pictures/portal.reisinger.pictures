@@ -3,7 +3,8 @@ import {AuthHelper} from '../helpers/AuthHelper';
 import {E2ESessionHelper} from '../helpers/E2ESessionHelper';
 
 // E2E-01 §3 (Berechtigungs-Grenzen / IDOR) + §5 (Accessibility-Stichprobe).
-// Grounded in `src/App.tsx` (ProtectedRoute → Navigate "/") und `src/ui/ProtectedDashboard.tsx` (Rollen-Weiche).
+// /cart intentionally renders CartLoginPrompt for guests; other protected routes
+// follow `ProtectedRoute` to the home page.
 
 // Geschützte Routen quer durch alle Roll-Tiers (Client / Photographer / Admin / Super-Admin).
 const PROTECTED_ROUTES = [
@@ -21,15 +22,23 @@ test.describe('Route Guards & IDOR Boundaries', () => {
     test.describe('Unauthenticated access is redirected to home', () => {
         for (const route of PROTECTED_ROUTES) {
             const tags = route === PROTECTED_ROUTES[0] ? ['@smoke', '@feature:auth'] : ['@regression', '@feature:auth'];
-            test(`Unauthenticated user is redirected from ${route} to home`, { tag: tags }, async ({page}) => {
+            test(`Unauthenticated user gets the guest fallback from ${route}`, { tag: tags }, async ({page}) => {
                 await page.context().clearCookies();
                 await page.goto(route);
 
-                // ProtectedRoute → <Navigate to="/" replace/>
-                await expect(page).toHaveURL(/localhost:4321\/?$/);
+                if (route === '/cart') {
+                    await expect(page).toHaveURL(/localhost:4321\/cart$/);
+                    await expect(page.getByRole('main').getByRole('heading', { name: 'Warenkorb' })).toBeVisible();
+                    await expect(page.getByText('Für den Zugriff auf den Warenkorb müssen Sie sich anmelden.'))
+                        .toBeVisible();
+                } else {
+                    // ProtectedRoute → <Navigate to="/" replace/>
+                    await expect(page).toHaveURL(/localhost:4321\/?$/);
 
-                // Anonymous-Home-Oberfläche sichtbar (globale Suche im Header).
-                await expect(page.locator('input[placeholder="Suche in allen Galerien..."]')).toBeVisible({timeout: 10000});
+                    // Anonymous-Home-Oberfläche sichtbar (globale Suche im Header).
+                    await expect(page.locator('input[placeholder="Suche in allen Galerien..."]'))
+                        .toBeVisible({timeout: 10000});
+                }
             });
         }
     });

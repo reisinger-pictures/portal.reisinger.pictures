@@ -438,7 +438,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             const businessPanel = scopePanel(main, 'business');
             const row = visibleAsset(businessPanel, name);
             await expect(row).toBeVisible({ timeout: 20_000 });
-            await expect(row.getByTestId(`ea-asset-card-upload-${asset.id}`)).toBeVisible();
+            const uploadInput = row.getByTestId(`ea-asset-card-upload-${asset.id}`);
+            await expect(uploadInput).toBeAttached();
+            await expect(uploadInput).toBeEnabled();
 
             await row.evaluate((element: HTMLElement) => {
                 const file = new File(['not a receipt'], 'drop-notiz.txt', {type: 'text/plain'});

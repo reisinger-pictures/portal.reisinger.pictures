@@ -67,7 +67,8 @@ test.describe('Gallery access modal', () => {
         await dialog.getByRole('textbox').fill(client.email);
         await dialog.getByRole('button', { name: 'Hinzufügen' }).click();
         await expect(dialog.getByRole('button', { name: 'Entfernen' })).toBeVisible({ timeout: 15000 });
-        await page.keyboard.press('Escape');
+        await dialog.getByRole('button', { name: 'Schließen' }).click();
+        await expect(dialog).toBeHidden();
 
         // Reopen after a full close: persistence, not just local state.
         dialog = await openDialog();

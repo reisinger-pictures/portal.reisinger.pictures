@@ -135,11 +135,11 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
         await zipDropdownBtn.click();
 
         // ASSERTION: Darf nur Web und Print sehen
-        await expect(page.getByRole('link', {name: 'WEB Format'})).toBeVisible();
-        await expect(page.getByRole('link', {name: 'PRINT Format'})).toBeVisible();
-        await expect(page.getByRole('link', {name: 'ORIGINAL Format'})).toBeHidden();
+        await expect(page.getByRole('menuitem', {name: 'Web & Social'})).toBeVisible();
+        await expect(page.getByRole('menuitem', {name: 'Print (A4)'})).toBeVisible();
+        await expect(page.getByRole('menuitem', {name: 'Original'})).toBeHidden();
 
-        const zipLink = page.getByRole('link', {name: 'PRINT Format'});
+        const zipLink = page.getByRole('menuitem', {name: 'Print (A4)'});
 
         // target="_blank" entfernen, damit das Playwright Download-Event nativ fängt
         await zipLink.evaluate(node => node.removeAttribute('target'));

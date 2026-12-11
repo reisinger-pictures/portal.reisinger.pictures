@@ -184,7 +184,7 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
         expect(geometry.right, 'Tabelle darf das Seiten-Layout nicht horizontal überlaufen')
             .toBeLessThanOrEqual(geometry.viewport + 1);
 
-        const preview = row.getByRole('button', {name: 'Vorschau'});
+        const preview = row.getByRole('button', {name: `Vorschau: ${document.original_name}`});
         const open = row.getByRole('link', {name: 'Dokument öffnen'});
         const ocr = row.getByRole('button', {name: 'OCR-Hinweise'});
         const remove = row.getByRole('button', {name: 'Löschen'});

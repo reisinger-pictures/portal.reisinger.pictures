@@ -203,7 +203,7 @@ test.describe('EAR Kernpfade (@smoke)', {lock: 'ea-month-2026-11'}, () => {
         await expect(row).toBeVisible();
         await expect(row).toContainText(receiptNo);
 
-        await row.getByRole('button', { name: 'Vorschau' }).click();
+        await row.getByRole('button', { name: `Vorschau: ${body.document.original_name}` }).click();
         const preview = main.getByRole('dialog', { name: `Vorschau: ${body.document.original_name}` });
         await expect(preview).toBeVisible();
         // The element exists even for a 404. `page.waitForResponse` on the

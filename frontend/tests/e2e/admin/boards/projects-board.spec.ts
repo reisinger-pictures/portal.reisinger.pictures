@@ -81,7 +81,7 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
 
         await kanban.openCreateModal('Anfrage', 'Neues Projekt');
         await kanban.fillField('Kundenname', clientName);
-        await kanban.fillField('Preis', '150.00');
+        await kanban.fillField('Preis', '150,00');
         await submitAndAwaitCreate(kanban);
         await expect(page.locator('.toast')).toContainText('Projekt angelegt');
         await kanban.modalIsClosed();

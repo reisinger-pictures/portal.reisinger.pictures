@@ -97,7 +97,7 @@ test.describe('Client Selection Workflow', () => {
         await ratePromise;
 
         // Filter: "Unbewertet" (KK-08: renamed from „Neu", which meant unrated)
-        await page.getByRole('main').getByRole('button', { name: 'Unbewertet', exact: true }).click();
+        await page.getByRole('main').getByRole('button', { name: 'Nur unbewertete Bilder anzeigen' }).click();
         await expect(page.locator('a.pswp-item')).toHaveCount(0);
 
         // Filter: "Meine Favoriten"

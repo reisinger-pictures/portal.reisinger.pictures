@@ -9,8 +9,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * änderbar und wird während der Eingabe gespeichert — kurz nach der letzten
  * Änderung (Debounce), sofort beim Verlassen des Feldes (Blur-Flush), ohne
  * Vorschau, Bestätigung oder Speicherknopf außerhalb der Karte. Der
- * Speicherzustand („Nicht gespeichert" / „Wird gespeichert …" / „Gespeichert"
- * bzw. die Fehlermeldung) steht in der Karte am Eingabefeld.
+ * Speicherzustand („Speichern folgt …" / „Wird gespeichert …" /
+ * „Gespeichert", bei ungültigen Entwürfen „Nicht gespeichert") bzw. die
+ * Fehlermeldung steht in der Karte am Eingabefeld.
  *
  * #377/D-136: nach der ersten Anteilsänderung bucht der Backend den NE-Beleg
  * automatisch; eine zweite reine Anteilsänderung muss trotzdem möglich sein.
@@ -133,7 +134,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         await expect(panel.getByRole('button', { name: 'Änderungen speichern' })).toHaveCount(0);
         const update = assetUpdate(page, asset.id);
         await input.fill('55');
-        await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
+        await expect(row.getByTestId('ea-asset-share-state')).toContainText('Speichern folgt');
         expect((await update).ok()).toBe(true);
 
         // Gespeicherte Werte: Anteil 55 %, betriebliche AfA 440,00 €.
@@ -185,7 +186,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
 
             const update = assetUpdate(page, asset.id);
             await row.getByTestId('ea-asset-share-input').fill('50');
-            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
+            await expect(row.getByTestId('ea-asset-share-state')).toContainText('Speichern folgt');
             expect((await update).ok()).toBe(true);
 
             await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert', { timeout: 20_000 });
@@ -221,7 +222,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
                 const update = assetUpdate(page, asset.id);
                 const input = row.getByTestId('ea-asset-share-input');
                 await input.fill(next);
-                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
+                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Speichern folgt');
                 await input.press('Tab');
                 const response = await update;
                 return {status: response.status(), body: await response.text()};
@@ -308,7 +309,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
                 const update = assetUpdate(page, id);
                 const input = row.getByTestId('ea-asset-share-input');
                 await input.fill(next);
-                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Nicht gespeichert');
+                await expect(row.getByTestId('ea-asset-share-state')).toContainText('Speichern folgt');
                 // Verlassen des Feldes spült den ausstehenden Speicher sofort.
                 await input.press('Tab');
                 const updateResponse = await update;

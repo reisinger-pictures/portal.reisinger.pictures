@@ -217,7 +217,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
         await page.goto('/cart');
         const cartMain = page.getByRole('main');
         await expect(cartMain.getByText(quoteNote)).toBeVisible({ timeout: 15000 });
-        await expect(cartMain.getByText(/Unverbindliche Angebotsanfrage|Unverbindlich anfragen/)).toBeVisible();
+        await expect(cartMain.getByRole('button', { name: 'Unverbindlich anfragen' })).toBeVisible();
     });
 
 });

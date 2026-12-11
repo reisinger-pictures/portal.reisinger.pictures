@@ -35,7 +35,7 @@ test.describe('Gallery upload on mobile (GA-10)', () => {
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
 
         const main = page.getByRole('main');
-        const pickerButton = main.getByText('Bilder auswählen');
+        const pickerButton = main.getByRole('button', { name: 'Dateien auswählen', exact: true });
         await expect(pickerButton).toBeVisible({ timeout: 15000 });
 
         const box = await pickerButton.boundingBox();

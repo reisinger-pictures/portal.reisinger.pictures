@@ -29,13 +29,12 @@ test.describe('Management save error handling', () => {
         await expect(modal).toBeVisible();
         const nameInput = modal.getByRole('textbox', {name: 'Name / Ansprechpartner'});
         const companyInput = modal.getByRole('textbox', {name: 'Firma'});
-        const birthdateInput = modal.getByLabel('Geburtsdatum');
         const customerName = `Fehlerfall ${Math.random().toString(36).substring(2, 8)}`;
+        const invalidCompany = 'x'.repeat(256);
         await nameInput.fill(customerName);
-        await companyInput.fill('Nicht gespeicherte Firma');
-        // The browser-side form intentionally accepts this German date; the
-        // real API validation rejects it, exercising the modal's rejected-save state.
-        await birthdateInput.fill('01.01.2099');
+        // The frontend allows free-form company text; the real API rejects
+        // values above its 255-character limit.
+        await companyInput.fill(invalidCompany);
 
         const responsePromise = page.waitForResponse(response => {
             const url = new URL(response.url());
@@ -47,9 +46,8 @@ test.describe('Management save error handling', () => {
 
         await expect(modal).toBeVisible();
         await expect(nameInput).toHaveValue(customerName);
-        await expect(companyInput).toHaveValue('Nicht gespeicherte Firma');
-        await expect(birthdateInput).toHaveValue('01.01.2099');
-        await expect(page.getByRole('alert').filter({hasText: /birthdate|Geburtsdatum|before/i})).toBeVisible();
+        await expect(companyInput).toHaveValue(invalidCompany);
+        await expect(page.getByRole('alert').filter({hasText: /company|255|characters/i})).toBeVisible();
     });
 
     test('Customer modal exposes labeled, uniquely identified combobox keyboard behavior', { tag: ['@regression', '@feature:admin:management'] }, async ({ page }) => {
