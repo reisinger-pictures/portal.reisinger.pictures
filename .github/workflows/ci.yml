@@ -8,7 +8,7 @@ name: CI
 # Dependabot-PR gegen main greift das nicht — deshalb kann `automerge.yml` mit
 # `secrets.GITHUB_TOKEN` mergen. Der
 # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-# sondern bewusst: die achtzehnteilige E2E-Matrix soll pro Dependabot-PR einmal
+# sondern bewusst: die zweiundzwanzigteilige E2E-Matrix soll pro Dependabot-PR einmal
 # statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
 # Autoritativ ist der Push-Lauf auf demselben Head-SHA — `automerge.yml` wartet
 # exakt auf `CI gate (push)`. `pull_request` deckt normale Same-Repo-PRs
@@ -695,7 +695,7 @@ jobs:
     # des PRs von Dependabot stammt; bei einem Dependabot-PR gegen main greift
     # das nicht (`automerge.yml` mergt dort mit `secrets.GITHUB_TOKEN`). Der
     # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-    # sondern bewusst: die achtzehnteilige E2E-Matrix soll pro Dependabot-PR einmal
+    # sondern bewusst: die zweiundzwanzigteilige E2E-Matrix soll pro Dependabot-PR einmal
     # statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
     # Autoritativ ist der Push-Lauf auf dem Dependabot-Branch (dort greifen die
     # Dependabot-Secrets) — `automerge.yml` wartet exakt auf `CI gate (push)`.
@@ -751,21 +751,29 @@ jobs:
           # erzeugten verteilte 5-s-Locator-Timeouts, mit 2 Workern liefen EA und
           # Smoke grün. Die 120s/Test- und 1500s/Global-Budgets bleiben getrennte,
           # begrenzte Limits, damit echte Hänger weiterhin fehlschlagen.
-          # Each path group additionally splits via --shard=1/2|2/2 WITHIN the
-          # group (project+grep already applied): union completeness measured
-          # locally via --list for all 8 groups (167=84+83, 119=60+59,
-          # 93=47+46, 41=21+20 per device). The serial entry stays unsharded:
+          # Each path group additionally splits via --shard WITHIN the group
+          # (project+grep already applied): the EA/Public groups (both
+          # devices) run as --shard=1/4|2/4|3/4|4/4, the remaining groups as
+          # --shard=1/2|2/2. Union completeness was measured locally via
+          # --list for all 8 groups at the half split (167=84+83, 119=60+59,
+          # 93=47+46, 41=21+20 per device); the quarter split only
+          # re-partitions the same EA/Public file list. The serial entry
+          # stays unsharded:
           # its suites must run exactly once (workers=1, see above).
-          - {name: 'Desktop (EA/Public) 1/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=1/2'}
-          - {name: 'Desktop (EA/Public) 2/2', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=2/2'}
+          - {name: 'Desktop (EA/Public) 1/4', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=1/4'}
+          - {name: 'Desktop (EA/Public) 2/4', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=2/4'}
+          - {name: 'Desktop (EA/Public) 3/4', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=3/4'}
+          - {name: 'Desktop (EA/Public) 4/4', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=4/4'}
           - {name: 'Desktop (Admin) 1/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
           - {name: 'Desktop (Admin) 2/2', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
           - {name: 'Desktop (Client) 1/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
           - {name: 'Desktop (Client) 2/2', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=2/2'}
           - {name: 'Desktop (Photographer/Workspace) 1/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
           - {name: 'Desktop (Photographer/Workspace) 2/2', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
-          - {name: 'Mobile (EA/Public) 1/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=1/2'}
-          - {name: 'Mobile (EA/Public) 2/2', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=2/2'}
+          - {name: 'Mobile (EA/Public) 1/4', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=1/4'}
+          - {name: 'Mobile (EA/Public) 2/4', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=2/4'}
+          - {name: 'Mobile (EA/Public) 3/4', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=3/4'}
+          - {name: 'Mobile (EA/Public) 4/4', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch|ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility" --workers=2 --shard=4/4'}
           - {name: 'Mobile (Admin) 1/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
           - {name: 'Mobile (Admin) 2/2', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
           - {name: 'Mobile (Client) 1/2', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1 --shard=1/2'}
@@ -1067,7 +1075,7 @@ jobs:
     # run; only pull_request_target is excluded, and only when the PR base ref
     # was created by Dependabot — not the case for a Dependabot PR against main,
     # which is why automerge.yml merges with secrets.GITHUB_TOKEN), but to run
-    # the eighteen-part E2E matrix once per Dependabot PR instead of twice (see
+    # the twenty-two-part E2E matrix once per Dependabot PR instead of twice (see
     # features/infrastructure/28-ci-test-image.md). The push aggregate on the
     # Dependabot branch is authoritative — it reads the Dependabot secret store
     # and runs the full E2E, and `automerge.yml` waits for exactly

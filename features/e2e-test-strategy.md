@@ -35,7 +35,7 @@ decision and the fact that no local Playwright evidence is being claimed.
 
 ### Shard split: stable path groups (2026-11-28)
 
-The matrix has eighteen entries: four stable file groups per browser project
+The matrix has twenty-two entries: four stable file groups per browser project
 (each additionally split via `--shard`, see below) plus one serial entry and
 one EA state-shard entry (#432). The groups are disjoint and exhaustive — each
 test belongs to exactly one of them by its file path, so a new spec needs no
@@ -48,6 +48,12 @@ grown well past the counts below. Union completeness was measured per group via
 `playwright --list` (167=84+83, 119=60+59, 93=47+46, 41=21+20 per device project).
 The serial entry stays unsharded; its remaining suites need one shared,
 browser-visible brand-settings surface and run at `--workers=1`.
+
+2026-12-11 (#460): the EA/Public groups (both devices) split further via
+`--shard=1/4|2/4|3/4|4/4` (22 matrix entries in total), re-partitioning the
+same file lists after shard 1/2 ran 7m43s (Desktop) / 9m11s (Mobile) in CI
+48877714936 while its siblings finished in ~6m / ~4.7m. The other groups keep
+`--shard=1/2|2/2`.
 
 ### State shard: irreversible month state (#432)
 
@@ -211,8 +217,9 @@ entry into the Admin/Photographer entries.
 
 The counts are `npx playwright test --list` output for the matrix as of
 2026-12-10 (#432); they drift with the suite and are orientation only. Each
-project/workspace group is additionally split `--shard=1/2|2/2`, so the per-job
-numbers are about half.
+project/workspace group is additionally split within the group — EA/Public
+via `--shard=1/4|2/4|3/4|4/4` (#460), the others via `--shard=1/2|2/2` — so the
+per-job numbers are about a quarter (EA/Public) or about half (others).
 
 ```text
 S = brand-settings|billing-details|ea-booking-kinds|ea-signature-batch
@@ -408,7 +415,7 @@ bare port check — so a foreign listener on :8001 cannot satisfy it.
 
 ### CI and deployment
 
-CI runs the full eighteen-entry E2E matrix on pushes and on normal same-repository
+CI runs the full twenty-two-entry E2E matrix on pushes and on normal same-repository
 pull requests. Dependabot's `pull_request` event is intentionally skipped for
 the secret-dependent E2E job and its aggregate gate because that event has no
 usable repository secrets; the push run on the same head SHA is the sole

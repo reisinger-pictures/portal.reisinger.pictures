@@ -174,9 +174,10 @@ unwirksam", nicht „unbekannte Option".
 
 ## Aktuelle Shard-Strategie
 
-`strategy.matrix.include` in `ci.yml` enthält aktuell (Stand 2026-12-10)
-**achtzehn** Einträge: je vier prefix-basierte Gruppen für Desktop und Mobile
-(jeweils zusätzlich per `--shard=1/2|2/2` innerhalb der Gruppe geteilt), einen
+`strategy.matrix.include` in `ci.yml` enthält aktuell (Stand 2026-12-11)
+**zweiundzwanzig** Einträge: je vier prefix-basierte Gruppen für Desktop und Mobile
+(die EA/Public-Gruppen zusätzlich per `--shard=1/4|2/4|3/4|4/4` innerhalb der
+Gruppe geteilt, die übrigen per `--shard=1/2|2/2`), einen
 dedizierten seriellen Eintrag und einen eigenen Eintrag `EA (Monatszustand)`
 für die Specs mit irreversiblem Monatszustand (#432) — Details und Union-Messung
 in `features/e2e-test-strategy.md`. `--shard=x/3` wurde durch stabile
@@ -185,7 +186,7 @@ nicht nach Laufzeit.
 
 | Matrix-Eintrag | Projekt | Auswahl (zusätzlich zum gemeinsamen `--grep-invert` der isolierten Suites) | Workers | Tests |
 |---|---|---|---:|---:|
-| Desktop/Mobile (EA/Public) | je ein Projekt, `--shard=1/2\|2/2` | `--grep "admin/ea/\|guest/\|brand/\|selection/"`, invertiert zusätzlich die neun Monatszustand-Specs | 2 | 167 je Projekt |
+| Desktop/Mobile (EA/Public) | je ein Projekt, `--shard=1/4\|2/4\|3/4\|4/4` | `--grep "admin/ea/\|guest/\|brand/\|selection/"`, invertiert zusätzlich die neun Monatszustand-Specs | 2 | 167 je Projekt |
 | Desktop/Mobile (Admin) | je ein Projekt, `--shard=1/2\|2/2` | `--grep "admin/"`, `--grep-invert "admin/ea/"` plus die vier seriellen Suiten | 2 | 119 je Projekt |
 | Desktop/Mobile (Client) | je ein Projekt, `--shard=1/2\|2/2` | `--grep "client/"`, invertiert die vier seriellen Suiten | 1 | 41 je Projekt |
 | Desktop/Mobile (Photographer/Workspace) | je ein Projekt, `--shard=1/2\|2/2` | `--grep-invert "admin/\|client/\|guest/\|brand/\|selection/"` plus die vier seriellen Suiten | 2 | 93 je Projekt |
@@ -208,7 +209,10 @@ Messgrundlage ist der CI-Run `46183016669` (2026-11-28): Desktop
 2/3-Shards liefen mit `--workers=1` und waren 39 % langsamer als der Median.
 Die neue Aufteilung schätzt 3,0 / 5,5 / 4,2 / 5,2 min (Desktop) bei
 --workers=2, ausgenommen `client/` mit bewusst `--workers=1`
-(Checkout-/Quota-Flakes unter Parallelisierung, Commit `92221256`). Der
+(Checkout-/Quota-Flakes unter Parallelisierung, Commit `92221256`).
+Der Viertel-Split der EA/Public-Gruppen (#460, 2026-12-11) partitioniert
+dieselbe Dateiliste nur feiner nach; seine Entry-Dauern werden mit dem
+CI-Lauf zum einführenden Commit nachgemessen. Der
 25-Minuten-Global-Budget (`1500000` ms) bleibt unverändert. Nach einer
 Matrix-Änderung müssen Entry-Dauern gemessen und Matrix, Image-Doku und
 E2E-Strategie gemeinsam aktualisiert werden.
