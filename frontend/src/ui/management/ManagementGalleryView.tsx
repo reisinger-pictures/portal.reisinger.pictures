@@ -284,7 +284,13 @@ export default function ManagementGalleryView() {
                 <GalleryAccessModal isOpen={isAccessModalOpen} onClose={() => setIsAccessModalOpen(false)} galleryId={gallery.id} galleryName={gallery.name} galleryType={gallery.type} />
                 <PhotographerTeamModal isOpen={isPhotographerTeamModalOpen} onClose={() => setIsPhotographerTeamModalOpen(false)} item={gallery} isGroup={false} onUpdateState={() => mutate()} />
                 <GalleryMetadataDefaultsModal isOpen={isMetadataModalOpen} onClose={() => setIsMetadataModalOpen(false)} gallery={gallery} onUpdate={async (...args) => { await updateGallery(...args); mutate(); }} />
-                {isAIBatchModalOpen && <AIBatchEditModal isOpen={isAIBatchModalOpen} onClose={() => setIsAIBatchModalOpen(false)} photos={photos} galleryId={gallery.id} />}
+                {isAIBatchModalOpen && <AIBatchEditModal
+                    isOpen={isAIBatchModalOpen}
+                    onClose={() => setIsAIBatchModalOpen(false)}
+                    onMetadataSaved={async () => { await mutate().catch(() => undefined); }}
+                    photos={photos}
+                    galleryId={gallery.id}
+                />}
 
                 <GalleryModals
                     availableGroups={availableGroups}

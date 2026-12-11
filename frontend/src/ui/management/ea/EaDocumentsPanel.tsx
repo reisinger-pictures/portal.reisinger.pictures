@@ -856,7 +856,7 @@ function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialog
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
                  data-testid="ea-document-positions-dialog"
-                 className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                 className="max-h-90vh max-h-90dvh! w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
                 <EaDialogHeader
                     titleId={titleId}
                     headingLevel="h3"

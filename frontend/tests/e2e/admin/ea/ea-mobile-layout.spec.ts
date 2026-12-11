@@ -197,6 +197,10 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
         await expect(main.getByTestId('ea-travel-desktop-list')).toBeHidden();
 
         await page.getByRole('tab', {name: 'Wareneingang', exact: true}).click();
+        const referenceResponse = await page.request.get('/api/management/ea/reference');
+        expect(referenceResponse.ok()).toBe(true);
+        const reference = await referenceResponse.json() as {expense_kinds: unknown[]};
+        expect(reference.expense_kinds.length).toBeGreaterThan(0);
         await expect(main.getByRole('heading', {name: 'Wareneingang', exact: true})).toBeVisible();
         const kind = main.getByLabel('Ausgaben-Art', {exact: true});
         await expect(kind.locator('option').nth(1)).toBeAttached();

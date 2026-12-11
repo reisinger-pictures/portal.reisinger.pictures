@@ -195,8 +195,17 @@ describe('AIBatchEditModal', () => {
         const user = userEvent.setup();
         const { mockUpdateMetadata, showToast } = setupMocks();
         mockUpdateMetadata.mockResolvedValue(undefined);
+        const onMetadataSaved = vi.fn().mockResolvedValue(undefined);
 
-        renderWithProviders(<AIBatchEditModal isOpen={true} onClose={vi.fn()} photos={mockPhotos} galleryId="g1" />);
+        renderWithProviders(
+            <AIBatchEditModal
+                isOpen={true}
+                onClose={vi.fn()}
+                onMetadataSaved={onMetadataSaved}
+                photos={mockPhotos}
+                galleryId="g1"
+            />,
+        );
 
         const saveButtons = screen.getAllByText('Speichern');
         await user.click(saveButtons[0]);
@@ -223,6 +232,7 @@ describe('AIBatchEditModal', () => {
         });
 
         expect(showToast).toHaveBeenCalledWith('success', 'Gespeichert!');
+        expect(onMetadataSaved).toHaveBeenCalledTimes(1);
     });
 
     it('error toast shown when generateMetadata throws', async () => {
@@ -385,11 +395,18 @@ describe('AIBatchEditModal', () => {
         const { mockUpdateMetadata, showToast } = setupMocks();
         mockUpdateMetadata.mockResolvedValue(undefined);
         const onClose = vi.fn();
+        const onMetadataSaved = vi.fn().mockResolvedValue(undefined);
         const confirm = vi.fn().mockResolvedValue(false);
 
         renderWithProviders(
             <ModalConfirmContext.Provider value={{ confirm }}>
-                <AIBatchEditModal isOpen={true} onClose={onClose} photos={mockPhotos} galleryId="g1" />
+                <AIBatchEditModal
+                    isOpen={true}
+                    onClose={onClose}
+                    onMetadataSaved={onMetadataSaved}
+                    photos={mockPhotos}
+                    galleryId="g1"
+                />
             </ModalConfirmContext.Provider>,
         );
 
@@ -409,6 +426,7 @@ describe('AIBatchEditModal', () => {
         expect(mockUpdateMetadata).toHaveBeenCalledWith('p2', expect.objectContaining({ title: 'Titel zwei' }));
         expect(mockUpdateMetadata).not.toHaveBeenCalledWith('p3', expect.anything());
         expect(showToast).toHaveBeenCalledWith('success', 'Alle Bilder gespeichert.');
+        expect(onMetadataSaved).toHaveBeenCalledTimes(1);
         expect(saveAll).toBeDisabled();
 
         await user.click(screen.getByRole('button', { name: 'Schließen' }));

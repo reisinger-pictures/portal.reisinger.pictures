@@ -13,6 +13,7 @@ import ModalShell from '../../components/ModalShell';
 interface Props {
     isOpen: boolean;
     onClose: () => void;
+    onMetadataSaved?: () => Promise<void>;
     photos: Photo[];
     galleryId: string;
 }
@@ -34,7 +35,7 @@ interface RowState {
     iso_country: string;
 }
 
-export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }: Props) {
+export default function AIBatchEditModal({ isOpen, onClose, onMetadataSaved, photos, galleryId }: Props) {
     const { isAvailable, mode, modelId, generateMetadata } = useAI();
     const { updateMetadata: updatePhotoMeta } = usePhoto();
     const { showToast } = useUI();
@@ -267,7 +268,10 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
 
     const handleSave = async (index: number) => {
         const saved = await saveRow(index, rows[index]);
-        if (saved) showToast('success', t`Gespeichert!`);
+        if (saved) {
+            await onMetadataSaved?.();
+            showToast('success', t`Gespeichert!`);
+        }
         else showToast('error', t`Fehler beim Speichern.`);
     };
 
@@ -283,15 +287,18 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
         setIsSavingAll(true);
         let failed = 0;
         let skipped = 0;
+        let saved = 0;
         for (const { row, index } of dirtyIndexes) {
             if (row.title.length > 120) {
                 skipped++;
                 continue;
             }
-            if (!(await saveRow(index, row))) failed++;
+            if (await saveRow(index, row)) saved++;
+            else failed++;
         }
         setIsSavingAll(false);
 
+        if (saved > 0) await onMetadataSaved?.();
         if (failed > 0) showToast('error', t`Fehler beim Speichern.`);
         else if (skipped > 0) showToast('info', t`Einige Bilder wurden nicht gespeichert, weil ihr Titel zu lang ist.`);
         else showToast('success', t`Alle Bilder gespeichert.`);

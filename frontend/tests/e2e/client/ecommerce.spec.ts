@@ -137,9 +137,10 @@ test.describe('E-Commerce & Checkout Workflow', () => {
         await expect(page).toHaveURL(/.*\/orders/);
         
         // Flow AH: Order ZIP Download
+        const ordersMain = page.getByRole('main');
         const [orderZipDownload] = await Promise.all([
             page.waitForEvent('download'),
-            page.getByRole('button', { name: /Bilder ZIP/ }).first().click()
+            ordersMain.getByRole('link', { name: /Bilder ZIP/ }).first().click()
         ]);
         expect(orderZipDownload.suggestedFilename().toLowerCase()).toMatch(/\.zip$/);
 

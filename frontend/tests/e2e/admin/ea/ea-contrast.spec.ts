@@ -65,6 +65,9 @@ test.describe('EA semantic colour tokens', () => {
                 expect(ratio, `${name} must match the measured token value`).toBeCloseTo(measured, 0);
             }
 
+            // EAR is a standalone sub-application without the portal sidebar.
+            // Return through its explicit portal link before using the sidebar.
+            await main.getByRole('link', {name: 'Zurück zum Portal'}).click();
             await sidebar.navigateTo('Manuelle Rechnung');
             const invoiceMain = page.getByRole('main');
             const generate = invoiceMain.getByRole('button', {name: 'PDF Generieren'});

@@ -84,10 +84,13 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
      * leave its row/card.
      */
     async function expectStatusBadgesInsideRow(entry: Locator) {
-        // Welle A/#385: der nummerlose NE-Beleg ist eine Schaltfläche statt
-        // einer Badge-Pille, trägt aber dieselbe testid wie die Pille — beide
-        // Formen müssen in der Zeile bleiben und dürfen nicht aus ihr ragen.
-        const badges = entry.locator('[data-testid="ea-asset-status"] [data-testid="ea-asset-status-badge"], [data-testid="ea-asset-status"] .badge');
+        // Welle A/#385: the private Beleg status is a button, not a badge pill;
+        // measure both renderings so neither can spill outside its card.
+        const badges = entry.locator(
+            '[data-testid="ea-asset-status"] [data-testid="ea-asset-status-badge"], '
+            + '[data-testid="ea-asset-status"] [data-testid="ea-asset-status-action"], '
+            + '[data-testid="ea-asset-status"] .badge',
+        );
         expect(await badges.count()).toBeGreaterThan(0);
         for (let index = 0; index < await badges.count(); index += 1) {
             const box = await badges.nth(index).evaluate((element: HTMLElement) => {
