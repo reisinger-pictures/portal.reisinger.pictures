@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Http\Resources\OrderResource;
 use App\Models\MolliePaymentAttempt;
 use App\Models\Order;
+use App\Models\WorkflowItem;
 use App\Services\AuthorizationService;
 use App\Services\MollieCheckoutService;
 use App\Services\MolliePaymentException;
 use App\Services\MolliePaymentService;
 use App\Support\ActorIdentity;
+use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -122,7 +124,7 @@ class OrderController extends Controller
             return response()->json(['error' => 'Forbidden (Brand Isolation)'], 403);
         }
 
-        $query = Order::with(['user', 'invoiceSnapshot'])->orderBy('created_at', 'desc');
+        $query = Order::with(['user', 'invoiceSnapshot', 'workflowProject'])->orderBy('created_at', 'desc');
 
         // Brand scoping: brand-bound admins only see orders of their own brand.
         // Cross-brand users (brand = null, e.g. super_admin) see all brands.
@@ -174,6 +176,62 @@ class OrderController extends Controller
         $this->clearPurchasedCache($order);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Link or unlink the commercial board project of an order (PB-15).
+     *
+     * The order lookup follows the same brand scoping as the status update:
+     * a brand-bound admin only reaches orders of their own brand, everyone
+     * else gets the same 404. The linked project must exist, carry the
+     * project track and belong to the order's brand (a brand-less order
+     * only links a brand-less project). Unknown, foreign-brand, photo-only
+     * and soft-deleted projects all answer with the same German 422, so the
+     * endpoint is not an existence oracle across brands.
+     */
+    public function updateWorkflowProject(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'workflow_project_id' => 'present|nullable|uuid',
+        ]);
+
+        $user = auth('api')->user();
+        if ($user && app(AuthorizationService::class)->isReservedNullBrandActor($user)) {
+            return response()->json(['error' => 'Forbidden (Brand Isolation)'], 403);
+        }
+
+        $query = Order::query();
+
+        if ($user->brand !== null) {
+            $query->where('brand', $user->brand);
+        }
+
+        $order = $query->findOrFail($id);
+        $projectId = $validated['workflow_project_id'];
+
+        if ($projectId !== null) {
+            $orderBrand = BrandRegistry::normalizeId($order->brand);
+            $projectQuery = WorkflowItem::query()->whereNotNull('project_status');
+            if ($orderBrand === null) {
+                $projectQuery->whereNull('brand');
+            } else {
+                $projectQuery->where('brand', $orderBrand);
+            }
+
+            if ($projectQuery->find($projectId) === null) {
+                return response()->json([
+                    'error' => 'Das angegebene Board-Projekt existiert nicht oder gehört zu einer anderen Marke.',
+                ], 422);
+            }
+        }
+
+        $order->update(['workflow_project_id' => $projectId]);
+        $order->load('workflowProject');
+
+        return response()->json([
+            'success' => true,
+            'order' => (new OrderResource($order))->resolve(),
+        ]);
     }
 
     private function cancelOpenPayment(Order $order): ?string

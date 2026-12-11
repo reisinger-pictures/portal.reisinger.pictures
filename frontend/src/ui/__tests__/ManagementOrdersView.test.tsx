@@ -62,6 +62,15 @@ function renderView() {
     );
 }
 
+function mockOrdersAndBoardProjects(orders: unknown[], projects: Array<{ id: string; name: string }>) {
+    vi.mocked(useSWR).mockImplementation(((key: unknown) => {
+        if (key === '/api/management/workflow/projects') {
+            return { data: { projects }, error: undefined, isLoading: false, mutate: vi.fn() };
+        }
+        return { data: orders, error: undefined, isLoading: false, mutate: vi.fn() };
+    }) as never);
+}
+
 describe('ManagementOrdersView', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -309,5 +318,55 @@ describe('ManagementOrdersView', () => {
         await user.selectOptions(screen.getAllByRole('combobox')[0], 'cancelled');
 
         await waitFor(() => expect(showToast).toHaveBeenCalledWith('error', 'Fehler beim Speichern'));
+    });
+
+    // PB-15: linking goes through the dedicated endpoint with the project
+    // id (or null to unlink); the board name is shown by the select itself.
+    it('links the selected board project via the workflow-project endpoint', async () => {
+        const user = userEvent.setup();
+        const showToast = vi.fn();
+
+        mockOrdersAndBoardProjects(mockOrders, [{ id: 'p1', name: 'Familien-Shooting' }]);
+        vi.mocked(useUI).mockReturnValue({ showToast, confirm: vi.fn(), hasUnsavedChanges: false, setUnsavedChanges: vi.fn() });
+        vi.mocked(apiMutate).mockResolvedValue(undefined);
+
+        renderView();
+
+        await user.selectOptions(screen.getAllByTestId('order-workflow-project-select')[0], 'p1');
+
+        await waitFor(() => expect(apiMutate).toHaveBeenCalledWith(
+            '/api/management/orders/o1/workflow-project',
+            'PUT',
+            { workflow_project_id: 'p1' },
+        ));
+        expect(showToast).toHaveBeenCalledWith('success', 'Board-Projekt gespeichert');
+    });
+
+    it('shows the linked board project name and unlinks with null', async () => {
+        const user = userEvent.setup();
+        const showToast = vi.fn();
+        const linkedOrder = {
+            ...mockOrders[0],
+            workflow_project_id: 'p9',
+            workflow_project: { id: 'p9', name: 'Archiv-Projekt' },
+        };
+
+        mockOrdersAndBoardProjects([linkedOrder], []);
+        vi.mocked(useUI).mockReturnValue({ showToast, confirm: vi.fn(), hasUnsavedChanges: false, setUnsavedChanges: vi.fn() });
+        vi.mocked(apiMutate).mockResolvedValue(undefined);
+
+        renderView();
+
+        const select = screen.getAllByTestId('order-workflow-project-select')[0];
+        expect(select).toHaveValue('p9');
+        expect(screen.getByRole('option', { name: 'Archiv-Projekt' })).toBeInTheDocument();
+
+        await user.selectOptions(select, '');
+
+        await waitFor(() => expect(apiMutate).toHaveBeenCalledWith(
+            '/api/management/orders/o1/workflow-project',
+            'PUT',
+            { workflow_project_id: null },
+        ));
     });
 });

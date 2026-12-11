@@ -270,6 +270,72 @@ ihres gemeinsamen dirty Zustands serial; das ist eine
 Test-isolationseigenschaft, keine Abhängigkeit zwischen Tests. Die
 vollständige Auswahl steht in `features/e2e-test-strategy.md`.
 
+## 10. Board-Projekt ↔ Bestellung (PB-15)
+
+Zwei Gegenstände heißen „Projekt“ und waren in der Oberfläche nicht zu
+unterscheiden; dieser Abschnitt legt die Begriffe und die Verknüpfung
+zwischen dem kaufmännischen Board-Vorgang und dem Portal-Kauf fest
+(Issue #420):
+
+- **Board-Projekt** ist ein `workflow_items`-Eintrag mit gesetztem
+  Projekt-Track (`project_status`), geführt im Projekte-Board (§1, §6).
+  Ein Eintrag nur mit Foto-Track ist ein Foto-Auftrag, kein Board-Projekt.
+- **EA-Projekt** ist der Projektstamm der EA-Buchhaltung (`ea_projects`),
+  über `ea_project_id` an EA-Buchungen gebunden. Es hat mit dem Board
+  nichts zu tun; die Semantik von `ea_project_id` bleibt unverändert.
+- Die Oberfläche kennzeichnet die beiden Begriffe an den betroffenen
+  Stellen ausdrücklich: die Verknüpfung an einer Bestellung heißt
+  „Board-Projekt“, das Zuordnungsfeld in den EA-Buchungsdialogen
+  (Anlegen und Bearbeiten) heißt „EA-Projekt“. Das bloße Wort „Projekt“
+  bezeichnet in diesen Dialogen keinen der beiden Gegenstände mehr.
+  Die kanonischen Definitionen stehen im
+  [Glossar](../tech/10-terminology.md).
+
+### Verknüpfung
+
+- `orders.workflow_project_id` ist eine nullable UUID-Fremdschlüsselspalte
+  auf `workflow_items` mit `nullOnDelete` und einem Index auf der Spalte.
+  Schema, Backfill (keiner: Bestandsbestellungen bleiben unverknüpft) und
+  Rollback (`down()` leer) stehen in
+  [AD-2](../tech/07-architectural-decisions.md#ad-2); diese Datei führt
+  selbst keine Migrationsnummer.
+- Verknüpfbar ist nur ein Board-Projekt derselben Marke wie die
+  Bestellung (eine markenlose Bestellung verknüpft nur mit einem
+  markenlosen Eintrag). Eintrag muss existieren, nicht weich gelöscht
+  sein und den Projekt-Track gesetzt haben. Unbekannte, fremdmarkige,
+  nur fotografische und weich gelöschte IDs antworten einheitlich mit
+  422 und der deutschen Meldung „Das angegebene Board-Projekt existiert
+  nicht oder gehört zu einer anderen Marke.“ — der Endpunkt ist damit
+  kein Existenz-Orakel über Markengrenzen hinweg.
+- `PUT /api/management/orders/{id}/workflow-project` mit
+  `{workflow_project_id}` (Schlüssel muss vorhanden sein, Wert UUID oder
+  `null` zum Lösen) steht unter demselben Management-Gate wie die
+  Bestellliste. Die Bestellung wird markenscharf gesucht wie beim
+  Statuswechsel (fremde Bestellung: 404; reservierter Null-Brand-Aktor:
+  403). Die Antwort ist `{success, order}` mit dem `OrderResource` nach
+  dem Laden der Relation.
+- Das `OrderResource` führt `workflow_project_id` und ein geschachteltes
+  `workflow_project` (`id`, `name`) nur, wenn die Relation geladen wurde
+  (Management-Bestellliste und Verknüpfungsantwort). Die
+  kundenbezogene Bestellliste lädt die Relation nie und bleibt
+  unverändert; die interne Verknüpfung gelangt nicht in Kundenantworten.
+- Hartes Löschen eines Board-Projekts löst die Verknüpfung per
+  Fremdschlüssel auf (`nullOnDelete`). Weiches Löschen (Papierkorb)
+  lässt die Spalte stehen; die Relation löst dann zu `null` auf und der
+  Name ist nicht verfügbar, bis das Projekt wiederhergestellt oder die
+  Verknüpfung gelöst wird.
+- Die Bestellansicht zeigt je Bestellung ein Select „Board-Projekt“ mit
+  den für den Akteur sichtbaren Board-Projekten; der verknüpfte Name
+  wird auch dann gezeigt, wenn das Projekt (etwa nach weichem Löschen)
+  nicht mehr in der Liste steht. Die Board-Karte zeigt keine Zahl
+  verknüpfter Bestellungen — das Projekte-Payload bleibt die Allow-Liste
+  aus §6, eine Zählung ist kein Teil dieser Entscheidung.
+- Manuelle Angebote und Rechnungen (`type=offer|invoice`) bleiben
+  transiente PDF-Dokumente: ein Angebot speichert nichts, eine manuelle
+  Rechnung nur die Nummernreservierung. Das PDF kennt kein
+  Betreff-/Projektfeld; es wird daher keine Verknüpfung vorgetäuscht.
+  Die Verknüpfung gilt ausschließlich für persistierte Bestellungen.
+
 ## Owner Decisions
 
 ### D-137: Einheitlicher Workflow: eine Entität, zwei Status-Tracks
@@ -344,3 +410,25 @@ Positionsspalte und Cleanup. Vertrag:
 [`features/b2b/11-kanban-board.md`](11-kanban-board.md). Issue
 [#322](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/322),
 [#324](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/324).
+
+### D-141: Board-Projekt ↔ Bestellung und die Begriffe „Board-Projekt“ / „EA-Projekt“
+
+Owner-Entscheidung vom 2026-12-11 (Issue #420). Eine Bestellung verweist
+mit der nullable Spalte `orders.workflow_project_id` auf genau ein
+Board-Projekt — einen `workflow_items`-Eintrag mit gesetztem
+Projekt-Track — oder auf keines. Verknüpfbar ist nur, wer unter dem
+Management-Gate steht, und nur innerhalb derselben Marke wie die
+Bestellung; unbekannte, fremdmarkige, nur fotografische und weich
+gelöschte Projekte antworten mit derselben deutschen 422-Meldung.
+`null` löst die Verknüpfung; hartes Löschen des Projekts löst sie per
+Fremdschlüssel auf. Die Felder erscheinen nur in Management-Antworten,
+nie in der kundenbezogenen Bestellliste. Manuelle Angebots- und
+Rechnungs-PDFs bleiben transient und werden nicht verknüpft; die
+Board-Karte erhält keine Bestellzählung.
+
+Begrifflich ist das Board-Projekt strikt vom EA-Projekt
+(`ea_projects`, `ea_entries.ea_project_id`) getrennt. Die Oberfläche
+nennt die Bestell-Verknüpfung „Board-Projekt“ und das Zuordnungsfeld der
+EA-Buchungsdialoge „EA-Projekt“; das unqualifizierte Wort „Projekt“
+bezeichnet dort keinen der beiden Gegenstände. Vertrag: §10. Issue
+[#420](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/420).

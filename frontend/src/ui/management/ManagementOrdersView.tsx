@@ -7,6 +7,7 @@ import { useUI } from '../components/UIContext';
 import { Order, OrderItem } from '../../api';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../logic/eaPaymentBalancesApi';
 import { useActionDraftPrefill } from '../../logic/useActionDraftPrefill';
+import { useProjectsBoard } from '../../logic/useProjectsBoard';
 import { formatMoney } from '../../logic/utils';
 import WysiwygEditor from '../components/WysiwygEditor';
 import ModalShell from '../components/ModalShell';
@@ -16,6 +17,10 @@ import ModalShell from '../components/ModalShell';
 export default function ManagementOrdersView() {
     const { data: response, error, isLoading, mutate } = useSWR<{ data: Order[] } | Order[]>('/api/management/orders', fetcher);
     const orders = Array.isArray(response) ? response : response?.data;
+    // PB-15: the board projects an order can link to. The hook is the
+    // board's own scoped list, so only projects of this brand that the
+    // actor may see are offered; the server re-checks the brand match.
+    const { projects: boardProjects } = useProjectsBoard();
     const { showToast } = useUI();
 
     const [quoteOrder, setQuoteOrder] = useState<Order | null>(null);
@@ -71,6 +76,16 @@ export default function ManagementOrdersView() {
         try {
             await apiMutate(`/api/management/orders/${id}/status`, 'PUT', { status: newStatus });
             showToast('success', t`Status aktualisiert`);
+            mutate();
+        } catch (e: unknown) {
+            showToast('error', e instanceof Error ? e.message : t`Fehler beim Speichern`);
+        }
+    };
+
+    const handleWorkflowProjectChange = async (id: string, value: string) => {
+        try {
+            await apiMutate(`/api/management/orders/${id}/workflow-project`, 'PUT', { workflow_project_id: value === '' ? null : value });
+            showToast('success', t`Board-Projekt gespeichert`);
             mutate();
         } catch (e: unknown) {
             showToast('error', e instanceof Error ? e.message : t`Fehler beim Speichern`);
@@ -147,7 +162,8 @@ export default function ManagementOrdersView() {
                                 <td className="font-mono">{order.is_quote_request && order.status === 'pending' ? <Trans>Auf Anfrage</Trans> : formatMoney(Number(order.total_gross))}</td>
                                 <td>
                                     <div className="flex flex-col gap-2 items-start">
-                                        <select 
+                                        <select
+                                            aria-label={t`Bestellstatus`}
                                             className={`select select-sm select-bordered ${statusLabels[order.status]?.textColor || ''}`}
                                             value={order.status}
                                             onChange={(e) => handleStatusChange(order.id, e.target.value)}
@@ -158,6 +174,23 @@ export default function ManagementOrdersView() {
                                             <option value="overdue"><Trans>Überfällig</Trans></option>
                                             <option value="cancelled"><Trans>Storniert</Trans></option>
                                         </select>
+                                        <label className="form-control w-full">
+                                            <span className="label-text text-xs"><Trans>Board-Projekt</Trans></span>
+                                            <select
+                                                data-testid="order-workflow-project-select"
+                                                className="select select-sm select-bordered w-full"
+                                                value={order.workflow_project_id ?? ''}
+                                                onChange={(e) => handleWorkflowProjectChange(order.id, e.target.value)}
+                                            >
+                                                <option value=""><Trans>— kein Board-Projekt —</Trans></option>
+                                                {order.workflow_project_id && !boardProjects?.some(project => project.id === order.workflow_project_id) ? (
+                                                    <option value={order.workflow_project_id}>{order.workflow_project?.name?.trim() ? order.workflow_project.name : order.workflow_project_id}</option>
+                                                ) : null}
+                                                {boardProjects?.map(project => (
+                                                    <option key={project.id} value={project.id}>{project.name?.trim() ? project.name : t`Unbenannt`}</option>
+                                                ))}
+                                            </select>
+                                        </label>
                                         {order.is_quote_request && order.status === 'pending' ? (
                                             <button onClick={() => { setQuoteOrder(order); setCustomPrice(''); setQuoteMessage(''); setRightsText(''); }} className="btn btn-xs btn-primary">
                                                 <Trans>Kalkulieren & Antworten</Trans>

@@ -21,6 +21,10 @@ msgstr " unter Angabe der Bestellnummer"
 msgid "— bleibt bestehen"
 msgstr "— bleibt bestehen"
 
+#: src/ui/management/ManagementOrdersView.tsx
+msgid "— kein Board-Projekt —"
+msgstr "— kein Board-Projekt —"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "— keine Verbindung zum FTP-Server"
 msgstr "— keine Verbindung zum FTP-Server"
@@ -3310,6 +3314,10 @@ msgstr "Bestehende Zugänge"
 msgid "Bestehendes Anlagegut"
 msgstr "Bestehendes Anlagegut"
 
+#: src/ui/management/ManagementOrdersView.tsx
+msgid "Bestellstatus"
+msgstr "Bestellstatus"
+
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Bestellung"
 msgstr "Bestellung"
@@ -4409,6 +4417,14 @@ msgstr "Bitte wählen Sie einen Grund aus."
 #: src/ui/ContractSignView.tsx
 msgid "Bitte zuerst ein gültiges Ausweisdokument hochladen."
 msgstr "Bitte zuerst ein gültiges Ausweisdokument hochladen."
+
+#: src/ui/management/ManagementOrdersView.tsx
+msgid "Board-Projekt"
+msgstr "Board-Projekt"
+
+#: src/ui/management/ManagementOrdersView.tsx
+msgid "Board-Projekt gespeichert"
+msgstr "Board-Projekt gespeichert"
 
 #: src/logic/modelRegistration.ts
 msgid "Boudoir"
@@ -7338,6 +7354,11 @@ msgstr "EA-Bereiche"
 #: src/ui/management/ManagementTrashView.tsx
 msgid "EA-Buchungen"
 msgstr "EA-Buchungen"
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "EA-Projekt"
+msgstr "EA-Projekt"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "EAR-Einstellungen"
@@ -14996,8 +15017,6 @@ msgid "Prognosewerte"
 msgstr "Prognosewerte"
 
 #: src/ui/components/WorkflowEventHistory.tsx
-#: src/ui/management/ea/EaEntryDialog.tsx
-#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaHoursPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
@@ -17237,6 +17256,7 @@ msgstr "Unbekannter Fehler"
 msgid "Unbekannter Grund ({reason})"
 msgstr "Unbekannter Grund ({reason})"
 
+#: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/MyModelsView.tsx
 msgid "Unbenannt"

@@ -7,6 +7,7 @@ import { FormHelper } from '../../helpers/FormHelper';
 import { UploadHelper } from '../../helpers/UploadHelper';
 import { GalleryHelper } from '../../helpers/GalleryHelper';
 import { PRICING_STRATEGY_SETTINGS_LOCK, withGlobalSettingsLock } from '../../helpers/GlobalSettingsLock';
+import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
 
 test.describe('Order Status Management (G7)', () => {
     let helper: E2ESessionHelper;
@@ -25,7 +26,7 @@ test.describe('Order Status Management (G7)', () => {
         if (helper) await helper.teardown();
     });
 
-    test('Admin can change order status', { tag: ['@feature:admin:orders'] }, async ({ page }) => {
+    test('Admin can change order status', { tag: ['@feature:admin:orders'] }, async ({ page, request }) => {
         test.setTimeout(120000);
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
@@ -87,6 +88,18 @@ test.describe('Order Status Management (G7)', () => {
         await auth.login(adminUser.email, adminUser.password);
         await page.waitForLoadState('networkidle');
         await expect(page.locator('main').first()).toBeVisible({ timeout: 15000 });
+
+        // PB-15: das Board-Projekt entsteht vor dem Öffnen der
+        // Bestellliste, damit es in deren Auswahl steht.
+        const boardProjectName = `PB15 Projekt ${Math.random().toString(36).substring(2, 10)}`;
+        const cookie = await helper.loginAs(adminUser.email, adminUser.password);
+        const projectResponse = await request.post('/api/management/workflow/projects', {
+            data: { name: boardProjectName },
+            headers: { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) },
+        });
+        expect(projectResponse.ok()).toBeTruthy();
+        const { project } = await projectResponse.json() as { project: { id: string } };
+
         await sidebar.navigateTo('Shop-Bestellungen');
         await expect(page).toHaveURL(/\/admin-orders/, { timeout: 15000 });
 
@@ -95,10 +108,17 @@ test.describe('Order Status Management (G7)', () => {
         await expect(page.locator('td', { hasText: powerUser.email }).first()).toBeVisible({ timeout: 10000 });
 
         const orderRow = page.locator('main table tr').filter({ hasText: powerUser.email }).first();
-        const statusSelect = orderRow.locator('select');
+        const statusSelect = orderRow.locator('select').first();
         if (await statusSelect.isVisible()) {
             await statusSelect.selectOption({ label: 'Bezahlt' });
             await expect(page.locator('.toast')).toContainText('Status aktualisiert');
         }
+
+        // PB-15: dieselbe Bestellung mit ihrem Board-Projekt verknüpfen.
+        const workflowSelect = orderRow.getByTestId('order-workflow-project-select');
+        await expect(workflowSelect).toBeVisible({ timeout: 10000 });
+        await workflowSelect.selectOption(project.id);
+        await expect(page.locator('.toast')).toContainText('Board-Projekt gespeichert');
+        await expect(workflowSelect).toHaveValue(project.id);
     });
 });

@@ -634,6 +634,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
 
     Route::get('/management/orders', [OrderController::class, 'indexAdmin'])->name('api.management.orders.index');
     Route::put('/management/orders/{id}/status', [OrderController::class, 'updateStatus'])->name('api.management.orders.status');
+    Route::put('/management/orders/{id}/workflow-project', [OrderController::class, 'updateWorkflowProject'])->name('api.management.orders.workflow-project');
     Route::post('/management/orders/quote-link', [QuoteController::class, 'generateQuoteLink'])->name('api.management.orders.quote-link');
     Route::post('/management/orders/{id}/send-quote', [QuoteController::class, 'sendQuote'])->name('api.management.orders.send-quote');
     Route::post('/management/invoices/manual', [InvoiceController::class, 'generateManualInvoice'])->name('api.management.invoices.manual');

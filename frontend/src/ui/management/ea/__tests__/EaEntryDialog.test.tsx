@@ -121,7 +121,7 @@ describe('EaEntryDialog', () => {
         expect(paymentMethods.map((option) => option.value).sort())
             .toEqual(['Bar', 'Kreditkarte', 'Überweisung']);
 
-        const projects = optionsOf(screen.getByLabelText('Projekt'));
+        const projects = optionsOf(screen.getByLabelText('EA-Projekt'));
         expectGermanOrder(projects, ['Zeta', 'Alpha', 'Beta']);
         expect(projects.map((option) => option.value).sort()).toEqual(['1', '2', '3']);
 
@@ -264,7 +264,7 @@ describe('EaEntryDialog', () => {
         await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
         await user.selectOptions(screen.getByLabelText('Zahlungsart'), 'Bar');
-        await user.selectOptions(screen.getByLabelText('Projekt'), '7');
+        await user.selectOptions(screen.getByLabelText('EA-Projekt'), '7');
         await fillDescription(user);
         await user.click(saveButton());
 

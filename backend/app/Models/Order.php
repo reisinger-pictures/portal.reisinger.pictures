@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Order extends Model
@@ -63,6 +64,7 @@ class Order extends Model
         'quote_status',
         'withdrawal_waived',
         'withdrawal_consent_at',
+        'workflow_project_id',
     ];
 
     protected $casts = [
@@ -81,6 +83,17 @@ class Order extends Model
     public function coupon()
     {
         return $this->belongsTo(Coupon::class);
+    }
+
+    /**
+     * The linked commercial board project (PB-15): a `workflow_items` row
+     * with its project track set. Null when the order is not linked to a
+     * board process; a soft-deleted project resolves to null here while
+     * `workflow_project_id` keeps pointing at the trashed row.
+     */
+    public function workflowProject(): BelongsTo
+    {
+        return $this->belongsTo(WorkflowItem::class, 'workflow_project_id');
     }
 
     /**

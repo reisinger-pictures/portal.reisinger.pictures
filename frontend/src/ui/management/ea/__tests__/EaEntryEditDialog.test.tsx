@@ -430,7 +430,7 @@ describe('EaEntryEditDialog · Feldgruppierung (#237)', () => {
         ['Anteil und Beleg', 'ea-entry-edit-section-anteil-beleg',
             ['Betriebsanteil (%)', 'Belegnummer', 'Eigene Belegnummer']],
         ['Zuordnung und Steuer', 'ea-entry-edit-section-zuordnung-steuer',
-            ['Zahlungsart', 'Projekt', 'USt-Behandlung', 'Notiz']],
+            ['Zahlungsart', 'EA-Projekt', 'USt-Behandlung', 'Notiz']],
     ];
 
     it('gruppiert alle Felder in semantischen Abschnitten mit 1-/2-Spalten-Raster', () => {

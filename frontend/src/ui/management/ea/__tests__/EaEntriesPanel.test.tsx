@@ -517,7 +517,7 @@ describe('EaEntriesPanel Buchung bearbeiten (#93)', () => {
         expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9190 · Provisionen');
         expect(within(dialog).getByLabelText('Beschreibung')).toHaveValue('Abo Software');
         expect(within(dialog).getByLabelText('Zahlungsart')).toHaveValue('Bar');
-        expect(within(dialog).getByLabelText('Projekt')).toHaveValue('5');
+        expect(within(dialog).getByLabelText('EA-Projekt')).toHaveValue('5');
         expect(within(dialog).getByLabelText('USt-Behandlung')).toHaveValue('IG-Erwerb 20 %');
         expect(within(dialog).getByLabelText('Notiz')).toHaveValue('Belegnotiz');
         // D-95: the direction is fixed by the entry, not a field of the dialog.

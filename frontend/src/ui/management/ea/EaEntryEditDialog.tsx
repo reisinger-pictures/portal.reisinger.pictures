@@ -629,7 +629,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                 </select>
                             </label>
                             <label className="form-control">
-                                <span className="label-text"><Trans>Projekt</Trans></span>
+                                <span className="label-text"><Trans>EA-Projekt</Trans></span>
                                 <select className="select select-bordered min-h-11 md:min-h-0" {...register('projectId')}>
                                     <option value="">—</option>
                                     {sortGerman(reference?.ea_projects ?? [], (project) => project.name).map((project) => (
