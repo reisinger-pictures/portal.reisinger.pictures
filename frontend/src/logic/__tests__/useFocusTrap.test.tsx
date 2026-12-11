@@ -33,6 +33,11 @@ function TrapHarness({ children }: { children: ReactNode }) {
     return <div ref={ref}>{children}</div>;
 }
 
+function ActiveTrapHarness({ active, children }: { active: boolean; children: ReactNode }) {
+    const ref = useFocusTrap<HTMLDivElement>(active);
+    return <div ref={ref}>{children}</div>;
+}
+
 describe('useFocusTrap', () => {
     /**
      * The measurement, not the conclusion. If a future React moved `autoFocus`
@@ -124,6 +129,43 @@ describe('useFocusTrap', () => {
         // would have captured the field, which is gone by now.
         rerender(<button data-testid="trigger" type="button">Öffnen</button>);
         expect(trigger).toHaveFocus();
+    });
+
+    /**
+     * CI org-dashboard (dev server + StrictMode): the simulated unmount runs
+     * this effect's cleanup, which restores focus to the trigger; the remount
+     * then found focus outside and took the first focusable element, losing
+     * the dialog's `autoFocus` field. Toggling `isActive` off and on runs the
+     * same cleanup/setup pair on one mounted harness.
+     */
+    it('returns focus to the autoFocus element when the trap effect remounts', () => {
+        const { rerender } = renderWithProviders(
+            <button data-testid="trigger" type="button">Öffnen</button>,
+        );
+        const trigger = screen.getByTestId('trigger');
+        trigger.focus();
+
+        const dialog = (active: boolean) => (
+            <>
+                <button data-testid="trigger" type="button">Öffnen</button>
+                <ActiveTrapHarness active={active}>
+                    <button type="button">Erste Aktion</button>
+                    <input data-testid="field" autoFocus />
+                </ActiveTrapHarness>
+            </>
+        );
+        rerender(dialog(true));
+        expect(screen.getByTestId('field')).toHaveFocus();
+
+        // The StrictMode-style cleanup: focus returns to the trigger…
+        rerender(dialog(false));
+        expect(trigger).toHaveFocus();
+
+        // …and the remount setup must restore the declared initial focus,
+        // not the first focusable element.
+        rerender(dialog(true));
+        expect(screen.getByTestId('field')).toHaveFocus();
+        expect(screen.getByRole('button', { name: 'Erste Aktion' })).not.toHaveFocus();
     });
 
     it('falls back to the first focusable element when focus is outside the trap', () => {

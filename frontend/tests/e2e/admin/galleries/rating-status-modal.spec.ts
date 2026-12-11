@@ -109,6 +109,11 @@ test.describe('Rating status modal', () => {
         const guestRow = dialog.getByRole('table').first().getByRole('row').filter({ hasText: guestName });
         await expect(guestRow).toHaveCount(1, { timeout: 15000 });
         await expect(guestRow).toContainText(/1 von 1 Bildern bewertet/);
-        await expect(dialog.getByText('sample.jpg')).toBeVisible();
+        // The export's `filename` is the photo title (`RatingService`), and
+        // the browser upload derives that title from the original name
+        // without its extension (`ImageController`: PATHINFO_FILENAME) — the
+        // fixture carries no IPTC title, so the cell reads `sample`, never
+        // `sample.jpg` (CI 48720670311, Desktop + Mobile Admin 2/2).
+        await expect(dialog.getByRole('table').nth(1).getByText('sample', {exact: true})).toBeVisible();
     });
 });

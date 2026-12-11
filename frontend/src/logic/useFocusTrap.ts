@@ -123,6 +123,15 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     // stays the only owner of focus.
     const previousFocusRef = useRef<HTMLElement | null>(null);
     const capturedPreviousFocusRef = useRef(false);
+    // The element that legitimately held focus inside the container when the
+    // trap first set up (React's `autoFocus` target). A remount of this effect
+    // — StrictMode's simulated unmount/remount in development, which the E2E
+    // dev server runs — restores focus to the trigger in cleanup, so the
+    // second setup would otherwise fall back to the first focusable element
+    // and lose the dialog's declared initial focus (CI org-dashboard: the
+    // invite e-mail field reported `inactive`). React renders no `autofocus`
+    // attribute to re-query, so the setup records the element it found.
+    const initialInsideFocusRef = useRef<HTMLElement | null>(null);
 
     useInsertionEffect(() => {
         if (!isActive) {
@@ -179,11 +188,21 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
         // button) would override the dialog's own declaration. A dialog without
         // `autoFocus` leaves focus on its trigger — outside the container — so
         // the fallback still runs and behaviour is unchanged there.
+        const activeElementAtSetup = ownerDocument.activeElement;
         const focusIsAlreadyInside =
-            ownerDocument.activeElement instanceof Node &&
-            container.contains(ownerDocument.activeElement);
-        if (!focusIsAlreadyInside) {
-            focusFirstElement();
+            activeElementAtSetup instanceof Node &&
+            container.contains(activeElementAtSetup);
+        if (focusIsAlreadyInside) {
+            if (activeElementAtSetup instanceof HTMLElement) {
+                initialInsideFocusRef.current = activeElementAtSetup;
+            }
+        } else {
+            const recorded = initialInsideFocusRef.current;
+            if (recorded?.isConnected && container.contains(recorded)) {
+                recorded.focus();
+            } else {
+                focusFirstElement();
+            }
         }
 
         const handleKeyDown = (event: KeyboardEvent) => {

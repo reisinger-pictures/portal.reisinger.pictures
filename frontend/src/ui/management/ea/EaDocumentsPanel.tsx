@@ -2113,12 +2113,17 @@ export default function EaDocumentsPanel({
                             </span>
                         )}
                     </label>
-                    <div className="form-actions">
-                        <button type="button" className="btn btn-primary btn-sm"
-                            onClick={() => void createCorrection()} disabled={isCreatingCorrection}>
-                            <Trans>Korrektur-PDF erstellen</Trans>
-                        </button>
-                    </div>
+                </div>
+                {/* Own action row below the fields, like the upload and CSV
+                    actions above: as the third item of the one-column mobile
+                    grid the button's click point landed on the preceding
+                    month field (CI interception logs), and at `btn-sm`
+                    height it missed the panel's 44-px touch target. */}
+                <div className="form-actions mt-4">
+                    <button type="button" className="btn btn-primary btn-sm min-h-11"
+                        onClick={() => void createCorrection()} disabled={isCreatingCorrection}>
+                        <Trans>Korrektur-PDF erstellen</Trans>
+                    </button>
                 </div>
                 {correctionKind === 'berichtigung' && (
                     <p className="text-sm opacity-70 mt-1" data-testid="ea-berichtigung-hint">

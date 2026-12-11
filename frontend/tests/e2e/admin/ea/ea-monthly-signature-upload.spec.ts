@@ -27,7 +27,11 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * #402/Item 14 ergänzt den echten Persistenz-Beweis für die Initial-Fassung:
  * der Bericht wird eigens als Dokument gespeichert, damit dieselbe Testroute
  * ihn signieren kann, und real über den Dialog hochgeladen — danach belegt
- * `GET /month` die signierte Fassung auch nach Reload.
+ * `GET /month` die signierte Fassung auch nach Reload. Die Quelle wird nach
+ * dem Signieren wieder gelöscht: ihre Belegnummer stünde sonst im
+ * Belegverzeichnis des frisch berechneten Berichts (CI 48720670311,
+ * `stale_content`) — ein echter Nutzer speichert die unsignierte Fassung nie
+ * als Beleg. Vor dem Download läuft dieselbe Vorbereitung wie im Dialog.
  * #398 adds the intake wiring case: a `signed_monthly` classify verdict
  * auto-uploads without opening the preview dialog (both endpoints mocked;
  * detection and signature verification stay covered by the backend tests).
@@ -307,6 +311,14 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             const month = 1;
             await completeMonth(page, headers, year, month);
 
+            // Mirror the dialog download: preparation assigns the month's
+            // numbers before the PDF is rendered, never after it.
+            const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+                headers,
+                data: {year, month},
+            });
+            expect(prepared.status(), await prepared.text()).toBe(200);
+
             const report = await page.request.get(
                 `/api/management/ea/pdf/month?year=${year}&month=${month}`, {headers},
             );
@@ -328,6 +340,17 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             const signed = await page.request.post(`/api/test/ea/sign-document/${documentId}`, {headers});
             expect(signed.status()).toBe(200);
             const signedBytes = await signed.body();
+
+            // The stored source must not enter the report's receipt directory
+            // (`EaReceiptDirectoryService` lists every document with a receipt
+            // number): the freshly computed statement at upload time would
+            // name this source and reject the signed bytes as stale. A real
+            // user never stores the unsigned monthly report as a receipt, so
+            // delete the signing source now that its signed bytes exist. The
+            // month has no signed proof yet, so the delete cannot dirty it
+            // (`EaMonthDirtyService` is a no-op without evidence).
+            const removed = await page.request.delete(`/api/management/ea/documents/${documentId}`, {headers});
+            expect(removed.ok(), await removed.text()).toBe(true);
 
             const main = await openMonth(page, year, month);
             await main.getByTestId('ea-month-sign').click();

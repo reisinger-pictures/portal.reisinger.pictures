@@ -15,6 +15,16 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Documents are created through the real upload endpoint with unique bytes
  * (upload is idempotent by sha256). Locators are scoped to <main> and the
  * document's own row (D-10).
+ *
+ * Flaky history — file: frontend/tests/e2e/admin/ea/ea-document-preview.spec.ts
+ * - "Mobil › Scroll-Hinweis und alle Aktionen erreichbar (#229)" (CI
+ *   48720670311, Mobile EA/Public 1/2): stackless 120 s test timeout on every
+ *   attempt while the Desktop twin and the first mobile test in this file
+ *   passed. The only mobile-only step before the dialogs is the
+ *   `scrollIntoViewIfNeeded` loop over the row actions inside the horizontal
+ *   scroll wrapper; it never settled there. The loop now scrolls the wrapper
+ *   itself (the real user affordance behind the hint) and asserts each
+ *   action in the viewport instead of waiting on Playwright's scroll helper.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -188,10 +198,21 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
         const open = row.getByRole('link', {name: 'Dokument öffnen'});
         const ocr = row.getByRole('button', {name: 'OCR-Hinweise'});
         const remove = row.getByRole('button', {name: 'Löschen'});
+        // Scroll the wrapper itself — the affordance the hint names — instead
+        // of `scrollIntoViewIfNeeded`, which never settled on the mobile
+        // viewport (see the flaky note in the header). Each action is then
+        // scrolled within the wrapper and must land in the viewport; the
+        // clicks below still rely on Playwright's own auto-scroll.
+        await wrapper.evaluate((element) => {
+            element.scrollLeft = element.scrollWidth;
+        });
         for (const action of [preview, open, ocr, remove]) {
-            await action.scrollIntoViewIfNeeded();
+            await action.evaluate((element) => {
+                element.scrollIntoView({block: 'nearest', inline: 'nearest'});
+            });
             await expect(action).toBeVisible();
             await expect(action).toBeEnabled();
+            await expect(action).toBeInViewport();
         }
 
         // Nur die nicht-destruktiven Aktionen werden tatsächlich ausgelöst.

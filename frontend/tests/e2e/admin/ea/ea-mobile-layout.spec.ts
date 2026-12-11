@@ -203,7 +203,13 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
         expect(reference.expense_kinds.length).toBeGreaterThan(0);
         await expect(main.getByRole('heading', {name: 'Wareneingang', exact: true})).toBeVisible();
         const kind = main.getByLabel('Ausgaben-Art', {exact: true});
-        await expect(kind.locator('option').nth(1)).toBeAttached();
+        // The API diagnostic above proves the kinds exist; reaching the select
+        // is the panel's own SWR reference load (`useEaReference`), which is
+        // asynchronous like the heading waits in this spec (20 s there). The
+        // 5 s default expired in CI (48720670311) while the endpoint already
+        // answered — the options render with the reference data, not with the
+        // warehouse list that gates the heading.
+        await expect(kind.locator('option').nth(1)).toBeAttached({timeout: 20_000});
         const warehouseReceipt = `E2E-MOBILE-WEB-${Date.now()}`;
         await main.getByLabel('Tag', {exact: true}).fill('1');
         await main.getByLabel('Betrag (€)', {exact: true}).fill('12,50');
