@@ -1799,8 +1799,12 @@ msgid "Anlagegut zuordnen"
 msgstr "Anlagegut zuordnen"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich."
-msgstr "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich."
+#~ msgid "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich."
+#~ msgstr "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich. Bereits gruppierte Anlagegüter können bei ungebuchten Gruppen direkt in eine andere Gruppe wechseln."
+msgstr "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich. Bereits gruppierte Anlagegüter können bei ungebuchten Gruppen direkt in eine andere Gruppe wechseln."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anlagegüter werden geladen …"
@@ -2262,13 +2266,14 @@ msgid "Ausgaben"
 msgstr "Ausgaben"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
+#: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Ausgaben betrieblich"
 msgstr "Ausgaben betrieblich"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Ausgaben betrieblich ohne AfA"
-msgstr "Ausgaben betrieblich ohne AfA"
+#~ msgid "Ausgaben betrieblich ohne AfA"
+#~ msgstr "Ausgaben betrieblich ohne AfA"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Ausgaben inkl. AfA"
@@ -2283,8 +2288,8 @@ msgid "Ausgaben nach Art (BA-ART)"
 msgstr "Ausgaben nach Art (BA-ART)"
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
-msgid "Ausgaben ohne AfA"
-msgstr "Ausgaben ohne AfA"
+#~ msgid "Ausgaben ohne AfA"
+#~ msgstr "Ausgaben ohne AfA"
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Ausgaben-Art"
@@ -4792,6 +4797,14 @@ msgstr "Das Anschaffungsdatum darf nicht in der Zukunft liegen"
 msgid "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 msgstr "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Das Ausscheidungsdatum darf nicht vor dem Anschaffungsdatum liegen."
+msgstr "Das Ausscheidungsdatum darf nicht vor dem Anschaffungsdatum liegen."
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Das Ausscheidungsdatum muss in einem Buchungsjahr ab 2026 liegen."
+msgstr "Das Ausscheidungsdatum muss in einem Buchungsjahr ab 2026 liegen."
+
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Das Ausweisdokument kann nach dem Anlegen im Bearbeiten-Dialog hinterlegt werden."
 msgstr "Das Ausweisdokument kann nach dem Anlegen im Bearbeiten-Dialog hinterlegt werden."
@@ -4978,6 +4991,14 @@ msgstr "Das Verzeichnis konnte nicht als PDF heruntergeladen werden."
 #: src/ui/Impressum.tsx
 msgid "Das vollständige Impressum wird vom Betreiber dieses Portals bereitgestellt."
 msgstr "Das vollständige Impressum wird vom Betreiber dieses Portals bereitgestellt."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Das Wechseljahr liegt außerhalb der Nutzungsdauer."
+msgstr "Das Wechseljahr liegt außerhalb der Nutzungsdauer."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Das Wechseljahr liegt in einem bereits gebuchten Jahr. Gebuchte AfA-Jahre bleiben unverändert."
+msgstr "Das Wechseljahr liegt in einem bereits gebuchten Jahr. Gebuchte AfA-Jahre bleiben unverändert."
 
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Das Widerrufsrecht erlischt bei Verträgen über die Lieferung digitaler Inhalte, wenn die Ausführung des Vertrages mit Ihrer ausdrücklichen Zustimmung begonnen hat, bevor die Widerrufsfrist abgelaufen ist, und wenn Sie zur Kenntnis genommen haben, dass Sie durch die Zustimmung Ihr Widerrufsrecht verlieren."
@@ -5990,6 +6011,10 @@ msgstr "Der Wechsel zur linearen AfA ist dauerhaft."
 msgid "Der Wechsel zur linearen AfA konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 msgstr "Der Wechsel zur linearen AfA konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich."
+msgstr "Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich."
+
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Der Zahlungsstatus konnte nicht geladen werden"
 msgstr "Der Zahlungsstatus konnte nicht geladen werden"
@@ -6137,6 +6162,10 @@ msgstr "Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Stu
 #: src/ui/components/useDirtyClose.ts
 #~ msgid "Die begonnenen Eingaben gehen verloren."
 #~ msgstr "Die begonnenen Eingaben gehen verloren."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Begründung darf höchstens 1000 Zeichen lang sein."
+msgstr "Die Begründung darf höchstens 1000 Zeichen lang sein."
 
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "Die Begründung darf höchstens 2000 Zeichen lang sein"
@@ -6897,6 +6926,10 @@ msgstr "Diese Auswertung konnte nicht geladen werden."
 msgid "Diese Bedingungen regeln das Vertragsverhältnis zwischen dem Betreiber dieses Portals (im Folgenden „Fotograf“) und dem Kunden bei der Bestellung von Bildern, Lizenzpaketen und sonstigen digitalen Inhalten. Entgegenstehende oder abweichende Bedingungen des Kunden werden nicht anerkannt, sofern der Fotograf ihrer Geltung nicht ausdrücklich schriftlich zugestimmt hat."
 msgstr "Diese Bedingungen regeln das Vertragsverhältnis zwischen dem Betreiber dieses Portals (im Folgenden „Fotograf“) und dem Kunden bei der Bestellung von Bildern, Lizenzpaketen und sonstigen digitalen Inhalten. Entgegenstehende oder abweichende Bedingungen des Kunden werden nicht anerkannt, sofern der Fotograf ihrer Geltung nicht ausdrücklich schriftlich zugestimmt hat."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Diese Belegnummer ist bereits für eine andere Reise vergeben."
+msgstr "Diese Belegnummer ist bereits für eine andere Reise vergeben."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Diese Datei ist eine markierte Einnahmen-Rechnung. Bitte legen Sie sie außerhalb der Karten ab, damit sie als Einnahme gebucht wird."
 #~ msgstr "Diese Datei ist eine markierte Einnahmen-Rechnung. Bitte legen Sie sie außerhalb der Karten ab, damit sie als Einnahme gebucht wird."
@@ -7572,6 +7605,10 @@ msgstr "Ein unerwarteter Serverfehler ist aufgetreten."
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "eine"
 msgstr "eine"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Eine Anlagegruppe mit gebuchtem Jahr darf nicht geändert werden."
+msgstr "Eine Anlagegruppe mit gebuchtem Jahr darf nicht geändert werden."
 
 #: src/ui/McpAccessView.tsx
 msgid "Eine ausgewählte Berechtigung ist nicht verfügbar."
@@ -9209,6 +9246,10 @@ msgstr "Frist neu starten"
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Frontend-URL"
 msgstr "Frontend-URL"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Frühestens das Anschaffungsdatum, spätestens heute; nur Buchungsjahre ab 2026."
+msgstr "Frühestens das Anschaffungsdatum, spätestens heute; nur Buchungsjahre ab 2026."
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -12458,8 +12499,12 @@ msgid "Mindestens 5 Zeichen"
 msgstr "Mindestens 5 Zeichen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
-msgstr "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
+msgid "Mindestens 5 Zeichen, höchstens 1000; der Wechsel ist einmalig und dauerhaft."
+msgstr "Mindestens 5 Zeichen, höchstens 1000; der Wechsel ist einmalig und dauerhaft."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
+#~ msgstr "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
 
 #: src/ui/OrgInviteView.tsx
 msgid "Mindestens 8 Zeichen"

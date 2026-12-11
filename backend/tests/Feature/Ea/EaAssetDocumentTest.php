@@ -109,6 +109,35 @@ class EaAssetDocumentTest extends EaBookkeepingTestCase
         $this->assertSame([], $plan->json('asset.documents'));
     }
 
+    /** #442: die #398-Sperre gilt serverseitig; Lösen bleibt erlaubt. */
+    public function test_a_disposed_asset_rejects_attach_but_detach_stays_allowed(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->asset('Ausgeschiedenes Gut');
+        $asset->update(['status' => 'disposed', 'disposed_on' => '2026-06-30']);
+        $document = $this->document('beleg.pdf', 'R-442');
+
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/assets/'.$asset->id.'/documents',
+            ['document_id' => $document->id],
+        )->assertUnprocessable()
+            ->assertJsonPath('error', 'Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.')
+            ->assertJsonPath('message', 'Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.');
+        $this->assertSame(0, EaAssetDocument::where('ea_asset_id', $asset->id)->count());
+
+        $linked = $this->asset('Verbundenes Gut');
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/assets/'.$linked->id.'/documents',
+            ['document_id' => $document->id],
+        )->assertCreated();
+        $linked->update(['status' => 'disposed', 'disposed_on' => '2026-06-30']);
+
+        $this->withHeaders($this->bearer($token))->deleteJson(
+            '/api/management/ea/assets/'.$linked->id.'/documents/'.$document->id,
+        )->assertOk();
+        $this->assertSame(0, EaAssetDocument::where('ea_asset_id', $linked->id)->count());
+    }
+
     private function asset(string $name): EaAsset
     {
         return EaAsset::create([

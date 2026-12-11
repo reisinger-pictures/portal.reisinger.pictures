@@ -360,8 +360,10 @@ describe('EaMonthPanel Ausgaben-Kachel (#253)', () => {
         });
 
         const tile = screen.getByTestId('ea-month-total-expense');
-        // MS-09: die Kachel ist nicht dieselbe „Ausgaben“-Größe wie die
-        // Jahres-/Kopfwerte ohne AfA — das Label sagt es.
+        // MS-09/#452: die Kachel zeigt den Journalbetrag (inkl. AfA) — eine
+        // andere Größe als die „Ausgaben betrieblich“-Summe aller
+        // Ausgaben-Buchungen in Monatsübersicht und Jahresübersicht; das
+        // Label sagt es.
         expect(screen.getByText('Ausgaben inkl. AfA')).toBeVisible();
         expect(tile).toHaveTextContent(/35,00/);
         expect(tile).not.toHaveTextContent(/20,00/);

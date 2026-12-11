@@ -1183,7 +1183,8 @@ describe('ManagementEaView Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)
         const card = screen.getByTestId('ea-month-option-3');
         expect(within(card).getByText('Saldo')).toBeVisible();
         expect(within(card).getByText('Einnahmen')).toBeVisible();
-        // MS-09: die Karten nennen ihren Geltungsbereich (betrieblich, ohne AfA).
+        // MS-09/#452: die Karten nennen ihren Geltungsbereich (betrieblich);
+        // die Summe umfasst alle Ausgaben-Buchungen, AfA-Buchungen eingeschlossen.
         expect(within(card).getByText('Ausgaben betrieblich')).toBeVisible();
 
         expect(screen.getByTestId('ea-month-income-3')).toHaveAttribute('data-cents', '50000');
@@ -1298,6 +1299,27 @@ describe('ManagementEaView Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)
         expect(profit).not.toHaveClass('text-primary');
         expect(profit).not.toHaveClass('text-emerald-700');
         expect(profit).not.toHaveClass('text-rose-700');
+    });
+
+    // #452: die Monatsübersicht-Karte summiert alle Ausgaben-Buchungen —
+    // AfA-Buchungen (hier Art „AfA") eingeschlossen — und heißt schlicht
+    // „Ausgaben betrieblich"; der Gewinn bleibt Einnahmen minus diese Summe.
+    it('beschriftet die Ausgaben-KPI als betrieblich und summiert AfA-Buchungen mit (#452)', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 10000, business_amount_cents: 10000}),
+            monthCardEntry({id: 2, month: 3, direction: 'expense', kind_type: 'AfA', e1a_code: '9130', amount_cents: 25000, business_amount_cents: 25000}),
+            monthCardEntry({id: 3, month: 3, direction: 'expense', amount_cents: 5000, business_amount_cents: 5000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        const incomeCard = screen.getByText('Einnahmen betrieblich').parentElement as HTMLElement;
+        const grid = incomeCard.parentElement as HTMLElement;
+        const expenseCard = within(grid).getByText('Ausgaben betrieblich').parentElement as HTMLElement;
+        expect(within(expenseCard).getByText(/300,00\s€/)).toBeVisible();
+        expect(screen.queryByText('Ausgaben betrieblich ohne AfA')).not.toBeInTheDocument();
+        expect(profitKpiValue(/-200,00\s€/)).toBeVisible();
     });
 });
 

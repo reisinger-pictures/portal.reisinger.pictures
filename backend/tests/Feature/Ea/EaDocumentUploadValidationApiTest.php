@@ -370,6 +370,32 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
         ]);
     }
 
+    /** #442: asset-gebundener Upload an ein ausgeschiedenes Gut → 422, nichts persistiert. */
+    public function test_an_asset_bound_upload_to_a_disposed_asset_is_rejected_without_persisting(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->makeAsset();
+        $asset->update(['status' => 'disposed', 'disposed_on' => '2026-06-30']);
+
+        foreach (['/api/management/ea/documents', '/api/management/ea/documents/ocr'] as $path) {
+            $response = $this->withHeaders($this->uploadHeaders($token))->post($path, [
+                'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
+                'year' => 2026,
+                'month' => 5,
+                'asset_id' => $asset->id,
+            ]);
+
+            $response->assertUnprocessable()
+                ->assertJsonPath('message', 'Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.')
+                ->assertJsonPath('error', 'Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.')
+                ->assertJsonMissingPath('document');
+        }
+
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_asset_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     public function test_a_foreign_asset_id_is_rejected_without_a_document_or_pivot(): void
     {
         $token = $this->tokenFor();

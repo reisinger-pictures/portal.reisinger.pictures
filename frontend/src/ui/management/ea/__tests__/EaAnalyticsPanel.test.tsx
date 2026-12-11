@@ -201,7 +201,8 @@ describe('EaAnalyticsPanel months empty state', () => {
 
         expect(screen.queryByText(/Noch keine Monatswerte vorhanden/)).not.toBeInTheDocument();
         const table = screen.getByRole('table', {name: 'Monate'});
-        // MS-09: die Monatstabelle meint betriebliche Ausgaben ohne AfA.
+        // MS-09/#452: die Monatstabelle summiert alle betrieblichen
+        // Ausgaben-Buchungen — AfA-Buchungen eingeschlossen.
         expect(within(table).getByRole('columnheader', {name: 'Ausgaben betrieblich'})).toBeVisible();
         expect(within(table).getByText('Mai')).toBeVisible();
         // AW-16: Zeile und Summenzeile tragen denselben Monatsbetrag.

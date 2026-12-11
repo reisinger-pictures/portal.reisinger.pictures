@@ -19,6 +19,7 @@ import {
 import {
     createEaTravelTrip,
     deleteEaTravelTrip,
+    isDuplicateTravelReceiptNo,
     useEaTravelTrips,
     type EaTravelTrip,
 } from '../../../logic/eaTravelApi';
@@ -442,11 +443,14 @@ export default function EaTravelPanel({
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
     const nightReceiptValid = !nightOwnReceipt
         || (nightReceiptNo.trim() !== '' && nightReceiptNo.trim() !== receiptNo.trim());
+    // #448: no edit mode in this panel (create only), hence `null` — the
+    // exclusion itself is pinned by `isDuplicateTravelReceiptNo` tests.
+    const duplicateReceiptNo = isDuplicateTravelReceiptNo(receiptNo, trips.data?.trips ?? [], null);
     // The calculate button needs the trip facts; the save button additionally
     // a calculation that still matches the inputs (#212). A missing receipt
     // number is no blocker — the server assigns one when saving.
     const canCalculate = isValid && vehicle !== '' && !vehicleUnknown;
-    const canSave = canCalculate && nightReceiptValid && !isStale;
+    const canSave = canCalculate && nightReceiptValid && !duplicateReceiptNo && !isStale;
 
     // #212: a disabled button names the field or condition that blocks it.
     // The labels are the German labels of the corresponding controls.
@@ -484,6 +488,7 @@ export default function EaTravelPanel({
     const saveBlockers = [
         ...(isStale ? [t`Ergebnis veraltet: bitte neu berechnen.`] : []),
         ...(!nightReceiptValid ? [t`Bitte eine eigene Belegnummer für die Übernachtung angeben.`] : []),
+        ...(duplicateReceiptNo ? [t`Diese Belegnummer ist bereits für eine andere Reise vergeben.`] : []),
         ...invalidFields.map(fieldBlocker),
     ];
 
@@ -1105,6 +1110,11 @@ export default function EaTravelPanel({
                                             <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
                                                 <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihre interne Ausgabe. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.</Trans>
                                             </span>
+                                            {duplicateReceiptNo && (
+                                                <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-receipt-duplicate-error">
+                                                    <Trans>Diese Belegnummer ist bereits für eine andere Reise vergeben.</Trans>
+                                                </span>
+                                            )}
                                             {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                                         </div>
 

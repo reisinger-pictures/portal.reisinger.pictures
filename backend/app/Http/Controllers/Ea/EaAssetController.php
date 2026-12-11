@@ -53,6 +53,9 @@ class EaAssetController extends Controller
 
     private const DISPOSED_ASSET_SHARE_CHANGE_MESSAGE = 'Bei einem ausgeschiedenen Anlagegut kann nur der Betriebsanteil allein geändert werden.';
 
+    /** #398/#442: ein ausgeschiedenes Gut erhält keine (weiteren) Belege — auch per API. */
+    private const DISPOSED_ASSET_DOCUMENT_MESSAGE = 'Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.';
+
     /** #84: ein gebuchtes AfA-Jahr hängt an einer Buchung und darf nicht verwaisen. */
     private const BOOKED_ASSET_DELETE_MESSAGE = 'Ein Anlagegut mit gebuchtem AfA-Jahr kann nicht gelöscht werden. Gebuchte Jahre bleiben unverändert.';
 
@@ -1361,6 +1364,15 @@ class EaAssetController extends Controller
         $asset = EaAsset::forCurrentBrand()->findOrFail($id);
         $data = $request->validate(['document_id' => 'required|integer']);
         $document = EaDocument::forCurrentBrand()->findOrFail((int) $data['document_id']);
+
+        // #442: die #398-Sperre gilt serverseitig, nicht nur im Picker;
+        // das Lösen (detachDocument) bleibt für ausgeschiedene Güter erlaubt.
+        if ($asset->disposed_on !== null || $asset->status === 'disposed') {
+            return response()->json([
+                'message' => self::DISPOSED_ASSET_DOCUMENT_MESSAGE,
+                'error' => self::DISPOSED_ASSET_DOCUMENT_MESSAGE,
+            ], 422);
+        }
 
         $pivot = EaAssetDocument::firstOrCreate([
             'brand' => $asset->brand,

@@ -141,6 +141,36 @@ const hasBookedYear = (asset: EaAsset): boolean =>
     asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
 
 /**
+ * #446: why the degressive→linear switch cannot be offered for the selected
+ * year — mirrors `EaAssetController::switchToLinear()` (already switched or a
+ * linear year row exists, switch year outside the useful life, or in/at a
+ * booked year). The API stays the authority; this only stops offering a 422.
+ */
+const switchToLinearBlocker = (asset: EaAsset, year: number): string | null => {
+    if (asset.switched_to_linear_at != null
+        || asset.years.some((candidate) => candidate.method === 'linear')) {
+        return t`Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich.`;
+    }
+
+    const purchaseYear = Number(asset.purchase_date.slice(0, 4));
+    const relativeYear = year - purchaseYear + 1;
+    if (!Number.isInteger(purchaseYear) || asset.useful_life_years == null
+        || relativeYear < 2 || relativeYear > asset.useful_life_years) {
+        return t`Das Wechseljahr liegt außerhalb der Nutzungsdauer.`;
+    }
+
+    const bookedIndexes = asset.years
+        .filter((candidate) => candidate.ea_entry_id != null || candidate.status === 'booked')
+        .map((candidate) => candidate.year - purchaseYear + 1);
+    const lastBookedIndex = bookedIndexes.length === 0 ? 0 : Math.max(...bookedIndexes);
+    if (relativeYear <= lastBookedIndex) {
+        return t`Das Wechseljahr liegt in einem bereits gebuchten Jahr. Gebuchte AfA-Jahre bleiben unverändert.`;
+    }
+
+    return null;
+};
+
+/**
  * #217/#376/#436: why no business share can be changed in this year. A booked
  * year alone never blocks the share field any more — the backend's pure
  * share change stays the authority (Option 1). A missing year row is a data
@@ -185,6 +215,7 @@ const remainingCostCents = (asset: EaAsset): number =>
 
 interface AssetActionsProps {
     asset: EaAsset;
+    year: number;
     istNutzungseinlage: boolean;
     booked: boolean;
     busy: boolean;
@@ -226,19 +257,23 @@ function DisabledReason({busy, booked, id, wide = false}: {busy: boolean, booked
  * out in a wrapping row.
  */
 function AssetActions({
-    asset, istNutzungseinlage, booked, busy, switching, reason,
+    asset, year, istNutzungseinlage, booked, busy, switching, reason,
     onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
     onStartDirectorySwitch, onStartDispose, onUndoDispose,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
     const reasonPlaceholder = t`Mindestens 5 Zeichen`;
-    const reasonHint = t`Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft.`;
+    // #446: the API rule is min:5/max:1000 on `reason`.
+    const reasonHint = t`Mindestens 5 Zeichen, höchstens 1000; der Wechsel ist einmalig und dauerhaft.`;
     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
     // #396 (Owner 2026-12-10): keine manuelle Buchungsaktion auf der Karte —
     // weder betrieblich noch privat. Die betriebliche 31.12.-AfA entsteht
     // ausschließlich in der Abschlussvorbereitung; der gespeicherte
     // Buchungszustand bleibt im Status sichtbar.
-    const switched = asset.switched_to_linear_at != null;
+    // #446: already-switched/linear-year, outside-useful-life and booked-year
+    // states disable the action with the backend sentence as visible reason.
+    const switchBlocker = switchToLinearBlocker(asset, year);
+    const switchBlockerId = `ea-asset-switch-blocker-${asset.id}`;
     const reasonId = `reason-card-${asset.id}`;
     const reasonHintId = `${reasonId}-hint`;
     // #166: the same id the visible reason renders with; `undefined` when the
@@ -300,25 +335,37 @@ function AssetActions({
                     <Trans>Verzeichnis wechseln</Trans>
                 </button>
             )}
-            {!istNutzungseinlage && asset.method === 'degressive' && !switched && (
-                switching ? (
+            {!istNutzungseinlage && asset.method === 'degressive' && (
+                switching && switchBlocker === null ? (
                     <div className="flex w-full flex-col gap-1">
                         {/* #162: the label and the five-character rule used to be
                             invisible, so the disabled button had no explanation. */}
                         <label className="label-text text-xs" htmlFor={reasonId}>{reasonLabel}</label>
                         <input id={reasonId} className="input input-bordered input-xs w-full"
-                            placeholder={reasonPlaceholder}
+                            placeholder={reasonPlaceholder} maxLength={1000}
                             aria-describedby={reasonHintId}
                             value={reason} onChange={(event) => onReasonChange(event.target.value)} />
                         <span id={reasonHintId} className="text-xs opacity-70" data-testid="ea-asset-switch-reason-hint">
                             {reasonHint}
                         </span>
                         <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
-                            disabled={busy || reason.trim().length < 5}
+                            disabled={busy || reason.trim().length < 5 || reason.trim().length > 1000}
                             onClick={onConfirmSwitch}>
                             <Trans>Bestätigen</Trans>
                         </button>
                     </div>
+                ) : switchBlocker !== null ? (
+                    <>
+                        <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
+                            disabled
+                            aria-describedby={switchBlockerId}>
+                            <Trans>Zu linear wechseln</Trans>
+                        </button>
+                        <span id={switchBlockerId} className="block basis-full text-xs opacity-70"
+                            data-testid="ea-asset-switch-blocker">
+                            {switchBlocker}
+                        </span>
+                    </>
                 ) : (
                     <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                         disabled={busy}
@@ -1701,6 +1748,11 @@ export default function EaAssetsPanel({
             setErrorMessage(t`Bitte eine Begründung mit mindestens fünf Zeichen angeben.`);
             return;
         }
+        // #446: API rule `reason` max:1000.
+        if (reason.trim().length > 1000) {
+            setErrorMessage(t`Die Begründung darf höchstens 1000 Zeichen lang sein.`);
+            return;
+        }
         // #394/M3: reconcile before the mutation, so a debounced share save
         // from the degressive snapshot can never replay after the switch.
         reconcileShareSaveState(asset.id, asset.business_share);
@@ -2088,6 +2140,7 @@ export default function EaAssetsPanel({
                                                 Löschen nutzt die strikte Buchungsprüfung. */}
                                             <AssetActions
                                                 asset={asset}
+                                                year={year}
                                                 istNutzungseinlage={istNutzungseinlage}
                                                 booked={hasBookedYear(asset)}
                                                 busy={busyId === asset.id}

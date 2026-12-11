@@ -433,6 +433,10 @@ Endpunkts. Siehe
   Buchungsjahrs; eine mitgeschickte `receipt_no` bleibt unverändert. Ein
   unbekanntes oder fremdes `asset_id` antwortet mit deutscher 422
   (`{message, error, errors}`), nie mit 404 und ohne Belegzeile oder Pivot.
+  Ein asset-gebundener Upload an ein ausgeschiedenes Gut (`disposed_on` gesetzt
+  oder `status = disposed`) antwortet mit 422 `{message, error}` und
+  „Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen." — ohne
+  Beleg, Pivot oder Datei (#442); ohne `asset_id` bleibt der Upload unverändert.
   Antwort `{document: {...}}` ohne Storage-Pfad; mit `asset_id` kommen
   additiv `attached: true` und `already_linked: bool` hinzu (sonst abwesend).
   Jeder Upload
@@ -1184,8 +1188,12 @@ Belegverknüpfungen des Stamms (brand-scoped; fremde ID → 404).
 `POST /ea/assets/{id}/documents` mit `{document_id}` verknüpft ausschließlich
 einen bereits hochgeladenen Beleg einmal am Stamm (201 bei neuer Pivot, 200 mit
 `already_linked: true` bei Wiederholung; Audit `document_attached` nur
-neu); `DELETE /ea/assets/{id}/documents/{documentId}` löst die Verknüpfung
-wieder (Audit `document_detached` nur bei tatsächlich gelöschter Pivot).
+neu). Für ein ausgeschiedenes Gut (`disposed_on` gesetzt oder
+`status = disposed`) antwortet auch das Anhängen mit 422 und
+„Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen." (#442);
+`DELETE /ea/assets/{id}/documents/{documentId}` löst die Verknüpfung
+wieder (Audit `document_detached` nur bei tatsächlich gelöschter Pivot) und
+bleibt für ausgeschiedene Güter erlaubt.
 Für „Datei + neues Anlagegut" ist der kanonische Pfad der Dokument-Upload mit
 `asset_id`; ein separater Upload gefolgt von `document_id`-Attach ist dafür
 nicht erforderlich.
@@ -1511,7 +1519,14 @@ entfällt) ist durch D-130 ersetzt.
 Der Gruppenanteil überschreibt den Anteil der Mitglieder; ein gruppiertes Gut
 trägt `ea_asset_group_id` und wird nicht mehr einzeln abgerechnet. Belege
 bleiben an den einzelnen Gütern. Eine Zuordnung mit gebuchtem Jahr wird mit
-422 abgewiesen. Betriebliche Gruppen buchen **eine** Entnahme unter
+422 abgewiesen. Der Guard folgt `hasBookedYear()` (gebuchtes Mitgliedsjahr oder
+gebuchtes Gruppenjahr mit `ea_entry_id`/`status`): Löschen, Entfernen und
+Zuordnen werden bei einer gebuchten Gruppe mit derselben Meldung abgewiesen,
+die reine Anteilsänderung bleibt zulässig (D-136). Die Zuordnung nimmt auch
+bereits gruppierte Güter auf — die bisherige Gruppe wird aufgelöst und beide
+Gruppen synchronisiert, sofern Quell- und Zielgruppe ungebucht sind
+(Direktwechsel Gruppe zu Gruppe, #445); ein Gut mit gebuchtem Jahr oder eine
+gebuchte Quell-/Zielgruppe wird mit 422 abgewiesen. Betriebliche Gruppen buchen **eine** Entnahme unter
 `GR-<group id>`; private Gruppen erzeugen **einen** Beleg der Nutzungseinlage je Jahr
 (`EBG-<group id>-<year>` historisch, `NE-<year>-<nnn>` für neue Zeilen). Alle Beträge sind ganze Cent.
 
@@ -1588,7 +1603,16 @@ Entscheidungszeitpunkt und nicht das Wechseljahr des Plans speichert.
 `POST /ea/assets/{id}/switch-to-linear` setzt zusätzlich
 `switched_to_linear_at` und `switch_reason`. Ein Rückwechsel auf degressiv
 gibt es nicht: es existiert kein Schreibpfad, der `method` danach wieder auf
-`degressiv` setzt; ein zweiter Wechsel liefert 422 (EUE/DEG-013/014).
+`degressiv` setzt; ein zweiter Wechsel liefert 422 (EUE/DEG-013/014). Zulässig
+ist nur ein Wechseljahr, dessen relatives Jahr (Wechseljahr − Kaufjahr + 1)
+zwischen 2 und `useful_life_years` liegt und strikt nach dem letzten gebuchten
+Jahr folgt; außerhalb antwortet die API mit „Das Wechseljahr liegt außerhalb
+der Nutzungsdauer." bzw. „Das Wechseljahr liegt in einem bereits gebuchten
+Jahr. Gebuchte AfA-Jahre bleiben unverändert." Die Begründung ist
+`min:5|max:1000`. Auch ein bereits vorhandenes lineares Jahr (ohne
+`switched_to_linear_at`) gilt als vollzogener Wechsel (422). Die UI sperrt die
+Aktion in diesen Zuständen vorher mit demselben deutschen Grund (#446); die
+API bleibt Autorität.
 
 `POST /ea/assets/{id}/switch-directory` (D-131/#289) nimmt ausschließlich
 `{reason: string, min:10, max:2000}` mit deutschen Validierungsmeldungen. Der
@@ -1643,7 +1667,9 @@ zurückgenommen) und nicht nur Stammfelder ersetzen:
   dem heutigen Tag wird mit 422 abgelehnt (ein Stichtag ist eine vollzogene
   Tatsache; künftige Buchungen gehören nicht in einen abgeschlossenen Monat),
   ebenso ein Datum vor dem Anschaffungsdatum und ein Jahr vor
-  `EaYear::BOOKING_FROM`. Antwort 201 mit `asset` (inklusive `status`,
+  `EaYear::BOOKING_FROM`. Der Ausscheidungsdialog spiegelt diese Grenzen
+  (`min` = Anschaffungsdatum, `max` = heute, nur Jahre ab 2026, mit deutschem
+  Hinweis), bleibt aber reine Vorprüfung (#444). Antwort 201 mit `asset` (inklusive `status`,
   `disposed_on`, `disposal_proceeds_cents`, `disposal_can_undo`), `bookings`,
   `already_booked`, `final_year`, `final_depreciation_cents`,
   `residual_book_value_cents` und `removed_years`. Ein Replay liefert 200,

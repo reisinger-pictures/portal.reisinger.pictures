@@ -37,6 +37,19 @@ type GroupYear = EaAssetGroup['years'][number];
 const bookedEntryId = (year: GroupYear): number | null =>
     'ea_entry_id' in year && typeof year.ea_entry_id === 'number' ? year.ea_entry_id : null;
 
+// #440: mirror of `EaAssetGroupService::hasBookedYear()` from the payloads at
+// hand — a booked group year (`ea_entry_id`/`status`) or any member asset with
+// a booked year makes membership changes, assignment and deletion fail on the
+// server, so the panel disables them up front (share change stays, D-136).
+const groupYearIsBooked = (year: GroupYear): boolean =>
+    bookedEntryId(year) !== null || year.status === 'booked';
+
+const groupHasBookedYear = (group: EaAssetGroup, allAssets: readonly EaAsset[]): boolean => {
+    if (group.years.some(groupYearIsBooked)) return true;
+    const memberIds = new Set(group.asset_ids);
+    return allAssets.some((asset) => memberIds.has(asset.id) && hasBookedYear(asset));
+};
+
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
 const createGroupSchema = () => z.object({
@@ -91,13 +104,32 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
         mode: 'onChange',
     });
 
-    const list = (groups.data?.groups ?? []).filter((group) => groupScope(group) === scope);
-    // Legacy rows without the group field are treated as ungrouped; assets with
-    // a booked year are never offered because their grouping is immutable.
-    const assignable = (assets.data?.assets ?? []).filter((asset) =>
-        (asset.ea_asset_group_id ?? null) === null && !hasBookedYear(asset));
+    const allGroups = groups.data?.groups ?? [];
+    const allAssets = assets.data?.assets ?? [];
+    const list = allGroups.filter((group) => groupScope(group) === scope);
+    // Legacy rows without the group field are treated as ungrouped unless a
+    // group payload lists the asset as a member; assets with a booked year are
+    // never offered because their grouping is immutable.
+    const currentGroupIdOf = (asset: EaAsset): number | null => {
+        if (asset.ea_asset_group_id != null) return asset.ea_asset_group_id;
+        return allGroups.find((group) => group.asset_ids.includes(asset.id))?.id ?? null;
+    };
+    // #445 (Owner decision): an already-grouped asset may move straight into
+    // another group when BOTH groups are unbooked — the assign endpoint
+    // resolves the old membership. A grouped asset whose current group is
+    // unknown in the payload, booked, or itself the target stays excluded.
     // #235: sorted render copy; asset order in the API response is not meaningful.
-    const sortedAssignable = sortGerman(assignable, (asset) => asset.name);
+    const assignableForGroup = (target: EaAssetGroup): EaAsset[] => {
+        if (groupHasBookedYear(target, allAssets)) return [];
+        return sortGerman(allAssets.filter((asset) => {
+            if (hasBookedYear(asset)) return false;
+            const currentGroupId = currentGroupIdOf(asset);
+            if (currentGroupId === null) return true;
+            if (currentGroupId === target.id) return false;
+            const sourceGroup = allGroups.find((group) => group.id === currentGroupId);
+            return sourceGroup !== undefined && !groupHasBookedYear(sourceGroup, allAssets);
+        }), (asset) => asset.name);
+    };
 
     const create = async (values: GroupFormValues) => {
         setCreating(true);
@@ -223,7 +255,7 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
                     <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. – bei 0 % Betriebsanteil entsteht weder ein Beleg noch eine Buchung (rein privat – keine Buchung). Belege bleiben an den einzelnen Anlagegütern.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-2">
-                    <Trans>Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich.</Trans>
+                    <Trans>Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich. Bereits gruppierte Anlagegüter können bei ungebuchten Gruppen direkt in eine andere Gruppe wechseln.</Trans>
                 </p>
 
                 {message && (
@@ -275,6 +307,13 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
                                 ? group.document_ids.length
                                 : (group.documents?.length ?? 0);
                             const linkedDocuments = group.documents ?? [];
+                            // #440: a booked group locks deletion, membership and
+                            // assignment (server 422); the pure share change stays
+                            // enabled (D-136).
+                            const booked = groupHasBookedYear(group, allAssets);
+                            const assignable = assignableForGroup(group);
+                            const bookedReasonId = `ea-asset-group-booked-reason-${group.id}`;
+                            const bookedReason = t`Eine Anlagegruppe mit gebuchtem Jahr darf nicht geändert werden.`;
                             return (
                                 <div key={group.id} className="rounded-box border border-base-300 p-4"
                                     data-testid={`ea-asset-group-${group.id}`}>
@@ -296,11 +335,19 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
                                             </span>
                                         </div>
                                         <button type="button" className="btn btn-error btn-outline btn-sm w-full min-h-11 md:min-h-0"
-                                            disabled={busyId === group.id}
+                                            disabled={booked || busyId === group.id}
+                                            aria-describedby={booked ? bookedReasonId : undefined}
                                             onClick={() => void remove(group)}>
                                             <Trans>Gruppe löschen</Trans>
                                         </button>
                                     </div>
+
+                                    {booked && (
+                                        <span id={bookedReasonId} className="block text-xs opacity-70 mt-2"
+                                            data-testid="ea-asset-group-booked-reason">
+                                            {bookedReason}
+                                        </span>
+                                    )}
 
                                     <div className="form-actions-3 mt-3">
                                         <label className="form-control">
@@ -318,18 +365,20 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
                                             <span className="label-text"><Trans>Anlagegut zuordnen</Trans></span>
                                             <select className="select select-bordered select-sm min-h-11 md:min-h-0"
                                                 value={assignments[group.id] ?? ''}
-                                                disabled={busyId === group.id}
+                                                disabled={booked || busyId === group.id}
+                                                aria-describedby={booked ? bookedReasonId : undefined}
                                                 onChange={(event) => setAssignments((previous) => ({
                                                     ...previous, [group.id]: event.target.value,
                                                 }))}>
                                                 <option value=""><Trans>Anlagegut wählen</Trans></option>
-                                                {sortedAssignable.map((asset) => (
+                                                {assignable.map((asset) => (
                                                     <option key={asset.id} value={asset.id}>{asset.name}</option>
                                                 ))}
                                             </select>
                                         </label>
                                         <button type="button" className="btn btn-outline btn-sm w-full min-h-11 md:min-h-0"
-                                            disabled={busyId === group.id || (assignments[group.id] ?? '') === ''}
+                                            disabled={booked || busyId === group.id || (assignments[group.id] ?? '') === ''}
+                                            aria-describedby={booked ? bookedReasonId : undefined}
                                             onClick={() => void assign(group)}>
                                             <Trans>Zuordnen</Trans>
                                         </button>
@@ -340,7 +389,8 @@ export default function EaAssetGroupsPanel({scope = 'business'}: {
                                             <li key={member.id} className="flex flex-wrap items-center justify-between gap-2">
                                                 <span>{member.name}</span>
                                                 <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
-                                                    disabled={busyId === group.id}
+                                                    disabled={booked || busyId === group.id}
+                                                    aria-describedby={booked ? bookedReasonId : undefined}
                                                     onClick={() => void unassign(group, member.id)}>
                                                     <Trans>Entfernen</Trans>
                                                 </button>

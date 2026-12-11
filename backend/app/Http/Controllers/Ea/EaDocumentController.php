@@ -85,6 +85,9 @@ class EaDocumentController extends Controller
 
     private const SIGNED_MAX_KILOBYTES = 10240;
 
+    /** #398/#442: ein ausgeschiedenes Gut erhält keine (weiteren) Belege — auch per API. */
+    private const DISPOSED_ASSET_MESSAGE = 'Dieses Gut ist ausgeschieden; der Beleg wurde nicht hochgeladen.';
+
     /** @var array<string, string> */
     private const FILE_MESSAGES = [
         'file.required' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
@@ -257,6 +260,22 @@ class EaDocumentController extends Controller
 
         $assetId = isset($data['asset_id']) ? (int) $data['asset_id'] : null;
         $assetBound = $assetId !== null;
+
+        // #442: ein asset-gebundener Upload an ein ausgeschiedenes Gut wird
+        // vor jeder Persistenz (Beleg, Pivot, Datei) mit 422 abgewiesen —
+        // dieselbe deutsche Meldung wie die UI-Sperre (#398). Ohne `asset_id`
+        // bleibt der Pfad unverändert; das Lösen einer Verknüpfung ist davon
+        // unberührt. Die Validierung oben ist brand-scoped, also kein 404-Orakel.
+        if ($assetBound) {
+            $boundAsset = EaAsset::forCurrentBrand()->findOrFail($assetId);
+
+            if ($boundAsset->disposed_on !== null || $boundAsset->status === 'disposed') {
+                return response()->json([
+                    'message' => self::DISPOSED_ASSET_MESSAGE,
+                    'error' => self::DISPOSED_ASSET_MESSAGE,
+                ], 422);
+            }
+        }
 
         // #130/D-104: keinen Beleg ohne Zuordnung. Monat und Belegnummer sind
         // Pflicht (getrimmt nicht leer); ohne sie wäre der Beleg weder einer

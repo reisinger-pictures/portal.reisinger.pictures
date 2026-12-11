@@ -1354,7 +1354,7 @@ export default function ManagementEaView() {
                                 <div className="text-2xl font-bold text-emerald-700">{euroOrLoading(monthIncome)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
-                                <div className="text-sm opacity-60"><Trans>Ausgaben betrieblich ohne AfA</Trans></div>
+                                <div className="text-sm opacity-60"><Trans>Ausgaben betrieblich</Trans></div>
                                 <div className="text-2xl font-bold text-rose-700">{euroOrLoading(monthExpense)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">

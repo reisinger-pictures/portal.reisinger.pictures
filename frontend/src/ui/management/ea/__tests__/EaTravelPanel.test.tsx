@@ -12,6 +12,7 @@ import {
 import {
     createEaTravelTrip,
     deleteEaTravelTrip,
+    isDuplicateTravelReceiptNo,
     useEaTravelTrips,
     type EaTravelTrip,
 } from '../../../../logic/eaTravelApi';
@@ -39,11 +40,15 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
     };
 });
 
-vi.mock('../../../../logic/eaTravelApi', () => ({
-    createEaTravelTrip: vi.fn(),
-    deleteEaTravelTrip: vi.fn(),
-    useEaTravelTrips: vi.fn(),
-}));
+vi.mock('../../../../logic/eaTravelApi', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../logic/eaTravelApi')>();
+    return {
+        ...actual,
+        createEaTravelTrip: vi.fn(),
+        deleteEaTravelTrip: vi.fn(),
+        useEaTravelTrips: vi.fn(),
+    };
+});
 
 function swrResult<R>(data: unknown, mutate: () => Promise<unknown> = vi.fn()): R {
     return {data, error: undefined, isLoading: false, mutate} as unknown as R;
@@ -534,6 +539,39 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
         }));
         expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: RE-2026-3.')).toBeVisible();
         expect(mutate).toHaveBeenCalled();
+    });
+
+    // #448: a supplied number that a loaded trip already carries blocks the
+    // save before submit; the API stays the authority beyond the loaded month.
+    it('blockiert eine doppelte Belegnummer vor dem Speichern (#448)', async () => {
+        const user = userEvent.setup();
+        renderPanel([savedTrip({receipt_no: 'RE-1'})]);
+
+        await calculate(user);
+        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-1');
+
+        expect(screen.getByTestId('ea-travel-receipt-duplicate-error'))
+            .toHaveTextContent('Diese Belegnummer ist bereits für eine andere Reise vergeben.');
+        const saveButton = screen.getByRole('button', {name: 'Reise speichern'});
+        expect(saveButton).toBeDisabled();
+        expect(screen.getByTestId('ea-travel-save-blocker'))
+            .toHaveTextContent('bereits für eine andere Reise vergeben');
+
+        await user.click(saveButton);
+        expect(createEaTravelTrip).not.toHaveBeenCalled();
+    });
+
+    it('erlaubt die eigene Belegnummer beim Bearbeiten, blockiert fremde Duplikate (#448)', () => {
+        const trips = [
+            savedTrip({id: 7, receipt_no: 'RE-1'}),
+            savedTrip({id: 8, receipt_no: 'RE-2'}),
+        ];
+
+        expect(isDuplicateTravelReceiptNo('RE-1', trips, 7)).toBe(false);
+        expect(isDuplicateTravelReceiptNo('RE-1', trips, null)).toBe(true);
+        expect(isDuplicateTravelReceiptNo('  RE-1  ', trips, 8)).toBe(true);
+        expect(isDuplicateTravelReceiptNo('RE-9', trips, null)).toBe(false);
+        expect(isDuplicateTravelReceiptNo('', trips, null)).toBe(false);
     });
 
     it('bietet bei einer Übernachtung einen eigenen Beleg an und bucht ihn getrennt (#97)', async () => {

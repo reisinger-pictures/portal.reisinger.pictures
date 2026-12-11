@@ -317,6 +317,11 @@ export interface EaAssetGroup {
         nutzungseinlage_beleg_no: string | null;
         nutzungseinlage_beleg_cents: number | null;
         usage_percent: number | null;
+        /** D-133/V091: die eine AfA-Buchung dieses Gruppenjahrs (Serializer-Feld). */
+        ea_entry_id?: number | null;
+        booked_at?: string | null;
+        /** Backend-Guard (`hasBookedYear`): optional, ältere Payloads ohne das Feld. */
+        status?: string | null;
     }>;
     /** #59: receipts merged into this single billing unit. Optional for older payloads. */
     document_ids?: number[];

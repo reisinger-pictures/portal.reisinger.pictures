@@ -76,7 +76,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
     // stabil, unabhängig vom Wert.
     const cards = [
         {id: 'income', label: <Trans>Einnahmen</Trans>, value: cents(summary.income_cents), tone: 'text-success-strong'},
-        {id: 'expense', label: <Trans>Ausgaben ohne AfA</Trans>, value: cents(summary.expense_cents), tone: 'text-error-strong'},
+        {id: 'expense', label: <Trans>Ausgaben betrieblich</Trans>, value: cents(summary.expense_cents), tone: 'text-error-strong'},
         {id: 'afa', label: <Trans>Abschreibungen</Trans>, value: cents(summary.afa_cents), tone: 'text-warning-strong'},
         // F1: negativ → error-strong wie die Salden, positiv → success-strong,
         // null neutral — nie pauschal primär.

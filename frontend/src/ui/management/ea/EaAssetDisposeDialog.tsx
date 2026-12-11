@@ -26,14 +26,20 @@ const proceedsCents = (value: string): number => {
     return cents === null ? 0 : Math.max(0, cents);
 };
 
-const createSchema = () => {
+const createSchema = (purchaseDate: string) => {
     const today = todayIso();
 
     return z.object({
         disposedOn: z.string()
             .refine(isCalendarIsoDate, t`Bitte ein gültiges Ausscheidungsdatum wählen`)
             .refine((value) => !isCalendarIsoDate(value) || value <= today,
-                t`Das Ausscheidungsdatum darf nicht in der Zukunft liegen`),
+                t`Das Ausscheidungsdatum darf nicht in der Zukunft liegen`)
+            // #444: mirror the backend bounds (purchase_date, bookable from
+            // 2026) — the API stays the authority and answers 422 beyond them.
+            .refine((value) => !isCalendarIsoDate(value) || value >= purchaseDate,
+                t`Das Ausscheidungsdatum darf nicht vor dem Anschaffungsdatum liegen.`)
+            .refine((value) => !isCalendarIsoDate(value) || value.slice(0, 4) >= '2026',
+                t`Das Ausscheidungsdatum muss in einem Buchungsjahr ab 2026 liegen.`),
         proceedsEuro: z.string().refine((value) => value.trim() === '' || parseGermanEuroCents(value) !== null,
             t`Bitte einen gültigen Erlös in Euro angeben`),
         reason: z.string().max(2000, t`Die Begründung darf höchstens 2000 Zeichen lang sein`),
@@ -62,7 +68,9 @@ export default function EaAssetDisposeDialog({
 }: EaAssetDisposeDialogProps) {
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    const schema = createSchema();
+    const purchaseDate = asset.purchase_date.slice(0, 10);
+    const today = todayIso();
+    const schema = createSchema(purchaseDate);
     const {register, control, handleSubmit, formState: {errors, isDirty}} = useForm<DisposeFormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
@@ -77,7 +85,12 @@ export default function EaAssetDisposeDialog({
     const requestClose = useGuardedClose(onClose, isDirty);
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
     const proceedsInput = useWatch({control, name: 'proceedsEuro'});
+    const disposedOnInput = useWatch({control, name: 'disposedOn'}) ?? '';
     const proceedsPreview = formatEuro(proceedsCents(proceedsInput ?? '') / 100);
+    // #444: a date outside [purchase_date, today] or before the first
+    // bookable year disables the confirmation instead of offering a 422.
+    const dateOutOfBounds = isCalendarIsoDate(disposedOnInput)
+        && (disposedOnInput < purchaseDate || disposedOnInput.slice(0, 4) < '2026' || disposedOnInput > today);
 
     const assetName = asset.name;
     const submit = async (values: DisposeFormValues) => {
@@ -135,9 +148,15 @@ export default function EaAssetDisposeDialog({
                     <label className="form-control">
                         <span className="label-text"><Trans>Ausscheidungsdatum (Stichtag)</Trans></span>
                         <input type="date" className="input input-bordered" {...register('disposedOn')} required
+                               min={purchaseDate} max={today}
                                aria-invalid={errors.disposedOn ? true : undefined}
-                               aria-describedby={errors.disposedOn ? 'ea-asset-dispose-date-error' : undefined}
+                               aria-describedby={errors.disposedOn
+                                   ? 'ea-asset-dispose-date-error ea-dispose-date-hint'
+                                   : 'ea-dispose-date-hint'}
                                data-testid="ea-dispose-date" />
+                        <span id="ea-dispose-date-hint" className="text-xs opacity-70 mt-1" data-testid="ea-dispose-date-hint">
+                            <Trans>Frühestens das Anschaffungsdatum, spätestens heute; nur Buchungsjahre ab 2026.</Trans>
+                        </span>
                         {errors.disposedOn && (
                             <span id="ea-asset-dispose-date-error" className="text-error-strong text-xs mt-1">{errors.disposedOn.message}</span>
                         )}
@@ -177,7 +196,7 @@ export default function EaAssetDisposeDialog({
 
                 <div className="form-actions mt-6">
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
-                            disabled={isSaving} data-testid="ea-dispose-confirm">
+                            disabled={isSaving || dateOutOfBounds} data-testid="ea-dispose-confirm">
                         <Trans>Ausscheiden bestätigen</Trans>
                     </button>
                 </div>

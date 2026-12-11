@@ -170,7 +170,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(panel).getByRole('combobox', {name: 'Betriebsanteil'})).toHaveValue('50');
     });
 
-    it('bietet nurgruppefreie Anlagegüter zur Zuordnung an', async () => {
+    it('bietet gruppefreie Anlagegüter zur Zuordnung an und gruppierte mit unbekannter Gruppe nicht', async () => {
         const user = userEvent.setup();
         setData(
             [group()],
@@ -213,6 +213,115 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(select).getByRole('option', {name: 'Notebook'})).toBeInTheDocument();
         expect(within(select).queryByRole('option', {name: 'Gebuchtes Gut'})).not.toBeInTheDocument();
         expect(within(panel).getByText(/gebuchten Jahr erscheinen nicht in der Zuordnung/)).toBeVisible();
+    });
+
+    // #440: mirror of EaAssetGroupService::hasBookedYear — a booked group year
+    // locks deletion, membership and assignment; the share change stays (D-136).
+    it('sperrt Löschen, Entfernen und Zuordnen bei einem gebuchten Gruppenjahr (#440)', () => {
+        setData(
+            [group({
+                years: [{
+                    year: 2026,
+                    nutzungseinlage_beleg_no: null,
+                    nutzungseinlage_beleg_cents: null,
+                    usage_percent: null,
+                    ea_entry_id: 9,
+                }],
+            })],
+            [asset({id: 2, name: 'Notebook', ea_asset_group_id: null})],
+        );
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const card = screen.getByTestId('ea-asset-group-1');
+        const reason = within(card).getByTestId('ea-asset-group-booked-reason');
+
+        expect(reason).toBeVisible();
+        expect(reason).toHaveTextContent('Eine Anlagegruppe mit gebuchtem Jahr darf nicht geändert werden.');
+        const deleteButton = within(card).getByRole('button', {name: 'Gruppe löschen'});
+        expect(deleteButton).toBeDisabled();
+        expect(deleteButton).toHaveAttribute('aria-describedby', reason.id);
+        expect(within(card).getByRole('button', {name: 'Entfernen'})).toBeDisabled();
+        expect(within(card).getByRole('combobox', {name: 'Anlagegut zuordnen'})).toBeDisabled();
+        expect(within(card).getByRole('button', {name: 'Zuordnen'})).toBeDisabled();
+        // D-136: die reine Anteilsänderung bleibt auch bei Buchung verfügbar.
+        expect(within(card).getByRole('combobox', {name: 'Betriebsanteil ändern'})).toBeEnabled();
+    });
+
+    it('sperrt die Gruppenaktionen, wenn ein Mitglied ein gebuchtes Jahr hat (#440)', () => {
+        setData(
+            [group()],
+            [
+                asset({id: 1, name: 'Kamera', ea_asset_group_id: 1, years: [plan({status: 'booked', ea_entry_id: 9})]}),
+                asset({id: 2, name: 'Notebook', ea_asset_group_id: null}),
+            ],
+        );
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const card = screen.getByTestId('ea-asset-group-1');
+
+        expect(within(card).getByTestId('ea-asset-group-booked-reason')).toBeVisible();
+        expect(within(card).getByRole('button', {name: 'Gruppe löschen'})).toBeDisabled();
+        expect(within(card).getByRole('button', {name: 'Entfernen'})).toBeDisabled();
+        expect(within(card).getByRole('combobox', {name: 'Anlagegut zuordnen'})).toBeDisabled();
+        expect(within(card).getByRole('button', {name: 'Zuordnen'})).toBeDisabled();
+        expect(within(card).getByRole('combobox', {name: 'Betriebsanteil ändern'})).toBeEnabled();
+    });
+
+    it('lässt die Gruppenaktionen bei einer ungebuchten Gruppe unverändert enabled (#440)', () => {
+        setData([group()], [asset({id: 2, name: 'Notebook', ea_asset_group_id: null, years: [plan()]})]);
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const card = screen.getByTestId('ea-asset-group-1');
+
+        expect(within(card).queryByTestId('ea-asset-group-booked-reason')).not.toBeInTheDocument();
+        expect(within(card).getByRole('button', {name: 'Gruppe löschen'})).toBeEnabled();
+        expect(within(card).getByRole('button', {name: 'Entfernen'})).toBeEnabled();
+        expect(within(card).getByRole('combobox', {name: 'Anlagegut zuordnen'})).toBeEnabled();
+    });
+
+    // #445 (Owner): a grouped asset moves directly when both groups are
+    // unbooked; booked assets and booked source groups stay excluded.
+    it('bietet den Direktwechsel zwischen zwei ungebuchten Gruppen an (#445)', async () => {
+        const user = userEvent.setup();
+        setData(
+            [
+                group({id: 1, name: 'Quellgruppe', asset_ids: [10], assets: [{id: 10, name: 'Umzugs-Gut', invoice_no: 'R-10', cost_cents: 100000}]}),
+                group({id: 2, name: 'Zielgruppe', asset_ids: [], assets: []}),
+                group({
+                    id: 3, name: 'Gebuchte Quellgruppe', asset_ids: [13],
+                    assets: [{id: 13, name: 'Gut aus gebuchter Gruppe', invoice_no: 'R-13', cost_cents: 100000}],
+                    years: [{
+                        year: 2026,
+                        nutzungseinlage_beleg_no: null,
+                        nutzungseinlage_beleg_cents: null,
+                        usage_percent: null,
+                        status: 'booked',
+                    }],
+                }),
+            ],
+            [
+                asset({id: 10, name: 'Umzugs-Gut', ea_asset_group_id: 1, years: [plan()]}),
+                asset({id: 11, name: 'Gebuchtes Umzugsgut', ea_asset_group_id: 1, years: [plan({status: 'booked', ea_entry_id: 9})]}),
+                asset({id: 13, name: 'Gut aus gebuchter Gruppe', ea_asset_group_id: 3, years: [plan()]}),
+                asset({id: 14, name: 'Freies Gut', ea_asset_group_id: null, years: [plan()]}),
+            ],
+        );
+        vi.mocked(assignEaAssetToGroup).mockResolvedValue({group: group({id: 2})});
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const target = screen.getByTestId('ea-asset-group-2');
+        const select = within(target).getByRole('combobox', {name: 'Anlagegut zuordnen'});
+
+        expect(within(select).getByRole('option', {name: 'Umzugs-Gut'})).toBeInTheDocument();
+        expect(within(select).getByRole('option', {name: 'Freies Gut'})).toBeInTheDocument();
+        expect(within(select).queryByRole('option', {name: 'Gebuchtes Umzugsgut'})).not.toBeInTheDocument();
+        expect(within(select).queryByRole('option', {name: 'Gut aus gebuchter Gruppe'})).not.toBeInTheDocument();
+
+        await user.selectOptions(select, '10');
+        await user.click(within(target).getByRole('button', {name: 'Zuordnen'}));
+
+        expect(assignEaAssetToGroup).toHaveBeenCalledWith(2, 10);
+        expect(revalidateEa).toHaveBeenCalled();
     });
 
     it('löst ein Mitglied aus der Gruppe', async () => {

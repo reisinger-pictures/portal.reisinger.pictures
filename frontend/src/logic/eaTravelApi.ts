@@ -63,6 +63,23 @@ export interface EaTravelTripsResponse {
 }
 
 /**
+ * #448: pre-submit mirror of the brand-wide unique receipt number in
+ * `EaTravelController` — a supplied number that a loaded trip already carries
+ * is blocked before saving; the trip being edited (`editingTripId`) keeps its
+ * own number. The panel currently only creates trips, so it passes `null`;
+ * the API remains the authority for numbers outside the loaded month.
+ */
+export const isDuplicateTravelReceiptNo = (
+    receiptNo: string,
+    trips: readonly EaTravelTrip[],
+    editingTripId: number | null,
+): boolean => {
+    const candidate = receiptNo.trim();
+    return candidate !== ''
+        && trips.some((trip) => trip.id !== editingTripId && trip.receipt_no === candidate);
+};
+
+/**
  * `GET /ea/travel` — stored trips of the current brand. The cockpit always
  * passes its month so the list matches the month report.
  */

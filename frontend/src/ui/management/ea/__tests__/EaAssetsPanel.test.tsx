@@ -1916,7 +1916,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
     it('verlangt eine Begründung für den einmaligen Wechsel zu linear (P5.3)', async () => {
         const user = userEvent.setup();
-        setAssets(asset({method: 'degressive', degressive_rate: 3000}));
+        // #446: Wechseljahr 2026 ist bei Kauf 2025 das zweite Nutzungsjahr.
+        setAssets(asset({
+            method: 'degressive', degressive_rate: 3000, purchase_date: '2025-01-15',
+            years: [plan({method: 'degressive'})],
+        }));
         vi.mocked(switchEaAssetToLinear).mockResolvedValue({asset: asset()});
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
@@ -1935,7 +1939,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     // helper must explain the rule and stay linked to the input.
     it('erklärt die Fünf-Zeichen-Regel sichtbar und schaltet Bestätigen erst dann frei (#162)', async () => {
         const user = userEvent.setup();
-        setAssets(asset({method: 'degressive', degressive_rate: 3000}));
+        setAssets(asset({
+            method: 'degressive', degressive_rate: 3000, purchase_date: '2025-01-15',
+            years: [plan({method: 'degressive'})],
+        }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
@@ -1945,6 +1952,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const hint = assetCards().getByTestId('ea-asset-switch-reason-hint');
         const confirm = assetCards().getByRole('button', {name: 'Bestätigen'});
         expect(input).toHaveAttribute('placeholder', 'Mindestens 5 Zeichen');
+        // #446: die API-Regel `reason` ist min:5/max:1000.
+        expect(input).toHaveAttribute('maxlength', '1000');
         expect(input).toHaveAttribute('aria-describedby', hint.id);
         expect(hint).toHaveTextContent(/mindestens 5 Zeichen/i);
         expect(hint).toBeVisible();
@@ -1963,13 +1972,76 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             method: 'degressive',
             degressive_rate: 3000,
+            purchase_date: '2025-01-15',
             years: [plan({method: 'degressive'})],
         }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(assetCards().getByRole('button', {name: 'Zu linear wechseln'})).toBeVisible();
+        expect(assetCards().getByRole('button', {name: 'Zu linear wechseln'})).toBeEnabled();
         expect(assetCards().getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
+    });
+
+    // #446: a switch year in the purchase year (relative year 1) lies outside
+    // the useful life — the action is disabled with the backend sentence.
+    it('sperrt den Wechsel zu linear außerhalb der Nutzungsdauer mit Grund (#446)', () => {
+        setAssets(asset({
+            method: 'degressive', degressive_rate: 3000, purchase_date: '2026-01-15',
+            years: [plan({method: 'degressive'})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards();
+        const button = card.getByRole('button', {name: 'Zu linear wechseln'});
+        const blocker = card.getByTestId('ea-asset-switch-blocker');
+        expect(button).toBeDisabled();
+        expect(button).toHaveAttribute('aria-describedby', blocker.id);
+        expect(blocker).toBeVisible();
+        expect(blocker).toHaveTextContent('Das Wechseljahr liegt außerhalb der Nutzungsdauer.');
+        expect(switchEaAssetToLinear).not.toHaveBeenCalled();
+    });
+
+    it('sperrt den Wechsel zu linear in einem bereits gebuchten Jahr mit Grund (#446)', () => {
+        setAssets(asset({
+            method: 'degressive', degressive_rate: 3000, purchase_date: '2024-01-15',
+            years: [
+                plan({year: 2024, method: 'degressive'}),
+                plan({year: 2025, method: 'degressive', status: 'booked', ea_entry_id: 9}),
+            ],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2025} scope="business"/>);
+
+        const card = assetCards();
+        expect(card.getByRole('button', {name: 'Zu linear wechseln'})).toBeDisabled();
+        expect(card.getByTestId('ea-asset-switch-blocker')).toHaveTextContent(
+            'Das Wechseljahr liegt in einem bereits gebuchten Jahr. Gebuchte AfA-Jahre bleiben unverändert.',
+        );
+        expect(switchEaAssetToLinear).not.toHaveBeenCalled();
+    });
+
+    // #446: a linear year row already exists although the wire method still
+    // reads degressive — the backend refuses a second switch, so the UI must
+    // not offer it either (the switched_at check alone missed this state).
+    it('sperrt den Wechsel zu linear bei bereits vorhandenem linearen Jahr (#446)', () => {
+        setAssets(asset({
+            method: 'degressive', degressive_rate: 3000, purchase_date: '2025-01-15',
+            years: [
+                plan({year: 2025, method: 'degressive'}),
+                plan({year: 2026, method: 'linear'}),
+            ],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards();
+        expect(card.getByRole('button', {name: 'Zu linear wechseln'})).toBeDisabled();
+        expect(card.getByTestId('ea-asset-switch-blocker')).toHaveTextContent(
+            'Der Wechsel zur linearen AfA wurde bereits vollzogen.',
+        );
+        expect(switchEaAssetToLinear).not.toHaveBeenCalled();
     });
 
     it('zeigt die nicht blockierende Wechsel-Erinnerung (DEG-013)', () => {
@@ -2338,7 +2410,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const user = userEvent.setup();
         const {calls} = serveDeferredAssets([asset({
             id: 1, name: 'Degressiv-Gut', scope: 'business',
-            method: 'degressive', degressive_rate: 3000,
+            method: 'degressive', degressive_rate: 3000, purchase_date: '2025-01-15',
+            years: [plan({method: 'degressive'})],
         })]);
         vi.mocked(switchEaAssetToLinear).mockResolvedValue({asset: asset()});
 
@@ -3388,6 +3461,55 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             disposal_proceeds_cents: 271000,
         })));
         await waitFor(() => expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/ausgeschieden/));
+    });
+
+    // #444: the dialog mirrors the backend bounds — purchase_date as min,
+    // today as max, bookable years from 2026; out-of-bound dates disable.
+    it('begrenzt das Ausscheidungsdatum auf Anschaffungsdatum bis heute (#444)', async () => {
+        setAssets(asset({id: 1, purchase_date: '2026-01-15'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await userEvent.setup().click(assetCards().getByTestId('ea-asset-dispose-open'));
+        const dialog = await screen.findByTestId('ea-asset-dispose-dialog');
+        const dateInput = within(dialog).getByTestId('ea-dispose-date');
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+        expect(dateInput).toHaveAttribute('min', '2026-01-15');
+        expect(dateInput).toHaveAttribute('max', today);
+        expect(within(dialog).getByTestId('ea-dispose-date-hint'))
+            .toHaveTextContent(/Buchungsjahre ab 2026/);
+
+        fireEvent.change(dateInput, {target: {value: '2026-01-14'}});
+        fireEvent.blur(dateInput);
+
+        expect(within(dialog).getByTestId('ea-dispose-confirm')).toBeDisabled();
+        expect(await within(dialog).findByText(
+            'Das Ausscheidungsdatum darf nicht vor dem Anschaffungsdatum liegen.',
+        )).toBeVisible();
+        expect(disposeEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('lehnt ein Ausscheidungsdatum vor dem ersten Buchungsjahr ab (#444)', async () => {
+        setAssets(asset({id: 1, purchase_date: '2025-03-01'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await userEvent.setup().click(assetCards().getByTestId('ea-asset-dispose-open'));
+        const dialog = await screen.findByTestId('ea-asset-dispose-dialog');
+        const dateInput = within(dialog).getByTestId('ea-dispose-date');
+
+        expect(dateInput).toHaveAttribute('min', '2025-03-01');
+
+        fireEvent.change(dateInput, {target: {value: '2025-06-01'}});
+        fireEvent.blur(dateInput);
+
+        expect(within(dialog).getByTestId('ea-dispose-confirm')).toBeDisabled();
+        expect(await within(dialog).findByText(
+            'Das Ausscheidungsdatum muss in einem Buchungsjahr ab 2026 liegen.',
+        )).toBeVisible();
+        expect(disposeEaAsset).not.toHaveBeenCalled();
     });
 
     it('scheidet eine Nutzungseinlage ohne Erlös-Frage aus und fragt nur Stichtag und Begründung ab (#348, #370)', async () => {
