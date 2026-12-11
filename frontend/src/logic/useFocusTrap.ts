@@ -200,6 +200,12 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
             const recorded = initialInsideFocusRef.current;
             if (recorded?.isConnected && container.contains(recorded)) {
                 recorded.focus();
+                // A recorded element that became unfocusable (disabled,
+                // hidden) silently keeps focus outside the trap — fall back
+                // to the first focusable element instead of stranding it.
+                if (ownerDocument.activeElement !== recorded) {
+                    focusFirstElement();
+                }
             } else {
                 focusFirstElement();
             }

@@ -168,6 +168,36 @@ describe('useFocusTrap', () => {
         expect(screen.getByRole('button', { name: 'Erste Aktion' })).not.toHaveFocus();
     });
 
+    it('falls back to the first focusable element when the recorded element became unfocusable', () => {
+        const { rerender } = renderWithProviders(
+            <button data-testid="trigger" type="button">Öffnen</button>,
+        );
+        const trigger = screen.getByTestId('trigger');
+        trigger.focus();
+
+        const dialog = (active: boolean, fieldDisabled: boolean) => (
+            <>
+                <button data-testid="trigger" type="button">Öffnen</button>
+                <ActiveTrapHarness active={active}>
+                    <button type="button">Erste Aktion</button>
+                    <input data-testid="field" autoFocus disabled={fieldDisabled} />
+                </ActiveTrapHarness>
+            </>
+        );
+        rerender(dialog(true, false));
+        expect(screen.getByTestId('field')).toHaveFocus();
+
+        rerender(dialog(false, false));
+        expect(trigger).toHaveFocus();
+
+        // Remount setup tries the recorded (now disabled) field, focus()
+        // no-ops on it, and the trap must land on the first focusable
+        // element instead of stranding focus on the trigger.
+        rerender(dialog(true, true));
+        expect(screen.getByRole('button', { name: 'Erste Aktion' })).toHaveFocus();
+        expect(screen.getByTestId('field')).not.toHaveFocus();
+    });
+
     it('falls back to the first focusable element when focus is outside the trap', () => {
         renderWithProviders(
             <TrapHarness>
