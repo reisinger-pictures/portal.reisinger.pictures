@@ -267,7 +267,7 @@ final class McpWave3InvitesRolesOrdersTest extends TestCase
             'photo_status' => null,
         ]);
         $foreignProject = WorkflowItem::factory()->create([
-            'brand' => 'fremd',
+            'brand' => 'srp',
             'owner_id' => $admin->id,
             'project_status' => ProjectStatus::ANFRAGE->value,
             'photo_status' => null,

@@ -411,6 +411,8 @@ final class McpEveryToolCoverageTest extends TestCase
                 return ['domain' => 'gallery_group', 'id' => (string) $trashedGroup->id];
             case 'manual_invoice_create':
             case 'manual_offer_create':
+            case 'manual_invoice_preview':
+            case 'manual_offer_preview':
                 return [
                     'invoice_number' => 'R-MCP-EVERY-2026', 'date' => '2026-04-14', 'due_date' => 'Zahlbar sofort.',
                     'customer_name' => 'MCP Kunde', 'customer_email' => 'mcp@example.test',
