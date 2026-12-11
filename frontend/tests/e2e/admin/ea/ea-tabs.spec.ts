@@ -17,7 +17,7 @@ test.describe('EAR cockpit navigation', () => {
         if (helper) await helper.teardown();
     });
 
-    test('Super-Admin besucht alle dreizehn EAR-Tabs und prüft je ein semantisches Landmark', { tag: ['@feature:ea'] }, async ({ page }) => {
+    test('Super-Admin besucht alle zwölf EAR-Tabs und prüft je ein semantisches Landmark', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
@@ -41,7 +41,6 @@ test.describe('EAR cockpit navigation', () => {
             { id: 'reisen', tab: 'Reisen', heading: 'Reisekosten' },
             { id: 'steuer', tab: 'Steuer', heading: 'Einkommensteuer' },
             { id: 'ust', tab: 'USt', heading: 'Umsatzsteuer' },
-            { id: 'antraege', tab: 'Anträge', heading: 'Anträge' },
             { id: 'signatur', tab: 'Signatur', heading: 'Signatur' },
             { id: 'einstellungen', tab: 'Einstellungen', heading: 'Unternehmensdaten' },
         ];
@@ -141,7 +140,7 @@ test.describe('EAR cockpit navigation', () => {
         await sidebar.navigateTo('EA Rechnung');
 
         // #155: die Zusicherung ist die Invariante, nicht eine Pixelbreite. Wie
-        // breit dreizehn Tabs rendern, hängt an den Font-Metriken der Plattform;
+        // breit zwölf Tabs rendern, hängt an den Font-Metriken der Plattform;
         // „passen die Tabs ohne die Pfeile in die Zeile?" und „sind die Pfeile
         // sichtbar?" müssen sich immer ergänzen. Gemessen wird die Zeile
         // (`parent`), weil die Pfeile deren Breite mitbenutzen: die Leiste selbst

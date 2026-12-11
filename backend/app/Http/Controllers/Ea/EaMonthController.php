@@ -138,10 +138,14 @@ class EaMonthController extends Controller
     }
 
     /**
-     * D-124/D-118: Der Abschluss ist erst nach dem Upload der signierten
-     * Monatsfassung und ohne fehlgeschlagene Prüfung möglich; vorher ist
-     * `closed` nicht beanspruchbar. Die Ansicht und der Schreibpfad nutzen
-     * dieselbe Prüfquelle (die Monatszeilen und ihre Checks).
+     * D-124/D-118/#447: Der Abschluss ist erst nach dem Upload der signierten
+     * Monatsfassung, ohne fehlgeschlagene Prüfung und mit vollständiger
+     * Beleglage möglich; vorher ist `closed` nicht beanspruchbar. Die Ansicht
+     * und der Schreibpfad nutzen dieselben Quellen (Monatszeilen und ihre
+     * Checks über den Close-Service, Belegvollständigkeit über dieselbe
+     * `missingReceipts`-Quelle wie der Close-Service). Ein bereits
+     * geschlossener Monat bleibt wie im Schreibpfad idempotent abschließbar:
+     * der Early-Return dort steht vor der Vollständigkeitsprüfung.
      *
      * @param  array<string, mixed>  $payload
      * @return array{allowed: bool, blockers: list<array{code: string, message: string}>}
@@ -177,6 +181,18 @@ class EaMonthController extends Controller
                     $check['hint'],
                 ),
             ];
+        }
+
+        if (! $this->monthLock->isClosed($year, $month)) {
+            $missing = $this->monthClose->missingReceipts($year, $month);
+
+            if ($missing !== []) {
+                $blocked = EaMonthCloseResult::blockedReceipts($year, $month, $missing);
+                $blockers[] = [
+                    'code' => $blocked->blocked,
+                    'message' => $blocked->message,
+                ];
+            }
         }
 
         return ['allowed' => $blockers === [], 'blockers' => $blockers];

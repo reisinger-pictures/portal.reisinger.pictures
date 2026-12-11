@@ -14,9 +14,6 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * the reference and the calculate button must agree — without changing the
  * calculation itself.
  *
- * #250: an application belongs to the whole business year. The panel says so,
- * the create form has no month control and the POST payload stays year-only.
- *
  * #258: the reconciliation status must say "berücksichtigte Buchungen", and the
  * KZ 9225 exclusion clause only belongs in the status when something was
  * actually excluded. In UV mode `sv_excluded_cents` is 0 even with a booked
@@ -94,8 +91,8 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
             const totalBefore = (await main.getByTestId('ea-travel-total').innerText()).trim();
 
             // A tab switch remounts the panel; the reference arrives from SWR.
-            await openTab(page, 'Anträge');
-            await expect(main.getByRole('heading', { name: 'Anträge', exact: true })).toBeVisible();
+            await openTab(page, 'Auswertungen');
+            await expect(main.getByRole('heading', { name: 'Auswertungen', exact: true })).toBeVisible();
             await openTab(page, 'Reisen');
             await expect(main.getByRole('heading', { name: 'Reisekosten', exact: true })).toBeVisible();
             await expect(vehicle.locator('option').first()).toBeAttached();
@@ -123,47 +120,6 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
             await calculate.click();
             await expect(main.getByTestId('ea-travel-result')).toBeVisible();
             expect((await main.getByTestId('ea-travel-total').innerText()).trim()).toBe(totalBefore);
-        });
-
-    test('nennt den Jahresbezug, bietet keinen Monat im Formular und speichert ohne Monat (#250)',
-        { tag: ['@regression'] }, async ({ page }) => {
-            const auth = new AuthHelper(page);
-            const sidebar = new SidebarHelper(page);
-
-            await auth.login(user.email, user.password);
-            await sidebar.navigateTo('EA Rechnung');
-
-            const main = page.getByRole('main');
-            await openTab(page, 'Anträge');
-            await expect(main.getByRole('heading', { name: 'Anträge', exact: true })).toBeVisible();
-
-            const scope = main.getByTestId('ea-applications-year-scope');
-            await expect(scope).toContainText('Anträge für 2026');
-            await expect(scope).toContainText(
-                'Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat.',
-            );
-            await expect(main.getByText('Er wird dem Wirtschaftsjahr 2026 zugeordnet, keinem einzelnen Monat.'))
-                .toBeVisible();
-
-            // The month rail lives in <aside>, so a month control inside <main>
-            // would have to come from the create form itself.
-            await expect(main.getByLabel(/Monat/)).toHaveCount(0);
-            await expect(main.getByLabel('Art')).toBeVisible();
-            await expect(main.getByLabel('Betreff')).toBeVisible();
-            await expect(main.getByLabel('Notiz')).toBeVisible();
-
-            const subject = `E2E-JAHRESANTRAG-${Date.now()}`;
-            const saveRequest = page.waitForRequest((request) =>
-                request.method() === 'POST'
-                && new URL(request.url()).pathname === '/api/management/ea/applications');
-            await main.getByLabel('Art').selectOption('frist');
-            await main.getByLabel('Betreff').fill(subject);
-            await main.getByRole('button', { name: 'Antrag speichern' }).click();
-
-            const payload = (await saveRequest).postDataJSON() as Record<string, unknown>;
-            expect(payload).toMatchObject({ year: 2026, type: 'frist', subject, note: null });
-            expect(payload).not.toHaveProperty('month');
-            await expect(main.getByRole('row').filter({ hasText: subject })).toBeVisible();
         });
 
     test('nennt nur berücksichtigte Buchungen und den 9225-Hinweis genau bei Ausschluss (#258)',

@@ -15,7 +15,6 @@ import {
     useEaIncomeTypeAnalytics,
     useEaExpenseTypeAnalytics,
     useEaPaymentReconciliation,
-    useEaApplications,
     useEaDocuments,
     useEaEntries,
     useEaHelpTexts,
@@ -58,7 +57,6 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         useEaHelpTexts: vi.fn(),
         useEaHours: vi.fn(),
         useEaWarehouse: vi.fn(),
-        useEaApplications: vi.fn(),
         useEaSignatures: vi.fn(),
         useEaAnalytics: vi.fn(),
         useEaIncomeTypeAnalytics: vi.fn(),
@@ -72,7 +70,6 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         eaDocumentDownloadUrl: vi.fn(() => '/api/management/ea/documents/1/download'),
         createEaHour: vi.fn(),
         createEaWarehouse: vi.fn(),
-        createEaApplication: vi.fn(),
         createEaSignature: vi.fn(),
         fetchEaComparison: vi.fn(),
         calculateEaVat: vi.fn(),
@@ -143,7 +140,6 @@ function mockHooks(isSuperAdmin = true) {
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>(undefined));
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
     vi.mocked(useEaWarehouse).mockReturnValue(swrResult<ReturnType<typeof useEaWarehouse>>({entries: [], total_cents: 0}));
-    vi.mocked(useEaApplications).mockReturnValue(swrResult<ReturnType<typeof useEaApplications>>({applications: []}));
     vi.mocked(useEaSignatures).mockReturnValue(swrResult<ReturnType<typeof useEaSignatures>>({signatures: []}));
     vi.mocked(useEaAnalytics).mockReturnValue(swrResult<ReturnType<typeof useEaAnalytics>>({
         by_customer: [], by_project: [], by_month: [],

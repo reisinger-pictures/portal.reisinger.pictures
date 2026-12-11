@@ -65,7 +65,8 @@ byte-identisch zurück — ohne neue Nummer und ohne Zählerverbrauch.
 bestehende Zeilen bleiben ohne Tagesdatum gültig (Monat bleibt Pflichtfeld).
 Neu: `ea_documents` (Belegmetadaten, Prüfsumme, privater Pfad), `ea_hours`
 (Minuten), `ea_warehouse_entries` (Wareneingang in Cent), `ea_applications`
-(Anträge), `ea_signatures` (Signaturstatus) und `ea_monthly_reports`
+(Anträge; Feature entfernt, Tabelle bleibt ohne UI-/API-Zugriff bestehen),
+`ea_signatures` (Signaturstatus) und `ea_monthly_reports`
 (Monatsstatus, eindeutig je Brand/Jahr/Monat). Alle Tabellen tragen `brand`,
 Geld ist `*_cents`, Zeit `minutes`; es gibt keine Float-Spalten.
 

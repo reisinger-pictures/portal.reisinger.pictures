@@ -1117,6 +1117,23 @@ export default function EaDocumentsPanel({
     }
     // #223: Jahresdokumente have no month; the disabled field says why.
     const correctionMonthUnavailable = correctionKind === 'assets' || correctionKind === 'annual';
+    // #451: die Berichtigung setzt eine signierte Monats-PDF und Änderungen
+    // seit der Signatur voraus — dieselben Bedingungen, die der Endpunkt beim
+    // Schreiben ablehnt. Die Dokumentenliste liefert die Bereitschaft je
+    // Monat; fehlt sie (noch), bleibt der Knopf gesperrt statt zu raten.
+    const berichtigungReadiness = documents.data?.berichtigung_readiness
+        ?.find((entry) => entry.month === correctionMonth);
+    let berichtigungBlockedReason: string | null = null;
+    if (correctionKind === 'berichtigung' && berichtigungReadiness?.allowed !== true) {
+        const monthName = EUR_MONTHS[correctionMonth - 1] ?? String(correctionMonth);
+        if (berichtigungReadiness === undefined) {
+            berichtigungBlockedReason = t`Die Voraussetzungen der Berichtigung werden noch geladen …`;
+        } else if (!berichtigungReadiness.signed_pdf) {
+            berichtigungBlockedReason = t`Für ${monthName} ${year} fehlt die signierte Fassung des Monatsberichts. Erzeugen und signieren Sie zuerst den Monatsbericht.`;
+        } else {
+            berichtigungBlockedReason = t`Seit der Signatur des Monatsberichts gibt es keine Änderungen an Buchungen von ${monthName} ${year}. Es wird kein Berichtigungs-PDF erzeugt.`;
+        }
+    }
     const [isCreatingCorrection, setIsCreatingCorrection] = useState(false);
     const [correctionDocId, setCorrectionDocId] = useState<number | null>(null);
     const [correctionError, setCorrectionError] = useState<string | null>(null);
@@ -1147,6 +1164,7 @@ export default function EaDocumentsPanel({
     const fileInputId = useId();
     const csvInputId = useId();
     const correctionMonthReasonId = useId();
+    const berichtigungReasonId = useId();
     const csvTargetPeriod = `${EUR_MONTHS[month - 1]} ${year}`;
     const csvDuplicateOverflow = csvResult ? Math.max(csvResult.duplicate_rows.length - 20, 0) : 0;
     const csvErrorOverflow = csvResult ? Math.max(csvResult.errors.length - 20, 0) : 0;
@@ -1323,7 +1341,7 @@ export default function EaDocumentsPanel({
     };
 
     const createCorrection = async () => {
-        if (isCreatingCorrection) return;
+        if (isCreatingCorrection || berichtigungBlockedReason !== null) return;
         setIsCreatingCorrection(true);
         setCorrectionError(null);
         setCorrectionDocId(null);
@@ -2121,10 +2139,18 @@ export default function EaDocumentsPanel({
                     height it missed the panel's 44-px touch target. */}
                 <div className="form-actions mt-4">
                     <button type="button" className="btn btn-primary btn-sm min-h-11"
-                        onClick={() => void createCorrection()} disabled={isCreatingCorrection}>
+                        onClick={() => void createCorrection()}
+                        disabled={isCreatingCorrection || berichtigungBlockedReason !== null}
+                        aria-describedby={berichtigungBlockedReason !== null ? berichtigungReasonId : undefined}>
                         <Trans>Korrektur-PDF erstellen</Trans>
                     </button>
                 </div>
+                {berichtigungBlockedReason !== null && (
+                    <p id={berichtigungReasonId} className="text-sm text-warning-strong mt-1" role="status"
+                        data-testid="ea-berichtigung-disabled-reason">
+                        {berichtigungBlockedReason}
+                    </p>
+                )}
                 {correctionKind === 'berichtigung' && (
                     <p className="text-sm opacity-70 mt-1" data-testid="ea-berichtigung-hint">
                         <Trans>Die Berichtigung listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus.</Trans>

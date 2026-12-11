@@ -579,9 +579,10 @@ export interface EaMonthData {
         required?: 'initial' | 'correction' | null;
     };
     /**
-     * D-124/D-118: Vorbedingungen des Monatsabschlusses. `allowed` ist false,
-     * solange die signierte Monatsfassung fehlt oder eine Prüfung
-     * fehlschlägt; `blockers` nennt je Grund einen Code und den deutschen Satz.
+     * D-124/D-118/#447: Vorbedingungen des Monatsabschlusses. `allowed` ist
+     * false, solange die signierte Monatsfassung fehlt, eine Prüfung
+     * fehlschlägt oder Belege fehlen; `blockers` nennt je Grund einen Code und
+     * den deutschen Satz.
      */
     close?: {allowed: boolean; blockers: {code: string; message: string}[]};
     /** Keyed by E1A/E1B code (e.g. `9040`, `E1B 9460`); optional for older payloads. */
@@ -690,8 +691,22 @@ export interface EaDocumentOcrResponse {
     already_linked?: boolean;
 }
 
+/**
+ * #451: Berichtigungs-Voraussetzungen je Monat aus der Dokumentenliste —
+ * dieselben Bedingungen, die `POST /ea/documents/correction` für die
+ * Berichtigung ablehnt (signierte Monats-PDF und Änderungen seit der
+ * Signatur). Optional, damit ältere Antworten/Caches darstellbar bleiben.
+ */
+export interface EaBerichtigungReadiness {
+    month: number;
+    signed_pdf: boolean;
+    has_changes: boolean;
+    allowed: boolean;
+}
+
 export interface EaDocumentsResponse {
     documents: EaDocument[];
+    berichtigung_readiness?: EaBerichtigungReadiness[];
 }
 
 export interface EaDocumentResponse {
@@ -783,20 +798,6 @@ export interface EaWarehouseEntry {
 export interface EaWarehouseResponse {
     entries: EaWarehouseEntry[];
     total_cents: number;
-}
-
-/** `GET/POST /ea/applications` — status open|done. */
-export interface EaApplication {
-    id: number;
-    year: number;
-    type: string;
-    subject: string;
-    status: 'open' | 'done';
-    note: string | null;
-}
-
-export interface EaApplicationsResponse {
-    applications: EaApplication[];
 }
 
 /** `GET/POST /ea/signatures` — test providers are flagged with is_test. */
@@ -1061,10 +1062,6 @@ export function useEaHours(year = 2026, month?: number) {
 export function useEaWarehouse(year = 2026, month?: number) {
     const suffix = month === undefined ? '' : `&month=${month}`;
     return useSWR<EaWarehouseResponse>(`/api/management/ea/warehouse?year=${year}${suffix}`, fetcher, SWR_OPTIONS);
-}
-
-export function useEaApplications(year = 2026) {
-    return useSWR<EaApplicationsResponse>(`/api/management/ea/applications?year=${year}`, fetcher, SWR_OPTIONS);
 }
 
 export function useEaSignatures(year = 2026) {
@@ -2051,15 +2048,6 @@ export async function createEaWarehouse(payload: {
     receipt_no: string;
 }): Promise<void> {
     await apiMutate('/api/management/ea/warehouse', 'POST', payload);
-}
-
-export async function createEaApplication(payload: {
-    year: number;
-    type: string;
-    subject: string;
-    note?: string | null;
-}): Promise<void> {
-    await apiMutate('/api/management/ea/applications', 'POST', payload);
 }
 
 export async function createEaSignature(payload: {

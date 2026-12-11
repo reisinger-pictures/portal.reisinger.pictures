@@ -1984,37 +1984,37 @@ msgid "Anteil und Beleg"
 msgstr "Anteil und Beleg"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Antrag auf Ausgleich"
-msgstr "Antrag auf Ausgleich"
+#~ msgid "Antrag auf Ausgleich"
+#~ msgstr "Antrag auf Ausgleich"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Antrag auf Fristverlängerung"
-msgstr "Antrag auf Fristverlängerung"
+#~ msgid "Antrag auf Fristverlängerung"
+#~ msgstr "Antrag auf Fristverlängerung"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Antrag speichern"
-msgstr "Antrag speichern"
+#~ msgid "Antrag speichern"
+#~ msgstr "Antrag speichern"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
-msgid "Anträge"
-msgstr "Anträge"
+#~ msgid "Anträge"
+#~ msgstr "Anträge"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Anträge für {year}: Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst. Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat."
-msgstr "Anträge für {year}: Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst. Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat."
+#~ msgid "Anträge für {year}: Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst. Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat."
+#~ msgstr "Anträge für {year}: Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst. Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat."
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Anträge für das Jahr verwalten"
-msgstr "Anträge für das Jahr verwalten"
+#~ msgid "Anträge für das Jahr verwalten"
+#~ msgstr "Anträge für das Jahr verwalten"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Anträge nicht verfügbar"
-msgstr "Anträge nicht verfügbar"
+#~ msgid "Anträge nicht verfügbar"
+#~ msgstr "Anträge nicht verfügbar"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Anträge werden geladen …"
-msgstr "Anträge werden geladen …"
+#~ msgid "Anträge werden geladen …"
+#~ msgstr "Anträge werden geladen …"
 
 #: src/ui/client/components/CouponInput.tsx
 #: src/ui/components/WysiwygEditor.tsx
@@ -2051,7 +2051,6 @@ msgstr "Arbeitszimmer (KZ 9275)"
 
 #: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
-#: src/ui/management/ea/EaApplicationsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Art"
@@ -3428,7 +3427,6 @@ msgstr "Beträge gleich"
 #~ msgstr "Beträge in ganzen Cent, Zeiten in ganzen Minuten"
 
 #: src/ui/management/components/EmailComposerModal.tsx
-#: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Betreff"
 msgstr "Betreff"
 
@@ -4115,8 +4113,8 @@ msgid "Bitte einen Betrag wie 1.234,56 angeben"
 msgstr "Bitte einen Betrag wie 1.234,56 angeben"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Bitte einen Betreff angeben. Die Art ist voreingestellt und kann geändert werden."
-msgstr "Bitte einen Betreff angeben. Die Art ist voreingestellt und kann geändert werden."
+#~ msgid "Bitte einen Betreff angeben. Die Art ist voreingestellt und kann geändert werden."
+#~ msgstr "Bitte einen Betreff angeben. Die Art ist voreingestellt und kann geändert werden."
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Bitte einen Grund für die Korrektur angeben"
@@ -5403,8 +5401,8 @@ msgid "Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser 
 msgstr "Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
-msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
+#~ msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
+#~ msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #~ msgid "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
@@ -6100,8 +6098,8 @@ msgid "Die Anlagegüter konnten nicht geladen werden."
 msgstr "Die Anlagegüter konnten nicht geladen werden."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
-msgstr "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
+#~ msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
+#~ msgstr "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Die Anzahl der Mahlzeiten kürzt das Tagesgeld aller Geschäftstage."
@@ -6808,6 +6806,10 @@ msgstr "Die URL enthält das Secret. Dieser Abruf wurde protokolliert ({revealCo
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Die vollständige Buchhaltungs-UI entsteht in Folgetickets. Die Parität ist über die gepinnte Fixture der Clean-Room-Basis abgesichert."
 #~ msgstr "Die vollständige Buchhaltungs-UI entsteht in Folgetickets. Die Parität ist über die gepinnte Fixture der Clean-Room-Basis abgesichert."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Die Voraussetzungen der Berichtigung werden noch geladen …"
+msgstr "Die Voraussetzungen der Berichtigung werden noch geladen …"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Die vorbereiteten Rechnungen konnten nicht geladen werden."
@@ -8201,8 +8203,8 @@ msgid "EPS-Überweisung"
 msgstr "EPS-Überweisung"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Er wird dem Wirtschaftsjahr {year} zugeordnet, keinem einzelnen Monat."
-msgstr "Er wird dem Wirtschaftsjahr {year} zugeordnet, keinem einzelnen Monat."
+#~ msgid "Er wird dem Wirtschaftsjahr {year} zugeordnet, keinem einzelnen Monat."
+#~ msgstr "Er wird dem Wirtschaftsjahr {year} zugeordnet, keinem einzelnen Monat."
 
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Erben (Aktuell:"
@@ -8352,8 +8354,8 @@ msgid "Erlaubt Kunden mit der Rolle \"Metadaten bearbeiten\" das Ändern von IPT
 msgstr "Erlaubt Kunden mit der Rolle \"Metadaten bearbeiten\" das Ändern von IPTC-Daten in dieser Galerie."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Erledigt"
-msgstr "Erledigt"
+#~ msgid "Erledigt"
+#~ msgstr "Erledigt"
 
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "Erlös laut Eingabe: {proceedsPreview} · endgültiges Löschen bleibt eine separate Aktion."
@@ -8369,7 +8371,6 @@ msgstr "Ermöglicht dem Empfänger dieses Links das Ändern von IPTC Titeln und 
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
-#: src/ui/management/ea/EaApplicationsPanel.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
@@ -9300,6 +9301,10 @@ msgstr "Für „Nutzungseinlagen\" sind keine Anlagen erfasst."
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Für „Private Güter\" sind keine Anlagen erfasst."
 #~ msgstr "Für „Private Güter\" sind keine Anlagen erfasst."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Für {monthName} {year} fehlt die signierte Fassung des Monatsberichts. Erzeugen und signieren Sie zuerst den Monatsbericht."
+msgstr "Für {monthName} {year} fehlt die signierte Fassung des Monatsberichts. Erzeugen und signieren Sie zuerst den Monatsbericht."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Für {unresolvedItemCount} Artikel ist der Preis noch nicht verfügbar. Die Summe wird beim Bezahlen verbindlich berechnet."
@@ -13281,8 +13286,8 @@ msgstr "Neuen Zugang erstellen"
 #~ msgstr "Neuer Antrag"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Neuer Antrag für {year}"
-msgstr "Neuer Antrag für {year}"
+#~ msgid "Neuer Antrag für {year}"
+#~ msgstr "Neuer Antrag für {year}"
 
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Neuer Auftrag"
@@ -13468,8 +13473,8 @@ msgstr "Noch keine Aktions-Entwürfe vorhanden."
 #~ msgstr "Noch keine Anträge erfasst. Legen Sie unten den ersten Antrag an."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
-msgstr "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
+#~ msgid "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
+#~ msgstr "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Noch keine Arten in dieser Richtung."
@@ -13661,7 +13666,6 @@ msgid "Notiere das Passwort sofort. Es wird genau einmal angezeigt, nicht gespei
 msgstr "Notiere das Passwort sofort. Es wird genau einmal angezeigt, nicht gespeichert und nicht wiederherstellbar. Bei Verlust gibt es nur ein neues, und das alte entfällt."
 
 #: src/ui/management/components/ProjectModal.tsx
-#: src/ui/management/ea/EaApplicationsPanel.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -14050,7 +14054,6 @@ msgstr "offen"
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
 #: src/ui/management/components/ProjectModal.tsx
-#: src/ui/management/ea/EaApplicationsPanel.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Offen"
@@ -15776,6 +15779,10 @@ msgstr "SE {incomeSollTotal} · SA {expenseSollTotal}"
 msgid "Sehr gerne"
 msgstr "Sehr gerne"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Seit der Signatur des Monatsberichts gibt es keine Änderungen an Buchungen von {monthName} {year}. Es wird kein Berichtigungs-PDF erzeugt."
+msgstr "Seit der Signatur des Monatsberichts gibt es keine Änderungen an Buchungen von {monthName} {year}. Es wird kein Berichtigungs-PDF erzeugt."
+
 #: src/ui/components/Pagination.tsx
 msgid "Seite {page} von {lastPage}"
 msgstr "Seite {page} von {lastPage}"
@@ -16237,8 +16244,8 @@ msgid "Sonderanfrage (Angebot)"
 msgstr "Sonderanfrage (Angebot)"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Sonstiger Antrag"
-msgstr "Sonstiger Antrag"
+#~ msgid "Sonstiger Antrag"
+#~ msgstr "Sonstiger Antrag"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Sonstiger Wert"
@@ -16506,7 +16513,6 @@ msgstr "Statistiken & Audit-Logs"
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/management/components/RatingStatusModal.tsx
-#: src/ui/management/ea/EaApplicationsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementActionDraftDetailView.tsx

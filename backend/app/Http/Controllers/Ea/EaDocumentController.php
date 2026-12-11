@@ -155,7 +155,58 @@ class EaDocumentController extends Controller
                 // Text gehört zur Detail-/Upload-Antwort.
                 ->map(fn (EaDocument $document): array => $this->serialize($document, $entriesByReceipt, false))
                 ->values(),
+            // #451: additive Bereitschaft je Monat desselben Jahres, damit das
+            // Panel den Berichtigung-Knopf an dieselben Voraussetzungen binden
+            // kann, die `createCorrection` beim Schreiben ablehnt.
+            'berichtigung_readiness' => $this->berichtigungReadiness(
+                isset($data['year']) ? (int) $data['year'] : null,
+            ),
         ]);
+    }
+
+    /**
+     * #451: Berichtigungs-Voraussetzungen je Monat — dieselben Bedingungen wie
+     * der `berichtigung`-Zweig von `createCorrection`: eine signierte
+     * Monats-PDF für den Monat und Änderungen an Buchungen seit dem letzten
+     * wirksamen Nachweis. Nur Monate mit signierter Fassung lösen die
+     * Audit-Abfrage aus.
+     *
+     * @return list<array{month: int, signed_pdf: bool, has_changes: bool, allowed: bool}>
+     */
+    private function berichtigungReadiness(?int $year): array
+    {
+        if ($year === null) {
+            return [];
+        }
+
+        $readiness = [];
+
+        for ($month = 1; $month <= 12; $month++) {
+            $report = $this->monthLock->signedMonthlyPdf($year, $month);
+
+            if ($report === null || $report->signed_at === null) {
+                $readiness[] = [
+                    'month' => $month,
+                    'signed_pdf' => false,
+                    'has_changes' => false,
+                    'allowed' => false,
+                ];
+
+                continue;
+            }
+
+            $proofAt = $this->dirty->resolveEffectiveProofAt($year, $month) ?? $report->signed_at;
+            $hasChanges = $this->correctionAudit->changesAfterSignature($year, $month, $proofAt) !== [];
+
+            $readiness[] = [
+                'month' => $month,
+                'signed_pdf' => true,
+                'has_changes' => $hasChanges,
+                'allowed' => $hasChanges,
+            ];
+        }
+
+        return $readiness;
     }
 
     public function store(Request $request): JsonResponse

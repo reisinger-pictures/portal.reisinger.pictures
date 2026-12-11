@@ -37,7 +37,6 @@ import {
 import EaAnalyticsPanel from './ea/EaAnalyticsPanel';
 import EaAnalyticsMatricesPanel from './ea/EaAnalyticsMatricesPanel';
 import EaAusfuellhilfePanel from './ea/EaAusfuellhilfePanel';
-import EaApplicationsPanel from './ea/EaApplicationsPanel';
 import EaAssetGroupsPanel from './ea/EaAssetGroupsPanel';
 import EaAssetsPanel from './ea/EaAssetsPanel';
 import EaDocumentIntakePreviewDialog from './ea/EaDocumentIntakePreviewDialog';
@@ -90,7 +89,6 @@ function tabLabel(id: TabId): ReactNode {
         case 'reisen': return <Trans>Reisen</Trans>;
         case 'steuer': return <Trans>Steuer</Trans>;
         case 'ust': return <Trans>USt</Trans>;
-        case 'antraege': return <Trans>Anträge</Trans>;
         case 'signatur': return <Trans>Signatur</Trans>;
         case 'einstellungen': return <Trans>Einstellungen</Trans>;
     }
@@ -109,7 +107,6 @@ function tabDescription(id: TabId): ReactNode {
         case 'reisen': return <Trans>Reisekosten erfassen und buchen</Trans>;
         case 'steuer': return <Trans>Einkommensteuer und Ausfüllhilfe für FinanzOnline</Trans>;
         case 'ust': return <Trans>Umsatzsteuer je Monat</Trans>;
-        case 'antraege': return <Trans>Anträge für das Jahr verwalten</Trans>;
         case 'signatur': return <Trans>Signaturen je Monat erfassen</Trans>;
         case 'einstellungen': return <Trans>Unternehmens- und EA-Einstellungen</Trans>;
     }
@@ -616,7 +613,7 @@ export default function ManagementEaView() {
     }, [isUrlStateReady, searchParams, tab, year, month, yearsData, setSearchParams]);
 
     /**
-     * #155: the strip holds thirteen entries and overflows a 390 px viewport,
+     * #155: the strip holds twelve entries and overflows a 390 px viewport,
      * where it used to clip at “Anlagen…” without a hint. Both arrows stay
      * mounted whenever the strip overflows and only their edge state changes,
      * so the strip keeps its width. At an edge the arrow is `aria-disabled`
@@ -1073,7 +1070,7 @@ export default function ManagementEaView() {
             </header>
 
             <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4">
-                {/* #155: thirteen tabs do not fit 390 px. The strip keeps its native
+                {/* #155: twelve tabs do not fit 390 px. The strip keeps its native
                     horizontal scroll; both arrows stay mounted while it overflows
                     (only their edge state changes), so the affordance is visible,
                     the strip does not change width and focus survives at an edge. */}
@@ -1550,12 +1547,6 @@ export default function ManagementEaView() {
                     {tab === 'ust' && (
                         <div role="tabpanel" id="ea-tabpanel-ust" aria-labelledby="ea-tab-ust" className="space-y-6">
                         <EaVatPanel key={`${year}-${month}`} year={year} month={month}/>
-                        </div>
-                    )}
-
-                    {tab === 'antraege' && (
-                        <div role="tabpanel" id="ea-tabpanel-antraege" aria-labelledby="ea-tab-antraege" className="space-y-6">
-                        <EaApplicationsPanel year={year}/>
                         </div>
                     )}
 

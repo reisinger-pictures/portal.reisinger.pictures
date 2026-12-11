@@ -884,17 +884,6 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/warehouse', 'route' => [], 'query' => ['year', 'month'], 'body' => []],
             ],
         ],
-        'ea.applications.read' => [
-            [
-                'name' => 'ea.applications.list',
-                'capability' => 'accounting',
-                'description' => 'Listet Anträge und Fristen.',
-                'annotations' => self::READ,
-                'schema' => ['year' => 'int', 'status' => 'string'],
-                'required' => [],
-                'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/applications', 'route' => [], 'query' => ['year', 'status'], 'body' => []],
-            ],
-        ],
         'ea.signatures.read' => [
             [
                 'name' => 'ea.signatures.list',
@@ -1052,28 +1041,6 @@ final class McpToolRegistry
                 'required' => ['month', 'day', 'description', 'supplier', 'amount_cents', 'receipt_no', 'expense_kind'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/warehouse', 'route' => [], 'query' => [],
                     'body' => ['year', 'month', 'day', 'description', 'supplier', 'amount_cents', 'receipt_no', 'expense_kind']],
-            ],
-        ],
-        'ea.applications.write' => [
-            [
-                'name' => 'ea.application.create',
-                'capability' => 'accounting',
-                'description' => 'Legt einen Antrag oder eine Frist an.',
-                'annotations' => self::WRITE,
-                'schema' => ['year' => 'int', 'type' => 'string', 'subject' => 'string', 'status' => 'string', 'note' => 'string'],
-                'required' => ['type', 'subject'],
-                'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/applications', 'route' => [], 'query' => [],
-                    'body' => ['year', 'type', 'subject', 'status', 'note']],
-            ],
-            [
-                'name' => 'ea.application.update',
-                'capability' => 'accounting',
-                'description' => 'Ändert Status oder Notiz eines Antrags.',
-                'annotations' => self::WRITE,
-                'schema' => ['id' => 'int', 'status' => 'string', 'note' => 'string'],
-                'required' => ['id'],
-                'handler' => ['verb' => 'PATCH', 'uri' => '/api/management/ea/applications/{id}', 'route' => ['id'], 'query' => [],
-                    'body' => ['status', 'note']],
             ],
         ],
         'ea.signatures.write' => [

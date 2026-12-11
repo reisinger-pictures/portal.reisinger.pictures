@@ -1,12 +1,12 @@
 export type EaTabId = 'buchungen' | 'wareneingang' | 'belege' | 'anlagen' | 'nutzungseinlagen'
-    | 'monat' | 'auswertungen' | 'reisen' | 'steuer' | 'ust' | 'antraege' | 'signatur'
+    | 'monat' | 'auswertungen' | 'reisen' | 'steuer' | 'ust' | 'signatur'
     | 'einstellungen';
 
 // D-85/D-97: betriebliches Anlagenverzeichnis und Nutzungseinlagen sind zwei
 // eigenständige Ansichten (je ein Verzeichnis), kein gemeinsamer Tab.
 export const EA_TABS: EaTabId[] = [
     'buchungen', 'wareneingang', 'belege', 'anlagen', 'nutzungseinlagen', 'monat',
-    'auswertungen', 'reisen', 'steuer', 'ust', 'antraege', 'signatur', 'einstellungen',
+    'auswertungen', 'reisen', 'steuer', 'ust', 'signatur', 'einstellungen',
 ];
 
 /**

@@ -211,12 +211,12 @@ jeweils mit gespeicherter signierter Fassung. Die eigene Berichtigung
 (`Berichtigung-<Jahr>-<MM>.pdf`) ist kein Nachweis und sperrt den Monat nicht;
 es gibt keinen zweiten Upload-Weg. `GET /ea/month` liefert dazu
 `signature.signed_pdf` (bool) und `close: {allowed, blockers: [{code,
-message}]}`; `allowed` ist false, solange die signierte Fassung fehlt oder ein
-Check `ok === false` meldet, und `blockers` nennt je Grund einen Code und den
-deutschen Satz. Die Belegvollständigkeit (D-105) ist **nicht** Teil von
-`close` — sie bleibt eine eigene Vorbedingung des Abschlusses: ein
-unvollständiger Monat meldet `allowed: true` und antwortet erst beim Klick mit
-422 `missing_receipts`.
+message}]}`; `allowed` ist false, solange die signierte Fassung fehlt, ein
+Check `ok === false` meldet oder Belege fehlen, und `blockers` nennt je Grund
+einen Code und den deutschen Satz. Fehlende Belege erscheinen als Blocker
+`missing_receipts` mit derselben deutschen Meldung, mit der der
+Abschluss-Endpunkt mit 422 ablehnt (D-105); bereits geschlossene Monate
+bleiben wie im Schreibpfad idempotent abschließbar.
 
 `GET /ea/entries` liefert zusätzlich je Buchung `checks: [{code, ok, message,
 hint}]`, `external_id` und das serverseitig abgeleitete `correctable`. Letzteres
@@ -418,7 +418,7 @@ Es wird keine Erstattung ausgelöst; die USt-Korrektur ist nicht Teil des
 Endpunkts. Siehe
 [`08-invoice-takeover.md`](08-invoice-takeover.md#korrekturen-einer-übernommenen-buchung-portal-71).
 
-## Belege, Stunden, Wareneingang, Anträge, Signaturen
+## Belege, Stunden, Wareneingang, Signaturen
 
 - `GET/POST /ea/documents` — Upload als `multipart/form-data` mit `file`,
   `year`, `month`, `receipt_no` und optional `asset_id` (die ID eines Guts
@@ -495,7 +495,11 @@ Endpunkts. Siehe
   (`[{start, end, cents, role, matches_draft}]` mit **UTF-8-Byte-Offsets** in
   `text`) und `checked_at`. Die **Liste** (`GET /ea/documents`) lässt `text`
   weg, weil sie nur Badge und Kennzahlen rendert (#187); Upload- und
-  Wiederholungsantwort enthalten ihn unverändert.
+  Wiederholungsantwort enthalten ihn unverändert. Die Liste liefert additiv
+  `berichtigung_readiness: [{month, signed_pdf, has_changes, allowed}]` je
+  Monat des angefragten Jahres (#451) — dieselben Voraussetzungen wie die
+  beiden 422-Bedingungen der Berichtigung; die UI sperrt den Knopf mit
+  sichtbarem Grund, der Endpunkt bleibt Autorität.
 
   **Vergleich (#180).** Gibt es genau einen gelabelten Gesamtbetrag
   (`Summe|Gesamt|Endbetrag|Zahlbetrag|Total|Amount due|abgebucht|Abbuchung`),
@@ -638,11 +642,9 @@ Endpunkts. Siehe
   `expense_kind` ist nach
   [D-121](06-api-contracts.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
   für **jede** Zeile Pflicht (422 mit deutschem Feldfehler).
-- `GET/POST /ea/applications` — `{year, type, subject, note?}`, Antwort
-  `{applications: [...]}`. Status `open|done`.
-- `PATCH /ea/applications/{id}` — setzt `{status?, note?}` (`status` nur
-  `open|done`, `note` bis 2000 Zeichen), auditiert `status_changed` und
-  liefert `{application}`; fremde ID → 404.
+- Die Anträge-Endpunkte (`GET/POST/PATCH /ea/applications`) sind entfernt;
+  die Tabelle `ea_applications` bleibt ohne UI-/API-Zugriff bestehen
+  (eingefrorener Bestand, keine Migration in dieser Änderung).
 - `GET/POST /ea/signatures` — `{year, month, ea_document_id?, provider,
   status?, note?}`, Antwort `{signature: {...}, is_test: bool}`. Provider mit
   `test` im Namen ist als Testprovider gekennzeichnet. Die UI erfasst eine

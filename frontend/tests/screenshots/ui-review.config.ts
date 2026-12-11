@@ -300,14 +300,6 @@ export const uiReviewConfig: UiReviewConfig = {
             note: 'Auswertungen-Tab: Umsatz, Kosten und Marge je Kunde und Projekt sowie der Monatsverlauf.',
         },
         {
-            name: 'ea-antraege',
-            path: '/steuern?bereich=antraege',
-            states: ['filled'],
-            auth: 'admin',
-            seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Anträge-Tab: erfasste Vorgänge mit Status und Formular für neue Anträge.',
-        },
-        {
             name: 'ea-signatur',
             path: '/steuern?bereich=signatur',
             states: ['filled'],

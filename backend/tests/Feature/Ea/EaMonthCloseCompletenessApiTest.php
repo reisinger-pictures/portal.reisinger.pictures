@@ -9,6 +9,7 @@ use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Models\EaTravelTrip;
+use App\Services\Ea\EaMonthCloseResult;
 use App\Support\BrandRegistry;
 use Illuminate\Testing\TestResponse;
 
@@ -90,6 +91,12 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
         ]);
     }
 
+    private function month(string $token, int $year = 2026, int $month = 5): TestResponse
+    {
+        return $this->withHeaders($this->bearer($token))
+            ->getJson(sprintf('/api/management/ea/month?year=%d&month=%d', $year, $month));
+    }
+
     private function close(string $token, int $year = 2026, int $month = 5): TestResponse
     {
         // D-124: ohne signierte Monatsfassung ist `closed` nicht
@@ -120,6 +127,49 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
         // sobald die Belege nachgereicht sind.
         $this->assertDatabaseCount('ea_monthly_reports', 0);
         $this->assertSame(0, EaAuditLog::where('action', 'month_closed')->count());
+    }
+
+    /**
+     * #447: die Bereitschaft der Monatsansicht nennt fehlende Belege als
+     * Blocker — mit derselben deutschen Meldung, mit der der Schreibpfad den
+     * Abschluss ablehnt — statt den Monat als abschließbar zu zeigen.
+     */
+    public function test_the_month_view_blocks_the_close_readiness_when_receipts_are_missing(): void
+    {
+        $this->entry('R-1');
+        $token = $this->tokenFor();
+        $this->signedMonthlyPdf(2026, 5);
+
+        $month = $this->month($token)->assertOk();
+        $month->assertJsonPath('close.allowed', false);
+
+        $blockers = (array) $month->json('close.blockers');
+        $codes = array_column($blockers, 'code');
+        $this->assertContains(EaMonthCloseResult::BLOCK_MISSING_RECEIPTS, $codes);
+
+        $missing = array_values(array_filter(
+            $blockers,
+            static fn (array $blocker): bool => $blocker['code'] === EaMonthCloseResult::BLOCK_MISSING_RECEIPTS,
+        ));
+        $this->assertStringContainsString('unvollständig', (string) ($missing[0]['message'] ?? ''));
+        $this->assertStringContainsString('1 Beleg(e) fehlen', (string) ($missing[0]['message'] ?? ''));
+
+        // Der Schreibpfad lehnt denselben Monat weiterhin mit 422 ab.
+        $this->close($token)
+            ->assertUnprocessable()
+            ->assertJsonPath('missing_receipts', ['R-1']);
+    }
+
+    public function test_the_month_view_allows_the_close_when_every_entry_has_a_document(): void
+    {
+        $this->entry('R-2');
+        $this->document('R-2');
+        $token = $this->tokenFor();
+        $this->signedMonthlyPdf(2026, 5);
+
+        $this->month($token)->assertOk()
+            ->assertJsonPath('close.allowed', true)
+            ->assertJsonPath('close.blockers', []);
     }
 
     public function test_closing_is_allowed_when_every_entry_has_a_document(): void

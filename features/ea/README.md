@@ -38,7 +38,7 @@ Verträge und den unveränderlichen, versionierten Dokumentenstand.
   Reisen sind über die EAR-API angebunden.
 - Die UI ist eine eigenständige Buchhaltungsansicht unter `/steuern` (Alias `/ea`) mit eigener
   Monatsleiste, Monats- und Jahresübersicht, 12 Tabs und Rücksprung ins Portal.
-  Belege, Wareneingang, Auswertungen, Anträge und Signatur sind als eigene
+  Belege, Wareneingang, Auswertungen und Signatur sind als eigene
   Tabs und Panels umgesetzt. Beratende OCR-Hinweise aus Belegbildern und
   PDF-Belegen (nur die gerasterte erste Seite) liefert
   `POST /ea/documents/{id}/ocr` (Tesseract-deu, PDF-Rasterisierung über

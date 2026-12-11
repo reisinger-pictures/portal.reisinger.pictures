@@ -13,7 +13,6 @@ use App\Http\Controllers\CouponAdminController;
 use App\Http\Controllers\CouponCheckoutController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\Ea\EaAnalyticsController;
-use App\Http\Controllers\Ea\EaApplicationController;
 use App\Http\Controllers\Ea\EaAssetController;
 use App\Http\Controllers\Ea\EaAssetGroupController;
 use App\Http\Controllers\Ea\EaAssetShareSimulationController;
@@ -453,7 +452,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::delete('/management/ea/assets/{id}/documents/{documentId}', [EaAssetController::class, 'detachDocument'])->name('api.management.ea.assets.documents.detach');
     Route::delete('/management/ea/assets/{id}', [EaAssetController::class, 'destroy'])->name('api.management.ea.assets.destroy');
     // EAR · Buchhaltungsansicht: Jahre, Monat/Abschluss, Belege, Stunden,
-    // Wareneingang, Anträge, Signaturen und Auswertungen. Alle brand-scoped.
+    // Wareneingang, Signaturen und Auswertungen. Alle brand-scoped.
     Route::get('/management/ea/years', [EaYearsController::class, 'index'])->name('api.management.ea.years');
     Route::get('/management/ea/month', [EaMonthController::class, 'show'])->name('api.management.ea.month.show');
     Route::post('/management/ea/month/close', [EaMonthController::class, 'close'])->name('api.management.ea.month.close');
@@ -495,9 +494,6 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/ea/hours', [EaHourController::class, 'store'])->name('api.management.ea.hours.store');
     Route::get('/management/ea/warehouse', [EaWarehouseController::class, 'index'])->name('api.management.ea.warehouse.index');
     Route::post('/management/ea/warehouse', [EaWarehouseController::class, 'store'])->name('api.management.ea.warehouse.store');
-    Route::get('/management/ea/applications', [EaApplicationController::class, 'index'])->name('api.management.ea.applications.index');
-    Route::post('/management/ea/applications', [EaApplicationController::class, 'store'])->name('api.management.ea.applications.store');
-    Route::patch('/management/ea/applications/{id}', [EaApplicationController::class, 'updateStatus'])->name('api.management.ea.applications.status');
     Route::get('/management/ea/signatures', [EaSignatureController::class, 'index'])->name('api.management.ea.signatures.index');
     Route::post('/management/ea/signatures', [EaSignatureController::class, 'store'])->name('api.management.ea.signatures.store');
     // Nachsignieren aller vollständigen, noch unsignierten Monate bis zum

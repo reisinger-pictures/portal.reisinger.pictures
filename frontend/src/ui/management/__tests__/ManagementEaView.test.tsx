@@ -17,7 +17,6 @@ import {
     useEaIncomeTypeAnalytics,
     useEaExpenseTypeAnalytics,
     useEaPaymentReconciliation,
-    useEaApplications,
     useEaDocuments,
     useEaEntries,
     useEaHelpTexts,
@@ -75,7 +74,6 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         useEaHelpTexts: vi.fn(),
         useEaHours: vi.fn(),
         useEaWarehouse: vi.fn(),
-        useEaApplications: vi.fn(),
         useEaSignatures: vi.fn(),
         classifyEaIntakeFile: vi.fn(),
         useEaAnalytics: vi.fn(),
@@ -93,7 +91,6 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         eaDocumentDownloadUrl: vi.fn(() => '/api/management/ea/documents/1/download'),
         createEaHour: vi.fn(),
         createEaWarehouse: vi.fn(),
-        createEaApplication: vi.fn(),
         createEaSignature: vi.fn(),
         fetchEaComparison: vi.fn(),
         calculateEaVat: vi.fn(),
@@ -286,7 +283,6 @@ function mockHooks(overrides: {
     ]}));
     vi.mocked(useEaHours).mockReturnValue(swrResult<ReturnType<typeof useEaHours>>({hours: [], total_minutes: 0}));
     vi.mocked(useEaWarehouse).mockReturnValue(swrResult<ReturnType<typeof useEaWarehouse>>({entries: [], total_cents: 0}));
-    vi.mocked(useEaApplications).mockReturnValue(swrResult<ReturnType<typeof useEaApplications>>({applications: []}));
     vi.mocked(useEaSignatures).mockReturnValue(swrResult<ReturnType<typeof useEaSignatures>>({signatures: []}));
     vi.mocked(useEaAnalytics).mockReturnValue(swrResult<ReturnType<typeof useEaAnalytics>>({by_customer: [], by_project: [], by_month: []}));
     const emptyMatrix = {types: [], month_totals: {}, total_cents: 0, booked_cents: 0, delta_cents: 0, match: true};
@@ -328,7 +324,7 @@ describe('ManagementEaView', () => {
         locationKeys.length = 0;
     });
 
-    it('shows the standalone cockpit with all thirteen tabs, the year selector and the booking tab by default', () => {
+    it('shows the standalone cockpit with all twelve tabs, the year selector and the booking tab by default', () => {
         mockHooks();
 
         renderView();
@@ -337,7 +333,7 @@ describe('ManagementEaView', () => {
 
         expect(screen.getByRole('heading', {name: 'Einnahmen Ausgaben Rechnung · Test-Portal', level: 1})).toBeVisible();
         expect(screen.getByRole('tablist')).toBeVisible();
-        expect(screen.getAllByRole('tab')).toHaveLength(13);
+        expect(screen.getAllByRole('tab')).toHaveLength(12);
         expect(screen.getByRole('combobox', {name: 'Jahr'})).toHaveValue('2026');
         expect(screen.getByText(/Wirtschaftsjahr 2026/)).toBeVisible();
         expect(view.getByRole('heading', {name: 'Buchungen', level: 2})).toBeVisible();
@@ -1010,9 +1006,6 @@ describe('ManagementEaView', () => {
         await userEvent.click(screen.getByRole('tab', {name: 'USt'}));
         expect(view.getByRole('heading', {name: 'Umsatzsteuer', level: 2})).toBeVisible();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Anträge'}));
-        expect(view.getByRole('heading', {name: 'Anträge', level: 2})).toBeVisible();
-
         await userEvent.click(screen.getByRole('tab', {name: 'Signatur'}));
         expect(view.getByRole('heading', {name: 'Signatur', level: 2})).toBeVisible();
 
@@ -1081,7 +1074,7 @@ describe('ManagementEaView', () => {
 
         const tablist = screen.getByRole('tablist');
         expect(tablist).toHaveClass('ea-tabs');
-        // #155: dreizehn Tabs passen nicht in 390 px. Die Leiste bleibt ein
+        // #155: zwölf Tabs passen nicht in 390 px. Die Leiste bleibt ein
         // nativer horizontaler Scroll-Container; die Pfeil-Affordanz hängt an
         // einer Messung im Browser und ist deshalb hier nicht assertierbar.
         expect(tablist).toHaveClass('overflow-x-auto');

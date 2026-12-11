@@ -152,6 +152,19 @@ final class EaMonthCloseService
     }
 
     /**
+     * #447: die fehlenden Belege desselben Monats — dieselbe Vollständigkeits-
+     * quelle, mit der `close()` und `blockingClose()` den Abschluss ablehnen.
+     * Die Monatsansicht liest ihren Blocker von hier, statt die Vollständigkeit
+     * ein zweites Mal zu berechnen.
+     *
+     * @return list<string|int>
+     */
+    public function missingReceipts(int $year, int $month): array
+    {
+        return $this->completeness->missingReceipts($year, $month);
+    }
+
+    /**
      * Alle fehlgeschlagenen Prüfungen des Monats: die Monats-Checks und die
      * Checks jeder Zeile. Nur `ok === false` blockiert; Info-Checks mit
      * `ok: true` (CODE, RENTAL, VAT …) bleiben hinweisend.

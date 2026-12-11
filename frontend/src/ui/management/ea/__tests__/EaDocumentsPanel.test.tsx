@@ -275,7 +275,11 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
     });
 
     it('sendet den Monat für die Berichtigung und erklärt die Voraussetzung (#268)', async () => {
-        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        // #451: Voraussetzungen erfüllt (signierte Monats-PDF + Änderungen).
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [],
+            berichtigung_readiness: [{month: 3, signed_pdf: true, has_changes: true, allowed: true}],
+        }));
         vi.mocked(createEaCorrectionDocument).mockResolvedValue({
             document: {...unsignedDocument, id: 10},
         });
@@ -287,6 +291,9 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
 
         expect(screen.getByTestId('ea-berichtigung-hint')).toHaveTextContent(
             'listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus');
+        // #451: bei erfüllten Voraussetzungen ist der Knopf aktiv und grundlos.
+        expect(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'})).toBeEnabled();
+        expect(screen.queryByTestId('ea-berichtigung-disabled-reason')).not.toBeInTheDocument();
         const month = screen.getByLabelText('Monat des Korrektur-PDF');
         expect(month).toBeEnabled();
         expect(month).toBeRequired();
@@ -299,6 +306,49 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         expect(prepareEaClosing).not.toHaveBeenCalled();
         expect(await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'}))
             .toHaveAttribute('href', '/api/management/ea/documents/10/download');
+    });
+
+    // #451: ohne signierte Monats-PDF ist der Berichtigung-Knopf gesperrt und
+    // nennt den Grund — statt erst der Server-Ablehnung beim Erstellen.
+    it('sperrt die Berichtigung ohne signierte Monatsfassung mit sichtbarem Grund (#451)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [],
+            berichtigung_readiness: [{month: 3, signed_pdf: false, has_changes: false, allowed: false}],
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+
+        await userEvent.selectOptions(screen.getByLabelText('Art des Korrektur-PDF'), 'berichtigung');
+
+        const button = screen.getByRole('button', {name: 'Korrektur-PDF erstellen'});
+        expect(button).toBeDisabled();
+        const reason = screen.getByTestId('ea-berichtigung-disabled-reason');
+        expect(reason).toHaveTextContent('fehlt die signierte Fassung des Monatsberichts');
+        expect(button).toHaveAttribute('aria-describedby', reason.id);
+
+        await userEvent.click(button);
+        expect(createEaCorrectionDocument).not.toHaveBeenCalled();
+    });
+
+    // #451: ohne Änderungen seit der Signatur gilt dieselbe Sperrung mit dem
+    // passenden Grund.
+    it('sperrt die Berichtigung ohne Änderungen seit der Signatur mit sichtbarem Grund (#451)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [],
+            berichtigung_readiness: [{month: 3, signed_pdf: true, has_changes: false, allowed: false}],
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+
+        await userEvent.selectOptions(screen.getByLabelText('Art des Korrektur-PDF'), 'berichtigung');
+
+        const button = screen.getByRole('button', {name: 'Korrektur-PDF erstellen'});
+        expect(button).toBeDisabled();
+        expect(screen.getByTestId('ea-berichtigung-disabled-reason'))
+            .toHaveTextContent('keine Änderungen an Buchungen von März 2026');
+
+        await userEvent.click(button);
+        expect(createEaCorrectionDocument).not.toHaveBeenCalled();
     });
 
     // #430: das Monatsfeld des Korrektur-PDF folgt dem Cockpit-Monat wie das

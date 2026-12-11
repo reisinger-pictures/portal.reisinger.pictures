@@ -230,6 +230,48 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
         $this->assertSame(1, EaDocument::forCurrentBrand()->count());
     }
 
+    /**
+     * #451: die Dokumentenliste liefert je Monat dieselben Voraussetzungen,
+     * die `createCorrection` für die Berichtigung ablehnt — signierte
+     * Monats-PDF vorhanden und Änderungen seit dem letzten Nachweis.
+     */
+    public function test_the_document_list_reports_berichtigung_readiness_per_month(): void
+    {
+        $token = $this->tokenFor();
+        $signedAt = now()->subDay();
+
+        // Mai: signiert und danach geändert — die Berichtigung ist erlaubt.
+        $this->signedReport('Monatsbericht-2026-05.pdf', $signedAt, 2026, 5);
+        $this->auditChange('R-NEU', [], $signedAt->copy()->addHour());
+
+        // Juni: signiert, aber keine Änderung — weiterhin gesperrt.
+        $this->signedReport('Monatsbericht-2026-06.pdf', $signedAt, 2026, 6);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/documents?year=2026')
+            ->assertOk();
+
+        $readiness = (array) $response->json('berichtigung_readiness');
+        $this->assertCount(12, $readiness);
+        $byMonth = [];
+        foreach ($readiness as $entry) {
+            $byMonth[(int) $entry['month']] = $entry;
+        }
+
+        $this->assertSame(
+            ['month' => 5, 'signed_pdf' => true, 'has_changes' => true, 'allowed' => true],
+            $byMonth[5] ?? null,
+        );
+        $this->assertSame(
+            ['month' => 6, 'signed_pdf' => true, 'has_changes' => false, 'allowed' => false],
+            $byMonth[6] ?? null,
+        );
+        $this->assertSame(
+            ['month' => 7, 'signed_pdf' => false, 'has_changes' => false, 'allowed' => false],
+            $byMonth[7] ?? null,
+        );
+    }
+
     public function test_berichtigung_lists_only_changes_after_the_signature(): void
     {
         $token = $this->tokenFor();
