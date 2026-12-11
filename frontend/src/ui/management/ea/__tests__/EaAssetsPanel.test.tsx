@@ -2222,6 +2222,27 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(dialog).getByTestId('ea-asset-edit-name-only-hint')).toBeVisible();
     });
 
+    // Fail closed: solange die Gruppen-Antwort unbekannt ist, gilt ein
+    // gruppiertes Gut als Mitglied einer gebuchten Gruppe (Nur-Namen-Modus).
+    it('öffnet den Bearbeiten-Dialog für ein gruppiertes Gut im Nur-Namen-Modus, solange die Gruppen unbekannt sind', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Gruppenmitglied', ea_asset_group_id: 7, years: [plan()]}));
+        vi.mocked(useEaAssetGroups).mockReturnValue(
+            pendingSwr<ReturnType<typeof useEaAssetGroups>>(),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByRole('article');
+        await user.click(within(card).getByLabelText('Anlagegut bearbeiten: Gruppenmitglied'));
+
+        const dialog = await screen.findByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Bezeichnung')).toBeEnabled();
+        expect(within(dialog).getByLabelText('Lieferant')).toBeDisabled();
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toBeDisabled();
+        expect(within(dialog).getByTestId('ea-asset-edit-name-only-hint')).toBeVisible();
+    });
+
     it('öffnet den Bearbeiten-Dialog aus der Karte (#154)', async () => {
         const user = userEvent.setup();
         setAssets(asset({id: 1, name: 'Kamera A'}));

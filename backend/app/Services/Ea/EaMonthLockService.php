@@ -105,8 +105,16 @@ final class EaMonthLockService
 
         $byMonth = [];
         foreach ($documents as $document) {
-            $month = (int) $document->month;
-            if ($month >= 1 && $month <= 12 && ! isset($byMonth[$month])) {
+            // Wie `signedMonthlyPdf()`: nur Zeilen, deren Namensmonat dem
+            // Spaltenmonat entspricht, zählen — sonst meldet die
+            // Bereitschaft einen Monat als signiert, den der Schreibpfad
+            // ablehnt, und eine fremde Zeile verdeckt die gültige Fassung.
+            $period = $this->monthlyReportPeriod($document);
+            if ($period === null) {
+                continue;
+            }
+            $month = $period['month'];
+            if (! isset($byMonth[$month])) {
                 $byMonth[$month] = $document;
             }
         }

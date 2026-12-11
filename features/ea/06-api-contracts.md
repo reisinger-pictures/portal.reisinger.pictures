@@ -1299,7 +1299,11 @@ alle übrigen Stammdaten bleiben gleich —, schreibt nur den Stamm (keine
 Plan-Neuschreibung, keine Buchungserzeugung) und ist auch bei gebuchten
 Jahren, bei ausgeschiedenen Gütern und bei Mitgliedern einer gebuchten
 Gruppe zulässig, solange die Gruppenmitgliedschaft unverändert bleibt;
-jede Kombination mit einer weiteren Änderung bleibt abgelehnt — beim
+ein Austritt aus einer gebuchten Gruppe (Wechsel auf `null` oder in eine
+andere Gruppe) ist dagegen auch allein — ohne weitere Änderung — mit 422
+und der Gruppenmeldung abgelehnt, und der Wechsel in eine gebuchte
+Zielgruppe bleibt über dieselbe Sperre abgelehnt. Jede Kombination mit
+einer weiteren Änderung bleibt abgelehnt — beim
 Mitglied einer gebuchten Gruppe mit der Gruppenmeldung (422), sonst mit
 der Gebucht-Jahr-Meldung. Einen 422-Pfad über
 einen abgeschlossenen oder signierten Entnahme-, Gruppen- oder

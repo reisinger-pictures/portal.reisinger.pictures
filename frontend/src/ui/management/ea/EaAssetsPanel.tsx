@@ -976,10 +976,17 @@ export default function EaAssetsPanel({
     const [disposeTarget, setDisposeTarget] = useState<{asset: EaAsset; istNutzungseinlage: boolean} | null>(null);
     const [editing, setEditing] = useState<EaAsset | null>(null);
     // #438: ob die Gruppe des gerade bearbeiteten Guts ein gebuchtes Jahr hat.
+    // Fail closed: solange die Gruppen-Antwort unbekannt ist (noch lädt, beim
+    // Fehler ohne Daten) oder die Gruppe nicht darin steht, gilt ein
+    // gruppiertes Gut als Mitglied einer gebuchten Gruppe (Nur-Namen-Modus),
+    // bis die Daten das Gegenteil beweisen. Ungruppierte Güter sind unberührt.
     const editingGroupHasBookedYear = (asset: EaAsset): boolean => {
         if (asset.ea_asset_group_id == null) return false;
-        const group = assetGroups?.data?.groups.find((candidate) => candidate.id === asset.ea_asset_group_id);
-        return group !== undefined && eaGroupHasBookedYear(group, assets.data?.assets ?? []);
+        const groups = assetGroups.data?.groups;
+        if (groups === undefined) return true;
+        const group = groups.find((candidate) => candidate.id === asset.ea_asset_group_id);
+        if (group === undefined) return true;
+        return eaGroupHasBookedYear(group, assets.data?.assets ?? []);
     };
     // A draft handed over from the other directory opens the create dialog
     // directly, so the entered values are not lost on the directory switch.

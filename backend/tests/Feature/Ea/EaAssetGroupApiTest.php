@@ -819,6 +819,92 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(80, (int) $asset->fresh()->business_share);
     }
 
+    /**
+     * N1/D-89: ein ungebuchtes Mitglied darf eine über ein Geschwister-Gut
+     * gebuchte Gruppe per Asset-PUT nicht verlassen — die Mitgliedschaft
+     * bleibt unverändert.
+     */
+    public function test_an_unbooked_member_cannot_leave_a_booked_group_via_asset_put(): void
+    {
+        $token = $this->tokenFor();
+        $sibling = $this->createAsset($token, 'Gebuchtes-Geschwister', 80, 240000);
+        $member = $this->createAsset($token, 'Ungebuchtes-Mitglied', 80, 240000);
+        $groupId = $this->createGroup($token, 'Gesperrt', 60);
+        $this->assign($token, $groupId, $sibling);
+        $this->assign($token, $groupId, $member);
+        $sibling->years()->first()->update(['status' => 'booked']);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/assets/{$member->id}", [
+                'name' => 'Ungebuchtes-Mitglied',
+                'supplier' => 'Lieferant',
+                'purchase_date' => '2026-01-15',
+                'cost_cents' => 240000,
+                'useful_life_years' => 3,
+                'business_share' => 80,
+                'method' => 'linear',
+                'ea_asset_group_id' => null,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', EaAssetGroupService::BOOKED_GROUP_MESSAGE);
+
+        $this->assertSame($groupId, (int) $member->fresh()->ea_asset_group_id);
+    }
+
+    /** N1/D-89: gebucht → offen ist ebenfalls ein gesperrter Austritt. */
+    public function test_an_unbooked_member_cannot_move_from_a_booked_to_an_unbooked_group_via_asset_put(): void
+    {
+        $token = $this->tokenFor();
+        $sibling = $this->createAsset($token, 'Gebuchtes-Geschwister', 80, 240000);
+        $member = $this->createAsset($token, 'Ungebuchtes-Mitglied', 80, 240000);
+        $groupId = $this->createGroup($token, 'Gesperrt', 60);
+        $targetGroupId = $this->createGroup($token, 'Offen', 60);
+        $this->assign($token, $groupId, $sibling);
+        $this->assign($token, $groupId, $member);
+        $sibling->years()->first()->update(['status' => 'booked']);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/assets/{$member->id}", [
+                'name' => 'Ungebuchtes-Mitglied',
+                'supplier' => 'Lieferant',
+                'purchase_date' => '2026-01-15',
+                'cost_cents' => 240000,
+                'useful_life_years' => 3,
+                'business_share' => 80,
+                'method' => 'linear',
+                'ea_asset_group_id' => $targetGroupId,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', EaAssetGroupService::BOOKED_GROUP_MESSAGE);
+
+        $this->assertSame($groupId, (int) $member->fresh()->ea_asset_group_id);
+    }
+
+    /** N1: der Wechsel zwischen zwei offenen Gruppen bleibt zulässig. */
+    public function test_a_member_can_move_between_two_unbooked_groups_via_asset_put(): void
+    {
+        $token = $this->tokenFor();
+        $member = $this->createAsset($token, 'Wander-Mitglied', 80, 240000);
+        $oldGroupId = $this->createGroup($token, 'Alt-Offen', 60);
+        $newGroupId = $this->createGroup($token, 'Neu-Offen', 60);
+        $this->assign($token, $oldGroupId, $member);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/assets/{$member->id}", [
+                'name' => 'Wander-Mitglied',
+                'supplier' => 'Lieferant',
+                'purchase_date' => '2026-01-15',
+                'cost_cents' => 240000,
+                'useful_life_years' => 3,
+                'business_share' => 80,
+                'method' => 'linear',
+                'ea_asset_group_id' => $newGroupId,
+            ])
+            ->assertOk();
+
+        $this->assertSame($newGroupId, (int) $member->fresh()->ea_asset_group_id);
+    }
+
     public function test_a_business_group_share_change_keeps_booked_entries_and_audits_january(): void
     {
         $this->travelTo('2026-06-15 10:00:00');

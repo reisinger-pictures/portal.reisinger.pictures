@@ -221,6 +221,17 @@ class EaAssetController extends Controller
         if ($groupIsBooked && ! $pureNameChange) {
             return response()->json(['error' => EaAssetGroupService::BOOKED_GROUP_MESSAGE], 422);
         }
+        // D-89: auch das Verlassen einer gebuchten Gruppe ist eine
+        // Mitgliedschaftsänderung und gesperrt — sonst könnte ein
+        // ungebuchtes Mitglied die gebuchte Gruppe über den Asset-PUT
+        // verlassen (Quellgruppe ungeprüft). Reine Namens-/Anteilsänderungen
+        // ändern die Mitgliedschaft nicht und bleiben unberührt.
+        if ($groupId !== $previousGroupId && $previousGroupId !== null) {
+            $previousGroup = EaAssetGroup::forCurrentBrand()->find($previousGroupId);
+            if ($previousGroup !== null && $this->groupService->hasBookedYear($previousGroup)) {
+                return response()->json(['error' => EaAssetGroupService::BOOKED_GROUP_MESSAGE], 422);
+            }
+        }
         // D-131/#289: nur genau 50 % darf in beiden Verzeichnissen liegen. Ein
         // Anteil, der das Gut in das andere Verzeichnis stellen würde, ist im
         // Bearbeitungspfad immer ein Fehler — der Wechsel braucht seinen eigenen
