@@ -65,7 +65,7 @@ vi.mock('../../logic/usePdfExtraction', () => ({
 import { useInvoiceDraft } from '../../logic/useInvoiceDraft';
 import { usePdfExtraction } from '../../logic/usePdfExtraction';
 
-const baseDraft = {
+const baseDraft: ReturnType<typeof useInvoiceDraft> = {
     formData: {
         type: 'invoice', invoice_number: '', date: '', due_date: '', service_date: '', validity: '',
         customer_name: '', customer_company: '', customer_street: '', customer_zip: '', customer_city: '',
@@ -98,6 +98,7 @@ const baseDraft = {
     hasInvalidItems: false,
     isDirty: false,
     isFormValid: true,
+    isDraftReady: true,
     reservedInvoiceNumber: null,
     isInvoiceNumberReserved: false,
     invoiceNumberPreviewFailed: false,

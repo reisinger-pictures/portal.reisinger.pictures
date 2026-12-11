@@ -85,7 +85,7 @@ describe('PhotographerTeamModal bounded layout', () => {
         expect(status).toHaveAttribute('aria-busy', 'true');
 
         if (!rejectSave) throw new Error('Expected the save request to be pending');
-        rejectSave(new Error('Speichern fehlgeschlagen'));
+        (rejectSave as (error: Error) => void)(new Error('Speichern fehlgeschlagen'));
         await waitFor(() => expect(status).toHaveValue('true'));
         expect(status).toBeEnabled();
         expect(status).toHaveAttribute('aria-busy', 'false');

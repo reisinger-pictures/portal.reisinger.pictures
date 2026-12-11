@@ -121,6 +121,7 @@ function setupMocks(overrides: Record<string, unknown> = {}) {
         projects: [unlinkedProject, handedOffProject],
         isLoading: false,
         error: undefined,
+        mutate: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
         move,

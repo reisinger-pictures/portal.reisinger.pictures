@@ -179,6 +179,7 @@ function setupMocks() {
         results: { galleries: [], photos: [] },
         isLoading: false,
         isError: undefined,
+        mutate: vi.fn(),
     });
     vi.mocked(useDashboard).mockReturnValue({
         tree: { groups: [], root_galleries: [] },

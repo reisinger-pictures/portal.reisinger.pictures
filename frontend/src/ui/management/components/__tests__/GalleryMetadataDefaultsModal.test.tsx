@@ -5,7 +5,10 @@ import { renderWithProviders } from '../../../../test-setup';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import UIProvider from '../../../components/UIProvider';
 import type { Gallery } from '../../../../logic/useGalleries';
+import type { ComponentProps } from 'react';
 import GalleryMetadataDefaultsModal from '../GalleryMetadataDefaultsModal';
+
+type GalleryUpdateHandler = ComponentProps<typeof GalleryMetadataDefaultsModal>['onUpdate'];
 
 // GA-13: the dialog ships a Zod resolver like every other RHF form and its
 // submit payload / dirty guard get a direct component proof instead of
@@ -44,7 +47,7 @@ const gallery = {
     default_iso_country: '',
 } as unknown as Gallery;
 
-function renderModal(onUpdate: ReturnType<typeof vi.fn>, confirmResult = false) {
+function renderModal(onUpdate: GalleryUpdateHandler, confirmResult = false) {
     const onClose = vi.fn();
     const confirm = vi.fn().mockResolvedValue(confirmResult);
     renderWithProviders(

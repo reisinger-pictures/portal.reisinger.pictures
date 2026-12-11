@@ -44,7 +44,7 @@ describe('VolumePresetSettingsCard', () => {
         const createPreset = vi.fn<(payload: VolumePresetPayload) => Promise<void>>().mockResolvedValue(undefined);
         mockPresets(createPreset);
 
-        const {container} = renderWithProviders(<VolumePresetSettingsCard />);
+        renderWithProviders(<VolumePresetSettingsCard />);
 
         await user.click(screen.getByRole('button', {name: 'Neues Preset'}));
         await user.type(screen.getByPlaceholderText('z.B. Werbung, Standard, Event'), 'Dezimal');
