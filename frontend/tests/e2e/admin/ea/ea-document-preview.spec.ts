@@ -230,19 +230,24 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
         // Nur die nicht-destruktiven Aktionen werden tatsächlich ausgelöst.
         // Keyboard activation: on mobile the row-action clicks loop in the
         // hit test inside the horizontal wrapper (stackless 120 s timeout,
-        // CI 48750811312) — focus + Enter is the real keyboard path.
+        // CI 48750811312, 48757849397) — focus + Enter is the real keyboard
+        // path and has no hit test.
         await preview.focus();
         await page.keyboard.press('Enter');
         const previewDialog = main.getByRole('dialog', {name: `Vorschau: ${document.original_name}`});
         await expect(previewDialog).toBeVisible();
-        await previewDialog.getByRole('button', {name: 'Schließen'}).click();
+        const closePreview = previewDialog.getByRole('button', {name: 'Schließen'});
+        await closePreview.focus();
+        await page.keyboard.press('Enter');
         await expect(previewDialog).toHaveCount(0);
 
         await ocr.focus();
         await page.keyboard.press('Enter');
         const ocrDialog = main.getByRole('dialog', {name: `OCR-Hinweise: ${document.original_name}`});
         await expect(ocrDialog).toBeVisible();
-        await ocrDialog.getByRole('button', {name: 'Schließen'}).click();
+        const closeOcr = ocrDialog.getByRole('button', {name: 'Schließen'});
+        await closeOcr.focus();
+        await page.keyboard.press('Enter');
         await expect(ocrDialog).toHaveCount(0);
     }
 
