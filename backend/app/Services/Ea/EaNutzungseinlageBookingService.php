@@ -652,6 +652,91 @@ final class EaNutzungseinlageBookingService
     }
 
     /**
+     * #465: In-place-Umschreibung der gebuchten Eintragejahr-Buchung durch
+     * den einzigen EaEntry-Schreiber. Läuft in der Transaktion des
+     * Aufrufers (nested = Savepoint): Eintrag sperren, Dezember-Sperre
+     * autoritativ neu prüfen (fail closed), Beträge (und auf Wunsch die
+     * `e1a_code`) schreiben und den Vorher-Betrag auditieren wie
+     * `rewriteOpenBeleg`. Ohne Änderung kein Schreibzugriff, kein Audit.
+     */
+    public function rewriteBookedEntry(
+        EaAsset $asset,
+        EaEntry $entry,
+        int $year,
+        int $amountCents,
+        ?int $businessAmountCents = null,
+        ?string $e1aCode = null,
+    ): void {
+        DB::transaction(function () use ($asset, $entry, $year, $amountCents, $businessAmountCents, $e1aCode): void {
+            // #465 redo N1: erst sperren, dann prüfen — wie in
+            // `rewriteOpenBeleg` (die Sperre serialisiert gegen parallele
+            // Dezember-Abschlüsse desselben Eintrags).
+            $lockedEntry = EaEntry::forCurrentBrand()
+                ->whereKey($entry->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($this->locks->lockReason($year, 12) !== null) {
+                abort(422, 'Der Dezember des Eintragejahrs ist abgeschlossen. Ein Anlagegut mit gebuchtem Eintragejahr kann nicht mehr geändert werden.');
+            }
+
+            $previousCents = (int) $lockedEntry->amount_cents;
+            $previousBusinessCents = (int) $lockedEntry->business_amount_cents;
+            $previousE1aCode = $lockedEntry->e1a_code;
+            $newBusinessCents = $businessAmountCents ?? $amountCents;
+
+            if ($previousCents === $amountCents
+                && $previousBusinessCents === $newBusinessCents
+                && ($e1aCode === null || $e1aCode === $previousE1aCode)) {
+                return;
+            }
+
+            $updates = [
+                'amount_cents' => $amountCents,
+                'business_amount_cents' => $newBusinessCents,
+            ];
+            if ($e1aCode !== null) {
+                $updates['e1a_code'] = $e1aCode;
+            }
+            $lockedEntry->forceFill($updates)->save();
+
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'nutzungseinlage_beleg_updated',
+                'subject_type' => 'ea_asset',
+                'subject_id' => $asset->id,
+                'payload' => [
+                    'year' => $year,
+                    'month' => 12,
+                    'affected_months' => [['year' => $year, 'month' => 12]],
+                    'nutzungseinlage_beleg_no' => $lockedEntry->receipt_no,
+                    'previous_amount_cents' => $previousCents,
+                    'amount_cents' => $amountCents,
+                    'previous_business_amount_cents' => $previousBusinessCents,
+                    'business_amount_cents' => $newBusinessCents,
+                    'previous_e1a_code' => $previousE1aCode,
+                    'e1a_code' => $e1aCode ?? $previousE1aCode,
+                    'entry_id' => $lockedEntry->id,
+                    'description' => $asset->isNutzungseinlage()
+                        ? sprintf(
+                            'Beleg der Nutzungseinlage %s für %d auf %s aktualisiert.',
+                            $asset->name,
+                            $year,
+                            PersistedMoney::formatEuroCents($amountCents),
+                        )
+                        : sprintf(
+                            'AfA-Buchung des Anlageguts %s für %d auf %s aktualisiert.',
+                            $asset->name,
+                            $year,
+                            PersistedMoney::formatEuroCents($amountCents),
+                        ),
+                ],
+            ]);
+        });
+    }
+
+    /**
      * Abgeschlossener Dezember: neuer Änderungseintrag ohne Belegnummer und
      * eine Delta-Buchung. Die Nummer aus Kreis `nea` vergibt erst die
      * Abschlussvorbereitung der Berichtigung. Der Ursprungsbeleg liegt in der
@@ -793,7 +878,8 @@ final class EaNutzungseinlageBookingService
         });
     }
 
-    private function hasAmendments(EaAsset $asset, int $year): bool
+    /** #465: derselbe Prädikat wie intern — ein Änderungsbeleg sperrt die Eintragejahr-Ausnahme. */
+    public function hasAmendments(EaAsset $asset, int $year): bool
     {
         return EaEntry::forCurrentBrand()
             ->where('external_id', 'like', $this->amendmentPrefix($asset, $year).'%')

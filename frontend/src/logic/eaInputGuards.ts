@@ -53,6 +53,24 @@ export const eaAssetHasBookedYear = (asset: EaAsset): boolean =>
     asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
 
 /**
+ * #465: Eintragejahr-Ausnahme von D-89 aus Payload-Sicht — ein
+ * Einzelgut (keine Gruppe), nicht ausgeschieden, dessen sämtliche
+ * gebuchten Jahre im Kalenderjahr von `created_at` liegen. Nur der
+ * Bearbeiten-Dialog nutzt dieses Prädikat; `eaAssetHasBookedYear`
+ * bleibt global unverändert (Gruppen-/Belegpanels). Ob der Dezember
+ * des Eintragejahrs abgeschlossen ist, kennt die UI nicht — die API
+ * antwortet dann mit der deutschen 422 in den Dialog.
+ */
+export const eaAssetEditableInEntryYear = (asset: EaAsset): boolean => {
+    if (asset.ea_asset_group_id != null) return false;
+    if (asset.status === 'disposed' || asset.disposed_on != null) return false;
+    const entryYear = Number((asset.created_at ?? '').slice(0, 4));
+    if (!Number.isInteger(entryYear) || entryYear <= 0) return false;
+    const bookedYears = asset.years.filter((year) => year.ea_entry_id != null || year.status === 'booked');
+    return bookedYears.length > 0 && bookedYears.every((year) => year.year === entryYear);
+};
+
+/**
  * Gebuchtes Jahr einer Gruppe aus den Payloads: ein gebuchtes Gruppenjahr
  * (`ea_entry_id` als Zahl oder Status `booked`) oder ein Mitgliedsjahr
  * nach `eaAssetHasBookedYear`. Spiegel der Frontend-Kopien in

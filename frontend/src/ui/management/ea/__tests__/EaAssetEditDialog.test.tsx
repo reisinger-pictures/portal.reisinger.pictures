@@ -364,6 +364,66 @@ describe('EaAssetEditDialog (#84)', () => {
         })));
     });
 
+    // #465: liegen alle gebuchten Jahre im Eintragejahr (`created_at`),
+    // bleibt das Einzelgut voll editierbar — kein Nur-Namen-Modus, und
+    // der Submit sendet die geänderten Werte statt der gespeicherten.
+    it('lässt ein Gut mit gebuchtem Eintragejahr voll editieren (#465)', async () => {
+        const user = userEvent.setup();
+        const entryYearAsset = asset({created_at: '2026-02-10T09:00:00+00:00', years: [bookedPlanYear]});
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: entryYearAsset});
+        renderWithProviders(<EaAssetEditDialog asset={entryYearAsset} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).queryByTestId('ea-asset-edit-name-only-hint')).not.toBeInTheDocument();
+        // #465 redo F5/GEN L3: die Art bleibt in der Ausnahme gesperrt und
+        // der Einleitungstext beschreibt das Umschreiben statt der Sperre.
+        expect(within(dialog).getByLabelText('Wirtschaftsgutart')).toBeDisabled();
+        expect(within(dialog).getByText(/gebuchte AfA des Eintragejahrs wird an den neuen Plan angepasst/)).toBeVisible();
+        expect(within(dialog).queryByText(/Bereits gebuchte AfA-Jahre bleiben unverändert/)).not.toBeInTheDocument();
+        expect(within(dialog).getByLabelText('Rechnungsnummer des Lieferanten')).toBeEnabled();
+        expect(within(dialog).getByLabelText('Lieferant')).toBeEnabled();
+        expect(within(dialog).getByLabelText('Anschaffungsdatum')).toBeEnabled();
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toBeEnabled();
+        expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toBeEnabled();
+        expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toBeEnabled();
+        expect(within(dialog).getByLabelText('AfA-Kategorie')).toBeEnabled();
+
+        const cost = within(dialog).getByLabelText('Anschaffungskosten (€)');
+        await user.clear(cost);
+        await user.type(cost, '2.000,00');
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            cost_cents: 200000,
+            purchase_date: '2022-03-09',
+        })));
+    });
+
+    // #465: gebuchte Zeile außerhalb des Eintragejahrs — der D-89-
+    // Nur-Namen-Modus bleibt bestehen.
+    it('beschränkt ein Gut mit gebuchtem Jahr vor dem Eintragejahr auf den Namen (#465)', () => {
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({created_at: '2025-02-10T09:00:00+00:00', years: [bookedPlanYear]})}
+            onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toBeDisabled();
+        expect(within(dialog).getByTestId('ea-asset-edit-name-only-hint')).toBeVisible();
+    });
+
+    // #465: Gruppenmitglied und ausgeschiedenes Gut fallen nie unter die
+    // Ausnahme — auch nicht bei gebuchter Zeile im Eintragejahr.
+    it.each([
+        ['Gruppenmitglied', asset({ea_asset_group_id: 5, created_at: '2026-02-10T09:00:00+00:00', years: [bookedPlanYear]})],
+        ['ausgeschiedenes Gut', asset({status: 'disposed', disposed_on: '2026-06-30', created_at: '2026-02-10T09:00:00+00:00', years: [bookedPlanYear]})],
+    ])('beschränkt ein %s mit gebuchtem Eintragejahr auf den Namen (#465)', (_label, entryYearAsset) => {
+        renderWithProviders(<EaAssetEditDialog asset={entryYearAsset} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toBeDisabled();
+        expect(within(dialog).getByTestId('ea-asset-edit-name-only-hint')).toBeVisible();
+    });
+
     // AN-12: die AfA-Wirkungsvorschau steht auch im Edit-Dialog, bevor
     // gespeichert wird — dieselbe informative Projektion wie im Create.
     it('zeigt die AfA-Projektion vor dem Speichern im Edit-Dialog (AN-12)', async () => {

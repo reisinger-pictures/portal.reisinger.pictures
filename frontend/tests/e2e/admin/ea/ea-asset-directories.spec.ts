@@ -843,4 +843,77 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await attachButton.scrollIntoViewIfNeeded();
             await expect(attachButton).toBeInViewport();
         });
+
+    /**
+     * #465 Eintragejahr-Ausnahme (D-89): die reine Anteilsänderung bucht
+     * über den Share-Sync automatisch das laufende Jahr — 2026 ist das
+     * Eintragejahr (`created_at` von heute), der Dezember bleibt offen,
+     * also bleibt das Gut im Bearbeiten-Dialog voll editierbar; die
+     * Änderung der Nutzungsdauer schreibt dieselbe Buchung (gleiche ID)
+     * auf den neuen Belegbetrag um. Eigenes Gut, keine Markenmutation.
+     */
+    test('Eintragejahr-Ausnahme: gebuchte Nutzungseinlage bleibt voll editierbar (#465)',
+        { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `ENTRYEAR-${Date.now()}`;
+            const asset = await createAsset(page, headers, name, 40, year);
+            expect(asset.scope).toBe('nutzungseinlage');
+
+            const shareChange = await page.request.put(`/api/management/ea/assets/${asset.id}`, {
+                headers,
+                data: {
+                    name,
+                    supplier: 'Lieferant',
+                    purchase_date: `${year}-01-15`,
+                    cost_cents: 240000,
+                    useful_life_years: 3,
+                    business_share: 45,
+                    method: 'linear',
+                },
+            });
+            expect(shareChange.ok()).toBe(true);
+
+            type PlanYear = {
+                year: number;
+                status: string;
+                ea_entry_id: number | null;
+                nutzungseinlage_beleg_cents: number | null;
+            };
+            const planBefore = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
+            expect(planBefore.ok()).toBe(true);
+            const before = (await planBefore.json() as { asset: { years: PlanYear[] } }).asset;
+            const bookedBefore = before.years.find((planYear) => planYear.year === year);
+            expect(bookedBefore?.status).toBe('booked');
+            // 240000 / 3 = 80000 ct AfA; 45 % Beleg = 36000 ct.
+            expect(bookedBefore?.nutzungseinlage_beleg_cents).toBe(36000);
+            const entryId = bookedBefore?.ea_entry_id;
+            expect(entryId).not.toBeNull();
+
+            const main = await openPrivateAssets(page);
+            const panel = scopePanel(main, 'nutzungseinlage');
+            const card = visibleAsset(panel, name);
+            await expect(card).toBeVisible({ timeout: 20_000 });
+            await card.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+
+            const dialog = main.getByRole('dialog', { name: 'Anlagegut bearbeiten' });
+            await expect(dialog).toBeVisible();
+            await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toBeEnabled();
+            await expect(dialog.getByLabel('Anschaffungsdatum')).toBeEnabled();
+            await expect(dialog.getByLabel('Anschaffungskosten (€)')).toBeEnabled();
+            await dialog.getByLabel('Nutzungsdauer (Jahre)').fill('4');
+            await dialog.getByTestId('ea-asset-edit-save').click();
+            await expect(dialog).toHaveCount(0);
+
+            const planAfter = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
+            expect(planAfter.ok()).toBe(true);
+            const after = (await planAfter.json() as {
+                asset: { useful_life_years: number | null; years: PlanYear[] };
+            }).asset;
+            expect(after.useful_life_years).toBe(4);
+            const bookedAfter = after.years.find((planYear) => planYear.year === year);
+            expect(bookedAfter?.status).toBe('booked');
+            expect(bookedAfter?.ea_entry_id).toBe(entryId);
+            // 240000 / 4 = 60000 ct AfA; 45 % Beleg = 27000 ct.
+            expect(bookedAfter?.nutzungseinlage_beleg_cents).toBe(27000);
+        });
 });

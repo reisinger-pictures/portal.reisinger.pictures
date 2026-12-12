@@ -241,6 +241,8 @@ export type EaAssetKind = 'movable' | 'building' | 'land';
 
 export interface EaAsset {
     id: number;
+    /** #465: Ersteintragung (ISO) — ihr Kalenderjahr ist das Eintragejahr der Booked-Guard-Ausnahme; fehlt in Alt-Payloads. */
+    created_at?: string | null;
     name: string;
     /** #211/#384: schreibgeschützte Belegnummer `ANG-<Jahr>-<NNNN>`; `null` bis zur Abschlussvorbereitung des Kaufjahrs. */
     invoice_no: string | null;

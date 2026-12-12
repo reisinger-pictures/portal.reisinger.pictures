@@ -28,6 +28,7 @@ use App\Services\Ea\EaDisposalLockedException;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaMonthDirtyService;
+use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
@@ -84,6 +85,7 @@ class EaAssetController extends Controller
         private readonly EaAssetCreationService $creationService,
         private readonly EaAssetDisposalService $disposalService,
         private readonly EaKindService $kindService,
+        private readonly EaMonthLockService $monthLocks,
         private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {}
 
@@ -318,7 +320,55 @@ class EaAssetController extends Controller
             $this->creationService->assertDegressiveAllowed($data, $calculator);
         }
 
-        if ($this->hasBookedYear($asset) && ! $pureShareChange && ! $pureNameChange) {
+        // #465 (Eintragejahr-Ausnahme von D-89): ein Einzelgut, dessen
+        // sämtliche gebuchten Jahre im Jahr seiner Ersteintragung
+        // (`created_at`) liegen, bleibt bis zum Abschluss des Dezember des
+        // Eintragejahrs voll editierbar — die Buchung des Eintragejahrs wird
+        // in-place umgeschrieben, statt das Gut zu sperren. Gruppen,
+        // ausgeschiedene Güter und Güter mit Änderungsbelegen der
+        // Nutzungseinlage bleiben gesperrt; der Verzeichniswechsel per PUT
+        // (oben) und der Methodenwechsel (unten) gehören weiterhin nicht
+        // hierher.
+        $entryYear = $asset->created_at === null ? null : (int) $asset->created_at->format('Y');
+        $bookedYearNumbers = $asset->bookedYears()
+            ->pluck('year')
+            ->map(static fn (mixed $year): int => (int) $year)
+            ->all();
+        $entryYearCandidate = $entryYear !== null
+            && $bookedYearNumbers !== []
+            && array_values(array_unique($bookedYearNumbers)) === [$entryYear]
+            && $groupId === null
+            && $asset->ea_asset_group_id === null
+            && ! $isDisposed
+            && ! $pureShareChange
+            && ! $pureNameChange
+            // #465 redo F5: ein Artenwechsel (z. B. degressiv-beweglich →
+            // Gebäude) umgeht sonst das Methodenwechsel-Verbot; die
+            // Wirtschaftsgutart bleibt unter der Ausnahme unverändert.
+            && (string) ($data['asset_kind'] ?? $previousKind) === $previousKind
+            && ! $this->nutzungseinlageBookingService->hasAmendments($asset, $entryYear);
+        $entryYearException = false;
+        if ($entryYearCandidate) {
+            if ($this->monthLocks->lockReason($entryYear, 12) !== null) {
+                return response()->json([
+                    'error' => 'Der Dezember des Eintragejahrs ist abgeschlossen. Ein Anlagegut mit gebuchtem Eintragejahr kann nicht mehr geändert werden.',
+                ], 422);
+            }
+            // #465: der Methodenwechsel ist nicht Teil der Ausnahme — die
+            // einmalige Umstellung degressiv → linear läuft ausschließlich
+            // über `switchToLinear`, der Rückwechsel bleibt oben gesperrt.
+            $methodChanged = (string) ($data['asset_kind'] ?? $previousKind) === EaAsset::KIND_MOVABLE
+                && ((string) $data['method'] !== (string) $asset->method
+                    || (int) ($data['degressive_rate'] ?? 0) !== (int) ($asset->degressive_rate ?? 0));
+            if ($methodChanged) {
+                return response()->json([
+                    'error' => 'Ein Wechsel der Abschreibungsmethode ist bei einem Anlagegut mit gebuchtem Eintragejahr nicht zulässig.',
+                ], 422);
+            }
+            $entryYearException = true;
+        }
+
+        if ($this->hasBookedYear($asset) && ! $pureShareChange && ! $pureNameChange && ! $entryYearException) {
             return response()->json(['error' => self::BOOKED_ASSET_MESSAGE], 422);
         }
 
@@ -340,7 +390,7 @@ class EaAssetController extends Controller
             $asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare,
             $previousUsefulLife, $previousPurchaseDate, $previousKind, $previousBuildingRate,
             $pureShareChange, $auditExtra, $effectiveShare, $previousEffectiveShare, $groupId,
-            $isDisposed, $shareChanged, $disposalYear,
+            $isDisposed, $shareChanged, $disposalYear, $entryYearException, $entryYear,
         ): void {
             // A disposed asset must keep its shortened final year and removed
             // following years. Recalculate existing, unbooked rows in place.
@@ -398,7 +448,10 @@ class EaAssetController extends Controller
             // jede `ea_entries`-Zeile) byte-identisch; nur der offene Plan wird
             // neu geschrieben.
             if (! $pureShareChange) {
-                $this->groupService->removeIndividualBookkeeping($asset, $warNutzungseinlage);
+                // #465: im Eintragejahr-Pfad bleiben die Belegfelder erhalten —
+                // der Snapshot unten stellt Identität und Buchung der
+                // gebuchten Zeile auf der neu geplanten Zeile wieder her.
+                $this->groupService->removeIndividualBookkeeping($asset, $warNutzungseinlage || $entryYearException);
             }
 
             $asset->fill($data)->save();
@@ -413,8 +466,16 @@ class EaAssetController extends Controller
             $openYears = $asset->years()
                 ->whereNull('ea_entry_id')
                 ->where('status', '!=', 'booked');
-            if ($istNutzungseinlage) {
+            if ($istNutzungseinlage && ! $entryYearException) {
                 $openYears->where('year', '>=', EaYear::currentOrLast());
+            }
+            if ($entryYearException) {
+                // #465: der Gesamtplan wird ab dem Anschaffungsjahr neu
+                // geschrieben — auch die ungebuchten Retro-Zeilen vor dem
+                // Eintragejahr. Die gebuchte Eintragejahr-Zeile wird über
+                // ihren Snapshot (identische EaEntry, gleicher Beleg) auf
+                // der neu geplanten Zeile wiederhergestellt.
+                $openYears = $asset->years();
             }
 
             // #374/#377: ein bereits ausgestellter Beleg der Nutzungseinlage
@@ -447,13 +508,37 @@ class EaAssetController extends Controller
                             // alte Belegbetrag darf hier nicht zurückkommen, sonst
                             // stünde ein positiver Beleg ohne Buchungsgrund in der
                             // Zeile; der frische 0-Cent-Plan bleibt maßgeblich.
-                            'cents' => $shareChangeSynced && $effectiveShare > 0
+                            // #465: im Eintragejahr-Pfad trägt jede neu
+                            // geplante Zeile bereits den neuen Belegbetrag —
+                            // der alte Betrag wird nie als Änderungsbasis
+                            // zurückgespielt.
+                            'cents' => ! $entryYearException && $shareChangeSynced && $effectiveShare > 0
                                 ? (int) $row->nutzungseinlage_beleg_cents
                                 : null,
                         ],
                     ])
                     ->all();
             }
+
+            // #465: Snapshot der gebuchten Eintragejahr-Zeile vor dem
+            // Löschen — EaEntry-ID, Buchungszeitpunkt und Belegidentität
+            // werden nach `writePlan()` auf der neu geplanten Zeile
+            // wiederhergestellt; nur der Betrag folgt dem neuen Plan.
+            $bookedEntrySnapshot = null;
+            if ($entryYearException && $entryYear !== null) {
+                $bookedRow = $asset->bookedYears()->where('year', $entryYear)->first();
+                if ($bookedRow instanceof EaAssetYear) {
+                    $bookedEntrySnapshot = [
+                        'ea_entry_id' => $bookedRow->ea_entry_id === null ? null : (int) $bookedRow->ea_entry_id,
+                        'booked_at' => $bookedRow->booked_at,
+                        'beleg_no' => $bookedRow->nutzungseinlage_beleg_no,
+                        'beleg_created_at' => $bookedRow->nutzungseinlage_beleg_created_at,
+                        'carry_over_from_year' => $bookedRow->carry_over_from_year === null
+                            ? null : (int) $bookedRow->carry_over_from_year,
+                    ];
+                }
+            }
+
             $openYears->delete();
 
             $this->creationService->writePlan($asset, $calculator, $month);
@@ -464,6 +549,10 @@ class EaAssetController extends Controller
             // Ausgangsbetrag als Basis für einen NEÄ. Der neue Betrag entsteht
             // weiterhin aus dem Plan und `syncAfterShareChange()`.
             foreach ($belegIdentities as $year => $identity) {
+                // #465 redo R2-M1: die Belegidentität wird auch bei genau
+                // 0 % zurückgespielt — ein bereits ausgestellter Beleg
+                // bleibt unverändert (#383); nur neue Belege entstehen
+                // bei 0 % nicht.
                 $recreated = $asset->years()->forCurrentBrand()->where('year', $year)->first();
                 if (! $recreated instanceof EaAssetYear) {
                     continue;
@@ -477,6 +566,55 @@ class EaAssetController extends Controller
                     $restore['nutzungseinlage_beleg_cents'] = $identity['cents'];
                 }
                 $recreated->forceFill($restore)->save();
+            }
+
+            // #465: die gebuchte Eintragejahr-Zeile behält ihre EaEntry
+            // (gleiche ID) mit dem umgeschriebenen Betrag des neuen Plans —
+            // Nutzungseinlage: neuer Belegbetrag, Betrieb: neues
+            // `business_use_cents`. Status, Buchungszeitpunkt, Herkunft und
+            // Belegidentität kommen aus dem Snapshot; eine Zeile muss im
+            // neuen Plan existieren, sonst rollt die Transaktion zurück.
+            // Das Umschreiben der Buchung selbst läuft ausschließlich über
+            // den Buchungsservice (`rewriteBookedEntry`, inkl. Audit mit
+            // Vorher-Betrag); betrieblich folgt die `e1a_code` der neuen
+            // Kategorie wie beim ursprünglichen Buchen. #465 redo R2-M1:
+            // bei genau 0 % bleibt die Buchung unverändert (kein
+            // Entry-Rewrite), die Belegidentität wird aber wie überall
+            // wiederhergestellt — ein ausgestellter Beleg bleibt (#383).
+            if ($entryYearException && $entryYear !== null) {
+                $recreatedBooked = $asset->years()->where('year', $entryYear)->first();
+                if ($bookedEntrySnapshot === null || ! $recreatedBooked instanceof EaAssetYear) {
+                    abort(422, 'Die geänderten Stammdaten ergeben keine Abschreibungszeile im Eintragejahr. Die Buchung des Eintragejahrs kann nicht umgeschrieben werden.');
+                }
+
+                $restoreBooked = [
+                    'status' => 'booked',
+                    'ea_entry_id' => $bookedEntrySnapshot['ea_entry_id'],
+                    'booked_at' => $bookedEntrySnapshot['booked_at'],
+                    'carry_over_from_year' => $bookedEntrySnapshot['carry_over_from_year'],
+                    'nutzungseinlage_beleg_no' => $bookedEntrySnapshot['beleg_no'],
+                    'nutzungseinlage_beleg_created_at' => $bookedEntrySnapshot['beleg_created_at'],
+                ];
+                $recreatedBooked->forceFill($restoreBooked)->save();
+
+                if ($effectiveShare > 0 && $bookedEntrySnapshot['ea_entry_id'] !== null) {
+                    $bookedEntry = EaEntry::forCurrentBrand()->find((int) $bookedEntrySnapshot['ea_entry_id']);
+                    if ($bookedEntry instanceof EaEntry) {
+                        $entryCents = $asset->isNutzungseinlage()
+                            ? (int) $recreatedBooked->nutzungseinlage_beleg_cents
+                            : (int) $recreatedBooked->business_use_cents;
+                        $this->nutzungseinlageBookingService->rewriteBookedEntry(
+                            $asset,
+                            $bookedEntry,
+                            $entryYear,
+                            $entryCents,
+                            $entryCents,
+                            $asset->isNutzungseinlage()
+                                ? null
+                                : $this->categoryCode((string) ($asset->category ?? '')),
+                        );
+                    }
+                }
             }
 
             if (! $pureShareChange && $asset->ea_asset_group_id === null && $asset->scope === 'business') {
@@ -508,7 +646,14 @@ class EaAssetController extends Controller
             // `markDirty()` läuft bewusst erst nach dem Commit. Vor dem Sync,
             // damit ein abgeschlossener Dezember noch als abgeschlossen
             // erkannt wird und einen Änderungsbeleg statt In-place auslöst.
+            // #465 redo F8: unter der Eintragejahr-Ausnahme hat
+            // `writePlan` den neuen Anteil bereits auf jede Zeile
+            // angewendet — der Share-Sync wird für jeden Ausnahme-Edit
+            // übersprungen (er wäre ein zweiter Rewrite und könnte eine
+            // gekappte Schlusszeile entkappen oder das laufende Jahr
+            // ein zweites Mal buchen).
             if ($effectiveShare !== $previousEffectiveShare
+                && ! $entryYearException
                 && $groupId === null
                 && $asset->ea_asset_group_id === null
                 && $asset->disposed_on === null
@@ -592,7 +737,10 @@ class EaAssetController extends Controller
 
     private function hasBookedYear(EaAsset $asset): bool
     {
-        return $asset->years()->where('status', 'booked')->exists();
+        // #465 redo F3: die eine Definition aus `EaAsset::bookedYears()`
+        // (Status `booked` oder Buchungsverknüpfung) — auch eine nur per
+        // `ea_entry_id` gebundene Zeile sperrt den Voll-Edit.
+        return $asset->bookedYears()->exists();
     }
 
     /**
@@ -1885,6 +2033,9 @@ class EaAssetController extends Controller
     {
         return [
             'id' => (int) $asset->id,
+            // #465: Ersteintragung — das Kalenderjahr von `created_at` ist
+            // das Eintragejahr der Booked-Guard-Ausnahme.
+            'created_at' => $asset->created_at?->toIso8601String(),
             'name' => $asset->name,
             'invoice_no' => $asset->invoice_no,
             'supplier_invoice_no' => $asset->supplier_invoice_no,

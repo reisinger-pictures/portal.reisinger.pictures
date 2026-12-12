@@ -15,7 +15,7 @@ import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPa
 import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
-import { eaAssetHasBookedYear, isCalendarIsoDate } from '../../../logic/eaInputGuards';
+import { eaAssetEditableInEntryYear, eaAssetHasBookedYear, isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import EaDialogHeader from './EaDialogHeader';
 import EaDepreciationPanel from './EaDepreciationPanel';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
@@ -125,11 +125,14 @@ export interface EaAssetEditDialogProps {
 }
 
 /**
- * #84/#438: corrects an unbooked asset master. A booked asset (any booked
+ * #84/#438/#465: corrects an asset master. A booked asset (any booked
  * year row) or a member of a booked group may only be renamed here —
  * every other field is disabled and the submit sends the stored values
  * back unchanged; the API accepts exactly that pure name change and
- * rejects everything else (422).
+ * rejects everything else (422). Exception (#465): a single asset whose
+ * booked years all lie in its entry year (`created_at`) stays fully
+ * editable — the API rewrites the booked entry-year row in place and
+ * answers 422 (shown here) once that December is closed.
  */
 export default function EaAssetEditDialog({ asset, assetGroupHasBookedYear = false, onClose, onSaved }: EaAssetEditDialogProps) {
     const [isSaving, setIsSaving] = useState(false);
@@ -148,8 +151,14 @@ export default function EaAssetEditDialog({ asset, assetGroupHasBookedYear = fal
     // #394/M1: a group member's share follows the group — field disabled.
     const isGroupMember = asset.ea_asset_group_id != null;
     // #438: a booked year row — or membership in a booked group — restricts
-    // the dialog to the name field.
-    const isBooked = eaAssetHasBookedYear(asset) || assetGroupHasBookedYear;
+    // the dialog to the name field. #465: the entry-year constellation
+    // (single, not disposed, all booked years in the `created_at` year)
+    // lifts the restriction; the API stays the authority (December lock).
+    // #465 redo F5: the asset kind stays locked in that mode — a kind
+    // change is not part of the exception.
+    const entryYearEditable = eaAssetEditableInEntryYear(asset);
+    const isBooked = (eaAssetHasBookedYear(asset) || assetGroupHasBookedYear)
+        && !entryYearEditable;
     // #394/H3: the share stays inside the current directory's band.
     const shareBand = isGroupMember
         ? null
@@ -355,7 +364,9 @@ export default function EaAssetEditDialog({ asset, assetGroupHasBookedYear = fal
                 <EaDialogHeader
                     titleId="ea-asset-edit-title"
                     title={<Trans>Anlagegut bearbeiten</Trans>}
-                    intro={<Trans>Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unverändert.</Trans>}
+                    intro={entryYearEditable
+                        ? <Trans>Korrigieren Sie die Stammdaten. Die gebuchte AfA des Eintragejahrs wird an den neuen Plan angepasst.</Trans>
+                        : <Trans>Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unverändert.</Trans>}
                     onClose={requestClose}
                 />
 
@@ -370,7 +381,7 @@ export default function EaAssetEditDialog({ asset, assetGroupHasBookedYear = fal
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
                     <label className="form-control md:col-span-2">
                         <span className="label-text"><Trans>Wirtschaftsgutart</Trans></span>
-                        <select className="select select-bordered" {...register('assetKind')} disabled={isBooked}
+                        <select className="select select-bordered" {...register('assetKind')} disabled={isBooked || entryYearEditable}
                             aria-describedby={describedBy(null)}
                             aria-label={t`Wirtschaftsgutart`} data-testid="ea-asset-kind">
                             <option value="movable"><Trans>Bewegliches Wirtschaftsgut</Trans></option>

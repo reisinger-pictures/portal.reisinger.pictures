@@ -74,6 +74,19 @@ class EaAsset extends Model
     }
 
     /**
+     * #465: die eine PHP-Definition „gebuchtes Jahr" — Status `booked`
+     * oder Buchungsverknüpfung (`ea_entry_id`). Kandidatenprüfung,
+     * Snapshot und Guard des Anlagegut-Updates teilen sie sich; die
+     * Gruppen-Semantik (`EaAssetGroupService`) bleibt unberührt.
+     */
+    public function bookedYears(): HasMany
+    {
+        return $this->years()->where(static function ($query): void {
+            $query->where('status', 'booked')->orWhereNotNull('ea_entry_id');
+        });
+    }
+
+    /**
      * Portal #57: die Abrechnungsgruppe; `null` bedeutet Einzelabrechnung.
      */
     public function group(): BelongsTo

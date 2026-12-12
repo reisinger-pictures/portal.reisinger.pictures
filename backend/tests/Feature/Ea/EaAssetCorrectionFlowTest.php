@@ -267,6 +267,10 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'business_share' => 100,
         ]);
 
+        // #465: Ersteintrag 2025, Buchung 2026 — außerhalb des Eintragejahrs
+        // bleibt der D-89-Guard unverändert bestehen.
+        $asset->forceFill(['created_at' => '2025-01-15 09:00:00'])->save();
+
         // #396: das gebuchte Jahr entsteht über die Abschlussvorbereitung.
         $this->withHeaders($this->bearer($this->token))
             ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
@@ -361,6 +365,9 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'business_share' => 100,
         ]);
 
+        // #465: Ersteintrag 2025, Buchung 2026 — außerhalb des Eintragejahrs.
+        $asset->forceFill(['created_at' => '2025-01-15 09:00:00'])->save();
+
         $this->withHeaders($this->bearer($this->token))
             ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])
             ->assertOk()
@@ -388,6 +395,9 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'invoice_no' => 'CORR-RENAME-3',
             'business_share' => 100,
         ]);
+
+        // #465: Ersteintrag 2025, Buchung 2026 — außerhalb des Eintragejahrs.
+        $asset->forceFill(['created_at' => '2025-01-15 09:00:00'])->save();
 
         $this->withHeaders($this->bearer($this->token))
             ->postJson('/api/management/ea/closing-preparation', ['year' => 2026])

@@ -11669,6 +11669,10 @@ msgstr "Korrektur: {kindTypeText}, {receiptText}, {amountText}"
 msgid "Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unverändert."
 msgstr "Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unverändert."
 
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Korrigieren Sie die Stammdaten. Die gebuchte AfA des Eintragejahrs wird an den neuen Plan angepasst."
+msgstr "Korrigieren Sie die Stammdaten. Die gebuchte AfA des Eintragejahrs wird an den neuen Plan angepasst."
+
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Kosten"
