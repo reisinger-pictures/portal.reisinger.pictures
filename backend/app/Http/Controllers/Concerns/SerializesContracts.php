@@ -42,6 +42,9 @@ trait SerializesContracts
         // Explicit ISO-8601 for the deadline the UI displays. The contract row
         // itself remains the authority; this is a read model only.
         $data['resign_deadline_at'] = $contract->resign_deadline_at?->toIso8601String();
+        // Explicit boolean for the management editor (#467): rows created
+        // before V107 carry the DB default, never null in this read model.
+        $data['is_consumer_contract'] = (bool) $contract->is_consumer_contract;
 
         // Staff-chosen takeover source (#351): presence flags only, never the
         // encrypted path. The signer still needs a fresh OCR check on takeover.

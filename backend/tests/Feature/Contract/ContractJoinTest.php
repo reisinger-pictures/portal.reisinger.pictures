@@ -5,7 +5,9 @@ namespace Tests\Feature\Contract;
 use App\Enums\Brand;
 use App\Mail\ContractClosedMail;
 use App\Models\Contract;
+use App\Models\ContractAuditLog;
 use App\Models\ContractSigner;
+use App\Services\ContractAuditService;
 use App\Services\ContractClosedMailDispatcher;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -451,6 +453,134 @@ class ContractJoinTest extends TestCase
             'personal_token' => 'sign-here',
             'status' => 'signed',
         ]);
+    }
+
+    public function test_consumer_contract_sign_without_early_performance_requested_returns_422_and_stays_unsigned(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'is_consumer_contract' => true,
+        ]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'personal_token' => 'consumer-missing-declaration',
+            'status' => 'joined',
+        ]);
+
+        // The read payload exposes the flag for display only (#467).
+        $this->getJson('/api/contracts/sign/consumer-missing-declaration')
+            ->assertOk()
+            ->assertJsonPath('contract.is_consumer_contract', true)
+            ->assertJsonPath('contract.early_performance_text', ContractAuditService::EARLY_PERFORMANCE_TEXT);
+
+        $response = $this->postJson('/api/contracts/sign/consumer-missing-declaration', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('error', 'Für Verbraucher-Verträge ist die gesonderte Erklärung zum vorzeitigen Leistungsbeginn erforderlich.');
+        $this->assertDatabaseHas('contract_signers', [
+            'id' => $signer->id,
+            'status' => 'joined',
+            'signed_at' => null,
+        ]);
+        $this->assertDatabaseMissing('contract_audit_logs', [
+            'contract_signer_id' => $signer->id,
+            'action' => 'signed',
+        ]);
+    }
+
+    public function test_consumer_contract_sign_with_early_performance_requested_stores_audit_details(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'is_consumer_contract' => true,
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'personal_token' => 'consumer-declaration',
+            'status' => 'joined',
+        ]);
+
+        $response = $this->postJson('/api/contracts/sign/consumer-declaration', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+            'early_performance_requested' => true,
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson(['success' => true]);
+        $this->assertDatabaseHas('contract_signers', [
+            'personal_token' => 'consumer-declaration',
+            'status' => 'signed',
+        ]);
+
+        $log = ContractAuditLog::query()
+            ->where('contract_id', $contract->id)
+            ->where('action', 'signed')
+            ->sole();
+        $this->assertTrue($log->details['early_performance']['requested']);
+        $this->assertSame(
+            'Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist mit der vereinbarten Leistung beginnt. Ich nehme zur Kenntnis, dass mein gesetzliches Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt. Zwingende gesetzliche Rechte bleiben unberührt.',
+            $log->details['early_performance']['text'],
+        );
+        $this->assertNotEmpty($log->details['early_performance']['at']);
+    }
+
+    public function test_non_consumer_contract_sign_without_early_performance_field_succeeds_without_audit_details(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'is_consumer_contract' => false,
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'personal_token' => 'non-consumer-sign',
+            'status' => 'joined',
+        ]);
+
+        $this->getJson('/api/contracts/sign/non-consumer-sign')
+            ->assertOk()
+            ->assertJsonPath('contract.is_consumer_contract', false);
+
+        $response = $this->postJson('/api/contracts/sign/non-consumer-sign', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson(['success' => true]);
+
+        $log = ContractAuditLog::query()
+            ->where('contract_id', $contract->id)
+            ->where('action', 'signed')
+            ->sole();
+        $this->assertEmpty($log->details['early_performance'] ?? null);
+    }
+
+    public function test_template_join_copies_the_consumer_flag_to_the_instance(): void
+    {
+        $template = Contract::factory()->create([
+            'type' => 'template',
+            'status' => 'active',
+            'join_token' => 'tpl-consumer',
+            'available_roles' => ['Model'],
+            'brand' => Brand::B2B,
+            'is_consumer_contract' => true,
+        ]);
+
+        $this->postJson('/api/contracts/join/tpl-consumer', [
+            'name' => 'Consumer Person',
+            'email' => 'consumer-person@example.com',
+            'roles' => ['Model'],
+        ])->assertStatus(201);
+
+        $instance = Contract::where('template_id', $template->id)->sole();
+        $this->assertTrue($instance->is_consumer_contract);
     }
 
     public function test_repeated_signature_requests_create_one_signature_path(): void

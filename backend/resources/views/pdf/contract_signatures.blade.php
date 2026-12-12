@@ -18,6 +18,8 @@
         .audit-section table { width: 100%; border-collapse: collapse; font-size: 11px; }
         .audit-section th, .audit-section td { padding: 8px; border: 1px solid #ddd; text-align: left; }
         .audit-section th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; }
+        .early-performance { margin-top: 12px; padding: 10px; border: 1px solid #ddd; font-size: 11px; }
+        .early-performance h4 { margin-top: 0; }
         .section-title { font-size: 18px; font-weight: bold; color: {{ $secondaryColor }}; border-bottom: 2px solid {{ $secondaryColor }}; padding-bottom: 5px; margin-top: 30px; margin-bottom: 15px; }
         .identity-page { page-break-before: always; page-break-inside: avoid; }
         .identity-page table { width: 100%; border-collapse: collapse; font-size: 11px; }
@@ -148,6 +150,22 @@
                     </table>
                 @else
                     <p style="color: #888; font-size: 11px;">Keine Protokolleinträge vorhanden.</p>
+                @endif
+                @php
+                    // Latest signed log wins (#467): a resign round (#345) can
+                    // leave two signed entries; the operative confirmation
+                    // is the most recent one.
+                    $signedLogWithEarlyPerformance = $logs->last(
+                        static fn ($log): bool => $log->action === 'signed'
+                            && !empty($log->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY][\App\Services\ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY]),
+                    );
+                @endphp
+                @if($signedLogWithEarlyPerformance !== null)
+                    <div class="early-performance">
+                        <h4>Vorzeitiger Leistungsbeginn</h4>
+                        <p>{{ $signedLogWithEarlyPerformance->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY][\App\Services\ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY] }}</p>
+                        <p>Bestätigt am {{ \Carbon\Carbon::parse($signedLogWithEarlyPerformance->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY][\App\Services\ContractAuditService::EARLY_PERFORMANCE_AT_KEY] ?? $signedLogWithEarlyPerformance->created_at)->format('d.m.Y, H:i') }} Uhr</p>
+                    </div>
                 @endif
             </div>
         @endforeach

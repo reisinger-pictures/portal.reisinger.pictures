@@ -102,7 +102,7 @@ describe('ContractSignView identity document gate', () => {
         const signButton = screen.getByRole('button', {name: /Verbindlich unterschreiben/});
         expect(signButton).toBeEnabled();
         await user.click(signButton);
-        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3, false));
     });
 
     it('blocks signing until the document is verified and explains the identity requirement (VT-02)', async () => {
@@ -140,7 +140,7 @@ describe('ContractSignView identity document gate', () => {
         expect(screen.getByText('✓ Alter geprüft.')).toBeInTheDocument();
         expect(signButton).toBeEnabled();
         await user.click(signButton);
-        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3, false));
     });
 
     it('allows signing when a stored document will be checked again on sign (#351)', async () => {
@@ -163,7 +163,7 @@ describe('ContractSignView identity document gate', () => {
         expect(signButton).toBeEnabled();
 
         await user.click(signButton);
-        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3, false));
     });
 
     it('shows the German reason for a rejection and keeps signing disabled', async () => {

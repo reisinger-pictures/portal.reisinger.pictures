@@ -62,6 +62,8 @@ export interface Contract {
     available_roles: string[];
     allow_multiple_roles_per_signer: boolean;
     identity_document_required?: boolean;
+    /** Consumer contract (FAGG, #467): signers must separately confirm early performance. */
+    is_consumer_contract?: boolean;
     /** Staff-chosen profile/customer document; the signer still needs a fresh OCR check. */
     identity_document_source?: ContractIdentityDocumentSource | null;
     join_token: string | null;
@@ -140,6 +142,8 @@ export interface ContractFormData {
     allow_multiple_roles_per_signer: boolean;
     /** Always sent: a new contract starts off, the editor never derives a default. */
     identity_document_required: boolean;
+    /** Consumer contract (FAGG, #467); omitted starts off, like the DB default. */
+    is_consumer_contract?: boolean;
     /** Optional staff-chosen source; the signer's own upload stays the fallback. */
     identity_document_source_customer_id: string | null;
     billing_details: BillingDetails;

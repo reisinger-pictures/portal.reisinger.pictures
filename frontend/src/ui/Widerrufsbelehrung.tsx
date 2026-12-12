@@ -24,11 +24,11 @@ export default function Widerrufsbelehrung() {
                     <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => window.print()}><Trans>Seite drucken / als PDF speichern</Trans></button>
                 </div>
                 <h1 className="text-4xl font-bold mb-2"><Trans>Widerrufsbelehrung</Trans></h1>
-                <p className="text-sm opacity-70 mb-8"><Trans>Stand: 10.12.2026</Trans></p>
+                <p className="text-sm opacity-70 mb-8"><Trans>Stand: 12.12.2026</Trans></p>
 
                 <div className="prose prose-base">
                     <p className="lead">
-                        <Trans>Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht.</Trans>
+                        <Trans>Verbraucher haben bei Verträgen über digitale Inhalte, Fotoprodukte und Dienstleistungen (Shooting-Verträge) das folgende gesetzliche Widerrufsrecht.</Trans>
                     </p>
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>Widerrufsrecht</Trans></h2>
@@ -59,6 +59,17 @@ export default function Widerrufsbelehrung() {
                     </p>
                     <p>
                         <Trans>Konkret bedeutet dies für Bestellungen in diesem Portal: Wenn Sie beim Kauf Ihrer Fotos der sofortigen Ausführung des Vertrages zustimmen (sofortiger Download unmittelbar nach Zahlungsabschluss) und dies ausdrücklich per Checkbox bestätigen, haben Sie zur Kenntnis genommen, dass Ihr Rücktritts- bzw. Widerrufsrecht mit Beginn des Downloads vorzeitig erlischt.</Trans>
+                    </p>
+
+                    <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>Erlöschen des Rücktrittsrechts bei Dienstleistungen</Trans></h2>
+                    <p>
+                        <Trans>Das Widerrufsrecht erlischt bei Verträgen über Dienstleistungen (§ 18 Abs. 1 Z 1 FAGG), wenn die Leistung mit Ihrer ausdrücklichen Zustimmung vor Ablauf der Widerrufsfrist begonnen und vollständig erbracht wurde und Sie bei der Zustimmung zur Kenntnis genommen haben, dass Sie Ihr Rücktrittsrecht durch die Zustimmung verlieren.</Trans>
+                    </p>
+                    <p>
+                        <Trans>Konkret für Shooting-Verträge in diesem Portal: Wenn Sie bei der Vertragsunterzeichnung gesondert per Checkbox ausdrücklich verlangen, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden Widerrufsfrist mit der vereinbarten Leistung beginnt, und Sie dabei zur Kenntnis nehmen, dass Ihr Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt, gilt Ihr Rücktrittsrecht nach vollständiger Leistungserbringung als erloschen.</Trans>
+                    </p>
+                    <p>
+                        <Trans>Widerrufen Sie, bevor die Leistung vollständig erbracht wurde, schulden Sie für die bereits erbrachten Leistungen den entsprechenden anteiligen Betrag, wenn Sie den vorzeitigen Beginn ausdrücklich verlangt haben. Zwingende gesetzliche Rechte bleiben unberührt.</Trans>
                     </p>
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>Muster-Widerrufsformular</Trans></h2>

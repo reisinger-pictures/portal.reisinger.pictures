@@ -50,7 +50,7 @@ describe('Widerrufsbelehrung', () => {
         const { container } = renderWiderrufsbelehrung();
 
         expect(document.title).toContain('Widerrufsbelehrung');
-        expect(screen.getByText('Stand: 10.12.2026')).toBeInTheDocument();
+        expect(screen.getByText('Stand: 12.12.2026')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute('href', '/');
         expect(screen.getByRole('button', { name: /Seite drucken/ })).toHaveClass('min-h-11');
         expect(container.querySelector('div.max-w-3xl')).toHaveClass('p-4', 'sm:p-8', 'max-w-3xl');
@@ -68,6 +68,20 @@ describe('Widerrufsbelehrung', () => {
             screen.getAllByText(/Erlöschen des Rücktrittsrechts bei digitalen Inhalten/i).length,
         ).toBeGreaterThan(0);
         expect(screen.getByText(/sofortiger Download/i)).toBeInTheDocument();
+    });
+
+    // #467: the services section (§ 18 Abs. 1 Z 1 FAGG) sits next to the
+    // digital-content expiry and names the separate checkbox at signing.
+    it('states the services expiry under § 18 Abs. 1 Z 1 FAGG (#467)', () => {
+        renderWiderrufsbelehrung();
+
+        expect(
+            screen.getByRole('heading', { name: 'Erlöschen des Rücktrittsrechts bei Dienstleistungen' }),
+        ).toBeInTheDocument();
+        expect(screen.getByText(/§ 18 Abs\. 1 Z 1 FAGG/)).toBeInTheDocument();
+        expect(screen.getByText(/gesondert per Checkbox ausdrücklich verlangen/)).toBeInTheDocument();
+        expect(screen.getByText(/anteiligen Betrag/)).toBeInTheDocument();
+        expect(screen.getByText(/Dienstleistungen \(Shooting-Verträge\)/)).toBeInTheDocument();
     });
 
     // RT-13(c)/RT-04: the withdrawal must be exercisable via a real mailto

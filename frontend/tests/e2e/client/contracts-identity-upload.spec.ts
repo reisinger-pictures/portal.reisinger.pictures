@@ -137,4 +137,81 @@ test.describe('Contract identity upload gate', () => {
         await signButton.click();
         await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
     });
+
+    // #467: a consumer contract (is_consumer_contract) requires the separate
+    // early-performance declaration. The sign POST itself is stubbed (the
+    // server gate is pinned by backend tests); the checkbox, the button
+    // gating and the captured payload are real UI behaviour.
+    test('Consumer contract: sign blocked until the early-performance checkbox is checked', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
+        const admin = await helper.createIsolatedUser('super_admin');
+        const cookie = await helper.loginAs(admin.email, admin.password);
+        const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
+        const suffix = Math.random().toString(36).substring(2, 10);
+        const roleName = `Verbraucher-${suffix}`;
+
+        const createRes = await request.post('/api/management/contracts', {
+            data: {
+                available_roles: [roleName],
+                allow_multiple_roles_per_signer: false,
+                terms_html: `<p>Verbrauchervertrag ${suffix}</p>`,
+                items: [],
+                discounts: [],
+                is_consumer_contract: true,
+            },
+            headers,
+        });
+        expect(createRes.ok()).toBeTruthy();
+        const { contract } = await createRes.json() as { contract: { id: string } };
+        helper.trackContract(contract.id);
+
+        const openRes = await request.post(`/api/management/contracts/${contract.id}/open`, { headers });
+        expect(openRes.ok()).toBeTruthy();
+        const { join_link } = await openRes.json() as { join_link: string };
+        const joinToken = join_link.split('/contracts/join/')[1];
+        expect(joinToken).toBeDefined();
+
+        const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
+            data: { name: 'Anna Verbraucherin', email: `anna-verbraucher-${suffix}@example.com`, roles: [roleName] },
+            headers: { Accept: 'application/json', ...browserAuthHeaders(cookie) },
+        });
+        expect(joinRes.ok()).toBeTruthy();
+        const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
+        expect(personalToken).toBeDefined();
+
+        let signPayload: unknown = null;
+        await page.route('**/api/contracts/sign/**', async route => {
+            if (route.request().method() === 'POST') {
+                signPayload = route.request().postDataJSON() as unknown;
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ success: true, message: 'Vertrag erfolgreich unterschrieben' }),
+                });
+                return;
+            }
+            await route.continue();
+        });
+
+        await page.goto(`/contracts/sign/${personalToken}`);
+
+        const main = page.locator('main');
+        const signButton = main.getByRole('button', { name: /Verbindlich unterschreiben/ });
+        const earlyBlock = main.getByTestId('contract-early-performance-consent');
+        await expect(earlyBlock).toBeVisible();
+        await expect(earlyBlock).toContainText('Vorzeitiger Leistungsbeginn');
+        await expect(earlyBlock).toContainText('Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist');
+        await expect(signButton).toBeDisabled();
+
+        // Accepting the contract alone does not unlock signing.
+        await main.locator('label').filter({ hasText: 'Ich habe den oben angezeigten Vertrag' })
+            .locator('input[type="checkbox"]').check();
+        await expect(signButton).toBeDisabled();
+
+        await earlyBlock.getByRole('checkbox').check();
+        await expect(signButton).toBeEnabled();
+        await signButton.click();
+
+        await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
+        expect(signPayload).toMatchObject({ accept_contract: true, early_performance_requested: true });
+    });
 });

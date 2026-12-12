@@ -32,7 +32,7 @@ describe('LicenseTerms', () => {
         );
 
         expect(document.title).toContain('AGB & Lizenzbedingungen');
-        expect(screen.getByText('Stand: 10.12.2026')).toBeInTheDocument();
+        expect(screen.getByText('Stand: 12.12.2026')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Zur Startseite' })).toHaveAttribute('href', '/');
         expect(screen.getByRole('button', { name: /Seite drucken/ })).toHaveClass('min-h-11');
         expect(container.querySelector('div.max-w-3xl')).toHaveClass('p-4', 'sm:p-8', 'max-w-3xl');
@@ -83,11 +83,18 @@ describe('LicenseTerms', () => {
             </MemoryRouter>,
         );
 
-        // Central paragraph on legal basis for digital content (FAGG)
-        expect(screen.getByText(/FAGG/i)).toBeInTheDocument();
+        // Central paragraph on legal basis for digital content (FAGG);
+        // #467 adds the services paragraph with its own FAGG reference.
+        expect(screen.getAllByText(/FAGG/i).length).toBeGreaterThan(0);
         expect(
             screen.getAllByText(/Erlöschen des Rücktrittsrechts bei digitalen Inhalten/i).length,
         ).toBeGreaterThan(0);
+        // #467: §6 also covers services (§ 18 Abs. 1 Z 1 FAGG, separate checkbox).
+        expect(
+            screen.getAllByText(/6\. Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen/).length,
+        ).toBeGreaterThan(0);
+        expect(screen.getByText(/§ 18 Abs\. 1 Z 1 FAGG/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen/).length).toBeGreaterThan(0);
         expect(screen.getAllByText(/Widerrufsbelehrung/i).length).toBeGreaterThan(0);
     });
 });

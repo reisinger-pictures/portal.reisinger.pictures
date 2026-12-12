@@ -11,11 +11,13 @@ use App\Models\InvoiceSequence;
 use App\Models\InvoiceSnapshot;
 use App\Models\Order;
 use App\Services\Contract\ContractIdentityVerificationService;
+use App\Services\ContractAuditService;
 use App\Services\ContractPdfService;
 use App\Services\ManualInvoiceService;
 use App\Services\OfferTokenService;
 use App\Support\BrandRegistry;
 use Barryvdh\DomPDF\Facade\Pdf;
+use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -237,6 +239,51 @@ class ContractPdfServiceTest extends TestCase
         // Every non-heartbeat event stays in the protocol.
         $this->assertStringContainsString('opened', $html);
         $this->assertStringContainsString('page_exit', $html);
+    }
+
+    public function test_early_performance_block_renders_only_for_a_signed_log_with_details(): void
+    {
+        [$contract, $signer] = $this->contractWithIdentityDocument();
+        $this->auditLog($contract, $signer, 'signed', now());
+        $contract->unsetRelation('signers');
+
+        // Legacy protocol without stored evidence renders no block (#467).
+        $html = $this->renderContractSignatures($contract, null, []);
+        $this->assertStringNotContainsString('Vorzeitiger Leistungsbeginn', $html);
+
+        $firstSigned = ContractAuditLog::factory()->create([
+            'contract_id' => $contract->id,
+            'contract_signer_id' => $signer->id,
+            'action' => 'signed',
+            'details' => [ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY => [
+                ContractAuditService::EARLY_PERFORMANCE_REQUESTED_KEY => true,
+                ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY => ContractAuditService::EARLY_PERFORMANCE_TEXT,
+                ContractAuditService::EARLY_PERFORMANCE_AT_KEY => '2026-12-12T10:30:00+00:00',
+            ]],
+        ]);
+        // Fix round #467: a resign round (#345) can leave a second signed
+        // log — the PDF must show the LATEST confirmation, not the first.
+        $firstSigned->forceFill(['created_at' => DateTimeImmutable::createFromFormat('Y-m-d H:i:s', '2026-12-12 10:30:00')])->save();
+        $secondSigned = ContractAuditLog::factory()->create([
+            'contract_id' => $contract->id,
+            'contract_signer_id' => $signer->id,
+            'action' => 'signed',
+            'details' => [ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY => [
+                ContractAuditService::EARLY_PERFORMANCE_REQUESTED_KEY => true,
+                ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY => 'Ich verlange ausdrücklich die spätere Bestätigung aus der Wiederunterschrift.',
+                ContractAuditService::EARLY_PERFORMANCE_AT_KEY => '2026-12-12T11:45:00+00:00',
+            ]],
+        ]);
+        $secondSigned->forceFill(['created_at' => DateTimeImmutable::createFromFormat('Y-m-d H:i:s', '2026-12-12 11:45:00')])->save();
+        $contract->unsetRelation('signers');
+
+        $html = $this->renderContractSignatures($contract, null, []);
+
+        $this->assertStringContainsString('Vorzeitiger Leistungsbeginn', $html);
+        $this->assertStringContainsString('Ich verlange ausdrücklich die spätere Bestätigung aus der Wiederunterschrift.', $html);
+        $this->assertStringContainsString('Bestätigt am 12.12.2026, 11:45 Uhr', $html);
+        $this->assertStringNotContainsString('Bestätigt am 12.12.2026, 10:30 Uhr', $html);
+        $this->assertStringNotContainsString('Zwingende gesetzliche Rechte bleiben unberührt.', $html);
     }
 
     public function test_pdf_view_data_pairs_the_identity_audit_with_its_image(): void

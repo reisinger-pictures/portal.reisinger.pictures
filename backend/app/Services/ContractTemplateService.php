@@ -155,6 +155,7 @@ class ContractTemplateService
                         'terms_html' => $lockedTemplate->terms_html,
                         'available_roles' => $lockedTemplate->available_roles,
                         'allow_multiple_roles_per_signer' => $lockedTemplate->allow_multiple_roles_per_signer,
+                        'is_consumer_contract' => (bool) $lockedTemplate->is_consumer_contract,
                         'brand' => $lockedTemplate->brand,
                         'join_token' => null,
                         'expires_at' => $lockedTemplate->expires_at,

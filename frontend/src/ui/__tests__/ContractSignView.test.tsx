@@ -487,4 +487,54 @@ describe('ContractSignView stale detection', () => {
         expect(screen.getByRole('checkbox')).not.toBeChecked();
         expect(screen.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
+
+    // #467: a consumer contract shows the separate early-performance
+    // declaration; the sign button stays disabled until it is checked and
+    // the flag travels with the sign POST.
+    it('requires the separate early-performance checkbox for consumer contracts (#467)', async () => {
+        // Fix round #467: the label text comes from the payload, not a
+        // frontend literal — a distinct mock string proves the sourcing
+        // (the canonical text itself stays pinned in the backend test).
+        const payloadText = 'Test-Deklaration aus dem Sign-Payload: vorzeitiger Leistungsbeginn auf ausdrücklichen Wunsch des Unterzeichners.';
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {...version1Data.contract, is_consumer_contract: true, early_performance_text: payloadText},
+        });
+        vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'ok'});
+
+        renderWithProviders(<ContractSignView />);
+
+        const block = await screen.findByTestId('contract-early-performance-consent');
+        expect(block).toHaveTextContent('Vorzeitiger Leistungsbeginn');
+        expect(block).toHaveTextContent(payloadText);
+        expect(block).not.toHaveTextContent('Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf');
+
+        const signButton = screen.getByRole('button', {name: 'Verbindlich unterschreiben'});
+        expect(signButton).toBeDisabled();
+
+        // Accept-contract checkbox first, early-performance checkbox second.
+        fireEvent.click(screen.getAllByRole('checkbox')[0]);
+        expect(signButton).toBeDisabled();
+
+        fireEvent.click(within(block).getByRole('checkbox'));
+        expect(signButton).toBeEnabled();
+
+        fireEvent.click(signButton);
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('test-token-123', 0, true));
+    });
+
+    // #467: without the consumer flag no early-performance block appears and
+    // the single-checkbox flow is unchanged.
+    it('shows no early-performance checkbox for non-consumer contracts (#467)', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {...version1Data.contract, is_consumer_contract: false},
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
+        expect(screen.queryByTestId('contract-early-performance-consent')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    });
 });

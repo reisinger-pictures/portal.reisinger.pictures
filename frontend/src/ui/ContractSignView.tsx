@@ -74,6 +74,7 @@ function ContractSignTokenView({ token }: { token: string }) {
     const [errorCode, setErrorCode] = useState<number | null>(null);
     const [data, setData] = useState<SignContractResponse | null>(null);
     const [acceptContract, setAcceptContract] = useState(false);
+    const [earlyPerformanceRequested, setEarlyPerformanceRequested] = useState(false);
     const [isSigning, setIsSigning] = useState(false);
     const [signed, setSigned] = useState(false);
     const [contentVersion, setContentVersion] = useState<number | null>(null);
@@ -122,7 +123,7 @@ function ContractSignTokenView({ token }: { token: string }) {
         setIsSigning(true);
         setError('');
         try {
-            await submitSign(token, contentVersion);
+            await submitSign(token, contentVersion, earlyPerformanceRequested);
             setSigned(true);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : String(err));
@@ -176,6 +177,8 @@ function ContractSignTokenView({ token }: { token: string }) {
     // invalidated; a co-signer must not be told to re-upload (#345).
     const identityDocumentOnFile = data?.contract.identity_document_on_file === true;
     const identityGateSatisfied = identityVerified || identityDocumentOnFile;
+    const isConsumerContract = data?.contract.is_consumer_contract === true;
+    const earlyPerformanceText = data?.contract.early_performance_text ?? '';
 
     const consentVersionLabel = contentVersion ?? '–';
 
@@ -367,6 +370,20 @@ function ContractSignTokenView({ token }: { token: string }) {
                             </label>
                         </div>
 
+                        {isConsumerContract && (
+                            <div className="mt-4" data-testid="contract-early-performance-consent">
+                                <h3 className="font-bold mb-1"><Trans>Vorzeitiger Leistungsbeginn</Trans></h3>
+                                <div className="form-control">
+                                    <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
+                                        <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={earlyPerformanceRequested} onChange={e => setEarlyPerformanceRequested(e.target.checked)} />
+                                        <span className="label-text font-medium">
+                                            {earlyPerformanceText}
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        )}
+
                         <div className="mt-6 flex flex-col items-end">
                             {isStale && <p className="text-warning text-sm text-right mb-2"><Trans>Bitte Seite neu laden, um den aktualisierten Vertrag zu unterschreiben.</Trans></p>}
                             {data?.contract.identity_document_required === true && !identityGateSatisfied && (
@@ -375,7 +392,8 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <button
                                 onClick={handleSign}
                                 disabled={isSigning || !acceptContract || isStale
-                                    || (data?.contract.identity_document_required === true && !identityGateSatisfied)}
+                                    || (data?.contract.identity_document_required === true && !identityGateSatisfied)
+                                    || (isConsumerContract && !earlyPerformanceRequested)}
                                 className="btn btn-primary btn-lg min-h-11"
                             >
                                 {isSigning ? <span className="loading loading-spinner"></span> : ''}

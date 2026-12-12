@@ -42,6 +42,7 @@ class UpdateContractRequest extends FormRequest
             'available_roles.*' => 'string|max:255',
             'allow_multiple_roles_per_signer' => 'boolean',
             'identity_document_required' => 'boolean',
+            'is_consumer_contract' => 'sometimes|boolean',
             'identity_document_source_customer_id' => 'nullable|uuid|exists:customers,id',
             'closes_at' => 'nullable|date',
         ];

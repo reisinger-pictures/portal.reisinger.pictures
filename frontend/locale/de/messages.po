@@ -835,8 +835,12 @@ msgid "5. Wenn es nicht klappt"
 msgstr "5. Wenn es nicht klappt"
 
 #: src/ui/LicenseTerms.tsx
-msgid "6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
-msgstr "6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
+#~ msgid "6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
+#~ msgstr "6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
+
+#: src/ui/LicenseTerms.tsx
+msgid "6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen"
+msgstr "6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen"
 
 #: src/ui/Privacy.tsx
 msgid "6. Ihre Rechte"
@@ -2721,6 +2725,10 @@ msgstr "Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg 
 #: src/ui/LicenseTerms.tsx
 msgid "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert."
 msgstr "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert."
+
+#: src/ui/LicenseTerms.tsx
+msgid "Bei Verträgen über Dienstleistungen im Sinne des § 18 Abs. 1 Z 1 FAGG erlischt das Rücktrittsrecht, wenn die Leistung mit der ausdrücklichen Zustimmung des Kunden vor Ablauf der Widerrufsfrist begonnen und vollständig erbracht wurde und der Kunde bei der Zustimmung zur Kenntnis genommen hat, dass er sein Rücktrittsrecht durch die Zustimmung verliert. Konkret für Shooting-Verträge in diesem Portal: Der Kunde erteilt diese Zustimmung durch die gesonderte Checkbox zum vorzeitigen Leistungsbeginn bei der Vertragsunterzeichnung; nach vollständiger Leistungserbringung gilt das Rücktrittsrecht als erloschen."
+msgstr "Bei Verträgen über Dienstleistungen im Sinne des § 18 Abs. 1 Z 1 FAGG erlischt das Rücktrittsrecht, wenn die Leistung mit der ausdrücklichen Zustimmung des Kunden vor Ablauf der Widerrufsfrist begonnen und vollständig erbracht wurde und der Kunde bei der Zustimmung zur Kenntnis genommen hat, dass er sein Rücktrittsrecht durch die Zustimmung verliert. Konkret für Shooting-Verträge in diesem Portal: Der Kunde erteilt diese Zustimmung durch die gesonderte Checkbox zum vorzeitigen Leistungsbeginn bei der Vertragsunterzeichnung; nach vollständiger Leistungserbringung gilt das Rücktrittsrecht als erloschen."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 #~ msgid "Bei WE-Belegen ist die Ausgaben-Art erforderlich."
@@ -5040,6 +5048,10 @@ msgstr "Das Wechseljahr liegt in einem bereits gebuchten Jahr. Gebuchte AfA-Jahr
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Das Widerrufsrecht erlischt bei Verträgen über die Lieferung digitaler Inhalte, wenn die Ausführung des Vertrages mit Ihrer ausdrücklichen Zustimmung begonnen hat, bevor die Widerrufsfrist abgelaufen ist, und wenn Sie zur Kenntnis genommen haben, dass Sie durch die Zustimmung Ihr Widerrufsrecht verlieren."
 msgstr "Das Widerrufsrecht erlischt bei Verträgen über die Lieferung digitaler Inhalte, wenn die Ausführung des Vertrages mit Ihrer ausdrücklichen Zustimmung begonnen hat, bevor die Widerrufsfrist abgelaufen ist, und wenn Sie zur Kenntnis genommen haben, dass Sie durch die Zustimmung Ihr Widerrufsrecht verlieren."
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Das Widerrufsrecht erlischt bei Verträgen über Dienstleistungen (§ 18 Abs. 1 Z 1 FAGG), wenn die Leistung mit Ihrer ausdrücklichen Zustimmung vor Ablauf der Widerrufsfrist begonnen und vollständig erbracht wurde und Sie bei der Zustimmung zur Kenntnis genommen haben, dass Sie Ihr Rücktrittsrecht durch die Zustimmung verlieren."
+msgstr "Das Widerrufsrecht erlischt bei Verträgen über Dienstleistungen (§ 18 Abs. 1 Z 1 FAGG), wenn die Leistung mit Ihrer ausdrücklichen Zustimmung vor Ablauf der Widerrufsfrist begonnen und vollständig erbracht wurde und Sie bei der Zustimmung zur Kenntnis genommen haben, dass Sie Ihr Rücktrittsrecht durch die Zustimmung verlieren."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Das Zertifikat des Servers ist selbstsigniert, die Kamera kann seine Vertrauenswürdigkeit deshalb nicht prüfen. Der dafür vorgesehene Schalter liegt nicht im FTP-Konfigurationsfluss, sondern eine Ebene tiefer: Gerät für Verbindung bearbeiten → Gerät wählen → FTP-Server → Vertrauenswürdige Zielserver → Aktivieren."
@@ -8428,6 +8440,10 @@ msgid "Erlös laut Eingabe: {proceedsPreview} · endgültiges Löschen bleibt ei
 msgstr "Erlös laut Eingabe: {proceedsPreview} · endgültiges Löschen bleibt eine separate Aktion."
 
 #: src/ui/Widerrufsbelehrung.tsx
+msgid "Erlöschen des Rücktrittsrechts bei Dienstleistungen"
+msgstr "Erlöschen des Rücktrittsrechts bei Dienstleistungen"
+
+#: src/ui/Widerrufsbelehrung.tsx
 msgid "Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
 msgstr "Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
 
@@ -10451,6 +10467,10 @@ msgstr "Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) ge
 msgid "Ich habe die <0>Datenschutzerklärung</0> gelesen und akzeptiert."
 msgstr "Ich habe die <0>Datenschutzerklärung</0> gelesen und akzeptiert."
 
+#: src/ui/ContractSignView.tsx
+#~ msgid "Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist mit der vereinbarten Leistung beginnt. Ich nehme zur Kenntnis, dass mein gesetzliches Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt. Zwingende gesetzliche Rechte bleiben unberührt."
+#~ msgstr "Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist mit der vereinbarten Leistung beginnt. Ich nehme zur Kenntnis, dass mein gesetzliches Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt. Zwingende gesetzliche Rechte bleiben unberührt."
+
 #: src/logic/mollieMethods.ts
 msgid "iDEAL"
 msgstr "iDEAL"
@@ -10769,6 +10789,10 @@ msgstr "IPTC Metadaten"
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "ISO"
 msgstr "ISO"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert."
+msgstr "Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Ist-Fahrtkosten: {actualDriveLabel} Cent."
@@ -11592,6 +11616,10 @@ msgstr "Kommerzielle Lizenz"
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Konkret bedeutet dies für Bestellungen in diesem Portal: Wenn Sie beim Kauf Ihrer Fotos der sofortigen Ausführung des Vertrages zustimmen (sofortiger Download unmittelbar nach Zahlungsabschluss) und dies ausdrücklich per Checkbox bestätigen, haben Sie zur Kenntnis genommen, dass Ihr Rücktritts- bzw. Widerrufsrecht mit Beginn des Downloads vorzeitig erlischt."
 msgstr "Konkret bedeutet dies für Bestellungen in diesem Portal: Wenn Sie beim Kauf Ihrer Fotos der sofortigen Ausführung des Vertrages zustimmen (sofortiger Download unmittelbar nach Zahlungsabschluss) und dies ausdrücklich per Checkbox bestätigen, haben Sie zur Kenntnis genommen, dass Ihr Rücktritts- bzw. Widerrufsrecht mit Beginn des Downloads vorzeitig erlischt."
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Konkret für Shooting-Verträge in diesem Portal: Wenn Sie bei der Vertragsunterzeichnung gesondert per Checkbox ausdrücklich verlangen, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden Widerrufsfrist mit der vereinbarten Leistung beginnt, und Sie dabei zur Kenntnis nehmen, dass Ihr Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt, gilt Ihr Rücktrittsrecht nach vollständiger Leistungserbringung als erloschen."
+msgstr "Konkret für Shooting-Verträge in diesem Portal: Wenn Sie bei der Vertragsunterzeichnung gesondert per Checkbox ausdrücklich verlangen, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden Widerrufsfrist mit der vereinbarten Leistung beginnt, und Sie dabei zur Kenntnis nehmen, dass Ihr Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt, gilt Ihr Rücktrittsrecht nach vollständiger Leistungserbringung als erloschen."
 
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
@@ -16503,11 +16531,14 @@ msgid "Stammzertifikat: Dateiname muss ROOT.CER, ROOT.CRT oder ROOT.PEM sein"
 msgstr "Stammzertifikat: Dateiname muss ROOT.CER, ROOT.CRT oder ROOT.PEM sein"
 
 #: src/ui/Impressum.tsx
-#: src/ui/LicenseTerms.tsx
 #: src/ui/Privacy.tsx
-#: src/ui/Widerrufsbelehrung.tsx
 msgid "Stand: 10.12.2026"
 msgstr "Stand: 10.12.2026"
+
+#: src/ui/LicenseTerms.tsx
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Stand: 12.12.2026"
+msgstr "Stand: 12.12.2026"
 
 #: src/ui/management/components/BrandSettingsCard.tsx
 #: src/ui/management/components/ManualDocumentHeader.tsx
@@ -17771,12 +17802,24 @@ msgid "Verbindungsinformationen anzeigen"
 msgstr "Verbindungsinformationen anzeigen"
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht."
-msgstr "Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht."
+#~ msgid "Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht."
+#~ msgstr "Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht."
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Verbraucher haben bei Verträgen über digitale Inhalte, Fotoprodukte und Dienstleistungen (Shooting-Verträge) das folgende gesetzliche Widerrufsrecht."
+msgstr "Verbraucher haben bei Verträgen über digitale Inhalte, Fotoprodukte und Dienstleistungen (Shooting-Verträge) das folgende gesetzliche Widerrufsrecht."
 
 #: src/ui/LicenseTerms.tsx
-msgid "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten, sind in der"
-msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten, sind in der"
+msgid "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen, sind in der"
+msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen, sind in der"
+
+#: src/ui/LicenseTerms.tsx
+#~ msgid "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten, sind in der"
+#~ msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten, sind in der"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Verbrauchervertrag (FAGG)"
+msgstr "Verbrauchervertrag (FAGG)"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #~ msgid "Vergleich berechnen"
@@ -18252,6 +18295,10 @@ msgstr "Vorschlag übernehmen"
 msgid "Vorschlag:"
 msgstr "Vorschlag:"
 
+#: src/ui/ContractSignView.tsx
+msgid "Vorzeitiger Leistungsbeginn"
+msgstr "Vorzeitiger Leistungsbeginn"
+
 #: src/ui/client/SelectionView.tsx
 msgid "Wähle deine Favoriten aus."
 msgstr "Wähle deine Favoriten aus."
@@ -18515,6 +18562,10 @@ msgstr "Wichtiger Hinweis zu Metadaten:"
 #: src/ui/McpAccessView.tsx
 msgid "Widerrufen"
 msgstr "Widerrufen"
+
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Widerrufen Sie, bevor die Leistung vollständig erbracht wurde, schulden Sie für die bereits erbrachten Leistungen den entsprechenden anteiligen Betrag, wenn Sie den vorzeitigen Beginn ausdrücklich verlangt haben. Zwingende gesetzliche Rechte bleiben unberührt."
+msgstr "Widerrufen Sie, bevor die Leistung vollständig erbracht wurde, schulden Sie für die bereits erbrachten Leistungen den entsprechenden anteiligen Betrag, wenn Sie den vorzeitigen Beginn ausdrücklich verlangt haben. Zwingende gesetzliche Rechte bleiben unberührt."
 
 #: src/ui/Impressum.tsx
 msgid "Widerrufs-, AGB- und Datenschutzinformationen finden Sie auf den folgenden Seiten:"

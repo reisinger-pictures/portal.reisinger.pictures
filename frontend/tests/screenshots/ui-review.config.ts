@@ -18,6 +18,7 @@ import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedEaIntakePdf, seedGal
 import { actionDraftUiRoutes } from './routes.action-drafts';
 import { trashUiRoutes } from './routes.trash';
 import { identityUiRoutes } from './routes.identity';
+import { consumerUiRoutes } from './routes.consumer';
 
 export type UiReviewState = 'filled' | 'empty';
 export type UiReviewViewport = 'desktop' | 'mobile';
@@ -804,6 +805,7 @@ export const uiReviewConfig: UiReviewConfig = {
         ...actionDraftUiRoutes,
         ...trashUiRoutes,
         ...identityUiRoutes,
+        ...consumerUiRoutes,
     ],
 };
 

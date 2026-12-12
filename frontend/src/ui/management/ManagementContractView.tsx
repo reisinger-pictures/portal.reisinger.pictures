@@ -72,6 +72,7 @@ export default function ManagementContractView() {
     const [availableRoles, setAvailableRoles] = useState<string[]>([]);
     const [allowMultipleRoles, setAllowMultipleRoles] = useState(false);
     const [identityDocumentRequired, setIdentityDocumentRequired] = useState(false);
+    const [isConsumerContract, setIsConsumerContract] = useState(false);
     const [identityDocumentSource, setIdentityDocumentSource] = useState<ContractIdentityDocumentSource | null>(null);
     const [identitySourceQuery, setIdentitySourceQuery] = useState('');
     const [billingDetails, setBillingDetails] = useState<BillingDetails>({...emptyBilling});
@@ -90,6 +91,7 @@ export default function ManagementContractView() {
         setAvailableRoles([]);
         setAllowMultipleRoles(false);
         setIdentityDocumentRequired(false);
+        setIsConsumerContract(false);
         setIdentityDocumentSource(null);
         setIdentitySourceQuery('');
         setBillingDetails({...emptyBilling});
@@ -108,6 +110,7 @@ export default function ManagementContractView() {
         setAvailableRoles(normalized.available_roles || []);
         setAllowMultipleRoles(normalized.allow_multiple_roles_per_signer);
         setIdentityDocumentRequired(normalized.identity_document_required === true);
+        setIsConsumerContract(normalized.is_consumer_contract === true);
         setIdentityDocumentSource(normalized.identity_document_source ?? null);
         setIdentitySourceQuery('');
         setBillingDetails(normalized.billing_details ?? {...emptyBilling});
@@ -195,6 +198,7 @@ export default function ManagementContractView() {
                 available_roles: availableRoles,
                 allow_multiple_roles_per_signer: allowMultipleRoles,
                 identity_document_required: identityDocumentRequired,
+                is_consumer_contract: isConsumerContract,
                 identity_document_source_customer_id: identityDocumentSource?.customer_id ?? null,
                 billing_details: billingDetails,
                 closes_at: closesAt || null,
@@ -614,6 +618,18 @@ export default function ManagementContractView() {
                         <p className="text-xs opacity-60 mt-2">
                             <Trans>Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller.</Trans>
                         </p>
+                        <div className="mt-4 border-t border-base-300 pt-4">
+                            <label className="label cursor-pointer justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
+                                <input type="checkbox" data-testid="consumer-contract"
+                                       checked={isConsumerContract}
+                                       onChange={e => setIsConsumerContract(e.target.checked)}
+                                       className="checkbox checkbox-primary"/>
+                                <span className="label-text font-bold"><Trans>Verbrauchervertrag (FAGG)</Trans></span>
+                            </label>
+                            <p className="text-xs opacity-60 mt-2">
+                                <Trans>Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert.</Trans>
+                            </p>
+                        </div>
                         {identityDocumentRequired && (
                             <div className="mt-4 border-t border-base-300 pt-4">
                                 <p className="text-sm font-bold"><Trans>Ausweisdokument aus Kunden-/Modellprofil übernehmen</Trans></p>

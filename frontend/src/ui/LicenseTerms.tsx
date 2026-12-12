@@ -20,7 +20,7 @@ export default function LicenseTerms() {
                     <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => window.print()}><Trans>Seite drucken / als PDF speichern</Trans></button>
                 </div>
                 <h1 className="text-4xl font-bold mb-2"><Trans>AGB &amp; Lizenzbedingungen</Trans></h1>
-                <p className="text-sm opacity-70 mb-8"><Trans>Stand: 10.12.2026</Trans></p>
+                <p className="text-sm opacity-70 mb-8"><Trans>Stand: 12.12.2026</Trans></p>
 
                 <div className="prose prose-base">
                     <p className="lead">
@@ -52,17 +52,20 @@ export default function LicenseTerms() {
                         <Trans>Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich in elektronischer Form. Unmittelbar nach Abschluss der Zahlung werden die bestellten Dateien für den Download freigeschaltet (sofortiger Download). Der Kunde erhält über sein Konto oder per E-Mail Zugriff auf die Download-Bereiche. Mangels körperlicher Übertragung sind die Regelungen über Versand und Gefahrübergang nicht anwendbar.</Trans>
                     </p>
 
-                    <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten</Trans></h2>
+                    <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>6. Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen</Trans></h2>
                     <p>
                         <Trans>Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert.</Trans>
                     </p>
                     <p>
                         <Trans>Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download). Mir ist bekannt, dass mein Rücktritts- bzw. Widerrufsrecht damit vorzeitig erlischt.“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen.</Trans>
                     </p>
+                    <p>
+                        <Trans>Bei Verträgen über Dienstleistungen im Sinne des § 18 Abs. 1 Z 1 FAGG erlischt das Rücktrittsrecht, wenn die Leistung mit der ausdrücklichen Zustimmung des Kunden vor Ablauf der Widerrufsfrist begonnen und vollständig erbracht wurde und der Kunde bei der Zustimmung zur Kenntnis genommen hat, dass er sein Rücktrittsrecht durch die Zustimmung verliert. Konkret für Shooting-Verträge in diesem Portal: Der Kunde erteilt diese Zustimmung durch die gesonderte Checkbox zum vorzeitigen Leistungsbeginn bei der Vertragsunterzeichnung; nach vollständiger Leistungserbringung gilt das Rücktrittsrecht als erloschen.</Trans>
+                    </p>
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>7. Widerrufsrecht</Trans></h2>
                     <p>
-                        <Trans>Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten, sind in der</Trans> <Link to="/widerruf" className="link link-primary"><Trans>Widerrufsbelehrung</Trans></Link> <Trans>dargestellt.</Trans>
+                        <Trans>Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten und Dienstleistungen, sind in der</Trans> <Link to="/widerruf" className="link link-primary"><Trans>Widerrufsbelehrung</Trans></Link> <Trans>dargestellt.</Trans>
                     </p>
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>8. Lizenzbedingungen und Nutzungsrechte</Trans></h2>

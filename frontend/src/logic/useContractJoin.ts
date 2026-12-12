@@ -44,6 +44,14 @@ export interface SignContract {
      */
     identity_document_required?: boolean;
     /**
+     * UI info only, optional for legacy payloads (#467). The authoritative
+     * gate is the sign endpoint, which requires the separate
+     * early-performance declaration in its transaction when this is set.
+     */
+    is_consumer_contract?: boolean;
+    /** Display text sourced from the payload (#467); the backend const is the single definition. */
+    early_performance_text?: string;
+    /**
      * A staff-chosen profile/customer document exists (#351). Display only:
      * the sign endpoint repeats the OCR check and stays authoritative.
      */
@@ -114,8 +122,8 @@ export async function fetchSignContract(personalToken: string): Promise<SignCont
     return normalizeSignContractResponse(response);
 }
 
-export function submitSign(personalToken: string, contentVersion: number): Promise<{ success: boolean; message: string }> {
-    return apiMutate(`/api/contracts/sign/${personalToken}`, 'POST', { accept_contract: true, content_version: contentVersion });
+export function submitSign(personalToken: string, contentVersion: number, earlyPerformanceRequested = false): Promise<{ success: boolean; message: string }> {
+    return apiMutate(`/api/contracts/sign/${personalToken}`, 'POST', { accept_contract: true, content_version: contentVersion, early_performance_requested: earlyPerformanceRequested });
 }
 
 export function sendPageExit(personalToken: string): void {

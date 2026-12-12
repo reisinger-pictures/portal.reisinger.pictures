@@ -249,6 +249,15 @@ class ContractJoinController extends Controller
                             // inside its transaction (#344). This payload field
                             // is never used as an authorization check.
                             'identity_document_required' => (bool) $lockedContract->identity_document_required,
+                            // UI info only, like identity_document_required
+                            // above: sign() repeats the check inside its
+                            // transaction and stays authoritative (#467).
+                            'is_consumer_contract' => (bool) $lockedContract->is_consumer_contract,
+                            // Display text sourced from the backend (#467):
+                            // the single definition is
+                            // ContractAuditService::EARLY_PERFORMANCE_TEXT;
+                            // the sign view renders this payload string.
+                            'early_performance_text' => ContractAuditService::EARLY_PERFORMANCE_TEXT,
                             // #351: a staff-chosen profile/customer document
                             // exists. UI info only — sign() repeats the OCR
                             // check and stays the authoritative gate. A bare
@@ -541,6 +550,7 @@ class ContractJoinController extends Controller
         $validated = $request->validate([
             'accept_contract' => 'required|accepted',
             'content_version' => 'required|integer',
+            'early_performance_requested' => 'sometimes|boolean',
         ]);
 
         // #351: a takeover happens inside the sign lock and transaction, so a
@@ -647,6 +657,18 @@ class ContractJoinController extends Controller
                         ];
                     }
 
+                    // Server-authoritative gate for the separate consumer
+                    // declaration (#467, § 18 Abs. 1 Z 1 FAGG). A disabled
+                    // frontend button is UX only; this check runs inside the
+                    // signature transaction on the locked contract row.
+                    $earlyPerformanceRequested = $request->boolean('early_performance_requested');
+                    if ((bool) $lockedContract->is_consumer_contract && ! $earlyPerformanceRequested) {
+                        return [
+                            'status' => 422,
+                            'error' => 'Für Verbraucher-Verträge ist die gesonderte Erklärung zum vorzeitigen Leistungsbeginn erforderlich.',
+                        ];
+                    }
+
                     $affected = ContractSigner::query()
                         ->whereKey($lockedSigner->getKey())
                         ->where('contract_id', $lockedContract->getKey())
@@ -692,7 +714,17 @@ class ContractJoinController extends Controller
                         ];
                     }
 
-                    $this->contractAuditService->log($lockedContract->getKey(), $lockedSigner->getKey(), 'signed', $request);
+                    // Consumer signatures carry the confirmed declaration as
+                    // audit evidence (#467); non-consumer signatures pass no
+                    // details and stay byte-identical to the legacy log.
+                    $signedDetails = (bool) $lockedContract->is_consumer_contract
+                        ? [ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY => [
+                            ContractAuditService::EARLY_PERFORMANCE_REQUESTED_KEY => true,
+                            ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY => ContractAuditService::EARLY_PERFORMANCE_TEXT,
+                            ContractAuditService::EARLY_PERFORMANCE_AT_KEY => Contract::databaseNow()->toIso8601String(),
+                        ]]
+                        : null;
+                    $this->contractAuditService->log($lockedContract->getKey(), $lockedSigner->getKey(), 'signed', $request, $signedDetails);
 
                     if ($lockedContract->template_id !== null) {
                         $closeResult = $this->contractCloseService->close($lockedContract);

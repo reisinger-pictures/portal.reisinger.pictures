@@ -71,6 +71,9 @@ class ContractController extends Controller
         $data['identity_document_required'] = $request->has('identity_document_required')
             ? $request->boolean('identity_document_required')
             : false;
+        $data['is_consumer_contract'] = $request->has('is_consumer_contract')
+            ? $request->boolean('is_consumer_contract')
+            : false;
 
         $contract = Contract::create($data);
 
@@ -115,6 +118,10 @@ class ContractController extends Controller
 
         if ($flagRequested) {
             $data['identity_document_required'] = $request->boolean('identity_document_required');
+        }
+
+        if ($request->has('is_consumer_contract')) {
+            $data['is_consumer_contract'] = $request->boolean('is_consumer_contract');
         }
 
         // Content and content_version must move together. In autocommit mode a
