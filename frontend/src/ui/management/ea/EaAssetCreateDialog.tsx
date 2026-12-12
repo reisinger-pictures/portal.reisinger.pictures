@@ -15,7 +15,7 @@ import {
 } from '../../../logic/useEa';
 import {
     DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
-    eaProjectionKey,
+    eaCategorySuggestionKey,
     fetchEaProjection,
     type EaDepreciationDraft,
 } from '../../../logic/eaAssetProjection';
@@ -304,9 +304,14 @@ export default function EaAssetCreateDialog({
         ? Math.round(rate * 100)
         : DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS;
 
+    // #468: die Vorschau hängt nur an den maßgeblichen Fakten — ihr Entwurf
+    // trägt bewusst keinen (Live-)Namen, damit Tippen in der Bezeichnung
+    // weder einen Request pro Tastenschlag noch ein Flackern des
+    // Abschreibungsverlaufs auslöst (der Backend-Compare nutzt `name`
+    // ausschließlich für `suggested_category`, nie für die Beträge).
     const projectionDraft: EaDepreciationDraft | null = !isLand && costValid && lifeValid && monthValid
         ? {
-            name: name.trim(),
+            name: '',
             costCents,
             usefulLifeYears: usefulLife,
             acquisitionMonth: month,
@@ -315,16 +320,20 @@ export default function EaAssetCreateDialog({
         }
         : null;
 
-    // Same cache key and request as the projection panel: one API call supplies
-    // both the informational history and the catalogue category suggestion.
+    // Die Kategorie-Vorschlag folgt weiterhin dem getippten Namen — deshalb
+    // ein eigener, name-sensitiver Schlüssel statt des geteilten Projektions-
+    // Schlüssels oben.
+    const suggestionDraft: EaDepreciationDraft | null = projectionDraft === null
+        ? null
+        : {...projectionDraft, name: name.trim()};
     const suggestion = useSWR<EaAssetComparison>(
-        projectionDraft === null ? null : eaProjectionKey(projectionDraft),
+        suggestionDraft === null ? null : eaCategorySuggestionKey(suggestionDraft),
         () => {
-            if (projectionDraft === null) {
+            if (suggestionDraft === null) {
                 throw new Error('The category suggestion needs the acquisition facts.');
             }
 
-            return fetchEaProjection(projectionDraft);
+            return fetchEaProjection(suggestionDraft);
         },
     );
     const suggestedCategory = suggestion.data?.suggested_category?.type ?? '';
@@ -452,12 +461,13 @@ export default function EaAssetCreateDialog({
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-asset-create-title"
                  className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl"
                  data-testid="ea-asset-create-dialog">
-                {/* #243: wave-C-#234-Muster — kein `flex-wrap`, der Text darf
-                    schmal werden (`min-w-0 flex-1`) und die Schließen-Aktion
-                    bleibt mit Icon und Beschriftung oben rechts (`shrink-0`).
+                {/* #243/#468: wave-C-#234-Muster — kein `flex-wrap`, der Text
+                    darf schmal werden (`min-w-0 flex-1`) und die Schließen-
+                    Aktion bleibt als Icon-only-✕ oben rechts (`shrink-0`,
+                    `aria-label="Schließen"`) wie in EaDialogHeader/ModalShell.
                     Die Fußzeile hat kein „Abbrechen" mehr: gleiche Wirkung. */}
                 <div className="flex items-start justify-between gap-3" data-testid="ea-asset-create-header">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 break-words">
                         <h2 id="ea-asset-create-title" className="text-xl font-semibold">
                             <Trans>Anlagegut anlegen</Trans>
                         </h2>
@@ -472,13 +482,12 @@ export default function EaAssetCreateDialog({
                             )}
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1 min-h-11 md:min-h-0" onClick={requestClose}
+                    <button type="button" className="btn btn-ghost btn-sm shrink-0 min-h-11 md:min-h-0" onClick={requestClose}
                         aria-label={t`Schließen`}>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
                              className="h-4 w-4" aria-hidden="true">
                             <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/>
                         </svg>
-                        <span><Trans>Schließen</Trans></span>
                     </button>
                 </div>
 

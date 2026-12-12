@@ -6,6 +6,7 @@ import { SidebarHelper } from '../helpers/SidebarHelper';
 import { ModalHelper } from '../helpers/ModalHelper';
 import { UploadHelper } from '../helpers/UploadHelper';
 import { FormHelper } from '../helpers/FormHelper';
+import { tapOrClick } from '../helpers/TapOrClick';
 
 // 🧹 Clean-Up Hook: Räumt alle isoliert erstellten Galerien auf, bevor der E2E-User gelöscht wird.
 
@@ -60,7 +61,7 @@ test.describe('Client Selection Workflow', () => {
         const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
         // The header close and the footer's "Schließen" share a name, so scope to
         // the footer — see the InviteModal footer note.
-        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
 
         // Fotograf loggt sich aus
         await auth.logout();

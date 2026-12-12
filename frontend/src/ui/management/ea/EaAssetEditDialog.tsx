@@ -8,7 +8,7 @@ import useSWR from 'swr';
 import { updateEaAsset, useEaKinds, type EaAsset, type EaAssetComparison, type EaAssetKind, type EaCreateAssetPayload } from '../../../logic/useEa';
 import {
     DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
-    eaProjectionKey,
+    eaCategorySuggestionKey,
     fetchEaProjection,
 } from '../../../logic/eaAssetProjection';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
@@ -215,7 +215,7 @@ export default function EaAssetEditDialog({ asset, assetGroupHasBookedYear = fal
             degressiveRateBasisPoints: asset.degressive_rate ?? DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
         };
     const suggestion = useSWR<EaAssetComparison>(
-        suggestionDraft === null ? null : eaProjectionKey(suggestionDraft),
+        suggestionDraft === null ? null : eaCategorySuggestionKey(suggestionDraft),
         () => {
             if (suggestionDraft === null) {
                 throw new Error('The category suggestion needs the acquisition facts.');
@@ -247,11 +247,13 @@ export default function EaAssetEditDialog({ asset, assetGroupHasBookedYear = fal
     const usefulLifeInput = useWatch({control, name: 'usefulLife'});
     const purchaseDateInput = useWatch({control, name: 'purchaseDate'});
     const degressiveRateInput = useWatch({control, name: 'degressiveRate'});
-    const nameInput = useWatch({control, name: 'name'});
     // AN-09: der effektive Gruppenanteil (D-89) gehört an den Hinweis.
     const groupShare = asset.effective_business_share ?? asset.business_share;
     // AN-12: AfA-Wirkungsvorschau vor dem Speichern aus den Live-Feldern —
     // dieselbe informative Projektion wie im Create-Dialog, nie eine Buchung.
+    // #468: der Name bleibt wie im suggestionDraft der gespeicherte — er
+    // beeinflusst nur die Kategorie, nie die Beträge; ein Live-Name würde
+    // pro Tastenschlag einen neuen SWR-Schlüssel erzeugen.
     const editCostCents = centsOrNull(costEuroInput ?? '');
     const editLife = Number(usefulLifeInput);
     const editMonth = monthOf(purchaseDateInput ?? '');
@@ -261,7 +263,7 @@ export default function EaAssetEditDialog({ asset, assetGroupHasBookedYear = fal
         && Number.isInteger(editMonth) && editMonth >= 1 && editMonth <= 12
         && Number.isFinite(share)
         ? {
-            name: (nameInput ?? '').trim(),
+            name: asset.name,
             costCents: editCostCents,
             usefulLifeYears: editLife,
             acquisitionMonth: editMonth,

@@ -3,6 +3,7 @@ import { AuthHelper } from '../helpers/AuthHelper';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../helpers/SidebarHelper';
 import {browserAuthHeaders} from '../helpers/BrowserAuthHeaders';
+import { tapOrClick } from '../helpers/TapOrClick';
 
 test.describe('Model-Filter & Deeplink', () => {
     let helper: E2ESessionHelper;
@@ -82,7 +83,7 @@ test.describe('Model-Filter & Deeplink', () => {
 
         // The shell renders a labelled header close button and the footer has its
         // own, so an unscoped 'Schließen' matches two. Scope to the footer.
-        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
         await expect(page).not.toHaveURL(/[?&]model=/);
         await expect(page.getByTestId('model-facts')).toHaveCount(0);
     });

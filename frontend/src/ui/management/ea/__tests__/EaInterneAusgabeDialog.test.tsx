@@ -41,9 +41,9 @@ const saveButton = () => screen.getByRole('button', {name: 'Interne Ausgabe spei
 
 describe('EaInterneAusgabeDialog · Schließen-Konvention (#176)', () => {
     // #176/#293: der Ausweg saß als beschrifteter „Schließen"-Knopf in der
-    // Fußzeile. Jetzt sitzt er wie in allen EA-Dialogen als beschriftetes Icon
+    // Fußzeile. Jetzt sitzt er wie in allen EA-Dialogen als Icon-only-✕ (#468)
     // in der Kopfzeile — genau einmal.
-    it('bietet genau eine Schließen-Aktion mit sichtbarem Label im Kopf (#176, #293)', async () => {
+    it('bietet genau eine Icon-only-Schließen-Aktion im Kopf (#176, #293, #468)', async () => {
         const user = userEvent.setup();
         renderDialog();
         const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
@@ -51,7 +51,7 @@ describe('EaInterneAusgabeDialog · Schließen-Konvention (#176)', () => {
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
         expect(dismissals[0]).toHaveClass('shrink-0');
-        expect(within(dismissals[0]).getByText('Schließen')).toBeVisible();
+        expect(within(dismissals[0]).queryByText('Schließen')).not.toBeInTheDocument();
         expect(dismissals[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 
         await user.click(dismissals[0]);

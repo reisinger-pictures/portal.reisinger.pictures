@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mutate } from 'swr';
 import { fetchEaComparison, updateEaAsset, useEaKinds, type EaAsset, type EaAssetComparison } from '../../../../logic/useEa';
+import { eaProjectionKey } from '../../../../logic/eaAssetProjection';
 import { renderWithProviders } from '../../../../test-setup';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaAssetEditDialog from '../EaAssetEditDialog';
@@ -437,6 +439,30 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(projection).getByText(/Abschreibungsverlauf/)).toBeVisible();
     });
 
+    // #468: Tippen in der Bezeichnung darf weder einen Compare-Request pro
+    // Tastenschlag auslösen (Live-Name im SWR-Schlüssel) noch den
+    // Abschreibungsverlauf verschwinden lassen (Dialoghöhe springt).
+    it('löst beim Tippen in die Bezeichnung keine neue Projektionsabfrage aus und hält die Tabelle sichtbar (#468)', async () => {
+        const user = userEvent.setup();
+        // Eigener Kaufmonat (August), damit der SWR-Schlüssel der übrigen
+        // Edit-Tests die erste Abfrage nicht vorab füllt.
+        renderWithProviders(<EaAssetEditDialog asset={asset({purchase_date: '2022-08-09'})} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        await within(dialog).findByTestId('ea-depreciation-scroll');
+        const callsBefore = vi.mocked(fetchEaComparison).mock.calls.length;
+        expect(callsBefore).toBeGreaterThan(0);
+
+        const name = within(dialog).getByLabelText('Bezeichnung');
+        await user.type(name, ' korrigiert');
+        expect(name).not.toHaveValue('Canon 16mm');
+
+        expect(vi.mocked(fetchEaComparison).mock.calls.length).toBe(callsBefore);
+        // Alle Abfragen tragen den gespeicherten (eingefrorenen) Namen.
+        expect(vi.mocked(fetchEaComparison).mock.calls.every(([params]) => params.name === 'Canon 16mm')).toBe(true);
+        expect(within(dialog).getByTestId('ea-depreciation-scroll')).toBeVisible();
+    });
+
     it('zeigt „degressiv" ohne Satz und behält die Methode beim Speichern (#84, DEG-013)', async () => {
         const user = userEvent.setup();
         renderWithProviders(<EaAssetEditDialog
@@ -595,6 +621,35 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).queryByTestId('ea-category-suggestion')).not.toBeInTheDocument();
     });
 
+    // HIGH-A/#468: der Edit-Vorschlag darf nie den name-losen Projektions-Cache
+    // (name: '') konsumieren — dessen suggested_category ist ein Default-Wert
+    // und würde unter demselben Beträge-Schlüssel fälschlich übernommen.
+    it('konsumiert keinen name-losen Projektions-Eintrag für den Kategorie-Vorschlag (#468)', async () => {
+        const primedDraft = {
+            name: '',
+            costCents: 149560,
+            usefulLifeYears: 7,
+            acquisitionMonth: 9,
+            businessShare: 100,
+            degressiveRateBasisPoints: 3000,
+        };
+        await mutate(
+            eaProjectionKey(primedDraft),
+            {...comparison, suggested_category: {type: 'Falsche Kategorie', e1a: '0000', share_percent: null}},
+            false,
+        );
+
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({category: undefined, purchase_date: '2022-09-09'})}
+            onClose={vi.fn()}
+            onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const select = within(dialog).getByTestId('ea-asset-category');
+        await waitFor(() => expect(select).toHaveValue('Kamera'));
+        expect(select).not.toHaveValue('Falsche Kategorie');
+    });
+
     it('schlägt bei einem Altbestand ohne Kategorie den Katalogwert vor (#121)', async () => {
         // Eigener Kaufmonat (Juni): die AN-12-Projektionsabfrage der
         // übrigen Edit-Tests füllt sonst denselben SWR-Schlüssel vorab —
@@ -661,9 +716,10 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled();
     });
 
-    // #157/#293 + #394/M9: genau eine Schließen-Aktion (Kopfzeile wie im
-    // Erstellen-Dialog) — die Fußzeile „Abbrechen" duplizierte sie nur.
-    it('bietet genau eine beschriftete Schließen-Aktion oben rechts (#157, #293, #394/M9)', async () => {
+    // #157/#293 + #394/M9 + #468: genau eine Schließen-Aktion (Kopfzeile wie
+    // im Erstellen-Dialog, Icon-only) — die Fußzeile „Abbrechen" duplizierte
+    // sie nur.
+    it('bietet genau eine Icon-only-Schließen-Aktion oben rechts (#157, #293, #394/M9, #468)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={onClose} onSaved={vi.fn()}/>);
@@ -673,7 +729,8 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/})).toHaveLength(1);
         expect(within(dialog).queryByRole('button', {name: 'Abbrechen'})).not.toBeInTheDocument();
         expect(close).toHaveClass('shrink-0');
-        expect(within(close).getByText('Schließen')).toBeVisible();
+        expect(close).toHaveAttribute('aria-label', 'Schließen');
+        expect(within(close).queryByText('Schließen')).not.toBeInTheDocument();
         expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 
         await user.click(close);

@@ -163,7 +163,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
         expect(dismissals[0]).toHaveClass('shrink-0');
-        expect(within(dismissals[0]).getByText('Schließen')).toBeVisible();
+        expect(within(dismissals[0]).queryByText('Schließen')).not.toBeInTheDocument();
         expect(dismissals[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         await user.click(dismissals[0]);
 

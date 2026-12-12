@@ -152,4 +152,39 @@ describe('EaDepreciationPanel (D-93, #90)', () => {
         const projection = await screen.findByTestId('ea-depreciation-projection');
         expect(within(projection).getByText(/20 % des Restbuchwerts/)).toBeVisible();
     });
+
+    // #468: keepPreviousData hält die vorherige Tabelle sichtbar, während der
+    // neue Schlüssel lädt — auch wenn dieser Fetch fehlschlägt; die Warnung
+    // (role=status) erscheint trotzdem.
+    it('behält die vorherige Projektion bei fehlschlagendem Schlüsselwechsel und zeigt die Warnung (#468)', async () => {
+        const cache = new Map();
+        const secondDraft = {...draft, costCents: 300000};
+        vi.mocked(fetchEaComparison).mockReset();
+        vi.mocked(fetchEaComparison).mockImplementation((payload) =>
+            payload.cost_cents === secondDraft.costCents
+                ? Promise.reject(new Error('compare unavailable'))
+                : Promise.resolve(comparison));
+
+        const config = {provider: () => cache, dedupingInterval: 0, shouldRetryOnError: false};
+        const {rerender} = renderWithProviders(
+            <SWRConfig value={config}>
+                <EaDepreciationPanel scope="business" isUsed={false} draft={draft} startYear={2026}/>
+            </SWRConfig>,
+        );
+
+        const projection = await screen.findByTestId('ea-depreciation-projection');
+        await within(projection).findByRole('table');
+        expect(within(projection).getByText(/6\.000,00/)).toBeVisible();
+
+        rerender(
+            <SWRConfig value={config}>
+                <EaDepreciationPanel scope="business" isUsed={false} draft={secondDraft} startYear={2026}/>
+            </SWRConfig>,
+        );
+
+        const warning = await within(projection).findByRole('status');
+        expect(warning).toHaveTextContent(/Der Abschreibungsverlauf ist derzeit nicht verfügbar/);
+        expect(within(projection).getByRole('table')).toBeVisible();
+        expect(within(projection).getByText(/6\.000,00/)).toBeVisible();
+    });
 });

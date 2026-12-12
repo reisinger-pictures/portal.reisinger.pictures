@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../test-setup';
 import EaDialogHeader from '../EaDialogHeader';
 
-describe('EaDialogHeader · Kopfzeile ohne Umbruch (#293)', () => {
-    it('hält Titel und Intro in der schmalen Spalte und die beschriftete Schließen-Aktion rechts daneben', async () => {
+describe('EaDialogHeader · Kopfzeile ohne Umbruch (#293/#468)', () => {
+    it('hält Titel und Intro in der schmalen Spalte und die Icon-only-Schließen-Aktion rechts daneben (#468)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(
@@ -30,8 +30,10 @@ describe('EaDialogHeader · Kopfzeile ohne Umbruch (#293)', () => {
 
         const close = within(header).getByRole('button', {name: 'Schließen'});
         expect(close).toHaveAttribute('aria-label', 'Schließen');
-        expect(close).toHaveClass('shrink-0', 'gap-1');
-        expect(within(close).getByText('Schließen')).toBeVisible();
+        expect(close).toHaveClass('shrink-0');
+        // #468: kein sichtbares „Schließen"-Label mehr — nur ✕ + aria-label.
+        expect(within(close).queryByText('Schließen')).not.toBeInTheDocument();
+        expect(close.textContent).toBe('');
         expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         expect(within(close).queryByText('✕')).not.toBeInTheDocument();
 

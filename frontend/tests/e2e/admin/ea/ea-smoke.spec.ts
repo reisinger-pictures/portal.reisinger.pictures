@@ -3,6 +3,7 @@ import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
+import { tapOrClick } from '../../helpers/TapOrClick';
 
 /**
  * #239 Befund 1: der gesamte EAR-Teil war für `--grep @smoke` unsichtbar.
@@ -219,7 +220,12 @@ test.describe('EAR Kernpfade (@smoke)', {lock: 'ea-month-2026-11'}, () => {
         await expect(medium).toBeVisible();
         expect(await medium.evaluate((element: HTMLImageElement) => element.naturalWidth))
             .toBeGreaterThan(0);
-        await preview.getByRole('button', { name: 'Schließen' }).click();
+        // #468: icon-only close — on the Mobile project a plain locator click
+        // misses after Playwright's scroll pans the visual viewport (measured:
+        // bounding box x=438 vs DOM rect x=465, visualViewport.offsetLeft 27).
+        // tapOrClick taps the DOM centre on touch devices instead; the full
+        // measurement is documented in helpers/TapOrClick.ts.
+        await tapOrClick(page, preview.getByRole('button', { name: 'Schließen' }));
         await expect(preview).toHaveCount(0);
     });
 });

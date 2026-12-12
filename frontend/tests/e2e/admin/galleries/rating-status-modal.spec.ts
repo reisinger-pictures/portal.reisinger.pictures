@@ -6,6 +6,7 @@ import {FormHelper} from '../../helpers/FormHelper';
 import {ModalHelper} from '../../helpers/ModalHelper';
 import {SidebarHelper} from '../../helpers/SidebarHelper';
 import {UploadHelper} from '../../helpers/UploadHelper';
+import {tapOrClick} from '../../helpers/TapOrClick';
 
 test.describe('Rating status modal', () => {
     let helper: E2ESessionHelper;
@@ -70,8 +71,8 @@ test.describe('Rating status modal', () => {
         await modal.clickButton('Generieren');
         await expect(main.getByText('Erfolgreich generiert!')).toBeVisible();
         const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
-        await main.getByRole('dialog').getByTestId('modal-actions')
-            .getByRole('button', {name: 'Schließen', exact: true}).click();
+        await tapOrClick(page, main.getByRole('dialog').getByTestId('modal-actions')
+            .getByRole('button', {name: 'Schließen', exact: true}));
 
         await auth.logout();
         await page.goto(inviteLink);

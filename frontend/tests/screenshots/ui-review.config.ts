@@ -163,7 +163,7 @@ export const uiReviewConfig: UiReviewConfig = {
             note: 'Edit-booking dialog (#237): four semantic fieldsets in a 1-/2-column grid, the #233 receipt preview and the single named close control (#234). Opened from the first seeded expense row.',
             nav: [{
                 kind: 'click',
-                target: 'role=button[name="Bearbeiten"] >> nth=0',
+                target: 'role=button[name*="Bearbeiten"] >> nth=0',
                 waitFor: 'role=dialog[name="Ausgabe bearbeiten"]',
             }],
         },

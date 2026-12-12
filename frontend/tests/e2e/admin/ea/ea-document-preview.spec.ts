@@ -3,6 +3,7 @@ import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
+import { tapOrClick } from '../../helpers/TapOrClick';
 
 /**
  * #104: receipts are previewed inside the portal. A PDF renders in a
@@ -139,7 +140,10 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             await expect(frame).toHaveAttribute('src', `/api/management/ea/documents/${pdf.id}/preview`);
             expect((await frameResponse).status()).toBe(200);
 
-            await pdfDialog.getByRole('button', {name: 'Schließen'}).click();
+            // #468: on Mobile a plain locator click misses after Playwright's
+            // scroll pans the visual viewport by 27 px (bounding box x=438 vs
+            // DOM rect x=465) — tap the DOM centre instead; see TapOrClick.ts.
+            await tapOrClick(page, pdfDialog.getByRole('button', {name: 'Schließen'}));
             await expect(pdfDialog).toHaveCount(0);
 
             // (2) Image: thumbnail in the row, large view in the dialog.
@@ -153,7 +157,8 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             await expect(imageDialog.getByRole('img', {name: `Belegvorschau ${imageName}`}))
                 .toHaveAttribute('src', `/api/management/ea/documents/${image.id}/preview`);
             await expect(imageDialog.getByTitle(`Vorschau ${imageName}`)).toHaveCount(0);
-            await imageDialog.getByRole('button', {name: 'Schließen'}).click();
+            // #468: same visualViewport-offset click miss as the PDF dialog above.
+            await tapOrClick(page, imageDialog.getByRole('button', {name: 'Schließen'}));
 
             // (3) The preview endpoint serves inline and uncached (CSP/cache contract)…
             const preview = await page.request.get(`/api/management/ea/documents/${pdf.id}/preview`, {

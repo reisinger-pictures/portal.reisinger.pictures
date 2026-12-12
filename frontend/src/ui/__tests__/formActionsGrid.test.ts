@@ -31,6 +31,16 @@ describe('form-actions grid contract', () => {
         expect(rule).toContain(`grid-template-columns: repeat(${columns}, minmax(0, 1fr));`);
     });
 
+    // #468: a single action in the two-column `form-actions` row spans the
+    // full row (no half-width save button); two actions keep their halves
+    // because `:only-child` does not match then.
+    it('form-actions lets a lone child span the full row (#468)', () => {
+        const rule = utilityBody('form-actions');
+
+        expect(rule).toContain('& > :only-child {');
+        expect(rule).toContain('grid-column: 1 / -1;');
+    });
+
     it('does not keep an unused four-column utility (#307)', () => {
         expect(indexCss).not.toContain('@utility form-actions-4 {');
         expect(indexCss).not.toContain('repeat(4, minmax(0, 1fr))');

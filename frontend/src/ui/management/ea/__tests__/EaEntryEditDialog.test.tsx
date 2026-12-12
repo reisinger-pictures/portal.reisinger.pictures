@@ -395,10 +395,11 @@ describe('EaEntryEditDialog · Kennzahl (D-117/EUE-034)', () => {
 });
 
 describe('EaEntryEditDialog · Dialog-Rahmen (#157/#234)', () => {
-    // #234: Das verwaiste „✕" in einer eigenen Zeile war nicht als Schließen
-    // erkennbar. Der Button bleibt in der Kopfzeile, zeigt Icon und Namen und
+    // #234/#468: Das verwaiste „✕" in einer eigenen Zeile war nicht als Schließen
+    // erkennbar. Der Button bleibt in der Kopfzeile, zeigt das Icon-only-✕ mit
+    // aria-label „Schließen" (#468 ersetzt das sichtbare Label aus #234) und
     // ist die einzige Verwerfen-Aktion („Abbrechen" hatte dieselbe Wirkung).
-    it('bietet genau eine benannte Schließen-Aktion oben rechts mit sichtbarem Icon (#234)', async () => {
+    it('bietet genau eine Icon-only-Schließen-Aktion oben rechts (#234, #468)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(
@@ -413,7 +414,9 @@ describe('EaEntryEditDialog · Dialog-Rahmen (#157/#234)', () => {
 
         const close = within(dialog).getByRole('button', {name: 'Schließen'});
         expect(within(dialog).getAllByRole('button', {name: 'Schließen'})).toHaveLength(1);
-        expect(close).toHaveTextContent('Schließen');
+        expect(close).toHaveAttribute('aria-label', 'Schließen');
+        expect(within(close).queryByText('Schließen')).not.toBeInTheDocument();
+        expect(close.textContent?.trim() ?? '').toBe('');
         expect(close.querySelector('svg')).toBeInTheDocument();
         expect(close).toHaveClass('shrink-0');
 

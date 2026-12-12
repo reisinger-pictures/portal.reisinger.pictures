@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { EaAsset, EaPlanYear } from '../useEa';
 import {
+    eaCategorySuggestionKey,
     eaLinearAnnualCents,
     eaNutzungseinlageAnnualBasisCents,
     eaOpenNutzungseinlageCents,
     eaPlanRowBooked,
+    eaProjectionKey,
     eaShareCents,
+    type EaDepreciationDraft,
 } from '../eaAssetProjection';
 
 const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
@@ -35,6 +38,28 @@ const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
     status: 'open',
     ea_entry_id: null,
     ...overrides,
+});
+
+describe('eaAssetProjection keys (#468)', () => {
+    const draft: EaDepreciationDraft = {
+        name: 'Laptop',
+        costCents: 200000,
+        usefulLifeYears: 10,
+        acquisitionMonth: 1,
+        businessShare: 100,
+        degressiveRateBasisPoints: 3000,
+    };
+
+    it('excludes the name from the projection key so typing cannot refetch the amounts', () => {
+        expect(eaProjectionKey(draft)).toBe(eaProjectionKey({...draft, name: 'Ganz anderer Name'}));
+        expect(eaProjectionKey(draft)).not.toBe(eaProjectionKey({...draft, costCents: 200001}));
+        expect(eaProjectionKey(draft)).not.toBe(eaProjectionKey({...draft, degressiveRateBasisPoints: 1200}));
+    });
+
+    it('keeps the category suggestion name-sensitive under its own key', () => {
+        expect(eaCategorySuggestionKey(draft)).not.toBe(eaCategorySuggestionKey({...draft, name: 'Kamera'}));
+        expect(eaCategorySuggestionKey(draft)).toContain(eaProjectionKey(draft));
+    });
 });
 
 describe('eaAssetProjection NE display helpers (#464)', () => {

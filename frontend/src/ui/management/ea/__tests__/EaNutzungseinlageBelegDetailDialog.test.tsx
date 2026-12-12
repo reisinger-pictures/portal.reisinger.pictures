@@ -177,9 +177,9 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
 
 describe('EaNutzungseinlageBelegDetailDialog · Schließen-Konvention (#176)', () => {
     // #176/#293: der Detaildialog trug „Schließen" doppelt (Kopf und Fuß).
-    // Jetzt schließt nur das beschriftete Icon im Kopf; ein Fuß-Button
+    // Jetzt schließt nur das Icon-only-✕ im Kopf (#468); ein Fuß-Button
     // existiert nicht mehr (NE-11: kein Bearbeiten).
-    it('bietet genau eine Schließen-Aktion mit sichtbarem Label im Kopf (#176, #293)', async () => {
+    it('bietet genau eine Icon-only-Schließen-Aktion im Kopf (#176, #293, #468)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(<EaNutzungseinlageBelegDetailDialog asset={asset()} plan={plan()} onClose={onClose}/>);
@@ -188,7 +188,7 @@ describe('EaNutzungseinlageBelegDetailDialog · Schließen-Konvention (#176)', (
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
         expect(dismissals[0]).toHaveClass('shrink-0');
-        expect(within(dismissals[0]).getByText('Schließen')).toBeVisible();
+        expect(within(dismissals[0]).queryByText('Schließen')).not.toBeInTheDocument();
         expect(dismissals[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         expect(within(dialog).queryByRole('button', {name: 'Bearbeiten'})).not.toBeInTheDocument();
 

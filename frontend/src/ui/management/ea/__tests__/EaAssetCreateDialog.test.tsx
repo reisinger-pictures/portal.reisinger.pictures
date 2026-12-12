@@ -136,7 +136,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(payload.supplier_invoice_no).toBe('R-1');
     });
 
-    it('hält die benannte Schließen-Aktion oben rechts und bietet nur eine Verwerfen-Aktion (#157, #243)', async () => {
+    it('hält die Icon-only-Schließen-Aktion oben rechts und bietet nur eine Verwerfen-Aktion (#157, #243, #468)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderDialog({onClose});
@@ -146,13 +146,14 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(dialog).toHaveAttribute('aria-modal', 'true');
         expect(within(dialog).getByRole('heading', {name: 'Anlagegut anlegen'})).toBeVisible();
 
-        // #243: wave-C-#234-Muster — der Kopf bricht nicht um, das Icon ist
-        // sichtbar und die Aktion heißt eindeutig „Schließen".
+        // #243/#468: wave-C-#234-Muster — der Kopf bricht nicht um, das ✕ ist
+        // Icon-only sichtbar und die Aktion bleibt per aria-label „Schließen".
         const header = within(dialog).getByTestId('ea-asset-create-header');
         expect(header).not.toHaveClass('flex-wrap');
         const close = within(header).getByRole('button', {name: 'Schließen'});
         expect(close).toHaveClass('shrink-0');
-        expect(within(close).getByText('Schließen')).toBeVisible();
+        expect(close).toHaveAttribute('aria-label', 'Schließen');
+        expect(within(close).queryByText('Schließen')).not.toBeInTheDocument();
         expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         expect(within(close).queryByText('✕')).not.toBeInTheDocument();
 
@@ -310,6 +311,33 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent);
         expect(headers).toContain('Linear');
         expect(headers).not.toContain('Degressiv');
+    });
+
+    // #468: Tippen in der Bezeichnung darf die (name-lose) Vorschau nicht pro
+    // Tastenschlag neu anfragen und den Abschreibungsverlauf nicht verschwinden
+    // lassen — nur die Kategorie-Vorschlag folgt weiterhin dem Namen.
+    it('löst beim Tippen in die Bezeichnung keinen Vorschau-Request aus und hält die Tabelle sichtbar (#468)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await within(dialog).findByTestId('ea-depreciation-scroll');
+        const namelessCallsBefore = vi.mocked(fetchEaComparison).mock.calls
+            .filter(([params]) => !params.name).length;
+        expect(namelessCallsBefore).toBeGreaterThan(0);
+
+        const name = within(dialog).getByLabelText('Bezeichnung');
+        await user.type(name, 'Laptop');
+        expect(name).toHaveValue('Laptop');
+
+        // Die Kategorie-Vorschlag folgt dem getippten Namen weiterhin …
+        await waitFor(() => expect(
+            vi.mocked(fetchEaComparison).mock.calls.some(([params]) => params.name === 'Laptop'),
+        ).toBe(true));
+        // … aber die name-lose Vorschau wurde beim Tippen nicht neu angefragt.
+        expect(vi.mocked(fetchEaComparison).mock.calls
+            .filter(([params]) => !params.name).length).toBe(namelessCallsBefore);
+        expect(within(dialog).getByTestId('ea-depreciation-scroll')).toBeVisible();
     });
 
     it('akzeptiert im privaten Verzeichnis ein beliebiges Anschaffungsdatum (#85)', async () => {

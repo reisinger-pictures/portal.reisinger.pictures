@@ -5,6 +5,7 @@ import { SidebarHelper } from '../helpers/SidebarHelper';
 import { ModalHelper } from '../helpers/ModalHelper';
 import { UploadHelper } from '../helpers/UploadHelper';
 import { FormHelper } from '../helpers/FormHelper';
+import { tapOrClick } from '../helpers/TapOrClick';
 
 test.describe('Gallery Invite Link Workflow', () => {
     let helper: E2ESessionHelper;
@@ -48,7 +49,7 @@ test.describe('Gallery Invite Link Workflow', () => {
         const inviteLinkAnon = await modal.activeModal.locator('input[readonly]').inputValue();
         // The header close and the footer's "Schließen" share a name, so scope to
         // the footer — see the InviteModal footer note.
-        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
         await auth.logout();
 
         // 2. Anonymous Guest redeems link
@@ -113,7 +114,7 @@ test.describe('Gallery Invite Link Workflow', () => {
         await expect(page.locator('text=Erfolgreich generiert!')).toBeVisible();
         const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
         // Scoped to the footer, as above.
-        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
         await auth.logout();
 
         // 2. Anonymous Guest redeems link

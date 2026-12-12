@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../helpers/AuthHelper';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../helpers/SidebarHelper';
+import { tapOrClick } from '../helpers/TapOrClick';
 
 test.describe('Model Contact Sheet Export', () => {
     let helper: E2ESessionHelper;
@@ -258,7 +259,7 @@ test.describe('Model Contact Sheet Export', () => {
         // --- Ein anderes Profil darf den alten Link nicht zeigen ------------
         // Der Header-Schließer und der Fuß-Button heißen beide "Schließen" —
         // der Footer ist der eindeutige.
-        await dialog.getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await tapOrClick(page, dialog.getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
         await expect(main.getByRole('dialog')).toHaveCount(0);
 
         await cardOf(second.firstName).click();

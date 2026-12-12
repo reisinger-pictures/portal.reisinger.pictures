@@ -219,6 +219,8 @@
  * #306 / D-134: shared grid rows for dialog/form actions. Every action row
  * uses the same responsive columns and equal-width children at 390/768/1280 px.
  * `& > *` makes each child fill its grid cell (no per-button `w-full` needed).
+ * #468: a lone action spans the full row instead of only the first of the
+ * two columns from 40rem on; two actions keep one half column each.
  */
 @utility form-actions {
     display: grid;
@@ -226,6 +228,9 @@
     gap: .5rem;
     & > * {
         width: 100%;
+    }
+    & > :only-child {
+        grid-column: 1 / -1;
     }
     @media (min-width: 40rem) {
         grid-template-columns: repeat(2, minmax(0, 1fr));

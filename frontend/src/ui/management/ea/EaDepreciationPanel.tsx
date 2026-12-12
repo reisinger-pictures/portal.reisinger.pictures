@@ -54,6 +54,10 @@ export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }:
 
             return fetchEaProjection(usableDraft);
         },
+        // #468: keep the previous plan visible while the facts change and the
+        // new key loads, so the dialog height does not jump; a failed fetch
+        // still surfaces via `projection.error` below.
+        {keepPreviousData: true},
     );
 
     const linearRows = projection.data?.linear ?? [];

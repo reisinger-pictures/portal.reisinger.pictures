@@ -444,7 +444,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                     („Abbrechen" in der Fußzeile entfällt: gleiche Wirkung). */}
                 {/* BE-12: der Kopf bleibt beim Scrollen sichtbar. */}
                 <div className="flex items-start justify-between gap-3 sticky top-0 z-10 bg-base-100" data-testid="ea-entry-edit-header">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 break-words">
                         <h2 id={titleId} className="text-xl font-semibold">
                             {entry.direction === 'income' ? <Trans>Einnahme bearbeiten</Trans> : <Trans>Ausgabe bearbeiten</Trans>}
                         </h2>
@@ -452,13 +452,12 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             <Trans>Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden.</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0 shrink-0 gap-1" onClick={requestClose}
+                    <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0 shrink-0" onClick={requestClose}
                         aria-label={t`Schließen`}>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
                              className="h-4 w-4" aria-hidden="true">
                             <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/>
                         </svg>
-                        <span><Trans>Schließen</Trans></span>
                     </button>
                 </div>
 

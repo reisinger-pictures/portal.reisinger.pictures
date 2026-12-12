@@ -4,20 +4,22 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * #293: the close action of every EA dialog stays next to the heading instead
- * of wrapping underneath the intro at narrow widths. jsdom applies no CSS, so
- * the Vitest spec can only pin the class list; this spec measures the rendered
- * boxes. Both the fixed reference (asset create) and the expense dialog are
- * measured at 1280, 768 and 390 px. D-132/#290 removed the launcher of the
- * prepared-invoice dialog, so it can no longer serve as the second measured
- * dialog here.
+ * #293/#468: the close action of every EA dialog stays next to the heading
+ * instead of wrapping underneath the intro at narrow widths. #468 supersedes
+ * the #293 visible-label decision: the button is icon-only (✕) like
+ * ModalShell, with `aria-label="Schließen"` retained — no visible text.
+ * jsdom applies no CSS, so the Vitest spec can only pin the class list; this
+ * spec measures the rendered boxes. Both the fixed reference (asset create)
+ * and the expense dialog are measured at 1280, 768 and 390 px. D-132/#290
+ * removed the launcher of the prepared-invoice dialog, so it can no longer
+ * serve as the second measured dialog here.
  *
  * All checked elements live inside <main>. The tab strip is a sibling of
  * <main> and is the only page-wide locator, as in ea-invoice-wording.spec.ts.
  * The viewports are pinned per describe block; the Mobile project would only
  * repeat the same measurement with a different user agent.
  */
-test.describe('EA-Dialoge: Schließen-Aktion oben rechts (#293)', () => {
+test.describe('EA-Dialoge: Schließen-Aktion oben rechts (#468, ersetzt #293)', () => {
     test.skip(({ isMobile }) => isMobile, 'Alle drei Breiten werden im Desktop-Projekt gemessen.');
 
     let helper: E2ESessionHelper;
@@ -37,21 +39,24 @@ test.describe('EA-Dialoge: Schließen-Aktion oben rechts (#293)', () => {
         const heading = dialog.getByRole('heading').first();
         const close = dialog.getByRole('button', { name: 'Schließen' });
         await expect(heading).toBeVisible();
-        await expect(close).toContainText('Schließen');
+        // #468: Icon-only — accessible name via aria-label, no visible text.
+        await expect(close).toHaveAttribute('aria-label', 'Schließen');
+        await expect(close).not.toContainText('Schließen');
+        await expect(close.locator('svg[aria-hidden="true"]')).toBeVisible();
 
         const headingBox = await heading.boundingBox();
         const closeBox = await close.boundingBox();
         if (headingBox === null || closeBox === null) {
-            throw new Error(`#293: keine Geometrie bei ${width} px gemessen`);
+            throw new Error(`#468: keine Geometrie bei ${width} px gemessen`);
         }
 
         expect(
             Math.abs(closeBox.y - headingBox.y),
-            `#293: Schließen-Aktion bei ${width} px nicht auf Höhe der Überschrift`,
+            `#468: Schließen-Aktion bei ${width} px nicht auf Höhe der Überschrift`,
         ).toBeLessThanOrEqual(2);
         expect(
             closeBox.x,
-            `#293: Schließen-Aktion bei ${width} px unter der Überschrift umgebrochen`,
+            `#468: Schließen-Aktion bei ${width} px unter der Überschrift umgebrochen`,
         ).toBeGreaterThanOrEqual(headingBox.x + headingBox.width);
     }
 

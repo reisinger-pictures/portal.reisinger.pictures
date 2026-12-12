@@ -15,6 +15,7 @@ export const DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS = 3000;
 
 /** The acquisition facts of the entry that is currently being prepared. */
 export interface EaDepreciationDraft {
+    /** Suggestion-only input: feeds `suggested_category`, never the amounts; panels may pass ''. */
     name: string;
     costCents: number;
     usefulLifeYears: number;
@@ -25,13 +26,26 @@ export interface EaDepreciationDraft {
 }
 
 /**
- * One cache key and one request shape for the depreciation projection, so the
- * create dialog and the projection panel share a single SWR entry instead of
- * asking the API twice. The rate is part of the key: a different rate is a
- * different projection.
+ * Amounts-only cache key for the depreciation projection: the panels share a
+ * single SWR entry per acquisition facts (cost, life, month, share, rate), so
+ * changing one fact refetches the projection once per fact-set — never per
+ * keystroke in Bezeichnung. The name is deliberately NOT part of this key
+ * (#468): the backend `compare` endpoint uses `name` solely for
+ * `suggested_category`, never for the amounts. The category suggestion is
+ * therefore keyed separately (`eaCategorySuggestionKey`) and may duplicate
+ * the compare call; a name-less projection entry must never serve a
+ * suggestion.
  */
 export const eaProjectionKey = (draft: EaDepreciationDraft): string =>
-    `ea-asset-projection:${draft.costCents}:${draft.usefulLifeYears}:${draft.acquisitionMonth}:${draft.businessShare}:${draft.degressiveRateBasisPoints}:${draft.name}`;
+    `ea-asset-projection:${draft.costCents}:${draft.usefulLifeYears}:${draft.acquisitionMonth}:${draft.businessShare}:${draft.degressiveRateBasisPoints}`;
+
+/**
+ * #468: the catalogue category suggestion DOES depend on the typed name, so
+ * the create dialog keys its suggestion request separately from the
+ * name-less projection above.
+ */
+export const eaCategorySuggestionKey = (draft: EaDepreciationDraft): string =>
+    `ea-asset-category-suggestion:${eaProjectionKey(draft)}:${draft.name}`;
 
 export function fetchEaProjection(draft: EaDepreciationDraft): Promise<EaAssetComparison> {
     return fetchEaComparison({

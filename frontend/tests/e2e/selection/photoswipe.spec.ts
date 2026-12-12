@@ -7,6 +7,7 @@ import { ModalHelper } from '../helpers/ModalHelper';
 import { UploadHelper } from '../helpers/UploadHelper';
 import { FormHelper } from '../helpers/FormHelper';
 import { LightboxHelper } from '../helpers/LightboxHelper';
+import { tapOrClick } from '../helpers/TapOrClick';
 
 test.describe('PhotoSwipe in Selection Gallery', () => {
     let helper: E2ESessionHelper;
@@ -52,7 +53,7 @@ test.describe('PhotoSwipe in Selection Gallery', () => {
         const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
         // The header close and the footer's "Schließen" share a name, so scope to
         // the footer — see the InviteModal footer note.
-        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
         await auth.logout();
 
         // 2. Client Interaction
