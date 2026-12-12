@@ -249,4 +249,77 @@ final class AssetPlausibilityTest extends TestCase
         $this->assertSame('EUE-056', $warnings[0]['code']);
         $this->assertStringContainsString('erwartet: 48,00 €', $warnings[0]['text']);
     }
+
+    /** #464: the linear stub year beyond the nominal useful life is expected. */
+    public function test_linear_stub_year_beyond_the_useful_life_produces_no_warning(): void
+    {
+        $asset = $this->linearAsset([
+            'current_year' => 2030,
+            'acquisition_month' => 7,
+            'cost_cents' => 240000,
+            'years' => [
+                ['year' => 2026, 'depreciation_cents' => 40000, 'book_value_cents' => 200000],
+                ['year' => 2027, 'depreciation_cents' => 80000, 'book_value_cents' => 120000],
+                ['year' => 2028, 'depreciation_cents' => 80000, 'book_value_cents' => 40000],
+                ['year' => 2029, 'depreciation_cents' => 39999, 'book_value_cents' => 1],
+            ],
+        ]);
+
+        $this->assertSame([], $this->plausibility()->warnings($asset));
+    }
+
+    /** #464 redo MEDIUM A: a booked legacy balloon row never warns; open mismatches still do. */
+    public function test_booked_legacy_balloon_row_is_exempt_but_open_mismatch_still_warns(): void
+    {
+        // July linear purchase booked under the OLD plan: 2028 balloons with
+        // the residual (119999 ct). The new expected plan has 80000 there.
+        $bookedBalloon = $this->linearAsset([
+            'current_year' => 2030,
+            'acquisition_month' => 7,
+            'cost_cents' => 240000,
+            'years' => [
+                ['year' => 2026, 'depreciation_cents' => 40000, 'book_value_cents' => 200000, 'booked' => true],
+                ['year' => 2027, 'depreciation_cents' => 80000, 'book_value_cents' => 120000, 'booked' => true],
+                ['year' => 2028, 'depreciation_cents' => 119999, 'book_value_cents' => 1, 'booked' => true],
+                ['year' => 2029, 'depreciation_cents' => 39999, 'book_value_cents' => 1],
+            ],
+        ]);
+        // The open stub row matches the new plan; nothing may warn.
+        $warnings = $this->plausibility()->warnings($bookedBalloon);
+        $codes = array_column($warnings, 'code');
+        $this->assertNotContains('EUE-056', $codes, 'booked balloon must not warn EUE-056');
+        // The sole warning (if any) must not be about the booked years.
+        foreach ($warnings as $warning) {
+            $this->assertStringNotContainsString('2028', $warning['text']);
+        }
+
+        $openMismatch = $this->linearAsset([
+            'years' => [
+                ['year' => 2026, 'depreciation_cents' => 9000, 'book_value_cents' => 20000],
+                ['year' => 2027, 'depreciation_cents' => 10000, 'book_value_cents' => 10000, 'booked' => true],
+            ],
+        ]);
+        $openWarnings = $this->plausibility()->warnings($openMismatch);
+        $this->assertNotSame([], $openWarnings);
+        $this->assertSame('EUE-056', $openWarnings[0]['code']);
+        $this->assertStringContainsString('2026', $openWarnings[0]['text']);
+    }
+
+    /** #464: a pure degressive plan continues beyond the useful life. */
+    public function test_degressive_expectation_continues_beyond_the_useful_life(): void
+    {
+        $asset = $this->linearAsset([
+            'current_year' => 2030,
+            'method' => DepreciationCalculator::METHOD_DEGRESSIVE,
+            'degressive_rate_per_10000' => 2000,
+            'years' => [
+                ['year' => 2026, 'depreciation_cents' => 6000, 'book_value_cents' => 24000],
+                ['year' => 2027, 'depreciation_cents' => 4800, 'book_value_cents' => 19200],
+                ['year' => 2028, 'depreciation_cents' => 3840, 'book_value_cents' => 15360],
+                ['year' => 2029, 'depreciation_cents' => 3072, 'book_value_cents' => 12288],
+            ],
+        ]);
+
+        $this->assertSame([], $this->plausibility()->warnings($asset));
+    }
 }

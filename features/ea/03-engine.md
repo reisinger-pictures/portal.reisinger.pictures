@@ -142,7 +142,12 @@ acht Kennzahlen und die Zahllast:
 [`DepreciationCalculator`](../../backend/app/Ea/Domain/DepreciationCalculator.php):
 
 - Lineare AfA mit Halbjahresfaktor 1 bzw. 0,5 (EUE-049); Restbuchwert mit
-  Erinnerungswert 0,01 € (EUE-050) für Betriebsgüter und Gebäude; GWG-Hinweis
+  Erinnerungswert 0,01 € (EUE-050) für Betriebsgüter und Gebäude. #464
+  (Owner 2026-12-12): ist die erste Rate wegen eines Juli–Dezember-Kaufs
+  tatsächlich halbiert, läuft die volle Jahresrate in einem eigenen
+  Schlussjahr auf den Erinnerungswert; der fehlende Rest wird nicht mehr im
+  letzten nominalen Nutzungsjahr gebündelt. Ohne Halbjahresregel bleibt der
+  bisherige Plan einschließlich Rundungs-Endzeile unverändert. GWG-Hinweis
   unter 1.000 €, genau 1.000 € löst keinen Hinweis aus (EUE-051). Nach D-93
   erscheint der Hinweis nur im Erwerbsjahr, und Privatanlagen
   (`EaAsset::isNutzungseinlage()`, bei genau 50 % der gespeicherte Scope) werden
@@ -178,6 +183,22 @@ acht Kennzahlen und die Zahllast:
   umgeschrieben, gelöscht oder versteckt — die Regel gilt für neu erzeugte und
   neu berechnete Pläne (Anlegen, Nutzungsdauer-Korrektur, Jahreswechsel,
   Konvertierung).
+  **Auto-Ausscheidung bei vollständigem Verbrauch (#464 Finding 6, Einzelgüter):**
+  entsteht durch `EaNutzungseinlageBookingService::bookAsset()` eine neue
+  31.12.-Buchung — oder vervollständigt ein In-Place-Rewrite im offenen
+  Dezember via `syncAfterShareChange` die Summe (#464 redo NEW-1) — nach der
+  alle Verbrauchszeilen gebucht sind und die Summe der gebuchten Belege der
+  Nutzungseinlage die Anschaffungskosten erreicht (reihenfolgenunabhängig,
+  #464 redo MEDIUM B), wird das Einzelgut über den zentralen
+  `EaAssetDisposalService::recordDisposal`-Writer mit `status = disposed`,
+  `disposed_on` = 31.12. des letzten Verbrauchsjahrs und Erlös 0 ct
+  ausgeschieden und ein eigener `disposed`-Audit mit Auto-Verbrauchsgrund
+  geschrieben.
+  Bereits gebuchte Replays und unveränderte Share-Syncs lösen nicht erneut
+  aus; die Rücknahme über den bestehenden Ausscheidungspfad stellt das Gut
+  aktiv zurück und behält die Schlussbuchung. 0-%-Güter scheiden nie
+  automatisch aus. **Gruppen sind in v1 ausgenommen** — Gruppen-Auto-
+  Ausscheidung ist ein Folgeschritt.
   **Überholt durch D-130:** die frühere #226/#284-Fassung („bis ≤ 1 ct Rest",
   „< 50 %") beschreibt nur noch den Bestand alter Zeilen, nicht mehr den
   aktuellen Plan.
@@ -197,7 +218,21 @@ acht Kennzahlen und die Zahllast:
   (EUE-052 … EUE-054).
 - Degressive AfA (DEG-001 … DEG-015): Satz 1–30 %, konstant, halbe Jahres-AfA
   im Anschaffungsjahr, einmaliger begründeter Wechsel zur linearen Methode ab
-  dem zweiten Jahr, Vergleich beider Methoden. Die DEG-Regeln sind eine
+  dem zweiten Jahr, Vergleich beider Methoden. #464 (Owner 2026-12-12,
+  Referenz kalkuel.at-AfA-Rechner „Optimiert wechseln“) ersetzt DEG-004:
+  ohne Wechsel läuft der Satz vom jeweiligen Restbuchwert weiter, bis 1 ct
+  erreicht ist (eine auf 0 ct gerundete Rate wird auf 1 ct gehoben); mit
+  Wechsel wird der Rest gleichmäßig über die verbleibenden Kalenderjahre der
+  gegebenenfalls um ein Schluss-Halbjahr verlängerten Nutzungsdauer
+  verteilt. Die Wechsel-Empfehlung vergleicht denselben linearen Kandidaten
+  mit der nächsten degressiven Rate und bleibt eine Empfehlung — ausgeführt
+  wird nur der begründete Nutzerwechsel. Akzeptierte Schranke (#464 redo
+  MEDIUM2): der reine degressive Endlauf ist fail-closed bei 10.000 Jahren
+  gedeckelt und läuft geometrisch bis 1 ct; bei 1 % auf 10.000 € entstehen
+  in der Größenordnung 10³ persistierte Zeilen je Gut (Anlage legt den Plan
+  vollständig an). Das Projektionspanel rendert linear-getrieben, bleibt
+  also DOM-seitig klein; die längere Zeilenmenge ist owner-bekannt
+  („mehr Zeilen“) und wird nicht lazy materialisiert. Die DEG-Regeln sind eine
   Produkterweiterung außerhalb des 131er-Floors
   ([D-67](03-engine.md#d-67-degressive-afa-is-an-in-scope-product-extension-outside-the-131-rule-floor)).
 - Der Betriebsanteil liegt in 5-%-Schritten zwischen 0 % und 100 %. Die
@@ -268,7 +303,7 @@ Verantwortung des Eigentümers (D-91).
 
 ### D-67: Degressive AfA is an in-scope product extension, outside the 131-rule floor
 
-The degressive AfA (`DEG-001`…`DEG-015`) is an explicit product extension reported outside the clean-room floor of 131 `EUE-*` rules: the rate is selectable from 1 % to 30 % and constant per asset, the half-year rule applies in the acquisition year, the switch to linear is allowed once, only from the second year and only with a reason, booked years are never rewritten, and the open questions of scope, useful life, GWG interaction and private use stay a documented caveat — the external review that would settle them is not performed (D-94), which is no implementation blocker. See [`degressive-afa-rules.json`](../eur/cleanroom/artifacts/business-rules/degressive-afa-rules.json).
+The degressive AfA (`DEG-001`…`DEG-015`) is an explicit product extension reported outside the clean-room floor of 131 `EUE-*` rules: the rate is selectable from 1 % to 30 % and constant per asset, the half-year rule applies in the acquisition year, the switch to linear is allowed once, only from the second year and only with a reason, booked years are never rewritten, and the open questions of scope, useful life, GWG interaction and private use stay a documented caveat — the external review that would settle them is not performed (D-94), which is no implementation blocker. Owner decision #464 (2026-12-12; kalkuel.at AfA calculator, “Optimiert wechseln”) supersedes the former DEG-004 fixed-life remainder write-off: pure degressive plans continue at the selected rate until the book value reaches 1 cent, switched plans spread the residual over the remaining calendar years including any stub year, and the recommendation is never applied automatically. See [`degressive-afa-rules.json`](../eur/cleanroom/artifacts/business-rules/degressive-afa-rules.json).
 
 ### D-87: Gross is the VAT base — EUE-039 prose is a typo
 
@@ -276,4 +311,4 @@ The VAT base is the **gross amount**: EUE-039's „Nettobetrag" contradicts its 
 
 ### D-130: Nutzungseinlagen laufen bis zum kumulierten Eigenbeleg
 
-Für eine Nutzungseinlage / private Anlagegruppe (effektiver Betriebsanteil **≤ 50 %**, bisher < 50 %) — die Einordnungsgrenze wird durch [D-131](04-data-model.md#d-131-50-prozent-in-beiden-verzeichnissen-und-verzeichniswechsel-mit-beleg) präzisiert, die Planregeln bleiben unverändert — bestimmt die Nutzungsdauer nur die Höhe der Jahresrate `Kosten / Nutzungsdauer` (im Anschaffungsjahr ab Juli halbiert); der Eigenbeleg ist `Share::apply(Jahresrate, Anteil)`. Der Plan läuft, bis die kumulierten Eigenbelege die Anschaffungskosten erreicht haben — dynamisch `Nutzungsdauer / Anteil` Jahre (50 % verdoppelt die Nutzungsdauer, 25 % vervierfacht sie; 100 % ist ein Betriebsgut mit Festplan). Die letzte Zeile kappt den Eigenbeleg auf den offenen Rest, der Buchwert endet bei **0 ct** ohne Erinnerungscent. Betriebsgüter, Gebäude und Grund und Boden behalten unverändert ihre festen Pläne und den 1-ct-Rest. Bereits gebuchte und 1-ct-Zeilen werden nicht gelöscht, versteckt oder umgeschrieben; die Regel gilt für neu erzeugte und neu berechnete Pläne (Anlegen, Nutzungsdauer-Korrektur, Jahreswechsel, Konvertierung). Eine private **Gruppe** hat kein neues `useful_life_years`: ihre Jahres-AfA ist die Summe der Mitgliederbeiträge `Kosten / Nutzungsdauer` (halbiert im jeweiligen Anschaffungsjahr), der Gruppen-Eigenbeleg ist diese Summe mal Gruppenanteil, und der Plan endet bei kumulierten Eigenbelegen gleich der Summe der Mitgliederkosten und Buchwert 0 Cent, sofern alle Mitglieder bewegliche Güter sind; Gebäude behalten ihren festen Satzplan und können den Gruppenplan vor der Belegsumme beenden. Percentage-UI-Split und Schemaänderungen sind nicht Teil dieser Entscheidung; `minimumBusinessSharePercent()` bleibt 50 und der gepinnte EUE-054-Text unverändert, degressiv wird bei genau 50 % ausdrücklich abgelehnt (D-93). Issue [#287](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/287). Präzisiert die Einordnungsgrenze aus [D-85](04-data-model.md#d-85-per-year-asset-directories-with-a-separate-private-directory), die Gruppenformel aus [D-89](04-data-model.md#d-89-asset-groups-are-one-billing-unit-receipts-stay-on-the-items) und die Bezeichner aus [D-129](04-data-model.md#d-129-deutsche-kanonische-bezeichner-der-nutzungseinlage); Details in [EAR Engine](03-engine.md), [Datenmodell](04-data-model.md) und [API-Vertrag](06-api-contracts.md).
+Für eine Nutzungseinlage / private Anlagegruppe (effektiver Betriebsanteil **≤ 50 %**, bisher < 50 %) — die Einordnungsgrenze wird durch [D-131](04-data-model.md#d-131-50-prozent-in-beiden-verzeichnissen-und-verzeichniswechsel-mit-beleg) präzisiert, die Planregeln bleiben unverändert — bestimmt die Nutzungsdauer nur die Höhe der Jahresrate `Kosten / Nutzungsdauer` (im Anschaffungsjahr ab Juli halbiert); der Eigenbeleg ist `Share::apply(Jahresrate, Anteil)`. Der Plan läuft, bis die kumulierten Eigenbelege die Anschaffungskosten erreicht haben — dynamisch `Nutzungsdauer / Anteil` Jahre (50 % verdoppelt die Nutzungsdauer, 25 % vervierfacht sie; 100 % ist ein Betriebsgut mit Festplan). Die letzte Zeile kappt den Eigenbeleg auf den offenen Rest, der Buchwert endet bei **0 ct** ohne Erinnerungscent. Betriebsgüter, Gebäude und Grund und Boden behalten unverändert ihre festen Pläne und den 1-ct-Rest. Bereits gebuchte und 1-ct-Zeilen werden nicht gelöscht, versteckt oder umgeschrieben; die Regel gilt für neu erzeugte und neu berechnete Pläne (Anlegen, Nutzungsdauer-Korrektur, Jahreswechsel, Konvertierung). Eine private **Gruppe** hat kein neues `useful_life_years`: ihre Jahres-AfA ist die Summe der Mitgliederbeiträge `Kosten / Nutzungsdauer` (halbiert im jeweiligen Anschaffungsjahr), der Gruppen-Eigenbeleg ist diese Summe mal Gruppenanteil, und der Plan endet bei kumulierten Eigenbelegen gleich der Summe der Mitgliederkosten und Buchwert 0 Cent, sofern alle Mitglieder bewegliche Güter sind; Gebäude behalten ihren festen Satzplan und können den Gruppenplan vor der Belegsumme beenden. Percentage-UI-Split und Schemaänderungen sind nicht Teil dieser Entscheidung; `minimumBusinessSharePercent()` bleibt 50 und der gepinnte EUE-054-Text unverändert, degressiv wird bei genau 50 % ausdrücklich abgelehnt (D-93). #464 Finding 6 ergänzt für Einzelgüter die Auto-Ausscheidung bei vollständig gebuchtem Verbrauch (reihenfolgenunabhängig, Stichtag 31.12. des letzten Verbrauchsjahrs, Erlös 0, eigener Audit, bestehende Rücknahme behält die Buchungen); Gruppen sind in v1 ausgenommen. Issue [#287](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/287). Präzisiert die Einordnungsgrenze aus [D-85](04-data-model.md#d-85-per-year-asset-directories-with-a-separate-private-directory), die Gruppenformel aus [D-89](04-data-model.md#d-89-asset-groups-are-one-billing-unit-receipts-stay-on-the-items) und die Bezeichner aus [D-129](04-data-model.md#d-129-deutsche-kanonische-bezeichner-der-nutzungseinlage); Details in [EAR Engine](03-engine.md), [Datenmodell](04-data-model.md) und [API-Vertrag](06-api-contracts.md).

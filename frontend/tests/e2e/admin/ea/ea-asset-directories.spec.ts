@@ -173,6 +173,17 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             .toContainText('Nummer folgt mit der Abschlussvorbereitung');
         await expect(privateRow.getByRole('button', { name: 'Beleg der Nutzungseinlage erstellen' })).toHaveCount(0);
 
+        // #464: the NE card shows the theoretical annual AfA, the stored
+        // 30 % beleg amount as the planned 31.12. expense, the private
+        // remainder, and the open NE consumption basis (not Restbuchwert).
+        await expect(privateRow.getByTestId('ea-asset-annual-depreciation')).toContainText('800,00 €');
+        await expect(privateRow.getByTestId('ea-asset-business-share-amount')).toContainText('240,00 €');
+        await expect(privateRow.getByTestId('ea-asset-private-share-amount')).toContainText('560,00 €');
+        // #464 redo HIGH2: newly created, fully planned but unbooked — the
+        // full acquisition cost is still open (planned belege do not consume).
+        await expect(privateRow.getByTestId('ea-asset-open-nutzungseinlage')).toContainText('2.400,00 €');
+        await expect(privateRow.getByText('Restbuchwert 2026')).toHaveCount(0);
+
         const planResponse = await page.request.get(`/api/management/ea/assets/${privateAsset.id}/plan`, { headers });
         expect(planResponse.ok(), `asset plan failed: ${await planResponse.text()}`).toBe(true);
         const planBody = await planResponse.json() as {

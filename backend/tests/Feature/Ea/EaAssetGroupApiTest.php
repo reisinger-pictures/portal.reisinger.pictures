@@ -573,8 +573,10 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         // Bestehende Zeilen und ihre Nummer des Belegs der Nutzungseinlagen bleiben unverändert.
         // Die Gruppe war vorher betrieblich (60 %) und hatte daher noch keine
         // eigenen Belege der Nutzungseinlage; sie entstehen jetzt deterministisch je Jahr.
-        $this->assertSame($rowIdsBefore, $years->take(3)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
-        $this->assertSame($memberBelegNosBefore, $years->take(3)->pluck('nutzungseinlage_beleg_no')->all());
+        // #464: only the first three pre-existing rows are in the consumed
+        // linear plan; the longer pure-degressive tail is removed above.
+        $this->assertSame(array_slice($rowIdsBefore, 0, 3), $years->take(3)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
+        $this->assertSame(array_slice($memberBelegNosBefore, 0, 3), $years->take(3)->pluck('nutzungseinlage_beleg_no')->all());
         foreach ($years->skip(3) as $year) {
             $this->assertNull($year->nutzungseinlage_beleg_no);
         }
@@ -666,11 +668,14 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assertNull($year->ea_entry_id);
         }
 
-        // Die ersten drei Zeilen bleiben dieselben Datensätze, die weiteren
-        // sind neu und haben wie ihre Geschwister keinen eigenen Beleg der Nutzungseinlage.
-        $this->assertSame($rowIdsBefore, $years->take(3)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
-        $this->assertNotContains((int) $years->last()->id, $rowIdsBefore);
-        $this->assertSame($memberBelegNosBefore, $years->take(3)->pluck('nutzungseinlage_beleg_no')->all());
+        // Die ersten drei Zeilen bleiben dieselben Datensätze; die weiteren
+        // Zeilen des Verbrauchsplans wurden konvertiert oder ergänzt und
+        // haben wie ihre Geschwister keinen eigenen Beleg der Nutzungseinlage.
+        $this->assertSame(array_slice($rowIdsBefore, 0, 3), $years->take(3)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
+        // #464: the eighth consumed year already existed in the longer
+        // degressive tail and was converted in place.
+        $this->assertSame($rowIdsBefore[7], (int) $years->last()->id);
+        $this->assertSame(array_slice($memberBelegNosBefore, 0, 3), $years->take(3)->pluck('nutzungseinlage_beleg_no')->all());
         foreach ($years->skip(3) as $year) {
             $this->assertNull($year->nutzungseinlage_beleg_no);
         }
@@ -699,8 +704,10 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame('degressive', $fresh->method);
 
         $years = $fresh->years()->orderBy('year')->get();
-        $this->assertSame([2024, 2025, 2026], $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
-        $this->assertSame([72000, 50400, 117599], $years->pluck('depreciation_cents')
+        // #464: the pure degressive plan no longer balloons in 2026; it runs
+        // at 30 % of the remaining book value until 1 ct in 2056.
+        $this->assertSame(range(2024, 2056), $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame([72000, 50400, 35280], $years->take(3)->pluck('depreciation_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
         foreach ($years as $year) {
             $this->assertSame('degressive', $year->method);

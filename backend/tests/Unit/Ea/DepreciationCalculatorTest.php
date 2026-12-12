@@ -57,10 +57,11 @@ class DepreciationCalculatorTest extends TestCase
     }
 
     /**
-     * EUE-049/EUE-050: 240.000 ct auf drei Jahre, Anschaffung im Juli. Die
-     * Halbjahresregel halbiert die erste Jahresrate (80.000 → 40.000 ct), das
-     * zweite Jahr trägt die volle Rate, das letzte schreibt bis auf den
-     * Erinnerungswert von 1 ct ab (120.000 - 119.999).
+     * EUE-049/EUE-050 (#464, Owner 2026-12-12 ersetzt die frühere Fassung):
+     * 240.000 ct auf drei Jahre, Anschaffung im Juli. Die Halbjahresregel
+     * halbiert die erste Jahresrate (80.000 → 40.000 ct); die vollen Raten
+     * laufen weiter und der Rest erhält ein eigenes Schlussjahr, statt im
+     * dritten Jahr auf 119.999 ct zu ballonen.
      */
     public function test_linear_plan_pins_half_year_and_residual(): void
     {
@@ -69,8 +70,28 @@ class DepreciationCalculatorTest extends TestCase
         $this->assertSame([
             ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 40000, 'book_value_cents' => 200000],
             ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 120000],
-            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 119999, 'book_value_cents' => 1],
+            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 40000],
+            ['year' => 4, 'method' => 'linear', 'depreciation_cents' => 39999, 'book_value_cents' => 1],
         ], $plan);
+    }
+
+    /** #464 Prod-Vektor: Novemberkauf, 10.000 € über 5 Jahre. */
+    public function test_linear_plan_gives_the_half_year_its_own_stub_year(): void
+    {
+        $plan = $this->calculator->linearPlan(1000000, 5, 11);
+
+        $this->assertSame([100000, 200000, 200000, 200000, 200000, 99999], array_column($plan, 'depreciation_cents'));
+        $this->assertSame([900000, 700000, 500000, 300000, 100000, 1], array_column($plan, 'book_value_cents'));
+        $this->assertSame([1, 2, 3, 4, 5, 6], array_column($plan, 'year'));
+    }
+
+    /** #464: ohne Halbjahresregel bleibt der lineare Plan unverändert. */
+    public function test_linear_plan_without_half_year_keeps_the_five_year_vector(): void
+    {
+        $plan = $this->calculator->linearPlan(1000000, 5, 1);
+
+        $this->assertSame([200000, 200000, 200000, 200000, 199999], array_column($plan, 'depreciation_cents'));
+        $this->assertSame(1, $plan[4]['book_value_cents']);
     }
 
     /**
@@ -220,14 +241,64 @@ class DepreciationCalculatorTest extends TestCase
         $this->assertSame(686000, $plan[2]['book_value_cents']);
         $this->assertSame(70589, $plan[6]['depreciation_cents']);
         $this->assertSame(164709, $plan[6]['book_value_cents']);
-        $this->assertSame(1, $plan[9]['book_value_cents']);
+        // #464: kein Rest-Balloon im zehnten Nutzungsjahr; der reine
+        // degressive Endlauf setzt 30 % vom jeweiligen Rest fort, bis 1 ct.
+        $this->assertSame(24212, $plan[9]['depreciation_cents']);
+        $this->assertSame(56495, $plan[9]['book_value_cents']);
+        $this->assertCount(39, $plan);
+        $this->assertSame(39, $plan[38]['year']);
+        $this->assertSame(1, $plan[38]['book_value_cents']);
+        $this->assertSame(1999999, array_sum(array_column($plan, 'depreciation_cents')));
+
+        $previousBook = 2000000;
+        foreach ($plan as $row) {
+            $this->assertLessThanOrEqual(
+                intdiv($previousBook * 3000 + 5000, 10000) + 1,
+                $row['depreciation_cents'],
+            );
+            $previousBook = $row['book_value_cents'];
+        }
     }
 
     public function test_july_acquisition_halves_the_first_degressive_year(): void
     {
         $plan = $this->calculator->degressivePlan(2000000, 10, 3000, 7);
 
+        // #464 Finding 3(a): Jahr 1 = 15 % der Kosten, Jahr 2 = 30 % vom Rest.
         $this->assertSame(300000, $plan[0]['depreciation_cents']);
+        $this->assertSame(1700000, $plan[0]['book_value_cents']);
+        $this->assertSame(510000, $plan[1]['depreciation_cents']);
+        $this->assertSame(1190000, $plan[1]['book_value_cents']);
+    }
+
+    /** #464 Finding 3(d): Novemberkauf ohne Balloon im fünften Jahr. */
+    public function test_pure_degressive_runs_to_one_cent_without_a_final_balloon(): void
+    {
+        $plan = $this->calculator->degressivePlan(1000000, 5, 3000, 11);
+
+        $this->assertSame([150000, 255000, 178500, 124950, 87465], array_column(array_slice($plan, 0, 5), 'depreciation_cents'));
+        $this->assertGreaterThan(5, count($plan));
+        $this->assertSame(1, $plan[array_key_last($plan)]['book_value_cents']);
+        $this->assertSame(999999, array_sum(array_column($plan, 'depreciation_cents')));
+
+        $previousBook = 1000000;
+        foreach ($plan as $index => $row) {
+            $rateCents = intdiv($previousBook * 3000 + 5000, 10000);
+            $allowed = $index === 0 ? intdiv($rateCents + 1, 2) + 1 : $rateCents + 1;
+            $this->assertLessThanOrEqual($allowed, $row['depreciation_cents']);
+            $previousBook = $row['book_value_cents'];
+        }
+    }
+
+    /** #464 Finding 3: gerundete 0-ct-Raten erhalten einen 1-ct-Fortschritt. */
+    public function test_pure_degressive_progresses_by_one_cent_when_the_rate_rounds_to_zero(): void
+    {
+        $plan = $this->calculator->degressivePlan(10, 2, 100, 1);
+
+        $this->assertCount(9, $plan);
+        $this->assertSame([1, 1, 1, 1, 1, 1, 1, 1, 1], array_column($plan, 'depreciation_cents'));
+        $this->assertSame(1, $plan[8]['book_value_cents']);
+        $this->assertSame([], $this->calculator->degressivePlan(100000, 0, 3000, 1));
     }
 
     public function test_once_only_switch_spreads_the_residual_over_remaining_years(): void
@@ -244,10 +315,46 @@ class DepreciationCalculatorTest extends TestCase
         $this->assertSame(1, $plan[9]['book_value_cents']);
     }
 
+    /** #464 Finding 3(b): Wechsel bei Julikauf inklusive Schluss-Halbjahr. */
+    public function test_switch_with_july_acquisition_distributes_over_the_calendar_years_including_the_stub(): void
+    {
+        $plan = $this->calculator->degressivePlan(2000000, 10, 3000, 7, 8);
+
+        $this->assertCount(11, $plan);
+        $this->assertSame(300000, $plan[0]['depreciation_cents']);
+        $this->assertSame('degressive', $plan[6]['method']);
+        $this->assertSame(85716, $plan[6]['depreciation_cents']);
+        $this->assertSame(200003, $plan[6]['book_value_cents']);
+        $this->assertSame('linear', $plan[7]['method']);
+        $this->assertSame(50001, $plan[7]['depreciation_cents']);
+        $this->assertSame(150002, $plan[7]['book_value_cents']);
+        $this->assertSame(50001, $plan[8]['depreciation_cents']);
+        $this->assertSame(50001, $plan[9]['depreciation_cents']);
+        $this->assertSame(49999, $plan[10]['depreciation_cents']);
+        $this->assertSame(1, $plan[10]['book_value_cents']);
+
+        foreach (array_slice($plan, 7) as $row) {
+            $this->assertLessThanOrEqual(50001, $row['depreciation_cents']);
+        }
+    }
+
     public function test_recommends_the_first_year_where_linear_catches_up(): void
     {
         $this->assertSame(8, $this->calculator->recommendedSwitchYear(2000000, 10, 3000, 1));
-        $this->assertSame(25804, $this->calculator->switchAdvantageCents(2000000, 10, 3000, 1));
+        // #464 deliberately updates the old 25804 pin: the pure plan no
+        // longer balloons in year 10, so the cumulative advantage through
+        // the switched plan's tenth year is 25804 + 30690 = 56494 ct.
+        $this->assertSame(56494, $this->calculator->switchAdvantageCents(2000000, 10, 3000, 1));
+        // July acquisition: the stub year is part of the linear candidate.
+        $this->assertSame(9, $this->calculator->recommendedSwitchYear(2000000, 10, 3000, 7));
+    }
+
+    /** #464 redo HIGH1: the shared calendar-years helper counts the stub. */
+    public function test_switched_calendar_years_include_the_july_stub(): void
+    {
+        $this->assertSame(10, $this->calculator->degressiveCalendarYears(2000000, 10, 3000, 1));
+        $this->assertSame(11, $this->calculator->degressiveCalendarYears(2000000, 10, 3000, 7));
+        $this->assertSame(4, $this->calculator->degressiveCalendarYears(240000, 3, 3000, 7));
     }
 
     public function test_switch_year_outside_the_useful_life_is_rejected(): void
@@ -263,8 +370,9 @@ class DepreciationCalculatorTest extends TestCase
     }
 
     /**
-     * #241/P2-6: feste Gebäudepläne — 2,5 % über 40 Jahre, 1,5 % über 67
-     * Jahre, Halbjahresregel ab Juli und Restbuchwert von genau einem Cent.
+     * #241/P2-6, #464: feste Gebäudesätze (2,5 % nominal 40, 1,5 % nominal 67
+     * Jahre), Halbjahresregel ab Juli mit eigenem Schlussjahr und
+     * Restbuchwert von genau einem Cent.
      */
     public function test_building_plan_years_and_residual_boundaries(): void
     {
@@ -273,14 +381,22 @@ class DepreciationCalculatorTest extends TestCase
 
         $plan = $this->calculator->buildingPlan(1000000, 250, 7);
 
-        $this->assertCount(40, $plan);
+        $this->assertCount(41, $plan);
         // 2,5 % von 1.000.000 ct = 25.000 ct; Julikauf halbiert das erste Jahr.
         $this->assertSame(12500, $plan[0]['depreciation_cents']);
         $this->assertSame(987500, $plan[0]['book_value_cents']);
         $this->assertSame('linear', $plan[39]['method']);
-        $this->assertSame(37499, $plan[39]['depreciation_cents']);
-        $this->assertSame(1, $plan[39]['book_value_cents']);
+        $this->assertSame(25000, $plan[39]['depreciation_cents']);
+        $this->assertSame(12500, $plan[39]['book_value_cents']);
+        $this->assertSame('linear', $plan[40]['method']);
+        $this->assertSame(12499, $plan[40]['depreciation_cents']);
+        $this->assertSame(1, $plan[40]['book_value_cents']);
         $this->assertSame(999999, array_sum(array_column($plan, 'depreciation_cents')));
+
+        $januaryPlan = $this->calculator->buildingPlan(1000000, 250, 1);
+        $this->assertCount(40, $januaryPlan);
+        $this->assertSame(24999, $januaryPlan[39]['depreciation_cents']);
+        $this->assertSame(1, $januaryPlan[39]['book_value_cents']);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->calculator->buildingPlanYears(200);

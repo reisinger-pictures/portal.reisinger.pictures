@@ -354,21 +354,37 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(assetCards().queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
     });
 
-    it('lässt in der Privat-Ansicht das redundante „Privat"-Badge und die Euro-Anteilswerte weg (Nachtrag 2026-11-28)', () => {
+    it('zeigt in der Privat-Ansicht Euro-Anteile und die offene Nutzungseinlage statt Restbuchwert (#464)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
             scope: 'nutzungseinlage',
             is_nutzungseinlage: true,
             business_share: 30,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                depreciation_cents: 20000,
+                business_use_cents: 6000,
+                private_use_cents: 14000,
+                nutzungseinlage_beleg_cents: 6000,
+            })],
         }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const row = assetCards().getByText('Privat-Kamera').closest('article') as HTMLElement;
-        expect(within(row).queryByText('Betriebl. Anteil')).not.toBeInTheDocument();
-        expect(within(row).queryByText('Privatanteil')).not.toBeInTheDocument();
         expect(within(row).queryByText('Privat', {exact: true})).not.toBeInTheDocument();
+        expect(within(row).getByText('Betriebl. Anteil')).toBeVisible();
+        expect(within(row).getByText('Privatanteil')).toBeVisible();
+        expect(within(row).getByTestId('ea-asset-annual-depreciation')).toHaveTextContent('200,00 €');
+        expect(within(row).getByTestId('ea-asset-annual-depreciation')).not.toHaveTextContent('Ausgabe am 31.12.');
+        expect(within(row).getByTestId('ea-afa-documentation-badge')).toHaveTextContent('Ausgabe am 31.12.');
+        expect(within(row).getByTestId('ea-asset-business-share-amount')).toHaveTextContent('60,00 €');
+        expect(within(row).getByTestId('ea-asset-private-share-amount')).toHaveTextContent('140,00 €');
+        expect(within(row).getByText('Offene Nutzungseinlage')).toBeVisible();
+        // #464 redo HIGH2: the row is planned, not booked — nothing consumed yet.
+        expect(within(row).getByTestId('ea-asset-open-nutzungseinlage')).toHaveTextContent('2.000,00 €');
+        expect(within(row).queryByText('Restbuchwert 2026')).not.toBeInTheDocument();
     });
 
     it('zeigt die Euro-Anteilswerte unverändert in der Karte des betrieblichen Verzeichnisses (Nachtrag 2026-11-28)', () => {
@@ -450,9 +466,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByTestId('ea-nutzungseinlage-beleg-dialog')).not.toBeInTheDocument();
     });
 
-    // F12 (#201): der Hinweis bleibt am AfA-Feld der Karte sichtbar, während
-    // Tooltip und Kleinsatz unverändert weitergelten.
-    it('kennzeichnet das AfA-Feld in Privat dauerhaft als Ausgabe am 31.12. (#201, D-133)', () => {
+    // F12 (#201/D-133), #464 layout: the badge sits in the Betriebl.-Anteil
+    // row of the NE card, while title and status tooltip stay unchanged.
+    it('kennzeichnet die Betriebl.-Anteil-Zeile in Privat dauerhaft als Ausgabe am 31.12. (#201, D-133, #464)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
@@ -476,6 +492,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const badge = within(card).getByTestId('ea-afa-documentation-badge');
         expect(badge).toBeVisible();
         expect(badge).toHaveTextContent('Ausgabe am 31.12.');
+        expect(badge.closest('dt')).toHaveTextContent('Betriebl. Anteil');
+        expect(within(card).getByTestId('ea-asset-business-share-amount')).toHaveTextContent('0,00 €');
         expect(badge).toHaveAttribute('title',
             'Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA.');
 
@@ -515,9 +533,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('rein privat – keine Buchung');
     });
 
-    // NE-02 (Rest): auch ohne Jahreszeile im gewählten Jahr und nach dem
-    // Ausscheiden verspricht das AfA-Feld keine 31.12.-Ausgabe.
-    it('zeigt ohne Jahreszeile und nach Ausscheiden kein „Ausgabe am 31.12."-Badge (NE-02)', () => {
+    // NE-02, #464: ohne Jahreszeile zeigt die Betriebl.-Anteil-Zeile den
+    // geplanten Betrag mit Badge; nach dem Ausscheiden gibt es keine Zeile.
+    it('zeigt ohne Jahreszeile die geplante Betriebl.-Anteil-Zeile und nach Ausscheiden kein Badge (NE-02, #464)', () => {
         setAssets(
             asset({
                 id: 1,
@@ -541,10 +559,14 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        for (const name of ['Ohne Zeile', 'Ausgeschieden']) {
-            const card = assetCards().getByText(name).closest('article') as HTMLElement;
-            expect(within(card).queryByTestId('ea-afa-documentation-badge'), name).not.toBeInTheDocument();
-        }
+        const withoutRow = assetCards().getByText('Ohne Zeile').closest('article') as HTMLElement;
+        expect(within(withoutRow).getByTestId('ea-afa-documentation-badge')).toBeVisible();
+        expect(within(withoutRow).getByTestId('ea-asset-business-share-amount')).toHaveTextContent('60,00 €');
+        expect(within(withoutRow).getByTestId('ea-asset-business-share-amount')).not.toHaveTextContent('(gebucht)');
+
+        const disposedCard = assetCards().getByText('Ausgeschieden').closest('article') as HTMLElement;
+        expect(within(disposedCard).queryByTestId('ea-afa-documentation-badge')).not.toBeInTheDocument();
+        expect(within(disposedCard).queryByText('Betriebl. Anteil')).not.toBeInTheDocument();
     });
 
     it('kennzeichnet das AfA-Feld im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
@@ -2050,21 +2072,38 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(switchEaAssetToLinear).not.toHaveBeenCalled();
     });
 
-    it('zeigt die nicht blockierende Wechsel-Erinnerung (DEG-013)', () => {
-        setAssets(asset({
-            method: 'degressive',
-            degressive_rate: 3000,
-            switch_hint: {
-                year: 2027,
-                linear_cents: 84000,
-                degressive_cents: 50400,
-                advantage_cents: 33600,
-            },
-        }));
+    it('zeigt die nicht blockierende Wechsel-Empfehlung als Badge mit Detailzeile (DEG-013, #464)', () => {
+        setAssets(
+            asset({
+                id: 1,
+                name: 'Mit Hinweis',
+                method: 'degressive',
+                degressive_rate: 3000,
+                switch_hint: {
+                    year: 2027,
+                    linear_cents: 84000,
+                    degressive_cents: 50400,
+                    advantage_cents: 33600,
+                },
+            }),
+            asset({id: 2, name: 'Ohne Hinweis', method: 'degressive', degressive_rate: 3000}),
+        );
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        expect(assetCards().getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
+        const withoutHint = assetCards().getByText('Ohne Hinweis').closest('article') as HTMLElement;
+        expect(within(withoutHint).queryByTestId('ea-asset-switch-hint-badge')).not.toBeInTheDocument();
+        expect(within(withoutHint).queryByTestId('ea-asset-switch-hint-detail')).not.toBeInTheDocument();
+
+        const badge = assetCards().getByTestId('ea-asset-switch-hint-badge');
+        expect(badge).toBeVisible();
+        expect(badge).toHaveTextContent('Wechsel zu linear empfohlen');
+        expect(badge).toHaveClass('badge', 'badge-warning');
+        const detail = assetCards().getByTestId('ea-asset-switch-hint-detail');
+        expect(detail).toBeVisible();
+        expect(detail).toHaveTextContent('Ab Jahr 2027 · Vorteil 336,00 €');
+        expect(detail).toHaveAttribute('role', 'status');
+        expect(assetCards().queryByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).not.toBeInTheDocument();
         // #396: die Erinnerung blockiert nichts — und es gibt keinen
         // manuellen AfA-Buchungsknopf mehr, der blockiert werden könnte.
         expect(assetCards().queryByRole('button', {name: 'AfA buchen'})).not.toBeInTheDocument();
@@ -3054,8 +3093,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // F2: kein max-w-20-Cap mehr — der Hinweis bricht natürlich um.
         expect(statusHint).toHaveClass('break-words');
         expect(statusHint).not.toHaveClass('max-w-20');
+        // #464 redo HIGH2: consumption counts booked belege through the
+        // selected year only — these planned rows are all unbooked, so the
+        // full cost remains open (never theoretical AfA).
         expect(within(row).getByTestId('ea-asset-remaining-cost'))
-            .toHaveTextContent(/Restkosten 295,60/);
+            .toHaveTextContent(/Restkosten 1\.495,60/);
         expect(within(row).getByTestId('ea-asset-remaining-cost'))
             .toHaveTextContent(/noch nicht aufgebraucht/);
         expect(within(row).getByTestId('ea-asset-private-share-hint'))

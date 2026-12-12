@@ -89,6 +89,10 @@ msgstr "„Verzeichnisstruktur\" steht auf Kamera statt Standard"
 msgid "({photoCount} Bilder)"
 msgstr "({photoCount} Bilder)"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "(31.12. gebucht)"
+#~ msgstr "(31.12. gebucht)"
+
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "(Abweichung zum Entwurf)"
 msgstr "(Abweichung zum Entwurf)"
@@ -100,6 +104,10 @@ msgstr "(bestehende Freigabe)"
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "(entspricht dem Entwurf)"
 msgstr "(entspricht dem Entwurf)"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "(gebucht)"
+msgstr "(gebucht)"
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "(im Jahr {year})"
@@ -869,6 +877,10 @@ msgstr "Ab"
 #: src/logic/useVolumeLicensing.ts
 msgid "Ab {minQuantity} Bildern {price} € pro Bild"
 msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ab Jahr {hintYear} · Vorteil {hintAdvantage}"
+msgstr "Ab Jahr {hintYear} · Vorteil {hintAdvantage}"
 
 #: src/ui/components/ModalDialogShell.tsx
 #: src/ui/components/UIProvider.tsx
@@ -14166,6 +14178,10 @@ msgstr "Offene Belege im Jahr {year}: {openDocuments}"
 msgid "Offene Lieferscheine"
 msgstr "Offene Lieferscheine"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Offene Nutzungseinlage"
+msgstr "Offene Nutzungseinlage"
+
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar; eine vorbereitete Rechnung wird erst mit dem Zahlungsdatum zur Buchung. Neue Rechnungen erfassen Sie über „Datei hochladen“ oder „+ Einnahme“."
 msgstr "Offene Vorbereitungen sind in der Buchhaltung nicht sichtbar; eine vorbereitete Rechnung wird erst mit dem Zahlungsdatum zur Buchung. Neue Rechnungen erfassen Sie über „Datei hochladen“ oder „+ Einnahme“."
@@ -14400,8 +14416,12 @@ msgid "Organisationsadministrator zuweisen"
 msgstr "Organisationsadministrator zuweisen"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
-msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
-msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; die degressive Reihe läuft weiter, bis der Restbuchwert den Erinnerungswert von 0,01 € erreicht. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; die degressive Reihe läuft weiter, bis der Restbuchwert den Erinnerungswert von 0,01 € erreicht. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+
+#: src/ui/management/ea/EaDepreciationPanel.tsx
+#~ msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+#~ msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #~ msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 1 Cent abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
@@ -18334,6 +18354,10 @@ msgstr "Web & Social"
 msgid "Wechsel bestätigen"
 msgstr "Wechsel bestätigen"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Wechsel zu linear empfohlen"
+msgstr "Wechsel zu linear empfohlen"
+
 #. placeholder {0}: asset.switch_hint.year
 #. placeholder {1}: cents(asset.switch_hint.advantage_cents)
 #: src/ui/management/eur/EurAssetsPanel.tsx
@@ -18341,8 +18365,8 @@ msgstr "Wechsel bestätigen"
 #~ msgstr "Wechsel zur linearen AfA ab Jahr {0} empfohlen; Vorteil {1}."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}."
-msgstr "Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}."
+#~ msgid "Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}."
+#~ msgstr "Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}."
 
 #: src/ui/Privacy.tsx
 msgid "Weder das Prüftoken noch die Antwort der Prüfung und auch das Prüfergebnis selbst werden im Portal gespeichert. Ihre Warenkorb- und Bestelldaten werden dabei nicht an Cloudflare übermittelt; übermittelt werden das Token, ein serverseitiger Schlüssel und die IP-Adresse des Checkout-Vorgangs."

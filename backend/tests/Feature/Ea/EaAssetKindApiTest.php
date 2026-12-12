@@ -88,14 +88,18 @@ class EaAssetKindApiTest extends EaBookkeepingTestCase
             'cost_cents' => 12000000,
         ]);
 
-        $this->assertCount(67, $asset['years']);
+        // #464: the July half-year gets its own stub year (2093) instead of
+        // ballooning to 209.999 ct in the nominal 67th rate year (2092).
+        $this->assertCount(68, $asset['years']);
 
         $years = collect($asset['years'])->keyBy('year');
         // 12.000.000 × 1,5 % = 180.000 Cent; Anschaffung ab Juli = halber Satz.
         $this->assertSame(90000, $years[2026]['depreciation_cents']);
         $this->assertSame(180000, $years[2027]['depreciation_cents']);
-        $this->assertSame(209999, $years[2092]['depreciation_cents']);
-        $this->assertSame(1, $years[2092]['book_value_cents']);
+        $this->assertSame(180000, $years[2092]['depreciation_cents']);
+        $this->assertSame(30000, $years[2092]['book_value_cents']);
+        $this->assertSame(29999, $years[2093]['depreciation_cents']);
+        $this->assertSame(1, $years[2093]['book_value_cents']);
     }
 
     public function test_a_building_requires_one_of_the_two_rates_and_stays_linear(): void

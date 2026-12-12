@@ -946,7 +946,15 @@ class EaAssetController extends Controller
                 $this->creationService->writePlan($asset, $calculator, (int) $asset->purchase_date->format('n'), $relativeYear);
             } else {
                 $lastBooked = $bookedYears->last();
-                $remainingYears = (int) $asset->useful_life_years - $lastBookedIndex;
+                // #464: a Jul–Dec purchase switched after booked years spreads
+                // the residual over the remaining CALENDAR years incl. stub.
+                $totalCalendarYears = $calculator->degressiveCalendarYears(
+                    (int) $asset->cost_cents,
+                    (int) $asset->useful_life_years,
+                    (int) $asset->degressive_rate,
+                    (int) $asset->purchase_date->format('n'),
+                );
+                $remainingYears = $totalCalendarYears - $lastBookedIndex;
                 $asset->years()->whereNull('ea_entry_id')->where('status', '!=', 'booked')->delete();
                 $this->writeRemainingLinearPlan($asset, $calculator, (int) $lastBooked->book_value_cents, $remainingYears, $lastBookedIndex);
             }
@@ -1801,6 +1809,8 @@ class EaAssetController extends Controller
                     'year' => (int) $year->year,
                     'depreciation_cents' => (int) $year->depreciation_cents,
                     'book_value_cents' => $year->book_value_cents === null ? null : (int) $year->book_value_cents,
+                    // #464 redo MEDIUM A: booked rows are exempt from re-evaluation.
+                    'booked' => $year->ea_entry_id !== null || $year->status === 'booked',
                 ])->all(),
             ]));
         }

@@ -6,6 +6,12 @@ import { formatGermanDate } from '../components/germanDateInput';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { gwgEligible } from '../../../logic/eaAssetGwg';
+import {
+    eaNutzungseinlageAnnualBasisCents,
+    eaOpenNutzungseinlageCents,
+    eaPlanRowBooked,
+    eaShareCents,
+} from '../../../logic/eaAssetProjection';
 import { compareGerman, sortGerman } from '../../../logic/sortGerman';
 import {
     attachEaAssetDocument,
@@ -213,6 +219,12 @@ const shareGapHint = (gap: ShareGapReason, selectedYear: number): string =>
 const remainingCostCents = (asset: EaAsset): number =>
     asset.years.reduce((remaining, row) => remaining - row.depreciation_cents, asset.cost_cents);
 
+/** #464 redo HIGH2: NE hints use booked belege through the selected year. */
+const remainingCentsForAsset = (asset: EaAsset, istNutzungseinlage: boolean, selectedYear: number): number =>
+    istNutzungseinlage
+        ? eaOpenNutzungseinlageCents(asset, selectedYear)
+        : Math.max(remainingCostCents(asset), 0);
+
 interface AssetActionsProps {
     asset: EaAsset;
     year: number;
@@ -411,18 +423,24 @@ function AssetFlags({ asset, scope, isGwg, gwgLimitCents }: AssetFlagsProps) {
             )}
             {asset.special_depreciation && <span className="badge badge-warning ml-2"><Trans>Sonder-AfA</Trans></span>}
             {asset.is_electric_vehicle && <span className="badge badge-success ml-2"><Trans>Elektroauto</Trans></span>}
+            {/* #464 Finding 4: the DEG-013 recommendation is a badge like the
+                other flags; the year/advantage detail stays below it. */}
+            {hint && !istNutzungseinlage && (
+                <>
+                    <span className="badge badge-warning ml-2" data-testid="ea-asset-switch-hint-badge">
+                        <Trans>Wechsel zu linear empfohlen</Trans>
+                    </span>
+                    <span className="block text-xs text-warning-strong mt-1" role="status"
+                        data-testid="ea-asset-switch-hint-detail">
+                        <Trans>Ab Jahr {hintYear} · Vorteil {hintAdvantage}</Trans>
+                    </span>
+                </>
+            )}
             {asset.warnings?.map((warning) => (
                 <span key={warning.code} className="block text-xs text-warning-strong mt-1">
                     {warning.text}
                 </span>
             ))}
-            {hint && !istNutzungseinlage && (
-                <span className="block text-xs text-warning-strong mt-1" role="status">
-                    <Trans>
-                        Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}.
-                    </Trans>
-                </span>
-            )}
         </>
     );
 }
@@ -463,7 +481,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
             : gap !== null
                 ? shareGapHint(gap, year)
                 : '';
-    const remaining = Math.max(remainingCostCents(asset), 0);
+    const remaining = remainingCentsForAsset(asset, istNutzungseinlage, year);
     const remainingText = cents(remaining);
     // #394/M1: the effective share (group share for members) decides the
     // private hint — the member's own share says nothing about the booking.
@@ -476,7 +494,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     // Gruppenmitglied ist der effektive Anteil der Gruppenanteil; der eigene
     // Anteil 0 % sagt dort nichts über den Beleg.
     const zeroShare = !isGroupMember && effectiveShare === 0;
-    const bookingSaved = !isGroupMember && (plan?.ea_entry_id != null || plan?.booked_at != null);
+    const bookingSaved = !isGroupMember && plan !== undefined && eaPlanRowBooked(plan);
     // NE-04: eine 0-%-Zeile kann noch eine gespeicherte (historische) Buchung
     // tragen. Beide Wahrheiten stehen dann nebeneinander — die vorhandene
     // Buchung und dass bei effektiv 0 % keine neue entsteht — statt die
@@ -655,8 +673,8 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
 }
 
 /**
- * F12 (#201)/D-133: the AfA field keeps the booking date visible, since the
- * sentence above the card list scrolls out of view. A Nutzungseinlage books its
+ * F12 (#201)/D-133, #464: the NE expense row keeps the booking date visible,
+ * since the sentence above the card list scrolls out of view. A Nutzungseinlage books its
  * capped business share as an expense on 31 December; the separate voucher
  * documents the theoretical AfA. The badge therefore says „Ausgabe am 31.12.",
  * never „Nur Dokumentation".
@@ -2018,6 +2036,29 @@ export default function EaAssetsPanel({
                                 // 0 % entsteht keine Buchung, also kein
                                 // „Ausgabe am 31.12."-Versprechen am AfA-Feld.
                                 const effectiveBusinessShare = asset.effective_business_share ?? asset.business_share;
+                                // #464: NE cards show the theoretical annual basis
+                                // without a row; with a row, the stored capped
+                                // 31.12. amount remains authoritative.
+                                const annualBasisCents = istNutzungseinlage
+                                    ? eaNutzungseinlageAnnualBasisCents(asset, year)
+                                    : null;
+                                const displayedAfaCents = plan?.depreciation_cents ?? annualBasisCents;
+                                const businessShareCents = plan !== undefined
+                                    ? istNutzungseinlage
+                                        ? plan.nutzungseinlage_beleg_cents ?? plan.business_use_cents
+                                        : plan.business_use_cents
+                                    : annualBasisCents === null
+                                        ? null
+                                        : eaShareCents(annualBasisCents, effectiveBusinessShare);
+                                const privateShareCents = displayedAfaCents === null || businessShareCents === null
+                                    ? null
+                                    : displayedAfaCents - businessShareCents;
+                                const openNutzungseinlageCents = istNutzungseinlage
+                                    ? eaOpenNutzungseinlageCents(asset, year)
+                                    : null;
+                                const showBookedExpenseSuffix = istNutzungseinlage
+                                    && plan !== undefined
+                                    && eaPlanRowBooked(plan);
                                 const assetName = asset.name;
                                 const draftShare = draftShareValue(asset);
                                 const draftShareIsValid = draftShareValid(asset);
@@ -2032,9 +2073,12 @@ export default function EaAssetsPanel({
                                     : shareEntry?.kind === 'saved' ? 'text-success-strong' : 'opacity-70';
                                 const shareUnavailable = shareUnavailableHint(asset, shareGap);
                                 const shareInputId = `ea-asset-share-${asset.id}`;
-                                const showAfaExpenseBadge = istNutzungseinlage
+                                // #464 layout: NE-02 promises no booking at
+                                // exactly 0 %; disposed assets keep the factual
+                                // pill instead of a planned expense promise.
+                                const showNeBusinessExpenseRow = istNutzungseinlage
                                     && effectiveBusinessShare > 0
-                                    && plan !== undefined
+                                    && businessShareCents !== null
                                     && !isDisposed;
                                 // #376: ohne Zeile im gewählten Jahr wird die Zeile erst beim
                                 // Speichern angelegt — die Eingabe ist schon jetzt möglich.
@@ -2077,24 +2121,50 @@ export default function EaAssetsPanel({
                                                 <dd className="text-right" data-testid="ea-asset-method">{methodText}</dd>
                                                 <dt className="opacity-60"><Trans>Anschaffung</Trans></dt>
                                                 <dd className="text-right">{cents(asset.cost_cents)}</dd>
-                                                <dt className="flex flex-wrap items-center gap-1">
-                                                    <span className="opacity-60"><Trans>AfA {year}</Trans></span>
-                                                    {showAfaExpenseBadge && <AfaDocumentationBadge />}
-                                                </dt>
-                                                <dd className="text-right">{plan ? cents(plan.depreciation_cents) : '—'}</dd>
-                                                <dt className="opacity-60"><Trans>Restbuchwert {year}</Trans></dt>
-                                                <dd className="text-right" data-testid="ea-asset-book-value">
-                                                    {plan ? cents(plan.book_value_cents) : '—'}
+                                                <dt className="opacity-60"><Trans>AfA {year}</Trans></dt>
+                                                <dd className="text-right" data-testid="ea-asset-annual-depreciation">
+                                                    {displayedAfaCents !== null ? cents(displayedAfaCents) : '—'}
                                                 </dd>
-                                                {scope === 'business' && (
+                                                {istNutzungseinlage ? (
                                                     <>
+                                                        {showNeBusinessExpenseRow && (
+                                                            <>
+                                                                <dt className="flex flex-wrap items-center gap-1">
+                                                                    <span className="opacity-60"><Trans>Betriebl. Anteil</Trans></span>
+                                                                    <AfaDocumentationBadge />
+                                                                </dt>
+                                                                <dd className="text-right" data-testid="ea-asset-business-share-amount">
+                                                                    {businessShareCents !== null ? cents(businessShareCents) : '—'}
+                                                                    {showBookedExpenseSuffix && (
+                                                                        <span className="ml-1 text-xs opacity-70">
+                                                                            <Trans>(gebucht)</Trans>
+                                                                        </span>
+                                                                    )}
+                                                                </dd>
+                                                            </>
+                                                        )}
+                                                        <dt className="opacity-60"><Trans>Privatanteil</Trans></dt>
+                                                        <dd className="text-right" data-testid="ea-asset-private-share-amount">
+                                                            {privateShareCents !== null ? cents(privateShareCents) : '—'}
+                                                        </dd>
+                                                        <dt className="opacity-60"><Trans>Offene Nutzungseinlage</Trans></dt>
+                                                        <dd className="text-right" data-testid="ea-asset-open-nutzungseinlage">
+                                                            {openNutzungseinlageCents !== null ? cents(openNutzungseinlageCents) : '—'}
+                                                        </dd>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <dt className="opacity-60"><Trans>Restbuchwert {year}</Trans></dt>
+                                                        <dd className="text-right" data-testid="ea-asset-book-value">
+                                                            {plan ? cents(plan.book_value_cents) : '—'}
+                                                        </dd>
                                                         <dt className="opacity-60"><Trans>Betriebl. Anteil</Trans></dt>
-                                                        <dd className="text-right">
-                                                            {plan ? cents(plan.business_use_cents) : '—'}
+                                                        <dd className="text-right" data-testid="ea-asset-business-share-amount">
+                                                            {businessShareCents !== null ? cents(businessShareCents) : '—'}
                                                         </dd>
                                                         <dt className="opacity-60"><Trans>Privatanteil</Trans></dt>
-                                                        <dd className="text-right">
-                                                            {plan ? cents(plan.depreciation_cents - plan.business_use_cents) : '—'}
+                                                        <dd className="text-right" data-testid="ea-asset-private-share-amount">
+                                                            {privateShareCents !== null ? cents(privateShareCents) : '—'}
                                                         </dd>
                                                     </>
                                                 )}

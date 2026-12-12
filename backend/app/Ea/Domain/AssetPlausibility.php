@@ -58,7 +58,7 @@ final class AssetPlausibility
      *     business_share_percent?: int,
      *     degressive_rate_per_10000: int,
      *     switch_year: int|null,
-     *     years: list<array{year: int, depreciation_cents: int, book_value_cents: int|null}>
+     *     years: list<array{year: int, depreciation_cents: int, book_value_cents: int|null, booked?: bool}>
      * }  $asset
      * @return list<array{code: string, text: string}>
      */
@@ -94,6 +94,14 @@ final class AssetPlausibility
             }
 
             $priorRows[$year] = $row;
+
+            // #464 redo MEDIUM A: booked years are immutable evidence (#348) —
+            // a legacy booked balloon from before the plan change must not
+            // warn against the new expected plan. Only open rows re-evaluate.
+            if (($row['booked'] ?? false) === true) {
+                continue;
+            }
+
             $index = $year - $acquisitionYear;
             $expectedRow = $expected[$index] ?? null;
 
@@ -131,6 +139,9 @@ final class AssetPlausibility
         // EUE-057: im Anschaffungsjahr darf keine Vorjahres-AfA stehen.
         if ($acquisitionYear === $currentYear) {
             foreach ($priorRows as $row) {
+                if (($row['booked'] ?? false) === true) {
+                    continue;
+                }
                 if ((int) $row['depreciation_cents'] > 0) {
                     $warnings[] = [
                         'code' => 'EUE-057',
@@ -144,6 +155,12 @@ final class AssetPlausibility
         }
 
         if ($acquisitionYear > $currentYear) {
+            return $warnings;
+        }
+
+        // #464 redo MEDIUM A: a booked prior-year row is immutable evidence —
+        // neither its missing book value nor a mismatch warns.
+        if ($stored !== null && (($stored['booked'] ?? false) === true)) {
             return $warnings;
         }
 

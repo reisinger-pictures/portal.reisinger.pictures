@@ -170,6 +170,73 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $this->assertSame(1, (int) $row2028->book_value_cents);
     }
 
+    /** #464 redo HIGH1: switched July plan carries into its stub year (no nominal-year balloon/cutoff). */
+    public function test_carry_over_after_a_switched_july_purchase_reaches_the_stub_year(): void
+    {
+        $token = $this->tokenFor();
+        // July purchase, life 3, switched degressive -> 4 calendar years
+        // (2026 half degressive, 2027/2028 linear, 2029 stub).
+        $asset = EaAsset::create([
+            'brand' => 'rp',
+            'name' => 'Umgestellt Juli',
+            'invoice_no' => 'R-Umgestellt-Juli',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-07-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+            'degressive_rate' => 3000,
+            'switched_to_linear_at' => now(),
+        ]);
+        EaAssetYear::create([
+            'brand' => 'rp',
+            'ea_asset_id' => $asset->id,
+            'year' => 2026,
+            'scope' => 'business',
+            'method' => 'degressive',
+            'depreciation_cents' => 36000,
+            'book_value_cents' => 204000,
+            'private_use_percent' => 0,
+            'private_use_cents' => 0,
+            'business_use_cents' => 36000,
+            'status' => 'booked',
+        ]);
+        EaAssetYear::create([
+            'brand' => 'rp',
+            'ea_asset_id' => $asset->id,
+            'year' => 2027,
+            'scope' => 'business',
+            'method' => 'linear',
+            'depreciation_cents' => 68000,
+            'book_value_cents' => 136000,
+            'private_use_percent' => 0,
+            'private_use_cents' => 0,
+            'business_use_cents' => 68000,
+            'status' => 'planned',
+        ]);
+
+        // 2028: calendar remainder from 2027 book 136000 over 2 years = 68000
+        // (nominal math would balloon to 135999 in the last nominal year).
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2028])
+            ->assertCreated()->assertJsonPath('created', 1);
+        $row2028 = EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)->where('year', 2028)->firstOrFail();
+        $this->assertSame(68000, (int) $row2028->depreciation_cents);
+        $this->assertSame(68000, (int) $row2028->book_value_cents);
+
+        // 2029 is the stub year: nominal remainingYears would be 0 and skip it.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2029])
+            ->assertCreated()->assertJsonPath('created', 1);
+        $row2029 = EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)->where('year', 2029)->firstOrFail();
+        $this->assertSame(67999, (int) $row2029->depreciation_cents);
+        $this->assertSame(1, (int) $row2029->book_value_cents);
+    }
+
     public function test_carry_over_after_a_switch_stops_at_a_gap_in_the_previous_year(): void
     {
         $token = $this->tokenFor();

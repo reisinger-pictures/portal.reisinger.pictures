@@ -22,12 +22,16 @@ class EaAssetSwitchHintTest extends EaBookkeepingTestCase
         $linear = collect($response->json('assets'))->firstWhere('name', 'Linear');
 
         // 240.000 ct / 3 Jahre, 30 % degressiv, Anschaffung Januar 2026:
-        // empfohlenes Wechseljahr 2 = 2027, Vorteil 336,00 €.
+        // empfohlenes Wechseljahr 2 = 2027. #464 deliberately updates the
+        // advantage pin from 336,00 € to 823,19 €: switching at year 2 gives
+        // 84.000 + 83.999 ct over the switched plan, while pure degressive
+        // gives 50.400 + 35.280 ct in those years and no longer balloons
+        // with the whole residual in year 3.
         $this->assertSame([
             'year' => 2027,
             'linear_cents' => 84000,
             'degressive_cents' => 50400,
-            'advantage_cents' => 33600,
+            'advantage_cents' => 82319,
         ], $degressive['switch_hint']);
         $this->assertNull($linear['switch_hint']);
     }

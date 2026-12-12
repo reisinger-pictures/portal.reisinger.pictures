@@ -133,7 +133,15 @@ final class EaAssetCarryOver
                 return null;
             }
 
-            $remainingYears = $life - ($targetYear - $purchaseYear);
+            // #464: remaining CALENDAR years incl. the stub of a switched
+            // Jul–Dec purchase (shared calculator helper, no nominal math).
+            $totalCalendarYears = $this->calculator->degressiveCalendarYears(
+                $cost,
+                $life,
+                (int) $asset->degressive_rate,
+                $month,
+            );
+            $remainingYears = $totalCalendarYears - ($targetYear - $purchaseYear);
             if ($remainingYears <= 0) {
                 return null;
             }

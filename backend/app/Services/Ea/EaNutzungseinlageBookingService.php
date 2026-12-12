@@ -13,6 +13,7 @@ use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Support\BrandRegistry;
 use App\Support\PersistedMoney;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -29,6 +30,12 @@ use InvalidArgumentException;
  * gelesen; ein vorhandener `ea_entry_id` liefert die bestehende Buchung zurück,
  * ohne eine zweite `EaEntry` oder einen zweiten Audit-Eintrag zu schreiben.
  * Private Gruppen buchen genau eine Zeile je Gruppe und Jahr (V091).
+ *
+ * #464 Finding 6: sind nach einer neuen Buchung alle Verbrauchszeilen eines
+ * Einzelguts gebucht und erreichen die gebuchten Belege die Anschaffungs-
+ * kosten, wird es in derselben Transaktion automatisch ausgeschieden
+ * (Stichtag 31.12. des letzten Verbrauchsjahrs, Erlös 0; reihenfolgen-
+ * unabhängig, #464 redo MEDIUM B). Gruppen sind in v1 ausgenommen.
  */
 final class EaNutzungseinlageBookingService
 {
@@ -42,6 +49,7 @@ final class EaNutzungseinlageBookingService
         private readonly EaNutzungseinlageBelegService $belege = new EaNutzungseinlageBelegService,
         private readonly EaMonthLockService $locks = new EaMonthLockService,
         private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
+        private readonly ?EaAssetDisposalService $disposals = null,
     ) {}
 
     /**
@@ -111,6 +119,7 @@ final class EaNutzungseinlageBookingService
                 'status' => 'booked',
             ])->save();
             $this->auditBooking('ea_asset', (int) $asset->id, $year, $entry, $belegNo);
+            $this->disposeSingleAssetIfFullyConsumed($asset, $locked, $year, $entry, $belegNo);
 
             return ['entry' => $entry, 'already_booked' => false];
         });
@@ -121,6 +130,96 @@ final class EaNutzungseinlageBookingService
             'nutzungseinlage_beleg' => $beleg['nutzungseinlage_beleg'],
             'already_created' => $beleg['already_created'],
         ];
+    }
+
+    /**
+     * #464 Finding 6: auto-disposal only on the newly created booking of a
+     * fully consumed single-asset Nutzungseinlage. Replays return earlier in
+     * `bookAsset()` and therefore never re-trigger this transition. Groups
+     * are intentionally excluded in v1; group auto-disposal is a follow-up.
+     */
+    private function disposeSingleAssetIfFullyConsumed(
+        EaAsset $asset,
+        EaAssetYear $lockedRow,
+        int $year,
+        EaEntry $entry,
+        mixed $belegNo,
+    ): void {
+        if ($asset->ea_asset_group_id !== null || ! $asset->isNutzungseinlage()) {
+            return;
+        }
+
+        $lockedAsset = EaAsset::forCurrentBrand()
+            ->whereKey($asset->getKey())
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        if ($lockedAsset->ea_asset_group_id !== null
+            || ! $lockedAsset->isNutzungseinlage()
+            || $lockedAsset->disposed_on !== null
+            || $lockedAsset->status === 'disposed'
+            || $lockedAsset->effectiveBusinessShare() === 0) {
+            return;
+        }
+
+        $consumptionOf = static fn (EaAssetYear $row): int => (int) ($row->nutzungseinlage_beleg_cents ?? $row->business_use_cents ?? 0);
+
+        // #464 redo MEDIUM B: order-independent completion — every consuming
+        // row booked and booked consumption == cost, regardless of booking
+        // order. The disposal date is 31.12. of the final consuming year.
+        $years = $lockedAsset->years()->orderBy('year')->get();
+        $consumedThroughYear = 0;
+        $finalConsumingYear = null;
+        $finalDepreciationCents = 0;
+        foreach ($years as $row) {
+            $consumption = $consumptionOf($row);
+
+            if ($consumption <= 0) {
+                continue;
+            }
+
+            if ($row->ea_entry_id === null && $row->status !== 'booked') {
+                return;
+            }
+
+            $consumedThroughYear += $consumption;
+            $finalConsumingYear = (int) $row->year;
+            $finalDepreciationCents = (int) $row->depreciation_cents;
+        }
+
+        if ($finalConsumingYear === null
+            || $consumedThroughYear !== (int) $lockedAsset->cost_cents) {
+            return;
+        }
+
+        $year = $finalConsumingYear;
+        $disposedOn = sprintf('%04d-12-31', $year);
+        $disposals = $this->disposals ?? app(EaAssetDisposalService::class);
+        $disposals->recordDisposal($lockedAsset, Carbon::parse($disposedOn), 0, [
+            'year' => $year,
+            'month' => 12,
+            'affected_months' => [['year' => $year, 'month' => 12]],
+            'disposed_on' => $disposedOn,
+            'disposal_proceeds_cents' => 0,
+            EaAssetDisposalService::PAYLOAD_FINAL_YEAR => $year,
+            'final_depreciation_cents' => $finalDepreciationCents,
+            'residual_book_value_cents' => 0,
+            'removed_years' => 0,
+            'entry_ids' => [$entry->id],
+            'reason' => 'Nutzungseinlage vollständig verbraucht (automatisch ausgeschieden).',
+            EaAssetDisposalService::PAYLOAD_AUTO_DISPOSAL => true,
+            EaAssetDisposalService::PAYLOAD_AUTO_CONSUMED => true,
+            EaAssetDisposalService::PAYLOAD_FINAL_ROW_ORIGINAL => null,
+            'cost_cents' => (int) $lockedAsset->cost_cents,
+            'consumed_cents' => $consumedThroughYear,
+            'nutzungseinlage_beleg_cents' => (int) $lockedRow->nutzungseinlage_beleg_cents,
+            'nutzungseinlage_beleg_no' => $belegNo,
+            'description' => sprintf(
+                'Nutzungseinlage %s wurde nach vollständiger Verbrauchsbuchung zum 31.12.%d automatisch ausgeschieden.',
+                $lockedAsset->name,
+                $year,
+            ),
+        ]);
     }
 
     /**
@@ -217,6 +316,21 @@ final class EaNutzungseinlageBookingService
 
         if (! $amend) {
             $this->rewriteOpenBeleg($asset, $plan, $targetCents, $share, $entry);
+
+            // #464 redo NEW-1: an in-place rewrite can complete the booked
+            // consumption (Σ booked belege == cost) — evaluate the same
+            // auto-disposal check exactly once. Replays/no-change syncs are
+            // guarded above (disposed assets noop, unchanged returns here).
+            if ($entry instanceof EaEntry) {
+                $freshPlan = $plan->fresh() ?? $plan;
+                DB::transaction(fn () => $this->disposeSingleAssetIfFullyConsumed(
+                    $asset,
+                    $freshPlan,
+                    $year,
+                    $entry,
+                    $freshPlan->nutzungseinlage_beleg_no,
+                ));
+            }
 
             return [
                 'mode' => 'updated',

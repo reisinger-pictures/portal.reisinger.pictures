@@ -72,7 +72,7 @@ export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }:
                 <h4 className="font-semibold"><Trans>Abschreibungsverlauf</Trans></h4>
                 <p className="text-sm opacity-70">
                     {degressiveAllowed ? (
-                        <Trans>Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht.</Trans>
+                        <Trans>Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; die degressive Reihe läuft weiter, bis der Restbuchwert den Erinnerungswert von 0,01 € erreicht. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht.</Trans>
                     ) : (
                         <Trans>Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht.</Trans>
                     )}

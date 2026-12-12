@@ -186,6 +186,83 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $this->assertSame($entryId, (int) EaAssetYear::forCurrentBrand()->where('year', 2026)->firstOrFail()->ea_entry_id);
     }
 
+    /** #464 redo HIGH1: booked-switch after a July purchase spreads over calendar years incl. stub. */
+    public function test_switch_after_booking_a_july_purchase_spreads_over_calendar_years_including_the_stub(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->createAsset('Juli-Wechsel-Gut', 'degressive', false, 100, '2026-07-15');
+
+        // July degressive year 1: half of 30 % of 240000 = 36000; book 204000.
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/closing-preparation',
+            ['year' => 2026],
+        )->assertOk()->assertJsonPath('prepared.afa', 1);
+
+        $booked = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
+        $this->assertSame(36000, (int) $booked->depreciation_cents);
+        $this->assertSame(204000, (int) $booked->book_value_cents);
+        $entryId = (int) $booked->ea_entry_id;
+
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/assets/'.$asset->id.'/switch-to-linear',
+            ['year' => 2027, 'reason' => 'Restbuchwert linear über Kalenderjahre.'],
+        )->assertOk();
+
+        // Calendar remainder: 204000 over 3 years (2027, 2028, stub 2029) —
+        // no 102000/101999 balloon across the nominal years 2027/2028.
+        $expected = [
+            2027 => [68000, 136000],
+            2028 => [68000, 68000],
+            2029 => [67999, 1],
+        ];
+        foreach ($expected as $year => [$depreciation, $bookValue]) {
+            $row = EaAssetYear::forCurrentBrand()
+                ->where('ea_asset_id', $asset->id)->where('year', $year)->firstOrFail();
+            $this->assertSame('linear', $row->method);
+            $this->assertSame($depreciation, (int) $row->depreciation_cents);
+            $this->assertSame($bookValue, (int) $row->book_value_cents);
+        }
+
+        $bookedAfter = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
+        $this->assertSame($entryId, (int) $bookedAfter->ea_entry_id);
+        $this->assertSame('degressive', $bookedAfter->method);
+    }
+
+    /** #464 redo HIGH1: switch AT the nominal last year must leave a stub row, not one balloon. */
+    public function test_switch_at_the_nominal_last_year_after_july_booking_keeps_the_stub_row(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->createAsset('Juli-Letztjahr-Gut', 'degressive', false, 100, '2026-07-15');
+
+        foreach ([2026, 2027] as $year) {
+            $this->withHeaders($this->bearer($token))->postJson(
+                '/api/management/ea/closing-preparation',
+                ['year' => $year],
+            )->assertOk()->assertJsonPath('prepared.afa', 1);
+        }
+        // 2026: half of 30 % = 36000 (book 204000); 2027: 30 % = 61200 (book 142800).
+        $row2027 = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->where('year', 2027)->firstOrFail();
+        $this->assertSame(61200, (int) $row2027->depreciation_cents);
+        $this->assertSame(142800, (int) $row2027->book_value_cents);
+
+        // Switch in 2028 = nominal year 3 (last useful-life year). Calendar
+        // remainder is 2 years: 2028 + stub 2029, no 142799 balloon in 2028.
+        $this->withHeaders($this->bearer($token))->postJson(
+            '/api/management/ea/assets/'.$asset->id.'/switch-to-linear',
+            ['year' => 2028, 'reason' => 'Rest linear über Kalenderjahre.'],
+        )->assertOk();
+
+        $row2028 = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->where('year', 2028)->firstOrFail();
+        $this->assertSame('linear', $row2028->method);
+        $this->assertSame(71400, (int) $row2028->depreciation_cents);
+        $this->assertSame(71400, (int) $row2028->book_value_cents);
+
+        $stub = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->where('year', 2029)->firstOrFail();
+        $this->assertSame('linear', $stub->method);
+        $this->assertSame(71399, (int) $stub->depreciation_cents);
+        $this->assertSame(1, (int) $stub->book_value_cents);
+    }
+
     public function test_booking_rejects_a_rule_only_year(): void
     {
         $token = $this->tokenFor();
@@ -238,11 +315,12 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         // 240000 ct / 3 Jahre / 30 %, Julikauf: die Jahresrate bleibt 80000 ct
         // (im ersten Jahr 40000 ct), der Beleg der Nutzungseinlage ist 30 % davon. Die
         // kumulierten Belege der Nutzungseinlage brauchen 11 Jahre bis 240000 ct; das letzte
-        // Jahr ist gekappt und endet bei 0 ct. Das Betriebsgut behält seinen
-        // festen 3-Jahres-Plan mit dem 1-ct-Rest.
+        // Jahr ist gekappt und endet bei 0 ct. Das degressive Betriebsgut
+        // schreibt im dritten Jahr keinen Rest-Balloon mehr (#464); sein
+        // Endlauf läuft über die Nutzungsdauer hinaus weiter.
         $linear = [40000, ...array_fill(0, 9, 80000), 39999];
         $nutzungseinlageBelege = [12000, ...array_fill(0, 9, 24000), 12000];
-        $degressive = [36000, 61200, 142799];
+        $degressive = [36000, 61200, 42840];
 
         foreach ($linear as $index => $expected) {
             $year = 2026 + $index;
@@ -282,9 +360,10 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
     }
 
     /**
-     * D-130: dasselbe Gut mit Julikauf — die Nutzungseinlage läuft über die
-     * Nutzungsdauer hinaus bis zum kumulierten Beleg der Nutzungseinlage, das Betriebsgut
-     * behält genau `usefulLifeYears` Zeilen mit dem Rest im letzten Jahr.
+     * D-130/#464: dasselbe Gut mit Julikauf — die Nutzungseinlage läuft über die
+     * Nutzungsdauer hinaus bis zum kumulierten Beleg der Nutzungseinlage; das
+     * lineare Betriebsgut erhält sein eigenes Schluss-Halbjahr statt des
+     * Balloons im letzten nominalen Nutzungsjahr.
      */
     public function test_only_the_nutzungseinlage_runs_past_the_useful_life(): void
     {
@@ -297,8 +376,8 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $privateYears = $private->years()->orderBy('year')->get()
             ->pluck('depreciation_cents')->map(static fn (mixed $cents): int => (int) $cents)->all();
 
-        $this->assertSame([40000, 80000, 119999], $businessYears);
-        $this->assertSame([200000, 120000, 1], $business->years()->orderBy('year')->get()
+        $this->assertSame([40000, 80000, 80000, 39999], $businessYears);
+        $this->assertSame([200000, 120000, 40000, 1], $business->years()->orderBy('year')->get()
             ->pluck('book_value_cents')->map(static fn (mixed $cents): int => (int) $cents)->all());
         $this->assertSame([40000, ...array_fill(0, 9, 80000), 39999], $privateYears);
         $this->assertSame(range(2026, 2036), $private->years()->orderBy('year')->get()
@@ -314,11 +393,11 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $asset = $this->createAsset('Null-Anteil', 'linear', true, 0, '2026-07-15');
         $years = $asset->years()->orderBy('year')->get();
 
-        $this->assertSame([40000, 80000, 119999], $years->pluck('depreciation_cents')
+        $this->assertSame([40000, 80000, 80000, 39999], $years->pluck('depreciation_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
-        $this->assertSame([200000, 120000, 1], $years->pluck('book_value_cents')
+        $this->assertSame([200000, 120000, 40000, 1], $years->pluck('book_value_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
-        $this->assertSame([0, 0, 0], $years->pluck('nutzungseinlage_beleg_cents')
+        $this->assertSame([0, 0, 0, 0], $years->pluck('nutzungseinlage_beleg_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
     }
 

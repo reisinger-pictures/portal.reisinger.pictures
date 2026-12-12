@@ -15,9 +15,13 @@ use InvalidArgumentException;
  *
  * Alle Beträge sind ganze Cent. Der lineare Plan folgt EUE-049 (Kosten geteilt
  * durch Nutzungsjahre, halb bei Anschaffung Juli–Dezember), der Restbuchwert
- * behält den Erinnerungswert von 0,01 € (EUE-050). Die degressive Methode ist
- * eine Produkterweiterung; ihre Sätze und Grenzen kommen aus dem gepinnten
- * DEG-Artefakt, nicht aus Formeln des Quellprojekts.
+ * behält den Erinnerungswert von 0,01 € (EUE-050). Owner-Entscheid
+ * 2026-12-12 (#464): ein halbiertes Anschaffungsjahr verlängert den linearen
+ * bzw. linear gewechselten Plan um ein eigenes Schlussjahr, statt den
+ * fehlenden Rest in das letzte Nutzungsjahr zu bündeln; rein degressive Pläne
+ * laufen ohne Balloon weiter, bis der Buchwert 1 ct erreicht. Die degressive
+ * Methode ist eine Produkterweiterung; ihre Sätze und Grenzen kommen aus dem
+ * gepinnten DEG-Artefakt, nicht aus Formeln des Quellprojekts.
  */
 final class DepreciationCalculator
 {
@@ -149,6 +153,12 @@ final class DepreciationCalculator
     }
 
     /**
+     * EUE-049/EUE-050 (#464, Owner 2026-12-12): die volle Jahresrate läuft
+     * zeitanteilig weiter und ein halbiertes Anschaffungsjahr erhält ein
+     * eigenes, gekapptes Schlussjahr. Nur dieses Schlussjahr nimmt den Rest
+     * bis auf den Erinnerungswert von 1 ct; die früheren Jahre dürfen die
+     * volle Jahresrate nicht überschreiten.
+     *
      * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int}>
      */
     public function linearPlan(int $costCents, int $usefulLifeYears, int $acquisitionMonth): array
@@ -157,11 +167,15 @@ final class DepreciationCalculator
             return [];
         }
 
+        $fullAnnualCents = $this->linearAnnualCents($costCents, $usefulLifeYears, $acquisitionMonth, false);
+        $firstYearCents = $this->linearAnnualCents($costCents, $usefulLifeYears, $acquisitionMonth, true);
+        $totalYears = $usefulLifeYears + ($firstYearCents < $fullAnnualCents ? 1 : 0);
+
         $plan = [];
         $book = $costCents;
 
-        for ($year = 1; $year <= $usefulLifeYears; $year++) {
-            $depreciation = $year === $usefulLifeYears
+        for ($year = 1; $year <= $totalYears; $year++) {
+            $depreciation = $year === $totalYears
                 ? max($book - 1, 0)
                 : min($this->linearAnnualCents($costCents, $usefulLifeYears, $acquisitionMonth, $year === 1), max($book - 1, 0));
 
@@ -325,10 +339,12 @@ final class DepreciationCalculator
     }
 
     /**
-     * D-128 (#151): linearer Gebäudeplan über den festen Jahressatz auf die
-     * historischen Anschaffungs-/Herstellungskosten. Das Anschaffungsjahr
-     * trägt wie bei EUE-049 den halben Jahressatz ab Juli; das letzte Jahr
-     * schreibt den Rest bis auf den Erinnerungswert von 0,01 € ab.
+     * D-128 (#151), #464 (Owner 2026-12-12): linearer Gebäudeplan über den
+     * festen Jahressatz auf die historischen Anschaffungs-/Herstellungskosten.
+     * Das Anschaffungsjahr trägt wie bei EUE-049 den halben Jahressatz ab Juli;
+     * dann folgt ein eigenes Schlussjahr, statt den Rest im nominalen letzten
+     * Gebäudesatz-Jahr zu bündeln. Es schreibt auf den Erinnerungswert von
+     * 0,01 € ab.
      *
      * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int}>
      */
@@ -337,13 +353,14 @@ final class DepreciationCalculator
         $years = $this->buildingPlanYears($ratePer10000);
         $annual = Money::applyShare($costCents, bcdiv((string) $ratePer10000, '10000', 8));
         $firstYear = $acquisitionMonth >= 7 ? Money::applyShare($annual, '0.5') : $annual;
+        $totalYears = $years + ($firstYear < $annual ? 1 : 0);
 
         $plan = [];
         $book = $costCents;
 
-        for ($year = 1; $year <= $years; $year++) {
+        for ($year = 1; $year <= $totalYears; $year++) {
             $planned = $year === 1 ? $firstYear : $annual;
-            $depreciation = $year === $years
+            $depreciation = $year === $totalYears
                 ? max($book - 1, 0)
                 : min($planned, max($book - 1, 0));
 
@@ -360,9 +377,16 @@ final class DepreciationCalculator
     }
 
     /**
-     * DEG-001 … DEG-010: degressiver Plan, optional mit einmaligem Wechsel
-     * zur linearen AfA ab dem angegebenen Jahr (Restbuchwert auf die
-     * Restjahre verteilt). Das letzte Jahr schreibt den Rest ab (DEG-004).
+     * DEG-001 … DEG-010, DEG-004 (#464, Owner 2026-12-12): degressiver Plan,
+     * optional mit einmaligem Wechsel zur linearen AfA ab dem angegebenen
+     * Jahr. Der Owner-Entscheid ersetzt die frühere DEG-004-Festlaufzeit mit
+     * Rest-Abschreibung im letzten Nutzungsjahr: ohne Wechsel läuft der Satz
+     * auf den jeweiligen Restbuchwert weiter, bis 1 ct erreicht ist; mit
+     * Wechsel wird der Restbuchwert gleichmäßig über die verbleibenden
+     * Kalenderjahre der gegebenenfalls um ein Schluss-Halbjahr verlängerten
+     * Nutzungsdauer verteilt. Referenz ist der kalkuel.at-AfA-Rechner
+     * („Optimiert wechseln“): der Wechsel bleibt eine begründete
+     * Nutzerentscheidung und wird nie automatisch ausgeführt.
      *
      * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int}>
      */
@@ -387,23 +411,79 @@ final class DepreciationCalculator
 
         $plan = [];
         $book = $costCents;
-        $method = self::METHOD_DEGRESSIVE;
 
-        for ($year = 1; $year <= $usefulLifeYears; $year++) {
-            if ($switchYear !== null && $year === $switchYear) {
-                $method = self::METHOD_LINEAR;
+        if ($switchYear === null) {
+            // Degenerate initial residual: preserve the established fixed
+            // number of zero rows for a 0/1-cent starting book value.
+            if ($book <= 1) {
+                for ($year = 1; $year <= $usefulLifeYears; $year++) {
+                    $plan[] = [
+                        'year' => $year,
+                        'method' => self::METHOD_DEGRESSIVE,
+                        'depreciation_cents' => 0,
+                        'book_value_cents' => $book,
+                    ];
+                }
+
+                return $plan;
             }
 
-            $remainingYears = $usefulLifeYears - $year + 1;
+            // Fail-closed cap: a 1 % rate reaches 1 ct geometrically long
+            // before this bound for every representable cent amount; the
+            // 1-cent progress step also terminates the rounded tail.
+            for ($year = 1; $year <= 10000 && $book > 1; $year++) {
+                $depreciation = $this->degressiveAnnualCents(
+                    $book,
+                    $ratePer10000,
+                    $year === 1,
+                    $acquisitionMonth,
+                );
+                $depreciation = min($depreciation, max($book - 1, 0));
 
-            if ($year === $usefulLifeYears) {
-                $depreciation = max($book - 1, 0);
-            } elseif ($method === self::METHOD_LINEAR) {
-                $depreciation = Money::divideCents($book, $remainingYears);
+                if ($depreciation === 0) {
+                    $depreciation = 1;
+                }
+
+                $book -= $depreciation;
+                $plan[] = [
+                    'year' => $year,
+                    'method' => self::METHOD_DEGRESSIVE,
+                    'depreciation_cents' => $depreciation,
+                    'book_value_cents' => $book,
+                ];
+            }
+
+            return $plan;
+        }
+
+        $totalYears = $this->degressiveCalendarYears(
+            $costCents,
+            $usefulLifeYears,
+            $ratePer10000,
+            $acquisitionMonth,
+        );
+
+        for ($year = 1; $year <= $totalYears; $year++) {
+            if ($year < $switchYear) {
+                $method = self::METHOD_DEGRESSIVE;
+                $depreciation = $this->degressiveAnnualCents(
+                    $book,
+                    $ratePer10000,
+                    $year === 1,
+                    $acquisitionMonth,
+                );
                 $depreciation = min($depreciation, max($book - 1, 0));
+
+                if ($depreciation === 0 && $book > 1) {
+                    $depreciation = 1;
+                }
             } else {
-                $depreciation = $this->degressiveAnnualCents($book, $ratePer10000, $year === 1, $acquisitionMonth);
-                $depreciation = min($depreciation, max($book - 1, 0));
+                $method = self::METHOD_LINEAR;
+                $remainingYears = $totalYears - $year + 1;
+
+                $depreciation = $year === $totalYears
+                    ? max($book - 1, 0)
+                    : min(Money::divideCents($book, $remainingYears), max($book - 1, 0));
             }
 
             $book -= $depreciation;
@@ -419,8 +499,30 @@ final class DepreciationCalculator
     }
 
     /**
-     * DEG-011: erstes Jahr, in dem die lineare AfA auf den Restbuchwert
-     * mindestens so hoch ist wie die degressive.
+     * Calendar years of a switched degressive plan (#464): a genuinely
+     * halved first degressive amount requires the same stub year as the
+     * linear plan; a rounded first amount equal to the full amount does not.
+     * Shared by the switch/carry-over writers so the switched remainder is
+     * always spread over remaining calendar years, never nominal years.
+     */
+    public function degressiveCalendarYears(
+        int $costCents,
+        int $usefulLifeYears,
+        int $ratePer10000,
+        int $acquisitionMonth,
+    ): int {
+        $fullFirstYear = $this->degressiveAnnualCents($costCents, $ratePer10000, false, $acquisitionMonth);
+        $firstYear = $this->degressiveAnnualCents($costCents, $ratePer10000, true, $acquisitionMonth);
+
+        return $usefulLifeYears + ($firstYear < $fullFirstYear ? 1 : 0);
+    }
+
+    /**
+     * DEG-011 (#464): erstes zulässiges Jahr, in dem die lineare Verteilung
+     * des Restbuchwerts über die verbleibenden Kalenderjahre (einschließlich
+     * eines etwaigen Schluss-Halbjahrs) mindestens so hoch ist wie die
+     * nachfolgende degressive Jahres-AfA. Nur eine Empfehlung — der Wechsel
+     * bleibt die begründete Nutzerentscheidung.
      */
     public function recommendedSwitchYear(
         int $costCents,
@@ -429,10 +531,21 @@ final class DepreciationCalculator
         int $acquisitionMonth,
     ): ?int {
         $plan = $this->degressivePlan($costCents, $usefulLifeYears, $ratePer10000, $acquisitionMonth);
+        $totalYears = $this->degressiveCalendarYears(
+            $costCents,
+            $usefulLifeYears,
+            $ratePer10000,
+            $acquisitionMonth,
+        );
 
         for ($index = 1; $index < count($plan); $index++) {
             $year = $plan[$index]['year'];
-            $remainingYears = $usefulLifeYears - $year + 1;
+
+            if ($year > $usefulLifeYears) {
+                break;
+            }
+
+            $remainingYears = $totalYears - $year + 1;
 
             if ($remainingYears <= 1) {
                 break;
@@ -450,8 +563,10 @@ final class DepreciationCalculator
     }
 
     /**
-     * DEG-011: maximaler kumulierter Vorteil des empfohlenen Wechsels
-     * gegenüber dem durchgehend degressiven Plan, in Cent.
+     * DEG-011 (#464): maximaler kumulierter Vorteil des (empfohlenen oder
+     * angegebenen) Wechsels gegenüber dem durchgehend degressiven Plan, in
+     * Cent. Verglichen wird über die Länge des gewechselten Plans; der reine
+     * degressive Endlauf ist jetzt länger als die Nutzungsdauer.
      */
     public function switchAdvantageCents(
         int $costCents,
@@ -473,7 +588,7 @@ final class DepreciationCalculator
         $maximum = 0;
 
         foreach ($with as $index => $row) {
-            $cumulative += $row['depreciation_cents'] - $without[$index]['depreciation_cents'];
+            $cumulative += $row['depreciation_cents'] - ($without[$index]['depreciation_cents'] ?? 0);
             $maximum = max($maximum, $cumulative);
         }
 

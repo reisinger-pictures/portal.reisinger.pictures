@@ -50,13 +50,19 @@ test.describe('EAR · DEG-013 Wechsel-Erinnerung', () => {
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
         // Server-derived: 240.000 ct / 3 Jahre, 30 % degressiv, Jan 2026 →
-        // Wechseljahr 2027, Vorteil 336,00 € (DEG-011/013).
+        // Wechseljahr 2027. #464: the advantage through the switched plan is
+        // 823,19 € (84.000 + 83.999 ct switched vs. 50.400 + 35.280 ct pure
+        // degressive in years 2–3; pure degressive no longer balloons in
+        // year 3) (DEG-011/013).
         // Das Brand ist über E2E-Shards/tests geteilt; der eindeutige Name hält
         // die Zeile trotzdem eindeutig.
         // #387: cards only at every width.
         const row = main.locator('article:visible').filter({hasText: name}).first();
-        await expect(row.getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
-        await expect(row.getByText(/336,00/)).toBeVisible();
+        await expect(row.getByTestId('ea-asset-switch-hint-badge')).toBeVisible();
+        await expect(row.getByTestId('ea-asset-switch-hint-badge')).toHaveText('Wechsel zu linear empfohlen');
+        await expect(row.getByTestId('ea-asset-switch-hint-detail')).toBeVisible();
+        await expect(row.getByTestId('ea-asset-switch-hint-detail')).toContainText('Ab Jahr 2027');
+        await expect(row.getByTestId('ea-asset-switch-hint-detail')).toContainText('823,19');
         // Der Hinweis blockiert keine Buchung und ist ausdrücklich kein Fehler.
         await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="business"]').getByRole('alert')).toHaveCount(0);
     });

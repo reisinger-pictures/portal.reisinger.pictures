@@ -560,7 +560,9 @@ class EaApiTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('switch_recommended_year', 8);
-        $response->assertJsonPath('switch_advantage_cents', 25804);
+        // #464: without the former year-10 remainder balloon, the cumulative
+        // advantage through the switched plan is 56494 ct (old pin: 25804 ct).
+        $response->assertJsonPath('switch_advantage_cents', 56494);
         $response->assertJsonPath('degressive.0.depreciation_cents', 600000);
         $response->assertJsonPath('linear.0.depreciation_cents', 200000);
     }

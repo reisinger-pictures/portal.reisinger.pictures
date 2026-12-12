@@ -52,6 +52,19 @@ final class EaAssetDisposalService
 
     public const KIND_RESIDUAL = 'Restbuchwert verkaufter Anlagegüter';
 
+    /**
+     * #464 redo MEDIUM1: audit payload keys are a shared contract owned here.
+     * Both disposal writers (interactive disposal and the NE auto-disposal in
+     * the booking transaction) write them; the undo readers below read them.
+     */
+    public const PAYLOAD_FINAL_YEAR = 'final_year';
+
+    public const PAYLOAD_FINAL_ROW_ORIGINAL = 'final_row_original';
+
+    public const PAYLOAD_AUTO_DISPOSAL = 'auto_disposal';
+
+    public const PAYLOAD_AUTO_CONSUMED = 'auto_consumed';
+
     public function __construct(
         private readonly EaAssetCreationService $creationService,
         private readonly DepreciationCalculator $calculator = new DepreciationCalculator(new RuleValues),
@@ -135,34 +148,21 @@ final class EaAssetDisposalService
                 ->whereNull('nutzungseinlage_beleg_created_at')
                 ->delete();
 
-            $locked->forceFill([
-                'status' => 'disposed',
-                'disposed_on' => $date->toDateString(),
-                'disposal_proceeds_cents' => $proceeds,
-            ])->save();
-
             $entries = [];
             if ($locked->resolvedScope() === 'business') {
                 $entries = $this->bookBusiness($locked, $date, $year, $proceeds, $residual, $reason);
             }
 
-            EaAuditLog::create([
-                'brand' => $locked->brand,
-                'user_id' => auth('api')->id(),
-                'action' => 'disposed',
-                'subject_type' => 'ea_asset',
-                'subject_id' => $locked->getKey(),
-                'payload' => [
-                    'disposed_on' => $date->toDateString(),
-                    'disposal_proceeds_cents' => $proceeds,
-                    'final_year' => $year,
-                    'final_depreciation_cents' => $finalDepreciation,
-                    'residual_book_value_cents' => $residual,
-                    'removed_years' => $removedYears,
-                    'entry_ids' => array_map(static fn (EaEntry $entry): int => (int) $entry->getKey(), $entries),
-                    'reason' => $reason !== '' ? $reason : null,
-                    'final_row_original' => $finalRowOriginal,
-                ],
+            $this->recordDisposal($locked, $date, $proceeds, [
+                'disposed_on' => $date->toDateString(),
+                'disposal_proceeds_cents' => $proceeds,
+                self::PAYLOAD_FINAL_YEAR => $year,
+                'final_depreciation_cents' => $finalDepreciation,
+                'residual_book_value_cents' => $residual,
+                'removed_years' => $removedYears,
+                'entry_ids' => array_map(static fn (EaEntry $entry): int => (int) $entry->getKey(), $entries),
+                'reason' => $reason !== '' ? $reason : null,
+                self::PAYLOAD_FINAL_ROW_ORIGINAL => $finalRowOriginal,
             ]);
 
             return [
@@ -178,9 +178,39 @@ final class EaAssetDisposalService
     }
 
     /**
+     * #464 redo MEDIUM: the single writer of a disposal record. Both the
+     * interactive disposal and the NE auto-disposal (booking transaction)
+     * route their status/audit write through here. The caller owns the
+     * transaction and already holds the asset lock — this writer never
+     * locks, commits, or decides eligibility.
+     *
+     * @param  array<string, mixed>  $auditPayload
+     */
+    public function recordDisposal(EaAsset $asset, Carbon $disposedOn, ?int $proceedsCents, array $auditPayload): void
+    {
+        $asset->forceFill([
+            'status' => 'disposed',
+            'disposed_on' => $disposedOn->toDateString(),
+            'disposal_proceeds_cents' => $proceedsCents,
+        ])->save();
+
+        EaAuditLog::create([
+            'brand' => $asset->brand,
+            'user_id' => auth('api')->id(),
+            'action' => 'disposed',
+            'subject_type' => 'ea_asset',
+            'subject_id' => $asset->getKey(),
+            'payload' => $auditPayload,
+        ]);
+    }
+
+    /**
      * Rücknahme nur im offenen Ausscheidungsjahr. Nach Abschluss/Signatur des
      * Stichtagsmonats — oder wenn eine Jahreszeile des Ausscheidungsjahres
      * bereits gebucht ist — bleibt nur der bestehende Korrekturbeleg-Pfad.
+     * #464 Finding 6: die automatisch verbrauchsbedingt ausgeschiedene
+     * Schlusszeile ist die einzige gebuchte Ausnahme; ihre Buchung bleibt
+     * bei der Rücknahme erhalten.
      * Das endgültige Löschen ist weiterhin `DELETE /assets/{id}`.
      *
      * @return array{asset: EaAsset, removed_entries: int, restored_years: int}
@@ -296,12 +326,36 @@ final class EaAssetDisposalService
             })
             ->exists();
 
-        if ($lockReason !== null || $bookedYear) {
+        if ($lockReason !== null || ($bookedYear && ! $this->isAutoConsumedDisposal($asset, $year))) {
             throw new EaDisposalLockedException(
                 'Die Ausscheidung dieses Anlageguts ist nach dem Jahresabschluss nicht mehr zurücknehmbar. '
                 .'Korrekturen erfolgen über einen Korrekturbeleg.',
             );
         }
+    }
+
+    /**
+     * #464 Finding 6: the waiver in assertUndoable() rests solely on the
+     * latest disposed audit carrying this year's final_year plus an auto
+     * flag — booked rows are NOT counted here. The final-row booking of an
+     * auto-disposal is retained by that undo.
+     */
+    private function isAutoConsumedDisposal(EaAsset $asset, int $year): bool
+    {
+        $log = EaAuditLog::forCurrentBrand()
+            ->where('action', 'disposed')
+            ->where('subject_type', 'ea_asset')
+            ->where('subject_id', $asset->getKey())
+            ->latest('created_at')
+            ->first();
+
+        if (! $log instanceof EaAuditLog || ! is_array($log->payload)) {
+            return false;
+        }
+
+        return (int) ($log->payload[self::PAYLOAD_FINAL_YEAR] ?? 0) === $year
+            && (($log->payload[self::PAYLOAD_AUTO_DISPOSAL] ?? false) === true
+                || ($log->payload[self::PAYLOAD_AUTO_CONSUMED] ?? false) === true);
     }
 
     private function isBooked(EaAssetYear $year): bool
@@ -350,7 +404,7 @@ final class EaAssetDisposalService
             ->first();
 
         $payload = $log instanceof EaAuditLog && is_array($log->payload) ? $log->payload : [];
-        $original = $payload['final_row_original'] ?? null;
+        $original = $payload[self::PAYLOAD_FINAL_ROW_ORIGINAL] ?? null;
 
         if (! is_array($original)) {
             return null;

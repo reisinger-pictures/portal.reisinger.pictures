@@ -221,6 +221,9 @@ final class EaAssetCreationService
      * vorhandenen offenen Zeilen werden auf diesen Plan umgestellt; die
      * zusätzlichen Zeilen jenseits der Nutzungsdauer schreibt `writePlan()`
      * an (überspringt vorhandene Jahre, Belege der Nutzungseinlage bleiben unangetastet).
+     * #464: der rein degressive Endlauf kann jetzt deutlich länger sein als
+     * der lineare Verbrauchsplan; seine ungebuchten, unbelegten Endzeilen
+     * dürfen die Umstellung nicht als degressive Altzeilen überleben.
      *
      * @return int Anzahl der auf lineare AfA umgestellten Planzeilen
      */
@@ -262,6 +265,13 @@ final class EaAssetCreationService
         foreach ($unbooked as $year) {
             $row = $planByYear[(int) $year->year] ?? null;
             if ($row === null) {
+                // Stale longer degressive tail (#464): remove only the
+                // unbooked and unissued row; issued beleg rows stay final.
+                if ($year->nutzungseinlage_beleg_no === null
+                    && $year->nutzungseinlage_beleg_created_at === null) {
+                    $year->delete();
+                }
+
                 continue;
             }
 
