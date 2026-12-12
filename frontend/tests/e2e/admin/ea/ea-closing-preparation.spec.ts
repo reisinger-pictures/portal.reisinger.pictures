@@ -220,5 +220,52 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', {lock: ['
             // blockiert nichts.
             const removed = await page.request.delete(`/api/management/ea/entries/${fixtureEntryId}`, {headers});
             expect(removed.ok(), `Fixture-Buchung nicht entfernt: ${await removed.text()}`).toBe(true);
+
+            // #466: die jahresweite Vorbereitung erzeugt die beiden
+            // Sammelbelege des Jahrs (dieser Spec besitzt die Dezember- und
+            // Nummernserien-Sperren). Das eigene Betriebsgut garantiert eine
+            // gebuchte AfA-Zeile im `AFS`-Sammelbeleg; der `NES`-Sammelbeleg
+            // trägt u. a. die oben nummerierte Nutzungseinlage. In der
+            // Dezember-Dokumentenliste tragen beide ihre Beschriftung.
+            const business = await page.request.post('/api/management/ea/assets', {
+                headers,
+                data: {
+                    name: `V466-AFS-${Date.now()}`,
+                    supplier: 'Lieferant',
+                    purchase_date: `${year}-01-15`,
+                    cost_cents: 240000,
+                    useful_life_years: 3,
+                    business_share: 100,
+                    method: 'linear',
+                },
+            });
+            expect(business.status(), await business.text()).toBe(201);
+            const yearPreparation = await page.request.post('/api/management/ea/closing-preparation', {
+                headers,
+                data: {year},
+            });
+            expect(yearPreparation.ok(), await yearPreparation.text()).toBe(true);
+
+            // Reload löscht den SWR-Cache (etabliertes Muster der EA-Specs)
+            // und den noch offenen Signaturdialog; die Ansicht steht danach
+            // bereits auf der EA-Seite — nur den Cockpit-Monat auf Dezember
+            // drehen, damit die Liste die per API erzeugten Sammelbelege
+            // frisch lädt.
+            await page.reload();
+            const december = page.getByRole('main');
+            const rail = page.getByRole('complementary', {name: 'Monate'});
+            await expect(rail).toBeVisible({timeout: 20_000});
+            const toggle = rail.getByTestId('ea-months-toggle');
+            if (await toggle.isVisible()) await toggle.click();
+            await rail.getByTestId('ea-month-option-12').click();
+            await expect(december.getByRole('heading', {name: `Dezember ${year}`, exact: true}))
+                .toBeVisible({timeout: 20_000});
+            await page.getByRole('tab', {name: 'Belege', exact: true}).click();
+            await expect(december.getByRole('heading', {name: 'Belege', exact: true}))
+                .toBeVisible({timeout: 20_000});
+            await expect(december.getByText(/Sammelbeleg · Nutzungseinlagen 2026/))
+                .toBeVisible({timeout: 20_000});
+            await expect(december.getByText(/Sammelbeleg · Abschreibungen 2026/))
+                .toBeVisible({timeout: 20_000});
         });
 });

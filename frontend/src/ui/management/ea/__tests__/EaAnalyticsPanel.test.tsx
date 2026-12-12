@@ -22,7 +22,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
 });
 
 const preparationResponse: EaClosingPreparationResponse = {
-    prepared: {ang: 0, ne: 1, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 1},
+    prepared: {ang: 0, ne: 1, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 1, ne_sammel: 0, afa_sammel: 0},
     year: 2027,
     month: null,
 };

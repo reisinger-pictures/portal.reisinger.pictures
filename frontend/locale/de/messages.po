@@ -15778,6 +15778,14 @@ msgstr "Saldo"
 msgid "Sammelansicht aller Fotos. Uploads sind nur in den Untergalerien möglich."
 msgstr "Sammelansicht aller Fotos. Uploads sind nur in den Untergalerien möglich."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Sammelbeleg · Abschreibungen {documentYear}"
+msgstr "Sammelbeleg · Abschreibungen {documentYear}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Sammelbeleg · Nutzungseinlagen {documentYear}"
+msgstr "Sammelbeleg · Nutzungseinlagen {documentYear}"
+
 #: src/logic/useActionDrafts.ts
 msgid "Sammelrechnung"
 msgstr "Sammelrechnung"

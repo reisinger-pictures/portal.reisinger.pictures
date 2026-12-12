@@ -1499,7 +1499,7 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () =>
         mockHooks();
         mockMonthState('closed', true);
         vi.mocked(prepareEaClosing).mockResolvedValue({
-            prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0},
+            prepared: {ang: 0, ne: 0, ne_group: 0, ia: 0, wechsel: 0, nea: 0, r: 0, afa: 0, ne_sammel: 0, afa_sammel: 0},
             year: 2026, month: 11,
         });
         vi.mocked(apiDownload).mockResolvedValue({

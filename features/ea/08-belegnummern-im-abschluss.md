@@ -1,6 +1,6 @@
-# Belegnummern im Abschluss (#383, #384, #385)
+# Belegnummern im Abschluss (#383, #384, #385, #466)
 
-Owner-Entscheidung vom 2026-12-10. Dieses Dokument ist der bindende Vertrag; die Umsetzung liegt in den Issues #383, #384 und #385.
+Owner-Entscheidung vom 2026-12-10. Dieses Dokument ist der bindende Vertrag; die Umsetzung liegt in den Issues #383, #384 und #385. #466 (Owner-Entscheidung „Ersetzen“ vom 2026-12-12) ergänzt die Sammelbelege in §8; die Regeln der §§1–7 bleiben unverändert.
 
 ## 1. Regel
 
@@ -23,7 +23,7 @@ Die PDF-Download-URL ist heute ein GET-Link. Weil eine Nummernvergabe auf GET di
 
 Asset-gebundene Belege (Owner-Entscheidung 2026-12-10): Ein Beleg wird immer mit seinem Gut erstellt und ohne Systemnummer hochgeladen (`month` Pflicht, `receipt_no` als `null` gespeichert, Verknüpfung über `ea_asset_documents`). Erst die Abschlussvorbereitung des Buchungsjahrs des Belegs setzt seine Nummer — mit der in dieser Vorbereitung vergebenen `ANG`-Nummer des Guts. Die Belegnummer folgt damit immer der Gutnummer, nie einer Lieferanten- oder Dateinummer; das Füllen der Belegnummer ist kein Buchungsschreibzugriff und schreibt nie eine Buchung in einen gesperrten Monat.
 
-## 3. Geltungsbereich — alle sieben Nummernkreise
+## 3. Geltungsbereich — alle Nummernkreise
 
 | Serie | Feld heute | Neuer Zeitpunkt |
 |---|---|---|
@@ -34,6 +34,8 @@ Asset-gebundene Belege (Owner-Entscheidung 2026-12-10): Ein Beleg wird immer mit
 | `ne` Nutzungseinlage | `ea_asset_years.nutzungseinlage_beleg_no` | Abschlussvorbereitung des Buchungsjahrs |
 | `ne` private Gruppe | `ea_asset_group_years.nutzungseinlage_beleg_no` | Abschlussvorbereitung des Buchungsjahrs |
 | `neä` Änderungsbeleg | `ea_entries.receipt_no`, Replay-Key | Vorbereitung der Berichtigungs-PDF |
+| `nes` Sammelbeleg Nutzungseinlagen | `ea_documents.receipt_no`, PDF-Bytes, Audit | Abschlussvorbereitung des Jahrs (#466, §8) |
+| `afs` Sammelbeleg Abschreibungen | `ea_documents.receipt_no`, PDF-Bytes, Audit | Abschlussvorbereitung des Jahrs (#466, §8) |
 
 Bestehende Nummern bleiben byte-identisch und werden nie neu vergeben. Jeder Allokator prüft zuerst das vorhandene Feld. Bestehende `EB-…`-Formen werden nicht umgeschrieben.
 
@@ -63,6 +65,25 @@ Kein Backfill: alle bestehenden Nummern bleiben byte-identisch, keine Zeile wird
 
 Audit-Einträge entstehen weiterhin beim fachlichen Ereignis, tragen aber bis zur Vorbereitung keine Nummer. Die Nummernvergabe schreibt einen zusätzlichen Audit-Eintrag mit Entität, Jahr und vergebener Nummer. Historische Audit-Zeilen werden nicht nachträglich umgeschrieben. Jede Allokation ist idempotent und brand-scoped.
 
-## 8. Produktionsbestand
+## 8. Sammelbelege je Jahr (#466)
+
+Owner-Entscheidung vom 2026-12-12 („Ersetzen“, Option B). Die Abschlussvorbereitung erzeugt je Jahr **höchstens zwei** kollektive Dokumente statt Einzel-PDFs je Gut. `ea_documents` hat keine Art-Spalte; die Art folgt wie bei `ia`/`wechsel` der Belegnummer, dem Dateinamen und dem Speicherverzeichnis:
+
+| Belegnummer | Dateiname | Speicherpfad | Inhalt |
+|---|---|---|---|
+| `NES-<Jahr>-<NNN>` (Kreis `nes`) | `Sammelbeleg-Nutzungseinlagen-<Jahr>.pdf` | `ea/<brand>/sammelbeleg/<Nummer>.pdf` | Alle Jahreszeilen des Jahrs mit `NE-`-Nummer (Einzelgut und private Gruppe): Gut/Gruppe, theoretische AfA, Nutzungsanteil, `NE-`-Belegnummer, Beleg-Betrag, Buchungsstatus (`gebucht · <Referenz>` / `nicht gebucht`), Summe der Beleg-Beträge |
+| `AFS-<Jahr>-<NNN>` (Kreis `afs`) | `Sammelbeleg-Abschreibungen-<Jahr>.pdf` | `ea/<brand>/sammelbeleg/<Nummer>.pdf` | Alle gebuchten 31.12.-AfA-Buchungen des Jahrs über die `ea_entry_id` der Jahreszeilen: betriebliche AfA je Gut (`AV-…`) und Nutzungseinlagen-Buchungen (Einzelgut und Gruppe), je Zeile Betrag und Buchungsreferenz; Teilsummen je Herkunft und Gesamtsumme |
+
+Regeln:
+
+- **Berechtigung wie die Einzelvergabe, kein Leerbeleg.** Der `NES`-Beleg enthält genau die Zeilen, die die `ne`-Vergabe (§3) qualifizieren (effektiver Betriebsanteil > 0, Nutzungsanteil > 0, Einzelgut ungruppiert; Gruppe mit Anteil und Nutzungsanteil > 0) und eine Nummer tragen. Der `AFS`-Beleg enthält nur Buchungen, die über eine Jahreszeile gebucht sind. Ohne qualifizierende Zeilen/Buchungen entsteht kein Beleg und kein Zähler wird verbraucht; die Zählerantwort der Vorbereitung trägt `ne_sammel`/`afa_sammel` (je 0 oder 1).
+- **Erzeugungszeitpunkt und Sperre.** Beide Sammelbelege entstehen in der Abschlussvorbereitung nach der `ne`-Nummernvergabe und der AfA-Buchung — nur im jahresweiten Aufruf oder mit Zielmonat 12. Ein gesperrter Dezember zählt nicht als anstehende Arbeit: ohne sonstige Arbeit bleibt die Vorbereitung der No-Op mit Nullen (§2), und die Sammelbelege entstehen nie nachträglich in einen gesperrten Monat. Die Signatur-Sperre des Dezembers (§2, `hasPendingBusinessDepreciation`) bleibt unverändert.
+- **Vollständigkeit beim Dezember-Abschluss (#466-Redo).** Die erste Fassung von #466 („byte-identisch ab dem ersten qualifizierenden Lauf“) konnte Zeilen verlieren: ein nachträglich angelegtes Gut erhielt seine `NE-`-Nummer und seine AfA-Buchung in einem späteren Lauf, trat aber nie in den Sammelbeleg ein — weder die Signatur-Sperre noch die Vollständigkeitsprüfung (Abgleich über die exakte `receipt_no` der Buchungen, die Sammelbelegnummern `NES-…`/`AFS-…` kennt keine davon) hätten das bemerkt. Maßgeblich ist jetzt: **solange der Dezember des Jahrs offen ist und die qualifizierende Menge nicht leer ist, gleicht jeder Vorbereitungslauf den Sammelbeleg an den aktuellen Zeilenstand an** — gleiche Dokumentzeile und Nummer, Datei sowie `sha256`/Größe/`total_cents` in-place ersetzt, die Regenerierung auditiert (`collective_document_regenerated` mit `line_signature` im Payload; Spiegel der In-Place-Semantik der Nutzungseinlage vor dem Abschluss, #377). Wird die qualifizierende Menge leer (etwa weil das einzige Nutzungseinlagen-Gut auf 0 % gestellt wird), bleibt der zuletzt gültige Stand unverändert bestehen — der Sync ist dann ein No-Op; Buchungen und Nummern bleiben unberührt, und ein Leerbeleg entsteht nie (#466-Redo 3, LOW-1). Die Veränderungsprüfung nutzt eine gespeicherte **Zeilen-Signatur** (deterministischer SHA-256-Hash der sortierten Zeilenschlüssel: je Jahreszeile Identität, Beträge, Nummern, Buchungsstatus bzw. je Buchung Entry-ID, Betrag, Herkunft und Referenz) in der Audit-Payload der Erzeugungs- und jeder Regenerierungszeile — kein Schema, kein PDF-Bytevergleich. Unveränderter Zeilenstand ist ein No-Op (kein Schreibzugriff, kein Nummernverbrauch; ein zweiter Lauf zählt in `ne_sammel`/`afa_sammel` nur die Ersterzeugung). **Nach Abschluss oder Signatur des Dezembers ist der Sammelbeleg unveränderlich** — die Sperrprüfung von `prepare()` (§2) und eine zweite Prüfung im Sync selbst schreiben nichts mehr in den gesperrten Monat. Bereits nummerierte Dokumente aller Arten (Vorjahre, Einzelbelege, `EB-…`-Altbestände, bereits erzeugte Sammelbelege) bleiben unverändert lesbar und downloadbar; es gibt keine Migration und keine Umnummerierung von Dokumenten.
+- **Serialisierung (PostgreSQL — der kanonischen Prod-/CI-Datenbank).** Ersterzeugung und Regenerierung laufen unter einem transaktionsgebundenen Advisory-Lock je (Brand, Kreis, Jahr) (`pg_advisory_xact_lock`), genommen vor der Existenzprüfung und gehalten bis zum Commit; Zeilen, Signatur und die erneute Dezember-Sperrprüfung werden erst **nach** dem Lock-Erwerb innerhalb der Transaktion berechnet (Provider-Muster im Sync) — ein blockierter paralleler Lauf schreibt daher weder einen veralteten Vor-Lock-Snapshot zurück noch nach einer zwischenzeitlichen Dezember-Sperre. Parallele Vorbereitungsläufe desselben Jahrs können dadurch weder zwei Erzeugungen desselben Jahrsbelegs noch eine still verlorene Regenerierung erzeugen. Ein Unique-Index auf `(brand, year, month, original_name)` ist dafür nicht erforderlich. Auf Nicht-PG-Treibern entfällt der Lock (Anwendungsebene bleibt durch die Zeilensperre abgesichert).
+- **Keine Doppelzählung.** Der `AFS`-Beleg summiert die Beträge der verknüpften `EaEntry`-Buchungen und dedupliziert über die Buchungs-ID; `business_use_cents` einer Nutzungseinlagen-Zeile wird nicht zusätzlich zum Beleg-Betrag gezählt. Änderungsbuchungen (`NEÄ-…`) sind **nicht** enthalten: sie bleiben eigene Änderungsbelege (§3, Kreis `nea`), deren Notiz und Audit auf die Ursprungs-`NE-`-Nummer verweisen — dieselbe Nummer, die als Zeile im `NES`-Sammelbeleg steht.
+- **Dezember-ZIP.** Die Sammelbelege sind `ea_documents` des Monats 12 und liegen damit im Dezember-Export (`scope=all`) an Stelle der Einzel-PDFs; persistierte Einzel-PDFs je Gut entstehen durch die Vorbereitung nicht mehr.
+- **On-Demand-Einzel-PDF.** Der explizite Download aus der Kartendetailansicht (`GET /ea/pdf/nutzungseinlage_beleg`) rendert unverändert die Einzelansicht und persistiert **keine** Dokumentzeile.
+
+## 9. Produktionsbestand
 
 Vor dem Deploy sind Nutzungseinlagen mit 0 % Betriebsanteil und vergebenen `NE-2026-…`- bzw. historischen `EB-…`-Nummern im Produktionsbestand erfasst. Nach dem Deploy werden die Nummern der 0-%-Güter in den buchbaren Jahren ab 2026 entfernt; Pre-2026-Zeilen bleiben als historische Regeljahre unangetastet. Die Bereinigung ist ein bewusster, separat nachgewiesener Datenschritt und kein Bestandteil einer Migration.

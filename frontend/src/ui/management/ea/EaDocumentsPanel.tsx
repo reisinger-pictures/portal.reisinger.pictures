@@ -1801,6 +1801,12 @@ export default function EaDocumentsPanel({
                                 <tbody>
                                     {visibleItems.map((document) => {
                                         const name = document.original_name;
+                                        // #466: die Sammelbelege der Abschlussvorbereitung tragen ihre
+                                        // eigene Nummer (`NES-…`/`AFS-…`) statt einer Einzelnummer.
+                                        const collectiveKind = document.receipt_no?.startsWith('NES-')
+                                            ? 'nutzungseinlagen'
+                                            : document.receipt_no?.startsWith('AFS-') ? 'abschreibungen' : null;
+                                        const documentYear = document.year;
                                         const allocation = allocationView(document);
                                         const total = allocation.totalCents === null ? '—' : cents(allocation.totalCents);
                                         const totalLabel = allocation.fromBooking ? `${total} (aus Buchung)` : total;
@@ -1835,6 +1841,16 @@ export default function EaDocumentsPanel({
                                                     </label>
                                                     {/* BV-09: lange Dateinamen kürzen statt die Tabelle zu sprengen. */}
                                                     <span className="block max-w-56 truncate" title={name}>{name}</span>
+                                                    {collectiveKind === 'nutzungseinlagen' && (
+                                                        <span className="block text-xs font-semibold" data-testid={`ea-document-collective-kind-${document.id}`}>
+                                                            <Trans>Sammelbeleg · Nutzungseinlagen {documentYear}</Trans>
+                                                        </span>
+                                                    )}
+                                                    {collectiveKind === 'abschreibungen' && (
+                                                        <span className="block text-xs font-semibold" data-testid={`ea-document-collective-kind-${document.id}`}>
+                                                            <Trans>Sammelbeleg · Abschreibungen {documentYear}</Trans>
+                                                        </span>
+                                                    )}
                                                     {isImageDocument(document) && (
                                                         <button type="button"
                                                             aria-label={t`Vorschau des Belegs ${name} öffnen`}

@@ -225,6 +225,100 @@ final class EaPdfService
         return $this->interneAusgabe($year, $month, $description, $amountCents);
     }
 
+    /**
+     * #466: Sammelbeleg der Nutzungseinlagen des Jahrs. Eine Zeile je
+     * Jahreszeile mit vergebener `NE-`-Nummer (Einzelgut oder private
+     * Gruppe): Name, theoretische AfA, Nutzungsanteil, Belegnummer,
+     * Beleg-Betrag und Buchungsstatus, mit Summe der Beleg-Beträge. Die
+     * `NE-`-Nummern bleiben die Zeilen-Referenz der Buchungen und der
+     * Änderungsbelege (`NEÄ-…`).
+     *
+     * @param  list<array{name: string, theoretical_cents: int, usage_percent: int, beleg_no: string, beleg_cents: int, booking_status: string}>  $lines
+     */
+    public function nutzungseinlagenSammelbeleg(int $year, string $receiptNo, array $lines): string
+    {
+        $rows = '';
+        $sum = 0;
+
+        foreach ($lines as $line) {
+            $sum += (int) ($line['beleg_cents'] ?? 0);
+            $rows .= '<tr>'
+                .'<td>'.$this->text($line['name'] ?? '').'</td>'
+                .'<td>'.$this->euro((int) ($line['theoretical_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->text((int) ($line['usage_percent'] ?? 0)).' %</td>'
+                .'<td>'.$this->text($line['beleg_no'] ?? '').'</td>'
+                .'<td>'.$this->euro((int) ($line['beleg_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->text($line['booking_status'] ?? '').'</td>'
+                .'</tr>';
+        }
+
+        $rows .= '<tr><td>Summe</td><td></td><td></td><td></td>'
+            .'<td>'.$this->euro($sum).'</td><td></td></tr>';
+
+        $html = $this->document('Sammelbeleg Nutzungseinlagen '.$receiptNo,
+            '<h1>Sammelbeleg der Nutzungseinlagen</h1>'
+            .'<p>Jahr: '.$this->text($year).' · Belegnummer: '.$this->text($receiptNo).'</p>'
+            .$this->table(
+                ['Anlagegut', 'Theoretische AfA', 'Nutzungsanteil', 'Belegnummer', 'Beleg-Betrag', 'Buchungsstatus'],
+                $rows,
+            )
+            .'<p>Die Belegnummern der Zeilen bleiben die Referenz der 31.12.-Buchungen und der Änderungsbelege.</p>'
+        );
+
+        return $this->render($html);
+    }
+
+    /**
+     * #466: Sammelbeleg der Abschreibungen des Jahrs. Zeilen sind die
+     * tatsächlich gebuchten 31.12.-AfA-Buchungen: betriebliche AfA je
+     * Anlagegut und die Nutzungseinlagen-Buchungen (Einzelgut und Gruppe).
+     * Jede Buchung erscheint genau einmal; die Summen sind Teilsummen je
+     * Herkunft und die Gesamtsumme. Änderungsbuchungen (`NEÄ-…`) bleiben
+     * eigene Änderungsbelege und sind hier nicht enthalten.
+     *
+     * @param  list<array{name: string, amount_cents: int, entry_ref: string}>  $businessLines
+     * @param  list<array{name: string, amount_cents: int, entry_ref: string}>  $neLines
+     */
+    public function abschreibungenSammelbeleg(int $year, string $receiptNo, array $businessLines, array $neLines): string
+    {
+        $renderLines = function (array $lines, int &$subtotal): string {
+            $rows = '';
+
+            foreach ($lines as $line) {
+                $amount = (int) ($line['amount_cents'] ?? 0);
+                $subtotal += $amount;
+                $rows .= '<tr>'
+                    .'<td>'.$this->text($line['name'] ?? '').'</td>'
+                    .'<td>'.$this->euro($amount).'</td>'
+                    .'<td>'.$this->text($line['entry_ref'] ?? '').'</td>'
+                    .'</tr>';
+            }
+
+            return $rows;
+        };
+
+        $businessSubtotal = 0;
+        $businessRows = $renderLines($businessLines, $businessSubtotal);
+        $neSubtotal = 0;
+        $neRows = $renderLines($neLines, $neSubtotal);
+
+        $html = $this->document('Sammelbeleg Abschreibungen '.$receiptNo,
+            '<h1>Sammelbeleg der Abschreibungen</h1>'
+            .'<p>Jahr: '.$this->text($year).' · Belegnummer: '.$this->text($receiptNo).'</p>'
+            .'<h2>Betriebliche AfA</h2>'
+            .$this->table(['Anlagegut', 'Betrag', 'Buchungsreferenz'], $businessRows)
+            .'<h2>Nutzungseinlagen (31.12.)</h2>'
+            .$this->table(['Anlagegut', 'Betrag', 'Buchungsreferenz'], $neRows)
+            .$this->table(['Art', 'Betrag'], [
+                '<tr><td>Betriebliche AfA</td><td>'.$this->euro($businessSubtotal).'</td></tr>'
+                .'<tr><td>Nutzungseinlagen (31.12.)</td><td>'.$this->euro($neSubtotal).'</td></tr>'
+                .'<tr><td>Gesamt</td><td>'.$this->euro($businessSubtotal + $neSubtotal).'</td></tr>',
+            ])
+        );
+
+        return $this->render($html);
+    }
+
     public function interneAusgabe(int $year, int $month, string $description, int $amountCents): string
     {
         $html = $this->document('Interne Ausgabe '.$month.'/'.$year,

@@ -18,6 +18,7 @@ use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
@@ -54,6 +55,31 @@ use Throwable;
  */
 final class EaClosingPreparationService
 {
+    /** #466: Nummernkreis des Sammelbelegs der Nutzungseinlagen (`NES-<Jahr>-<NNN>`). */
+    private const NE_COLLECTIVE_CIRCLE = 'nes';
+
+    /** #466: Nummernkreis des Sammelbelegs der Abschreibungen (`AFS-<Jahr>-<NNN>`). */
+    private const AFA_COLLECTIVE_CIRCLE = 'afs';
+
+    /** #466: Dateiname des Sammelbelegs der Nutzungseinlagen (Idempotenz-Schlüssel je Jahr). */
+    private const NE_COLLECTIVE_ORIGINAL_NAME = 'Sammelbeleg-Nutzungseinlagen-%d.pdf';
+
+    /** #466: Dateiname des Sammelbelegs der Abschreibungen (Idempotenz-Schlüssel je Jahr). */
+    private const AFA_COLLECTIVE_ORIGINAL_NAME = 'Sammelbeleg-Abschreibungen-%d.pdf';
+
+    /**
+     * #466-Redo (Arch F2): Audit-Payload-Schlüssel der Zeilen-Signatur eines
+     * Sammelbelegs — deterministischer Hash über die sortierten Zeilenschlüssel
+     * (kein Schema nötig, Spiegel der `PAYLOAD_*`-Konstanten aus #464). Die
+     * Erzeugungs- und jede Regenerations-Audit-Zeile trägt die Signatur;
+     * ein späterer Lauf vergleicht sie mit der frisch berechneten und
+     * aktualisiert den Beleg nur bei Abweichung.
+     */
+    public const PAYLOAD_LINE_SIGNATURE = 'line_signature';
+
+    /** #466-Redo: Audit-Aktion der In-Place-Regenerierung eines Sammelbelegs. */
+    private const COLLECTIVE_REGENERATED_ACTION = 'collective_document_regenerated';
+
     public function __construct(
         private readonly EaNutzungseinlageBelegService $belege = new EaNutzungseinlageBelegService,
         private readonly EaAssetGroupService $groups = new EaAssetGroupService,
@@ -66,7 +92,7 @@ final class EaClosingPreparationService
     ) {}
 
     /**
-     * @return array{ang: int, ne: int, ne_group: int, ia: int, wechsel: int, nea: int, r: int, afa: int}
+     * @return array{ang: int, ne: int, ne_group: int, ia: int, wechsel: int, nea: int, r: int, afa: int, ne_sammel: int, afa_sammel: int}
      */
     public function prepare(int $year, ?int $month = null): array
     {
@@ -114,6 +140,8 @@ final class EaClosingPreparationService
             'nea' => $skipDecemberSeries ? 0 : $this->buchungen->allocateAmendments($year),
             'r' => $this->prepareRechnungen($year),
             'afa' => 0,
+            'ne_sammel' => 0,
+            'afa_sammel' => 0,
         ];
 
         // #393-HIGH2: revisitable Backfills. Die `ang`/`r`-Vergabe oben
@@ -131,6 +159,17 @@ final class EaClosingPreparationService
         // Dezember als Zielmonat ist sie Teil der Vorbereitung.
         if ($month === null || $month === 12) {
             $prepared['afa'] = $this->prepareBetrieblicheAfa($year);
+        }
+
+        // #466: die beiden Sammelbelege des Jahrs entstehen erst nach der
+        // NE-Nummernvergabe und der AfA-Buchung desselben Laufs — und nur in
+        // deren Aufruf-Umfang (jahrelang oder Dezember). Ein gesperrter
+        // Dezember zählt dafür nicht als anstehende Arbeit (Spiegel der
+        // #384-NEW-4-Regel): die Sammelbelege sind Dezember-Dokumente und
+        // entstehen nie nachträglich in einen gesperrten Monat.
+        if (($month === null || $month === 12) && ! $skipDecemberSeries) {
+            $prepared['ne_sammel'] = $this->prepareNutzungseinlagenSammelbeleg($year);
+            $prepared['afa_sammel'] = $this->prepareAbschreibungenSammelbeleg($year);
         }
 
         return $prepared;
@@ -154,12 +193,13 @@ final class EaClosingPreparationService
         return $this->locks->lockReason($year, $month) !== null;
     }
 
-    /** @return array{ang: int, ne: int, ne_group: int, ia: int, wechsel: int, nea: int, r: int, afa: int} */
+    /** @return array{ang: int, ne: int, ne_group: int, ia: int, wechsel: int, nea: int, r: int, afa: int, ne_sammel: int, afa_sammel: int} */
     private function zeroCounters(): array
     {
         return [
             'ang' => 0, 'ne' => 0, 'ne_group' => 0, 'ia' => 0,
             'wechsel' => 0, 'nea' => 0, 'r' => 0, 'afa' => 0,
+            'ne_sammel' => 0, 'afa_sammel' => 0,
         ];
     }
 
@@ -198,20 +238,76 @@ final class EaClosingPreparationService
             ->exists();
     }
 
+    /**
+     * #466-Redo (Arch F3): die eine Abfrage der Nutzungseinlagen-Jahreszeilen
+     * eines Jahrs — unnummeriert für die Vergabe/Pending-Prüfung, nummeriert
+     * für den Sammelbeleg. Reihenfolge nach Zeilen-ID wie bisher.
+     *
+     * @return Collection<int, EaAssetYear>
+     */
+    private function nutzungseinlageYearRows(int $year, bool $onlyNumbered): Collection
+    {
+        return EaAssetYear::forCurrentBrand()
+            ->where('year', $year)
+            ->where(static function ($query) use ($onlyNumbered): void {
+                if ($onlyNumbered) {
+                    $query->whereNotNull('nutzungseinlage_beleg_no')->where('nutzungseinlage_beleg_no', '!=', '');
+                } else {
+                    $query->whereNull('nutzungseinlage_beleg_no')->orWhere('nutzungseinlage_beleg_no', '');
+                }
+            })
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * #466-Redo (Arch F3): dieselbe Abfrage für die privaten Gruppenjahre.
+     *
+     * @return Collection<int, EaAssetGroupYear>
+     */
+    private function nutzungseinlageGroupYearRows(int $year, bool $onlyNumbered): Collection
+    {
+        return EaAssetGroupYear::forCurrentBrand()
+            ->where('year', $year)
+            ->where(static function ($query) use ($onlyNumbered): void {
+                if ($onlyNumbered) {
+                    $query->whereNotNull('nutzungseinlage_beleg_no')->where('nutzungseinlage_beleg_no', '!=', '');
+                } else {
+                    $query->whereNull('nutzungseinlage_beleg_no')->orWhere('nutzungseinlage_beleg_no', '');
+                }
+            })
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * #466-Redo (Arch F3): das eine Berechtigungs-Prädikat einer
+     * Nutzungseinlagen-Jahreszeile (Einzelgut) — vergeben wird nur, wenn das
+     * Gut eine Nutzungseinlage ist, ungruppiert bleibt, ein effektiver
+     * Betriebsanteil > 0 % besteht und der Nutzungsanteil der Zeile > 0 ist
+     * (0-%-Guard aus #383 inklusive). Ausdrucksidentisch zu den bisherigen
+     * Kopien in Pending-Prüfung, Vergabe und Sammelbeleg.
+     */
+    private function isQualifyingNutzungseinlage(EaAsset $asset, EaAssetYear $row): bool
+    {
+        return $asset->isNutzungseinlage()
+            && $asset->ea_asset_group_id === null
+            && $asset->effectiveBusinessShare() > 0
+            && (int) ($row->usage_percent ?? 100 - (int) $row->private_use_percent) > 0;
+    }
+
+    /** #466-Redo (Arch F3): dieselbe Berechtigung für eine private Gruppe und ihr Jahr. */
+    private function isQualifyingNutzungseinlageGroup(EaAssetGroup $group, EaAssetGroupYear $row): bool
+    {
+        return (int) $group->business_share > 0
+            && (int) ($row->usage_percent ?? 0) > 0;
+    }
+
     private function pendingNutzungseinlagen(int $year): bool
     {
-        $rows = EaAssetYear::forCurrentBrand()
-            ->where('year', $year)
-            ->where(static function ($query): void {
-                $query->whereNull('nutzungseinlage_beleg_no')->orWhere('nutzungseinlage_beleg_no', '');
-            })
-            ->get();
-
-        foreach ($rows as $row) {
+        foreach ($this->nutzungseinlageYearRows($year, false) as $row) {
             $asset = EaAsset::forCurrentBrand()->find($row->ea_asset_id);
-            if ($asset instanceof EaAsset && $asset->isNutzungseinlage()
-                && $asset->ea_asset_group_id === null && $asset->effectiveBusinessShare() > 0
-                && (int) ($row->usage_percent ?? 100 - (int) $row->private_use_percent) > 0) {
+            if ($asset instanceof EaAsset && $this->isQualifyingNutzungseinlage($asset, $row)) {
                 return true;
             }
         }
@@ -221,17 +317,9 @@ final class EaClosingPreparationService
 
     private function pendingNutzungseinlagenGruppen(int $year): bool
     {
-        $rows = EaAssetGroupYear::forCurrentBrand()
-            ->where('year', $year)
-            ->where(static function ($query): void {
-                $query->whereNull('nutzungseinlage_beleg_no')->orWhere('nutzungseinlage_beleg_no', '');
-            })
-            ->get();
-
-        foreach ($rows as $row) {
+        foreach ($this->nutzungseinlageGroupYearRows($year, false) as $row) {
             $group = EaAssetGroup::forCurrentBrand()->find($row->ea_asset_group_id);
-            if ($group instanceof EaAssetGroup && (int) $group->business_share > 0
-                && (int) ($row->usage_percent ?? 0) > 0) {
+            if ($group instanceof EaAssetGroup && $this->isQualifyingNutzungseinlageGroup($group, $row)) {
                 return true;
             }
         }
@@ -433,19 +521,10 @@ final class EaClosingPreparationService
     private function prepareNutzungseinlagen(int $year): int
     {
         $count = 0;
-        $rows = EaAssetYear::forCurrentBrand()
-            ->where('year', $year)
-            ->where(static function ($query): void {
-                $query->whereNull('nutzungseinlage_beleg_no')->orWhere('nutzungseinlage_beleg_no', '');
-            })
-            ->orderBy('id')
-            ->get();
 
-        foreach ($rows as $row) {
+        foreach ($this->nutzungseinlageYearRows($year, false) as $row) {
             $asset = EaAsset::forCurrentBrand()->find($row->ea_asset_id);
-            if (! $asset instanceof EaAsset || ! $asset->isNutzungseinlage()
-                || $asset->ea_asset_group_id !== null || $asset->effectiveBusinessShare() <= 0
-                || (int) ($row->usage_percent ?? 100 - (int) $row->private_use_percent) <= 0) {
+            if (! $asset instanceof EaAsset || ! $this->isQualifyingNutzungseinlage($asset, $row)) {
                 continue;
             }
 
@@ -465,18 +544,10 @@ final class EaClosingPreparationService
     private function prepareNutzungseinlagenGruppen(int $year): int
     {
         $count = 0;
-        $rows = EaAssetGroupYear::forCurrentBrand()
-            ->where('year', $year)
-            ->where(static function ($query): void {
-                $query->whereNull('nutzungseinlage_beleg_no')->orWhere('nutzungseinlage_beleg_no', '');
-            })
-            ->orderBy('id')
-            ->get();
 
-        foreach ($rows as $row) {
+        foreach ($this->nutzungseinlageGroupYearRows($year, false) as $row) {
             $group = EaAssetGroup::forCurrentBrand()->find($row->ea_asset_group_id);
-            if (! $group instanceof EaAssetGroup || (int) $group->business_share <= 0
-                || (int) ($row->usage_percent ?? 0) <= 0) {
+            if (! $group instanceof EaAssetGroup || ! $this->isQualifyingNutzungseinlageGroup($group, $row)) {
                 continue;
             }
 
@@ -1117,6 +1188,508 @@ final class EaClosingPreparationService
         return $count;
     }
 
+    /**
+     * #466: Sammelbeleg der Nutzungseinlagen des Jahrs (`NES-<Jahr>-<NNN>`).
+     * Die Berechtigung spiegelt die Einzelvergabe: eine Jahreszeile (Einzelgut
+     * oder private Gruppe) gehört in den Sammelbeleg, wenn sie eine
+     * `NE-`-Nummer trägt und die Guards der Vergabe erfüllt (effektiver
+     * Betriebsanteil > 0, Nutzungsanteil > 0, Einzelgut ungruppiert). Die
+     * `NE-`-Nummern bleiben die Zeilen-Referenz; der Sammelbeleg ersetzt die
+     * Einzel-PDF je Gut. Ohne qualifizierende Zeile entsteht kein Leerbeleg.
+     *
+     * #466-Redo (Arch F2): solange der Dezember offen ist, bringt ein späterer
+     * Lauf einen veralteten Sammelbeleg in-place auf den aktuellen Zeilenstand
+     * (gleiche Dokumentzeile und Nummer, Spiegel von `rewriteOpenBeleg` aus
+     * #377); nach der Dezember-Sperre ist er unveränderlich. Der Rückgabewert
+     * zählt nur die neu vergebene Nummer (Ersterzeugung); Regenerierungen
+     * werden auditiert statt gezählt.
+     */
+    private function prepareNutzungseinlagenSammelbeleg(int $year): int
+    {
+        // #466-Redo 3 (Arch N1): Zeilen und Signatur werden erst im Sync —
+        // innerhalb der Transaktion nach dem Advisory-Lock — berechnet.
+        return $this->syncCollectiveDocument(
+            $year,
+            self::NE_COLLECTIVE_CIRCLE,
+            'NES',
+            sprintf(self::NE_COLLECTIVE_ORIGINAL_NAME, $year),
+            function () use ($year): ?array {
+                $lines = $this->nutzungseinlagenCollectiveLines($year);
+                if ($lines === []) {
+                    return null;
+                }
+
+                $sum = 0;
+                $keys = [];
+                foreach ($lines as $line) {
+                    $sum += $line['beleg_cents'];
+                    $keys[] = $line['row_key'].'='.json_encode([
+                        $line['name'], $line['theoretical_cents'], $line['usage_percent'],
+                        $line['beleg_no'], $line['beleg_cents'], $line['booking_status'],
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                }
+
+                return [
+                    'total_cents' => $sum,
+                    'signature' => $this->collectiveLineSignature($keys),
+                    'render' => fn (string $receiptNo): string => $this->pdf->nutzungseinlagenSammelbeleg($year, $receiptNo, $lines),
+                ];
+            },
+        );
+    }
+
+    /**
+     * #466: Sammelbeleg der Abschreibungen des Jahrs (`AFS-<Jahr>-<NNN>`).
+     * Zeilen sind die gebuchten 31.12.-Buchungen der Jahreszeilen:
+     * betriebliche AfA je Anlagegut (`AV-…`) sowie die
+     * Nutzungseinlagen-Buchungen (Einzelgut und private Gruppe). Die
+     * Zuordnung läuft über `ea_entry_id` der Jahreszeile; jede Buchung
+     * erscheint genau einmal (Dedup über die Buchungs-ID), damit sich
+     * betriebliche und Nutzungseinlagen-Beträge nie doppelt zählen.
+     * Änderungsbuchungen (`NEÄ-…`) bleiben eigene Änderungsbelege und sind
+     * nicht enthalten. Ohne gebuchte Zeile entsteht kein Leerbeleg.
+     * Aktualisierungssemantik wie beim Nutzungseinlagen-Sammelbeleg
+     * (#466-Redo, Arch F2): in-place unter gleicher Nummer, solange der
+     * Dezember offen ist.
+     */
+    private function prepareAbschreibungenSammelbeleg(int $year): int
+    {
+        // #466-Redo 3 (Arch N1): Berechnung erst nach dem Advisory-Lock im Sync.
+        return $this->syncCollectiveDocument(
+            $year,
+            self::AFA_COLLECTIVE_CIRCLE,
+            'AFS',
+            sprintf(self::AFA_COLLECTIVE_ORIGINAL_NAME, $year),
+            function () use ($year): ?array {
+                [$businessLines, $neLines] = $this->abschreibungenCollectiveLines($year);
+                if ($businessLines === [] && $neLines === []) {
+                    return null;
+                }
+
+                $sum = 0;
+                $keys = [];
+                foreach ($businessLines as $line) {
+                    $sum += $line['amount_cents'];
+                    $keys[] = 'business:'.$line['entry_id'].'='.json_encode([
+                        $line['name'], $line['amount_cents'], $line['entry_ref'],
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                }
+                foreach ($neLines as $line) {
+                    $sum += $line['amount_cents'];
+                    $keys[] = 'ne:'.$line['entry_id'].'='.json_encode([
+                        $line['name'], $line['amount_cents'], $line['entry_ref'],
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                }
+
+                return [
+                    'total_cents' => $sum,
+                    'signature' => $this->collectiveLineSignature($keys),
+                    'render' => fn (string $receiptNo): string => $this->pdf->abschreibungenSammelbeleg($year, $receiptNo, $businessLines, $neLines),
+                ];
+            },
+        );
+    }
+
+    /**
+     * #466-Redo (Arch F2): deterministische Signatur über die sortierten
+     * Zeilenschlüssel — bewusste Alternative zum PDF-Bytevergleich (der
+     * Renderer garantiert keine Byte-Deterministik über Läufe hinweg).
+     *
+     * @param  list<string>  $keys
+     */
+    private function collectiveLineSignature(array $keys): string
+    {
+        sort($keys, SORT_STRING);
+
+        return hash('sha256', implode("\n", $keys));
+    }
+
+    /**
+     * Zeilen des Nutzungseinlagen-Sammelbelegs (s. Docblock von
+     * {@see self::prepareNutzungseinlagenSammelbeleg()}). `row_key` ist die
+     * interne Zeilenidentität für die Signatur (Arch F2) und wird nicht
+     * gerendert.
+     *
+     * @return list<array{row_key: string, name: string, theoretical_cents: int, usage_percent: int, beleg_no: string, beleg_cents: int, booking_status: string}>
+     */
+    private function nutzungseinlagenCollectiveLines(int $year): array
+    {
+        $lines = [];
+
+        foreach ($this->nutzungseinlageYearRows($year, true) as $row) {
+            $asset = EaAsset::forCurrentBrand()->find($row->ea_asset_id);
+            if (! $asset instanceof EaAsset || ! $this->isQualifyingNutzungseinlage($asset, $row)) {
+                continue;
+            }
+
+            $lines[] = [
+                'row_key' => 'asset_year:'.$row->id,
+                'name' => $asset->name,
+                'theoretical_cents' => (int) ($row->theoretical_depreciation_cents ?? $row->depreciation_cents),
+                'usage_percent' => (int) ($row->usage_percent ?? 100 - (int) $row->private_use_percent),
+                'beleg_no' => (string) $row->nutzungseinlage_beleg_no,
+                'beleg_cents' => (int) ($row->nutzungseinlage_beleg_cents ?? 0),
+                'booking_status' => $this->bookingStatus($row->ea_entry_id === null ? null : (int) $row->ea_entry_id),
+            ];
+        }
+
+        foreach ($this->nutzungseinlageGroupYearRows($year, true) as $row) {
+            $group = EaAssetGroup::forCurrentBrand()->find($row->ea_asset_group_id);
+            if (! $group instanceof EaAssetGroup || ! $this->isQualifyingNutzungseinlageGroup($group, $row)) {
+                continue;
+            }
+
+            $lines[] = [
+                'row_key' => 'asset_group_year:'.$row->id,
+                'name' => $group->name,
+                'theoretical_cents' => (int) ($row->theoretical_depreciation_cents ?? $row->depreciation_cents),
+                'usage_percent' => (int) $row->usage_percent,
+                'beleg_no' => (string) $row->nutzungseinlage_beleg_no,
+                'beleg_cents' => (int) ($row->nutzungseinlage_beleg_cents ?? 0),
+                'booking_status' => $this->bookingStatus($row->ea_entry_id === null ? null : (int) $row->ea_entry_id),
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Zeilen des Abschreibungs-Sammelbelegs, getrennt nach Herkunft
+     * (s. Docblock von {@see self::prepareAbschreibungenSammelbeleg()}).
+     * `entry_id` ist die interne Identität für Dedup und Signatur und wird
+     * nicht gerendert.
+     *
+     * @return array{0: list<array{entry_id: int, name: string, amount_cents: int, entry_ref: string}>, 1: list<array{entry_id: int, name: string, amount_cents: int, entry_ref: string}>}
+     */
+    private function abschreibungenCollectiveLines(int $year): array
+    {
+        $businessLines = [];
+        $neLines = [];
+        $seenEntryIds = [];
+
+        $rows = EaAssetYear::forCurrentBrand()
+            ->where('year', $year)
+            ->whereNotNull('ea_entry_id')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($rows as $row) {
+            $asset = EaAsset::forCurrentBrand()->find($row->ea_asset_id);
+            if (! $asset instanceof EaAsset) {
+                continue;
+            }
+
+            $entryId = (int) $row->ea_entry_id;
+            if (isset($seenEntryIds[$entryId])) {
+                continue;
+            }
+
+            $line = $this->depreciationLine($asset->name, $entryId);
+            if ($line === null) {
+                continue;
+            }
+
+            // #466-Redo (LOW): als gesehen gilt eine Buchung erst, wenn ihre
+            // Zeile klassifiziert und übernommen wurde — eine verworfene
+            // Zeile darf dieselbe Buchung über eine andere Jahreszeile
+            // nicht aus dem Sammelbeleg verdrängen.
+            if ($asset->resolvedScope() === 'business') {
+                $businessLines[] = $line;
+                $seenEntryIds[$entryId] = true;
+            } elseif ($asset->isNutzungseinlage() && $asset->ea_asset_group_id === null) {
+                $neLines[] = $line;
+                $seenEntryIds[$entryId] = true;
+            }
+        }
+
+        $groupRows = EaAssetGroupYear::forCurrentBrand()
+            ->where('year', $year)
+            ->whereNotNull('ea_entry_id')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($groupRows as $row) {
+            $group = EaAssetGroup::forCurrentBrand()->find($row->ea_asset_group_id);
+            // #466-Redo 3 (Arch N3): dieselbe Berechtigung wie überall (Anteil
+            // **und** Nutzungsanteil > 0), Dedup-Markierung erst nach Annahme.
+            if (! $group instanceof EaAssetGroup || ! $this->isQualifyingNutzungseinlageGroup($group, $row)) {
+                continue;
+            }
+
+            $entryId = (int) $row->ea_entry_id;
+            if (isset($seenEntryIds[$entryId])) {
+                continue;
+            }
+
+            $line = $this->depreciationLine($group->name, $entryId);
+            if ($line !== null) {
+                $neLines[] = $line;
+                $seenEntryIds[$entryId] = true;
+            }
+        }
+
+        return [$businessLines, $neLines];
+    }
+
+    /**
+     * Eine gebuchte AfA-Zeile zu einer Buchung. Das Dedup ("gesehen") führt
+     * der Aufrufer erst nach der Klassifizierung dieser Zeile.
+     *
+     * @return array{entry_id: int, name: string, amount_cents: int, entry_ref: string}|null
+     */
+    private function depreciationLine(string $name, int $entryId): ?array
+    {
+        $entry = EaEntry::forCurrentBrand()->find($entryId);
+        if (! $entry instanceof EaEntry || $entry->kind_type !== 'AfA') {
+            return null;
+        }
+
+        return [
+            'entry_id' => $entryId,
+            'name' => $name,
+            'amount_cents' => (int) $entry->amount_cents,
+            'entry_ref' => ($entry->receipt_no !== null && $entry->receipt_no !== '')
+                ? (string) $entry->receipt_no
+                : 'Eintrag '.$entry->id,
+        ];
+    }
+
+    /** Buchungsstatus einer Nutzungseinlagen-Zeile für den Sammelbeleg. */
+    private function bookingStatus(?int $entryId): string
+    {
+        if ($entryId === null) {
+            return 'nicht gebucht';
+        }
+
+        $entry = EaEntry::forCurrentBrand()->find($entryId);
+        if (! $entry instanceof EaEntry) {
+            return 'nicht gebucht';
+        }
+
+        return 'gebucht · '.(($entry->receipt_no !== null && $entry->receipt_no !== '')
+            ? (string) $entry->receipt_no
+            : 'Eintrag '.$entry->id);
+    }
+
+    /**
+     * #466, Redo (Arch F1/F2): synchronisiert die nummerierte, verschlüsselte
+     * Sammelbeleg-Datei des Jahrs mit dem aktuellen Zeilenstand.
+     *
+     * - Kein Beleg vorhanden: Ersterzeugung wie in
+     *   {@see self::prepareVerzeichniswechsel()} (Nummer aus dem eigenen
+     *   Kreis, Dokumentzeile Monat 12, verschlüsselte Datei, Audit) — der
+     *   Rückgabewert 1 zählt diese eine vergebene Nummer.
+     * - Beleg vorhanden und Dezember offen: vergleicht die gespeicherte
+     *   Zeilen-Signatur (Audit-Payload, {@see self::PAYLOAD_LINE_SIGNATURE})
+     *   mit der frischen; bei Abweichung wird dieselbe Dokumentzeile unter
+     *   gleicher Nummer in-place regeneriert (Datei, `sha256`, Größe und
+     *   `total_cents` ersetzt, Regenerierung auditiert) — Spiegel der
+     *   In-Place-Semantik von `rewriteOpenBeleg` (#377). Rückgabewert 0.
+     * - Beleg vorhanden, Signatur gleich: No-Op, kein Schreibzugriff.
+     * - Dezember gesperrt: kein Schreibzugriff (die Sperrprüfung von
+     *   `prepare()` greift früher; diese Prüfung ist die zweite Grenze).
+     *
+     * #466-Redo (Arch F1): eine transaktionsgebundene PostgreSQL-Advisory-
+     * Lock (`pg_advisory_xact_lock`, Schlüssel Brand+Kreis+Jahr) wird als
+     * frühe Anweisung der Transaktion genommen — vor jeder Existenzprüfung —
+     * und hält bis zum Commit. Damit serialisieren parallele Läufe desselben
+     * Jahrs auf Ersterzeugung **und** Regenerierung, ohne dass ein Unique-
+     * Index auf `(brand, year, month, original_name)` nötig wäre; die
+     * `lockForUpdate`-Zeilenprüfung danach ist die zweite Grenze. Auf
+     * Nicht-PG-Treibern entfällt der Lock (kanonische Test-/Prod-DB ist PG).
+     *
+     * #466-Redo 3 (Arch N1): der Zeilen-Provider wird erst **nach** dem
+     * Advisory-Lock und der erneuten Dezember-Sperrprüfung innerhalb der
+     * Transaktion aufgerufen — ein blockierter paralleler Lauf kann weder
+     * einen veralteten Vor-Lock-Snapshot zurückschreiben noch nach der
+     * Dezember-Sperre schreiben. `null` vom Provider heißt: leere
+     * qualifizierende Menge — kein Schreibzugriff (LOW-1).
+     *
+     * @param  callable(): (array{total_cents: int, signature: string, render: callable(string): string}|null)  $lineProvider
+     * @return int 1 genau dann, wenn in diesem Lauf eine neue Sammelnummer vergeben wurde
+     */
+    private function syncCollectiveDocument(
+        int $year,
+        string $circle,
+        string $prefix,
+        string $originalName,
+        callable $lineProvider,
+    ): int {
+        $brand = BrandRegistry::currentId();
+        $storagePath = null;
+        $previousBytes = null;
+        $regeneratingDocumentId = null;
+
+        try {
+            $minted = DB::transaction(function () use (
+                $brand, $circle, $prefix, $originalName, $lineProvider, $year,
+                &$storagePath, &$previousBytes, &$regeneratingDocumentId,
+            ): bool {
+                if (DB::connection()->getDriverName() === 'pgsql') {
+                    DB::statement('SELECT pg_advisory_xact_lock(hashtext(?))', [
+                        'ea-collective:'.$brand.':'.$circle.':'.$year,
+                    ]);
+                }
+
+                if ($this->locks->lockReason($year, 12) !== null) {
+                    return false;
+                }
+
+                $provided = $lineProvider();
+                if ($provided === null) {
+                    return false;
+                }
+
+                $totalCents = $provided['total_cents'];
+                $lineSignature = $provided['signature'];
+                $render = $provided['render'];
+
+                $existing = EaDocument::forCurrentBrand()
+                    ->where('year', $year)
+                    ->where('month', 12)
+                    ->where('original_name', $originalName)
+                    ->orderByDesc('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing === null) {
+                    $value = $this->sequences->next($brand, $circle, $year);
+                    $receiptNo = sprintf('%s-%d-%s', $prefix, $year, EaNumberSequenceService::format($value));
+                    $pdfBytes = $render($receiptNo);
+                    $storagePath = sprintf('ea/%s/sammelbeleg/%s.pdf', $brand, $receiptNo);
+
+                    $document = EaDocument::create([
+                        'brand' => $brand,
+                        'year' => $year,
+                        'month' => 12,
+                        'receipt_no' => $receiptNo,
+                        'original_name' => $originalName,
+                        'storage_path' => $storagePath,
+                        'mime_type' => 'application/pdf',
+                        'size_bytes' => strlen($pdfBytes),
+                        'total_cents' => $totalCents,
+                        'sha256' => hash('sha256', $pdfBytes),
+                        'status' => 'uploaded',
+                    ]);
+                    $this->encryption->store($storagePath, $pdfBytes, $brand, (string) $document->id);
+
+                    $this->auditNumber($circle, $year, $receiptNo, 'ea_document', (int) $document->id, [
+                        self::PAYLOAD_LINE_SIGNATURE => $lineSignature,
+                    ]);
+
+                    return true;
+                }
+
+                if ($this->storedCollectiveLineSignature($existing, $circle) === $lineSignature) {
+                    return false;
+                }
+
+                // In-Place-Regenerierung: die alten Bytes werden für den
+                // Fehlerpfad zurückbehalten (die DB-Transaktion rollt sonst
+                // nur die Zeile zurück, nicht die bereits ersetzte Datei).
+                $regeneratingDocumentId = (string) $existing->id;
+                $storagePath = (string) $existing->storage_path;
+                $previousBytes = $this->encryption->read($storagePath, $brand, $regeneratingDocumentId);
+                $pdfBytes = $render((string) $existing->receipt_no);
+                $this->encryption->store($storagePath, $pdfBytes, $brand, $regeneratingDocumentId);
+
+                $existing->forceFill([
+                    'size_bytes' => strlen($pdfBytes),
+                    'total_cents' => $totalCents,
+                    'sha256' => hash('sha256', $pdfBytes),
+                ])->save();
+
+                $this->auditCollectiveRegenerated(
+                    $circle,
+                    $year,
+                    (string) $existing->receipt_no,
+                    (int) $existing->id,
+                    $lineSignature,
+                );
+
+                return false;
+            });
+        } catch (Throwable $exception) {
+            // #466-Redo 3 (Arch N2): die vorbestehende Sammelbeleg-Datei wird
+            // auf dem Regenerierungspfad **nie** gelöscht — schlägt bereits
+            // das Lesen der alten Bytes fehl, ist die Datei unberührt und
+            // nur die Transaktion rollt zurück. Gelöscht wird ausschließlich
+            // eine in diesem Lauf neu erzeugte Datei (Erzeugungspfad).
+            if ($regeneratingDocumentId !== null) {
+                if ($previousBytes !== null && $storagePath !== null) {
+                    $this->restoreCollectiveFile($storagePath, $previousBytes, $brand, $regeneratingDocumentId);
+                }
+            } else {
+                $this->discardFile($storagePath);
+            }
+
+            throw $exception;
+        }
+
+        return $minted ? 1 : 0;
+    }
+
+    /**
+     * Die zuletzt gespeicherte Zeilen-Signatur eines Sammelbelegs aus dem
+     * Audit (Erzeugung oder letzte Regenerierung), je Kreis.
+     * {@see self::PAYLOAD_LINE_SIGNATURE}
+     */
+    private function storedCollectiveLineSignature(EaDocument $document, string $circle): ?string
+    {
+        $logs = EaAuditLog::forCurrentBrand()
+            ->where('subject_type', 'ea_document')
+            ->where('subject_id', (int) $document->id)
+            ->whereIn('action', ['receipt_number_assigned', self::COLLECTIVE_REGENERATED_ACTION])
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($logs as $log) {
+            if (($log->payload['circle'] ?? null) !== $circle) {
+                continue;
+            }
+
+            $signature = $log->payload[self::PAYLOAD_LINE_SIGNATURE] ?? null;
+
+            return is_string($signature) && $signature !== '' ? $signature : null;
+        }
+
+        return null;
+    }
+
+    /** #466-Redo: Audit der In-Place-Regenerierung (gleiche Nummer, neue Signatur). */
+    private function auditCollectiveRegenerated(
+        string $circle,
+        int $year,
+        string $receiptNo,
+        int $documentId,
+        string $lineSignature,
+    ): void {
+        EaAuditLog::create([
+            'brand' => BrandRegistry::currentId(),
+            'user_id' => auth('api')->id(),
+            'action' => self::COLLECTIVE_REGENERATED_ACTION,
+            'subject_type' => 'ea_document',
+            'subject_id' => $documentId,
+            'payload' => [
+                'circle' => $circle,
+                'year' => $year,
+                'number' => $receiptNo,
+                'receipt_no' => $receiptNo,
+                self::PAYLOAD_LINE_SIGNATURE => $lineSignature,
+            ],
+        ]);
+    }
+
+    /** Best-effort-Wiederherstellung der vorigen Belegdatei nach einem DB-Rollback. */
+    private function restoreCollectiveFile(string $storagePath, string $previousBytes, string $brand, string $documentId): void
+    {
+        try {
+            $this->encryption->store($storagePath, $previousBytes, $brand, $documentId);
+        } catch (Throwable) {
+            // Der ursprüngliche Fehler bleibt maßgeblich (Spiegel von discardFile).
+        }
+    }
+
     private function assignEntryReceiptNo(?int $entryId, string $number): void
     {
         if ($entryId === null) {
@@ -1131,7 +1704,10 @@ final class EaClosingPreparationService
             ->update(['receipt_no' => $number]);
     }
 
-    private function auditNumber(string $circle, int $year, string $number, string $subjectType, int $subjectId): void
+    /**
+     * @param  array<string, mixed>  $extraPayload  z. B. die Zeilen-Signatur eines Sammelbelegs (#466-Redo)
+     */
+    private function auditNumber(string $circle, int $year, string $number, string $subjectType, int $subjectId, array $extraPayload = []): void
     {
         EaAuditLog::create([
             'brand' => BrandRegistry::currentId(),
@@ -1144,6 +1720,7 @@ final class EaClosingPreparationService
                 'year' => $year,
                 'number' => $number,
                 'receipt_no' => $number,
+                ...$extraPayload,
             ],
         ]);
     }

@@ -811,10 +811,18 @@ Endpunkts. Siehe
   `month` werden `ia`/`wechsel` auf diesen Monat begrenzt — sie laufen in
   **jedem** Modus —, die übrigen Serien bleiben jahresweit, und die AfA
   läuft nur ohne `month` oder mit `month = 12`. Antwort
-  `200 {prepared: {ang, ne, ne_group, ia, wechsel, nea, r, afa}, year,
-  month}` — jeder Zähler ist die Anzahl der **in diesem Lauf neu
-  vergebenen** Nummern (zweiter Aufruf: überall 0); Ausnahme `afa`: dieser
-  Zähler zählt die neu erzeugten AfA-Buchungen, keine Nummern. Nur leere
+  `200 {prepared: {ang, ne, ne_group, ia, wechsel, nea, r, afa, ne_sammel,
+  afa_sammel}, year, month}` — jeder Zähler ist die Anzahl der **in diesem
+  Lauf neu vergebenen** Nummern (zweiter Aufruf: überall 0); Ausnahmen:
+  `afa` zählt die neu erzeugten AfA-Buchungen, keine Nummern; `ne_sammel`/
+  `afa_sammel` (#466) zählen die in diesem Lauf erstmals erzeugten
+  Sammelbelege (`NES-…`/`AFS-…`, je 0 oder 1) — sie entstehen nur ohne
+  `month` oder mit `month = 12`, nach der `ne`-Vergabe und der AfA-Buchung,
+  nur bei qualifizierenden Zeilen/Buchungen. Solange der Dezember offen ist,
+  aktualisiert ein späterer Lauf einen veralteten Sammelbeleg in-place unter
+  gleicher Nummer (keine neue Nummer, Zähler 0, Regenerierung auditiert);
+  nach der Dezember-Sperre ist er unveränderlich (Vertrag:
+  `08-belegnummern-im-abschluss.md` §8). Nur leere
   Nummernfelder werden gefüllt; vorhandene Nummern bleiben byte-identisch
   und verbrauchen keinen Zähler (`peek()`/`raiseTo()` bleiben
   Floor/Vorschau). Fehler: 422 bei fehlendem/nicht buchbarem Jahr oder

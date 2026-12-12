@@ -56,7 +56,10 @@ final class EaClosingPreparationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('prepared.ang', 4)
             ->assertJsonPath('prepared.ia', 0)
             ->assertJsonPath('prepared.wechsel', 0)
-            ->assertJsonPath('prepared.r', 0);
+            ->assertJsonPath('prepared.r', 0)
+            // #466: je ein Sammelbeleg der Nutzungseinlagen und der Abschreibungen.
+            ->assertJsonPath('prepared.ne_sammel', 1)
+            ->assertJsonPath('prepared.afa_sammel', 1);
 
         $this->assertSame('NE-2026-001', $this->planRow($asset)->nutzungseinlage_beleg_no);
         $this->assertSame('NE-2026-002', $this->groupRow($groupId)->nutzungseinlage_beleg_no);
@@ -67,8 +70,8 @@ final class EaClosingPreparationApiTest extends EaBookkeepingTestCase
         $this->assertSame(31, (int) $entry->day);
         $this->assertNotNull($this->planRow($business)->ea_entry_id);
         $this->assertSame(2, (int) EaNumberSequence::where('circle', 'ne')->value('current_value'));
-        // 4× `ang` + `ne` + `ne_group` + `afa`.
-        $this->assertSame(7, EaAuditLog::where('action', 'receipt_number_assigned')->count());
+        // 4× `ang` + `ne` + `ne_group` + `afa` + `nes` + `afs` (#466).
+        $this->assertSame(9, EaAuditLog::where('action', 'receipt_number_assigned')->count());
         $this->assertSame('ANG-2026-0001', $asset->fresh()->invoice_no);
         $this->assertSame('ANG-2026-0002', $memberA->fresh()->invoice_no);
         $this->assertSame('ANG-2026-0003', $memberB->fresh()->invoice_no);
@@ -81,12 +84,14 @@ final class EaClosingPreparationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('prepared.ne_group', 0)
             ->assertJsonPath('prepared.nea', 0)
             ->assertJsonPath('prepared.afa', 0)
+            ->assertJsonPath('prepared.ne_sammel', 0)
+            ->assertJsonPath('prepared.afa_sammel', 0)
             ->assertJsonPath('prepared.ang', 0);
         $this->assertSame('NE-2026-001', $this->planRow($asset)->nutzungseinlage_beleg_no);
         $this->assertSame('NE-2026-002', $this->groupRow($groupId)->nutzungseinlage_beleg_no);
         $this->assertSame(2, (int) EaNumberSequence::where('circle', 'ne')->value('current_value'));
         $this->assertSame(4, (int) EaNumberSequence::where('circle', 'ang')->value('current_value'));
-        $this->assertSame(7, EaAuditLog::where('action', 'receipt_number_assigned')->count());
+        $this->assertSame(9, EaAuditLog::where('action', 'receipt_number_assigned')->count());
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
     }
 
@@ -575,8 +580,12 @@ final class EaClosingPreparationApiTest extends EaBookkeepingTestCase
         $this->assertSame('EB-2026-ALT', $fresh->nutzungseinlage_beleg_no);
         $this->assertSame($createdAt, $fresh->nutzungseinlage_beleg_created_at?->toIso8601String());
         $this->assertSame('ANG-2026-9999', $asset->fresh()->invoice_no);
-        $this->assertSame(0, EaNumberSequence::count());
-        $this->assertSame(0, EaAuditLog::where('action', 'receipt_number_assigned')->count());
+        // #466: die Altzeile qualifiziert für den Nutzungseinlagen-Sammelbeleg
+        // (eigener Kreis `nes`); der `ne`-Kreis und die Alt-Nummer bleiben
+        // unangetastet — kein Zähler im `ne`-Kreis, kein Audit für `ne`.
+        $this->assertSame(0, (int) EaNumberSequence::where('circle', 'ne')->count());
+        $this->assertSame(1, (int) EaNumberSequence::where('circle', 'nes')->value('current_value'));
+        $this->assertSame(1, EaAuditLog::where('action', 'receipt_number_assigned')->count());
     }
 
     public function test_a_zero_percent_asset_gets_no_ne_number_booking_or_audit(): void

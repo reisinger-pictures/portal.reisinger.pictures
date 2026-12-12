@@ -215,6 +215,48 @@ describe('EaDocumentsPanel upload control', () => {
     });
 });
 
+describe('EaDocumentsPanel Sammelbelege (#466)', () => {
+    const collective = (overrides: Partial<EaDocument>): EaDocument => ({
+        ...unsignedDocument,
+        status: 'uploaded',
+        month: 12,
+        signed_sha256: null,
+        ...overrides,
+    });
+
+    it('labels the two collective documents and leaves ordinary receipts unlabelled', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        const neCollective = collective({
+            id: 101,
+            receipt_no: 'NES-2026-001',
+            original_name: 'Sammelbeleg-Nutzungseinlagen-2026.pdf',
+        });
+        const afaCollective = collective({
+            id: 102,
+            receipt_no: 'AFS-2026-001',
+            original_name: 'Sammelbeleg-Abschreibungen-2026.pdf',
+        });
+        const ordinary = collective({
+            id: 103,
+            receipt_no: 'R-2026-011A',
+            original_name: 'rechnung.pdf',
+        });
+
+        renderWithProviders(
+            <EaDocumentsPanel year={2026} month={12} visibleDocuments={[neCollective, afaCollective, ordinary]}/>,
+        );
+
+        expect(screen.getByTestId('ea-document-collective-kind-101'))
+            .toHaveTextContent('Sammelbeleg · Nutzungseinlagen 2026');
+        expect(screen.getByTestId('ea-document-collective-kind-102'))
+            .toHaveTextContent('Sammelbeleg · Abschreibungen 2026');
+        expect(screen.queryByTestId('ea-document-collective-kind-103')).not.toBeInTheDocument();
+        // Die Download-Aktion bleibt für alle Zeilen identisch.
+        expect(screen.getByRole('link', {name: 'Dokument öffnen: Sammelbeleg-Nutzungseinlagen-2026.pdf'}))
+            .toHaveAttribute('href', '/api/management/ea/documents/101/download');
+    });
+});
+
 describe('EaDocumentsPanel Korrektur-PDF', () => {
     it('creates an unsigned correction document and offers its download link', async () => {
         vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());

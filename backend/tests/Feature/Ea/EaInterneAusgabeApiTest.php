@@ -343,7 +343,11 @@ class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('prepared.ne', 0)
             ->assertJsonPath('prepared.ia', 1);
 
-        $this->assertSame('IA-2026-001', EaDocument::forCurrentBrand()->where('year', 2026)->firstOrFail()->receipt_no);
+        // #466: daneben entsteht der `NES`-Sammelbeleg desselben Laufs — die
+        // IA-Zeile wird daher über ihre eigene Nummer angesprochen.
+        $this->assertSame('IA-2026-001', EaDocument::forCurrentBrand()
+            ->where('year', 2026)->where('receipt_no', 'like', 'IA-%')
+            ->orderBy('id')->firstOrFail()->receipt_no);
         $this->assertDatabaseHas('ea_number_sequences', [
             'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026, 'current_value' => 1,
         ]);

@@ -1263,6 +1263,10 @@ export interface EaClosingPreparation {
     nea: number;
     r: number;
     afa: number;
+    /** #466: 1, wenn in diesem Lauf der Sammelbeleg der Nutzungseinlagen (`NES-…`) erzeugt wurde. */
+    ne_sammel: number;
+    /** #466: 1, wenn in diesem Lauf der Sammelbeleg der Abschreibungen (`AFS-…`) erzeugt wurde. */
+    afa_sammel: number;
 }
 
 export interface EaClosingPreparationResponse {
