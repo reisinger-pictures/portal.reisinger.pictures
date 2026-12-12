@@ -5,8 +5,8 @@
       "value": 0
     },
     "e2e-spec-max-tests": {
-      "value": 14,
-      "reason": "2026-12-11: new fixed ceilings at current maxima (E2E spec 14, unit test file 150) per #460 file-size class; deliberate constant, raises only via baseline raise --reason"
+      "value": 15,
+      "reason": "#465 redo GEN HIGH-1: mandated E2E case for the entry-year exception added to ea-asset-directories.spec.ts (was the max_tests file at 14)"
     },
     "gates-untouched": {
       "value": 0
