@@ -137,6 +137,11 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         )->toArray();
         $afaBefore = EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->count();
 
+        // #466: die jahresweite Vorbereitung oben erzeugt bereits den
+        // `AFS`-Sammelbeleg — gezählt wird daher der Zuwachs durch den
+        // Wechsel selbst, nicht der Gesamtbestand.
+        $documentsBeforeSwitch = EaDocument::forCurrentBrand()->count();
+
         $response = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$assetId.'/switch-directory',
             ['reason' => 'Der Betrieb wird im laufenden Jahr privat genutzt.'],
@@ -151,7 +156,7 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
             ->assertJsonPath('switch.ea_document_id', null);
 
         // #384: kein Dokument, keine Nummer, kein Zähler beim Wechsel selbst.
-        $this->assertSame(0, EaDocument::forCurrentBrand()->count());
+        $this->assertSame($documentsBeforeSwitch, EaDocument::forCurrentBrand()->count());
         $this->assertSame(0, (int) EaNumberSequence::where('circle', 'wechsel')->count());
         $switch = EaAssetDirectorySwitch::forCurrentBrand()->firstOrFail();
         $this->assertSame((int) $response->json('switch.id'), (int) $switch->id);

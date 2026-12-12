@@ -133,7 +133,11 @@ class EaAssetInvoiceNumberTest extends EaBookkeepingTestCase
         }
 
         $this->assertSame('ANG-2026-0001', $foreign->fresh()->invoice_no);
-        $this->assertSame(3, EaNumberSequence::count());
+        // #466: neben den drei `ang`-Zeilen erzeugen die jahresweiten
+        // Vorbereitungen je Brand/Jahr einen eigenen `afs`-Zähler (Sammel-
+        // beleg der Abschreibungen) — gezählt wird der `ang`-Bestand, um den
+        // dieser Test geht.
+        $this->assertSame(3, EaNumberSequence::where('circle', 'ang')->count());
         foreach ([
             [BrandRegistry::currentId(), 2027],
             [BrandRegistry::currentId(), 2026],

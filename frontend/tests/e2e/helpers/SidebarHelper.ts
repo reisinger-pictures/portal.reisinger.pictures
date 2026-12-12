@@ -26,8 +26,9 @@ export class SidebarHelper {
         const menuBtn = this.page.getByRole('button', { name: 'Menü öffnen' }).first();
 
         // Nur unterhalb des `md`-Breakpoints ist der Drawer geschlossen und der Trigger sichtbar; ab
-        // `md` ist `isVisible()` dauerhaft false und der Zweig entfällt. Die Prüfung ist damit
-        // viewport-agnostisch, der Drawer wird auf Mobile wie bisher vor dem Link-Klick geöffnet.
+        // `md` fehlt er per `md:hidden` im Accessibility-Tree. Die Entscheidung fällt daher über
+        // die echte Viewport-Breite (`md` = 768px, s. Poll unten): mobil wartet der Helper auf
+        // den Trigger und öffnet den Drawer vor dem Link-Klick, am Desktop direkt auf den Link.
         //
         // Der Drawer-Zustand wird an `aria-expanded` des Triggers gelesen, nicht an einem
         // Backdrop-Overlay. Ein `fixed inset-0`-Scrim kann den Zustand hier ohnehin nicht
@@ -36,21 +37,40 @@ export class SidebarHelper {
         // treffbare Fläche. `aria-expanded` ist der Vertrag, den alle drei Header
         // (GlobalSearchHeader, ManagementDashboard, ClientDashboard) setzen und den
         // client/optin.spec.ts bereits als Zustandsquelle prüft.
-        if (await menuBtn.isVisible()) {
-            await expect(async () => {
-                if (await menuBtn.isVisible() && (await menuBtn.getAttribute('aria-expanded')) !== 'true') {
-                    await menuBtn.click();
-                }
-                await expect(menuBtn).toHaveAttribute('aria-expanded', 'true', { timeout: 2000 });
-            }).toPass({ timeout: 10000 });
-        }
-
         const link = shell
             .getByRole('link', { name: menuText, exact: false })
             .first();
-        // click() performs its own actionability and scrolling checks.
+
+        // #466-CI-Fix: das `isVisible()`-Gate darf NICHT einmalig vor der Poll-Schleife stehen.
+        // Nach einer Rückkehr ins Portal (frische Dashboard-Montage) ist der Trigger erst
+        // verzögert sichtbar (Lazy-Chunk), während der abseits des Viewports liegende
+        // Drawer-Link bereits als "visible" gilt — der Einmal-Check las `false`, die
+        // Schleife wurde übersprungen, und `click()` retryte ohne Timeout-Budget bis zum
+        // 120-s-Testtimeout auf "element is outside of the viewport" (Trace gaxj@180-184,
+        // CI 48968215170 ea-contrast; Probe: Trigger erscheint ~1,5 s nach der Rückkehr).
+        // Die Poll-Schleife entscheidet daher über die echte Viewport-Breite: unter `md`
+        // muss der Trigger erscheinen und den Drawer öffnen; ab `md` gibt es keinen
+        // Drawer und der Link selbst muss sichtbar sein. (Die erste Fassung dieses Fixes
+        // verließ sich auf `isVisible()` pro Iteration — der Else-Zweig lief über den
+        // off-canvas-Link sofort grün, bevor der Trigger je auftauchte.)
+        const isMobileViewport = (this.page.viewportSize()?.width ?? 1024) < 768;
+        await expect(async () => {
+            if (isMobileViewport) {
+                await expect(menuBtn).toBeVisible({ timeout: 2000 });
+                if ((await menuBtn.getAttribute('aria-expanded')) !== 'true') {
+                    await menuBtn.click({ timeout: 2000 });
+                }
+                await expect(menuBtn).toHaveAttribute('aria-expanded', 'true', { timeout: 2000 });
+            } else {
+                await expect(link).toBeVisible({ timeout: 2000 });
+            }
+        }).toPass({ timeout: 10000 });
+
+        // click() performs its own actionability and scrolling checks. Bounded:
+        // an unreachable link must fail here with its call log, not spin
+        // against the unbounded default until the test timeout.
         await expect(link).toBeVisible({ timeout: 10000 });
-        await link.click();
+        await link.click({ timeout: 10000 });
     }
 
     async navigateToClientGalleries() {

@@ -22,6 +22,25 @@ import {contrastRatio} from '../../helpers/contrast';
  *   call log; local Mobile Chrome re-runs 3/3 green in ~13s each. Second
  *   occurrence — a third recurrence requires a root-cause analysis instead
  *   of another as-is re-push.
+ *   Third occurrence (CI 48968215170, #466 head 2cb7a4c1): same signature,
+ *   Mobile Chrome only, shard 35 passed in 6.4m. Root cause found by local
+ *   reproduction with trace (CI uploads no Playwright artifacts,
+ *   ci.yml:1062): the hang was NOT the portal-link return — a trace shows
+ *   the second `SidebarHelper.navigateTo('Manuelle Rechnung')` after the
+ *   portal return. Its one-shot `menuBtn.isVisible()` gate raced the
+ *   remounting dashboard (trigger appears ~1.5s after the return, probe
+ *   measured): the check read false, the drawer was never opened, the
+ *   off-canvas link still counted as Playwright-visible, and the unbounded
+ *   `link.click()` retried "element is outside of the viewport" until the
+ *   120s test timeout (trace gaxj@180-184). Fix: `navigateTo` now polls the
+ *   drawer opening by real viewport width (mobile waits for the trigger;
+ *   desktop asserts the link) and the link click is bounded at 10s so any
+ *   recurrence fails loudly at the step instead of eating the test budget
+ *   (helpers/SidebarHelper.ts). The portal-link return above keeps its
+ *   keyboard activation, now with bounded scroll/focus waits. Verified:
+ *   Mobile Chrome 3/3 + Desktop green
+ *   locally (~13s each); ea-tabs/ea-smoke Mobile green against the helper
+ *   change. No timeouts raised.
  */
 test.use({colorScheme: 'light'});
 
@@ -81,12 +100,18 @@ test.describe('EA semantic colour tokens', () => {
 
             // EAR is a standalone sub-application without the portal sidebar.
             // Return through its explicit portal link before using the sidebar.
-            // Keyboard activation (focus + Enter): the mobile click keeps
-            // failing its hit test at the viewport edge (stackless 120 s test
-            // timeout, CI 48744236823 and 48757849397) even after
-            // pre-centering; Enter is the real keyboard path.
+            // History at this step: the mobile click kept failing its hit
+            // test at the viewport edge (stackless 120 s test timeouts,
+            // CI 48744236823 and 48757849397), so activation is keyboard
+            // (focus + Enter) — proven by the passing runs. The third 120 s
+            // hang (CI 48968215170) traced (#466 CI-fix round) NOT to this
+            // step but to the `navigateTo` below (drawer-open race in
+            // SidebarHelper, fixed there); occurrences 1-2 are only known by
+            // their identical signature. The waits here are bounded anyway
+            // so this step can only fail loudly.
             const portalLink = page.getByRole('banner').getByRole('link', {name: 'Zurück zum Portal'});
-            await portalLink.focus();
+            await portalLink.scrollIntoViewIfNeeded({timeout: 10_000});
+            await portalLink.focus({timeout: 10_000});
             await page.keyboard.press('Enter');
             await sidebar.navigateTo('Manuelle Rechnung');
             const invoiceMain = page.getByRole('main');

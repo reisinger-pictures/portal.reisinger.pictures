@@ -51,18 +51,21 @@ interface Harness {
     shell: { name: string; getByRole: MockOf<(role: string, options?: { name?: string }) => FakeLocator> };
     menuButton: FakeLocator;
     link: FakeLocator;
+    viewportSize: MockOf<() => { width: number; height: number }>;
 }
 
 /**
- * Builds a page whose drawer trigger is either visible (below the `md`
- * breakpoint) or absent from the accessibility tree (from `md` upwards, because
- * the button carries `md:hidden`). The `<aside>` landmark is present in both
- * cases, exactly as in the product. `drawerOpen` drives the trigger's
- * `aria-expanded`, which is the only drawer-state signal the helper reads.
+ * Builds a page for one explicit viewport width. Below the `md` breakpoint
+ * (768px) the drawer trigger is visible and the helper must poll it open;
+ * from `md` upwards the button carries `md:hidden` and is absent from the
+ * accessibility tree, so the helper waits on the link directly. The
+ * `<aside>` landmark is present in both cases, exactly as in the product.
+ * `drawerOpen` drives the trigger's `aria-expanded`, which is the only
+ * drawer-state signal the helper reads.
  */
-function createHarness(options: { triggerVisible: boolean; drawerOpen?: boolean }): Harness {
+function createHarness(options: { viewportWidth: number; drawerOpen?: boolean }): Harness {
     const modal = { name: 'modal-open' };
-    const menuButton = fakeLocator('menu-btn', options.triggerVisible, options.drawerOpen ?? false);
+    const menuButton = fakeLocator('menu-btn', options.viewportWidth < 768, options.drawerOpen ?? false);
     const link = fakeLocator('link', true);
     const shell = {
         name: 'shell',
@@ -72,7 +75,13 @@ function createHarness(options: { triggerVisible: boolean; drawerOpen?: boolean 
         }),
     };
 
+    const viewportSize = vi.fn<() => { width: number; height: number }>(() => ({
+        width: options.viewportWidth,
+        height: options.viewportWidth < 768 ? 844 : 800,
+    }));
+
     const page = {
+        viewportSize,
         getByRole: vi.fn((role: string) => {
             if (role === 'complementary') return shell;
             if (role === 'button') return menuButton;
@@ -87,7 +96,7 @@ function createHarness(options: { triggerVisible: boolean; drawerOpen?: boolean 
         }),
     } as unknown as Page;
 
-    return { page, modal, shell, menuButton, link };
+    return { page, modal, shell, menuButton, link, viewportSize };
 }
 
 /** Every locator handed to an `expect()` wait, in call order. */
@@ -141,29 +150,39 @@ describe('SidebarHelper.navigateTo', () => {
     }
 
     it('waits for the navigation shell, then opens the mobile drawer before clicking the link', async () => {
-        const { page, modal, shell, menuButton, link } = createHarness({ triggerVisible: true });
+        const { page, modal, shell, menuButton, link, viewportSize } = createHarness({ viewportWidth: 390 });
         onlyShellIsAwaitable(shell);
 
         await new SidebarHelper(page).navigateTo('Mein Team');
 
-        expect(awaitedLocators()).toEqual([modal, shell, menuButton, link]);
+        // Mobile branch (width < 768): the poll awaits the trigger's
+        // visibility, then its aria-expanded state; the final link wait is
+        // the bounded 10s one.
+        expect(awaitedLocators()).toEqual([modal, shell, menuButton, menuButton, link]);
+        expect(viewportSize).toHaveBeenCalled();
         expect(toHaveCount).toHaveBeenCalledWith(0, { timeout: 5000 });
         expect(toBeAttached).toHaveBeenCalledTimes(1);
         expect(toBeAttached).toHaveBeenCalledWith({ timeout: 10000 });
-        expect(toBeAttached.mock.invocationCallOrder[0]).toBeLessThan(menuButton.isVisible.mock.invocationCallOrder[0]);
+        expect(toBeAttached.mock.invocationCallOrder[0]).toBeLessThan(menuButton.click.mock.invocationCallOrder[0]);
+        // The new contract polls with expect(...).toBeVisible — a one-shot
+        // isVisible() gate is exactly the race that hung (CI 48968215170).
+        expect(menuButton.isVisible).not.toHaveBeenCalled();
+        expect(toBeVisible).toHaveBeenCalledWith({ timeout: 2000 });
+        expect(toBeVisible).toHaveBeenCalledWith({ timeout: 10000 });
         expect(menuButton.getAttribute).toHaveBeenCalledWith('aria-expanded');
         expect(toHaveAttribute).toHaveBeenCalledWith('aria-expanded', 'true', { timeout: 2000 });
         expect(menuButton.click).toHaveBeenCalledTimes(1);
+        expect(menuButton.click).toHaveBeenCalledWith({ timeout: 2000 });
         expect(shell.getByRole).toHaveBeenCalledWith('link', { name: 'Mein Team', exact: false });
         expect(link.first).toHaveBeenCalledTimes(1);
-        expect(toBeVisible).toHaveBeenCalledWith({ timeout: 10000 });
         expect(link.click).toHaveBeenCalledTimes(1);
+        expect(link.click).toHaveBeenCalledWith({ timeout: 10000 });
         expect(link.waitFor).not.toHaveBeenCalled();
         expect(link.scrollIntoViewIfNeeded).not.toHaveBeenCalled();
     });
 
     it('does not re-click the trigger when the drawer is already open', async () => {
-        const { page, shell, menuButton, link } = createHarness({ triggerVisible: true, drawerOpen: true });
+        const { page, shell, menuButton, link } = createHarness({ viewportWidth: 390, drawerOpen: true });
         onlyShellIsAwaitable(shell);
 
         await new SidebarHelper(page).navigateTo('Verträge');
@@ -172,22 +191,30 @@ describe('SidebarHelper.navigateTo', () => {
         expect(awaitedLocators()).toContain(shell);
         expect(menuButton.click).not.toHaveBeenCalled();
         expect(link.click).toHaveBeenCalledTimes(1);
+        expect(link.click).toHaveBeenCalledWith({ timeout: 10000 });
     });
 
     it('navigates on desktop, where the md:hidden drawer trigger is absent from the accessibility tree', async () => {
-        const { page, modal, shell, menuButton, link } = createHarness({ triggerVisible: false });
+        const { page, modal, shell, menuButton, link, viewportSize } = createHarness({ viewportWidth: 1280 });
         onlyShellIsAwaitable(shell);
 
         await new SidebarHelper(page).navigateTo('Verträge');
 
         // The regression guard: an unconditional wait on the trigger times out on
-        // Desktop Chrome and took out every Desktop shard.
+        // Desktop Chrome and took out every Desktop shard. The width branch
+        // awaits the link in the poll (2s) and again before the bounded click.
         expect(awaitedLocators()).not.toContain(menuButton);
-        expect(awaitedLocators()).toEqual([modal, shell, link]);
+        expect(awaitedLocators()).toEqual([modal, shell, link, link]);
+        expect(viewportSize).toHaveBeenCalled();
         expect(toBeAttached).toHaveBeenCalledTimes(1);
+        expect(menuButton.isVisible).not.toHaveBeenCalled();
+        expect(menuButton.getAttribute).not.toHaveBeenCalled();
         expect(menuButton.click).not.toHaveBeenCalled();
+        expect(toBeVisible).toHaveBeenCalledWith({ timeout: 2000 });
+        expect(toBeVisible).toHaveBeenCalledWith({ timeout: 10000 });
         expect(shell.getByRole).toHaveBeenCalledWith('link', { name: 'Verträge', exact: false });
         expect(link.click).toHaveBeenCalledTimes(1);
+        expect(link.click).toHaveBeenCalledWith({ timeout: 10000 });
         expect(link.waitFor).not.toHaveBeenCalled();
         expect(link.scrollIntoViewIfNeeded).not.toHaveBeenCalled();
     });
@@ -208,6 +235,9 @@ describe('SidebarHelper.navigateTo', () => {
             isVisible: vi.fn().mockResolvedValue(false),
         };
         const page = {
+            // Desktop width: navigateTo takes the direct-link branch and
+            // never touches the drawer trigger.
+            viewportSize: vi.fn(() => ({ width: 1280, height: 800 })),
             getByRole: vi.fn((role: string) => {
                 if (role === 'button') return menuButton;
                 if (role === 'complementary') return sidebar;
@@ -223,5 +253,6 @@ describe('SidebarHelper.navigateTo', () => {
 
         expect(sidebar.getByRole).toHaveBeenCalledWith('link', { name: 'Suche & Entdecken', exact: false });
         expect(link.click).toHaveBeenCalledTimes(1);
+        expect(link.click).toHaveBeenCalledWith({ timeout: 10000 });
     });
 });
