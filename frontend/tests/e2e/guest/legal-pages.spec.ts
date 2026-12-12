@@ -115,7 +115,7 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
 
         await expect(page).toHaveTitle(/Widerrufsbelehrung/);
         const main = page.getByRole('main');
-        await expect(main.getByText('Stand: 10.12.2026')).toBeVisible();
+        await expect(main.getByText('Stand: 12.12.2026')).toBeVisible();
         await expect(main.getByRole('link', { name: 'Zur Startseite' })).toBeVisible();
         await expect(main.getByRole('button', { name: /Seite drucken/ })).toBeVisible();
 
