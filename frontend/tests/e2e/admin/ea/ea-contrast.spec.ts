@@ -17,6 +17,11 @@ import {contrastRatio} from '../../helpers/contrast';
  *   retry #1 green in 4.6s — plausibly shard load, not a locator defect; the
  *   EA/Public 4-shard split (#460) lowers per-shard load. No spec change
  *   beyond this note.
+ *   Recurrence (CI 48958294073, #464 head 154c2130): same test/project,
+ *   all attempts (initial + 2 retries) hit the 2.0m timeout with no locator
+ *   call log; local Mobile Chrome re-runs 3/3 green in ~13s each. Second
+ *   occurrence — a third recurrence requires a root-cause analysis instead
+ *   of another as-is re-push.
  */
 test.use({colorScheme: 'light'});
 

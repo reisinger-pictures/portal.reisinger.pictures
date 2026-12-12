@@ -74,9 +74,9 @@
         },
         {
           "id": "DEG-004",
-          "titel": "Letztes Jahr schreibt den Rest vollständig ab (überholt durch #464)",
+          "titel": "Letztes Jahr schreibt den Rest vollständig ab",
           "regeltyp": "Berechnung",
-          "gueltigkeit": { "jahre": [2024, 2025, 2026], "hinweis": "Überholt durch #464 (Owner 2026-12-12): kein Rest-Balloon im letzten Nutzungsjahr; der degressive Satz läuft bis 1 ct weiter bzw. der gewechselte Rest wird über die Kalenderjahre inkl. Stub-Jahr verteilt. Historische Fassung unten bleibt als Beleg." },
+          "gueltigkeit": { "jahre": [2024, 2025, 2026], "hinweis": "Abweichung vom Quellbeispiel: Der Prototyp behält den Erinnerungswert von 0,01 €." },
           "ausloeser": "Im letzten Jahr der betriebsgewöhnlichen Nutzungsdauer.",
           "wirkung": "Der verbleibende Restbuchwert wird vollständig abgeschrieben. Die Quelle zeigt 0,00 €; der Prototyp behält konsistent zur linearen AfA 0,01 € als Erinnerungswert.",
           "logik": "Im letzten Planjahr ist afa = restbuchwert − 0,01 €. Summe aller AfA + 0,01 € = Anschaffungskosten.",
@@ -88,7 +88,7 @@
             { "beleg": "Im letzten Jahr kann der verbleibende Restbuchwert vollständig abgeschrieben werden.", "abschnitt": "Beispiel der degressiven Abschreibung" }
           ],
           "rechtsgrundlage": "§ 7 EStG (zu verifizieren)",
-          "status": "superseded"
+          "status": "abgeleitet"
         },
         {
           "id": "DEG-005",

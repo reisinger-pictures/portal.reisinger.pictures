@@ -5,12 +5,12 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * F12 (#201)/D-133: the AfA field of the card carries a permanently visible,
- * compact hint in the private directory because the explanatory sentence
- * above the card list scrolls out of view. Since D-133 the hint names the
- * booking date (the capped business share is booked as an expense on
- * 31 December); business assets share the same AfA field but no longer need
- * a separate documentation label.
+ * F12 (#201)/D-133, #464 layout: the "Betriebl. Anteil" row of the NE card
+ * carries a permanently visible, compact badge because the explanatory
+ * sentence above the card list scrolls out of view. Since D-133 the badge
+ * names the booking date (the capped business share is booked as an expense
+ * on 31 December); the theoretical AfA row carries NO badge (owner
+ * decision #464), and business assets need no such label at all.
  *
  * Locators stay scoped to <main> and the panel's own markup (D-10); since
  * #387 the card is the only markup at every width.
@@ -65,7 +65,7 @@ test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-1
         return main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
     }
 
-    test('hält den Hinweis auf die Ausgabe an der AfA-Spalte sichtbar und lässt Tooltip und Kleinsatz stehen',
+    test('hält den Hinweis auf die Ausgabe an der Betriebl.-Anteil-Zeile sichtbar und lässt Tooltip und Kleinsatz stehen',
         {tag: ['@feature:ea-afa-documentation']}, async ({page}) => {
             const headers = await login(page);
             const privateName = `E2E-AfA-Doku-${Date.now()}`;
@@ -73,9 +73,15 @@ test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-1
             await createAsset(page, headers, `E2E-AfA-Betrieb-${Date.now()}`, 100);
 
             const panel = await openPrivateAssets(page);
+            // #464 owner decision: the theoretical AfA row carries NO badge.
             const afaColumn = panel.locator('th:visible, dt:visible')
                 .filter({hasText: 'AfA 2026'}).first();
-            const badge = afaColumn.getByTestId('ea-afa-documentation-badge');
+            await expect(afaColumn).toBeVisible({timeout: 20_000});
+            await expect(afaColumn.getByTestId('ea-afa-documentation-badge')).toHaveCount(0);
+            // The badge lives in the "Betriebl. Anteil" label cell instead.
+            const businessShareCell = panel.locator('dt:visible')
+                .filter({hasText: 'Betriebl. Anteil'}).first();
+            const badge = businessShareCell.getByTestId('ea-afa-documentation-badge');
             await expect(badge).toBeVisible({timeout: 20_000});
             await expect(badge).toContainText('Ausgabe am 31.12.');
             await expect(badge).toHaveAttribute('title', /AfA-Ausgabe gebucht/);
@@ -84,7 +90,7 @@ test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-1
             // #384/NE-01: der Beleg ist angelegt, seine Nummer folgt erst mit der
             // Abschlussvorbereitung — die Status-Schaltfläche sagt genau das,
             // statt einer leeren Nummer, und öffnet den Detaildialog. Der
-            // dauerhafte #201-Hinweis ist das AfA-Badge oben („Ausgabe am 31.12.").
+            // dauerhafte #201-Hinweis ist das Badge in der Betriebl.-Anteil-Zeile („Ausgabe am 31.12.").
             const row = panel.locator('article:visible')
                 .filter({hasText: privateName}).first();
             await expect(row).toBeVisible({timeout: 20_000});

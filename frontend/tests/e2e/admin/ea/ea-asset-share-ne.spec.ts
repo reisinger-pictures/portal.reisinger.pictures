@@ -42,13 +42,16 @@ test.describe('EAR · Betriebsanteil Nutzungseinlagen (#376/#377)', {lock: ['ea-
         { tag: ['@regression'] }, async ({ page }) => {
             const headers = await login(page, superAdmin);
             const name = `V376-NE-${Date.now()}`;
+            // #464: a Dec-2021 purchase now carries its stub row in 2026, so
+            // the "no row in the selected year" premise needs Dec 2020
+            // (plan incl. stub ends 2025) — the #376 hint contract is unchanged.
             const created = await page.request.post('/api/management/ea/assets', {
                 headers,
                 data: {
                     name,
                     invoice_no: `R-${name}`,
                     supplier: 'Lieferant',
-                    purchase_date: '2021-12-08',
+                    purchase_date: '2020-12-08',
                     cost_cents: 26670,
                     useful_life_years: 5,
                     business_share: 0,
