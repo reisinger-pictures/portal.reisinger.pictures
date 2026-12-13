@@ -140,6 +140,14 @@ export function splitTotalEvenly(totalCents: number, count: number): number[] {
     return Array.from({length: count}, (_, index) => base + (index < remainder ? 1 : 0));
 }
 
+// Invariant: photoId is unique in cart state (addToCartPure replaces by
+// photoId). Persisted localStorage is untrusted, so dedupe last-wins at load.
+const dedupeByPhotoId = (items: CartItem[]): CartItem[] => {
+    const byId = new Map<string, CartItem>();
+    for (const item of items) byId.set(item.photoId, item);
+    return [...byId.values()];
+};
+
 function parseCartState(saved: string | null): CartStateLoadResult {
     if (!saved) return {items: [], quoteToken: null, error: 'none'};
 
@@ -152,11 +160,12 @@ function parseCartState(saved: string | null): CartStateLoadResult {
 
     const persisted = persistedCartSchema.safeParse(parsed);
     if (persisted.success) {
+        const items = dedupeByPhotoId(persisted.data.items);
         return {
-            items: persisted.data.items,
+            items,
             // A token without its bound photo set is stale. Never resurrect a
             // quote token together with an empty cart.
-            quoteToken: persisted.data.items.length > 0 ? persisted.data.quoteToken : null,
+            quoteToken: items.length > 0 ? persisted.data.quoteToken : null,
             error: 'none',
         };
     }
@@ -164,7 +173,7 @@ function parseCartState(saved: string | null): CartStateLoadResult {
     // Carts written before quote-token metadata used a bare array. Keep that
     // format readable, but never accept an arbitrary object as cart data.
     const legacy = cartSchema.safeParse(parsed);
-    if (legacy.success) return {items: legacy.data, quoteToken: null, error: 'none'};
+    if (legacy.success) return {items: dedupeByPhotoId(legacy.data), quoteToken: null, error: 'none'};
 
     if (import.meta.env.DEV) {
         console.warn('LocalStorage Cart Mismatch:', persisted.error);

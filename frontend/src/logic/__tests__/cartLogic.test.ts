@@ -191,6 +191,20 @@ describe('loadCartItems', () => {
         expect(result.items).toHaveLength(1);
         expect(result.items[0].photoId).toBe('1');
     });
+
+    it('dedupes duplicate photoIds keeping the last entry at the first position', () => {
+        const dup = [
+            item({photoId: 'p1', tier: 'web', price: 1000}),
+            item({photoId: 'p2', tier: 'web', price: 2000}),
+            item({photoId: 'p1', tier: 'print', price: 3000}),
+        ];
+        const expected = [
+            item({photoId: 'p1', tier: 'print', price: 3000}),
+            item({photoId: 'p2', tier: 'web', price: 2000}),
+        ];
+        expect(loadCartItems(JSON.stringify(dup))).toEqual({items: expected, error: 'none'});
+        expect(loadCartItems(JSON.stringify({version: 1, items: dup, quoteToken: null}))).toEqual({items: expected, error: 'none'});
+    });
 });
 
 describe('quote-aware cart persistence', () => {
