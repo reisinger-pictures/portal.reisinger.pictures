@@ -145,7 +145,9 @@ const pricingItemsGen = gen.array(pricingItemGen, {minLength: 0, maxLength: 8});
 function resolverFor(
     assignment: readonly (EffectivePricingDescriptor | null)[],
 ): (item: CartItem) => EffectivePricingDescriptor | null {
-    const byGallery = new Map(assignment.map((descriptor, index) => [`g${index}`, descriptor] as const));
+    const byGallery = new Map<string, EffectivePricingDescriptor | null>(
+        assignment.map((descriptor, index) => [`g${index}`, descriptor] as const),
+    );
     return item => byGallery.get(item.galleryId ?? '') ?? null;
 }
 
