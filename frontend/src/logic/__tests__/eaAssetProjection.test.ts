@@ -104,6 +104,52 @@ describe('eaAssetProjection NE display helpers (#464)', () => {
         expect(eaNutzungseinlageAnnualBasisCents(januaryBuilding, 2065)).toBe(24999);
     });
 
+    it('stops the movable NE basis after the consumption plan ends, with the capped final year', () => {
+        const july = asset({
+            purchase_date: '2026-07-15',
+            cost_cents: 100000,
+            useful_life_years: 5,
+            business_share: 50,
+        });
+        expect(eaNutzungseinlageAnnualBasisCents(july, 2026)).toBe(10000);
+        expect(eaNutzungseinlageAnnualBasisCents(july, 2027)).toBe(20000);
+        expect(eaNutzungseinlageAnnualBasisCents(july, 2035)).toBe(20000);
+        // Final plan year: the beleg is capped at the remaining 5000 ct, so
+        // the theoretical depreciation is the smallest amount yielding it.
+        expect(eaNutzungseinlageAnnualBasisCents(july, 2036)).toBe(9999);
+        expect(eaNutzungseinlageAnnualBasisCents(july, 2037)).toBeNull();
+
+        const january = asset({
+            purchase_date: '2026-01-15',
+            cost_cents: 100000,
+            useful_life_years: 5,
+            business_share: 50,
+        });
+        expect(eaNutzungseinlageAnnualBasisCents(january, 2035)).toBe(20000);
+        expect(eaNutzungseinlageAnnualBasisCents(january, 2036)).toBeNull();
+
+        const grouped = asset({
+            purchase_date: '2026-07-15',
+            cost_cents: 100000,
+            useful_life_years: 5,
+            business_share: 100,
+            effective_business_share: 50,
+        });
+        expect(eaNutzungseinlageAnnualBasisCents(grouped, 2036)).toBe(9999);
+        expect(eaNutzungseinlageAnnualBasisCents(grouped, 2037)).toBeNull();
+    });
+
+    it('skips a movable year whose beleg rounds to zero, like the backend plan', () => {
+        const tiny = asset({
+            purchase_date: '2026-07-15',
+            cost_cents: 1000,
+            useful_life_years: 99,
+            business_share: 5,
+        });
+        expect(eaNutzungseinlageAnnualBasisCents(tiny, 2026)).toBeNull();
+        expect(eaNutzungseinlageAnnualBasisCents(tiny, 2027)).toBe(10);
+    });
+
     it('counts booked belege through the selected year only (#464 redo HIGH2)', () => {
         // Creation-style fixture: beleg amounts on ALL planned rows, only the
         // first booked. A newly created fully planned asset is fully open.

@@ -97,16 +97,34 @@ export function eaLinearAnnualCents(
         : annual;
 }
 
+/** Backend `depreciationForNutzungseinlageBelegCents`: smallest whole-cent depreciation whose share equals the capped beleg. */
+const depreciationForNutzungseinlageBelegCents = (belegCents: number, percent: number): number => {
+    if (!isSafeNonNegativeInteger(belegCents) || belegCents <= 0
+        || !Number.isSafeInteger(percent) || percent <= 0 || percent > 100) {
+        return 0;
+    }
+
+    const start = divideRoundedCents(BigInt(belegCents) * 100n, BigInt(percent));
+    for (let candidate = Math.max(0, start - 100); candidate <= start + 4; candidate++) {
+        if (eaShareCents(candidate, percent) === belegCents) return candidate;
+    }
+
+    return 0;
+};
+
 type EaAnnualBasisAsset = Pick<
     EaAsset,
-    'asset_kind' | 'building_rate_per_10000' | 'cost_cents' | 'purchase_date' | 'useful_life_years'
+    | 'asset_kind' | 'building_rate_per_10000' | 'business_share' | 'cost_cents'
+    | 'effective_business_share' | 'purchase_date' | 'useful_life_years'
 >;
 
 /**
  * #464: the theoretical annual basis for a selected year without a plan row.
- * Movable Nutzungseinlagen continue at the full annual rate after the
- * possibly halved acquisition year; buildings stop after their fixed-rate
- * stub year, and land has no basis.
+ * Movable Nutzungseinlagen follow the PHP consumption plan (D-130): the
+ * basis ends when the cumulative belege reach the cost, with the final year
+ * capped like the backend; buildings stop after their fixed-rate stub year,
+ * and land has no basis. A 0 % asset has no consumption plan and keeps the
+ * theoretical annual rate (pinned by the LP-E6NH panel vector).
  */
 export function eaNutzungseinlageAnnualBasisCents(
     asset: EaAnnualBasisAsset,
@@ -147,13 +165,43 @@ export function eaNutzungseinlageAnnualBasisCents(
         return null;
     }
 
-    if (asset.useful_life_years == null || asset.useful_life_years <= 0) return null;
-    return eaLinearAnnualCents(
-        asset.cost_cents,
-        asset.useful_life_years,
-        relativeYear === 1,
-        acquisitionMonth,
-    );
+    const usefulLifeYears = asset.useful_life_years;
+    if (usefulLifeYears == null || !Number.isSafeInteger(usefulLifeYears) || usefulLifeYears <= 0) return null;
+
+    const share = asset.effective_business_share ?? asset.business_share;
+    if (!Number.isSafeInteger(share) || share < 0 || share > 100) return null;
+    if (share === 0) {
+        return eaLinearAnnualCents(
+            asset.cost_cents,
+            usefulLifeYears,
+            relativeYear === 1,
+            acquisitionMonth,
+        );
+    }
+
+    // Mirror `linearPlanUntilConsumed()`: fail closed when the full annual
+    // beleg rounds to 0, skip years whose beleg rounds to 0, cap the final
+    // beleg at the remaining cost, and end after consumption.
+    const fullAnnual = eaLinearAnnualCents(asset.cost_cents, usefulLifeYears, false, acquisitionMonth);
+    const fullBeleg = eaShareCents(fullAnnual, share);
+    if (fullBeleg <= 0) return null;
+    const maxYears = Number((BigInt(asset.cost_cents) + BigInt(fullBeleg) - 1n) / BigInt(fullBeleg)) + 3;
+
+    let remaining = asset.cost_cents;
+    for (let year = 1; year <= relativeYear && year <= maxYears; year++) {
+        const annual = eaLinearAnnualCents(asset.cost_cents, usefulLifeYears, year === 1, acquisitionMonth);
+        const beleg = eaShareCents(annual, share);
+        if (beleg <= 0) continue;
+        if (beleg > remaining) {
+            const capped = depreciationForNutzungseinlageBelegCents(remaining, share);
+            return capped > 0 && year === relativeYear ? capped : null;
+        }
+        if (year === relativeYear) return annual;
+        remaining -= beleg;
+        if (remaining <= 0) return null;
+    }
+
+    return null;
 }
 
 /**

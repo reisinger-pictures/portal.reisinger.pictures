@@ -184,7 +184,8 @@ final class EaAssetCarryOver
                 $life,
                 $month,
                 $effectiveShare,
-                $targetYear - $purchaseYear,
+                // 1-basiertes relatives Jahr ab Anschaffung (Anschaffungsjahr = 1).
+                $targetYear - $purchaseYear + 1,
                 $openingNutzungseinlageBeleg,
             );
         } else {

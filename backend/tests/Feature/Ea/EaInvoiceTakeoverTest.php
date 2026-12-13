@@ -11,6 +11,7 @@ use App\Models\Contract;
 use App\Models\ContractSigner;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
 use App\Models\InvoiceSnapshot;
 use App\Models\Order;
 use App\Models\Org;
@@ -381,5 +382,33 @@ class EaInvoiceTakeoverTest extends EaBookkeepingTestCase
             'year' => 2027,
         ]);
         $this->assertSame(1, EaAuditLog::where('action', 'invoice_takeover_created')->count());
+    }
+
+    /** D-136: die Übernahme bleibt auch im geschlossenen Monat möglich und markiert ihn dirty; ein Replay bleibt ein No-op. */
+    public function test_takeover_into_a_closed_month_books_and_marks_the_month_dirty(): void
+    {
+        $this->signedMonthlyPdf(2026, 5);
+        EaMonthlyReport::create([
+            'brand' => 'rp', 'year' => 2026, 'month' => 5,
+            'status' => 'closed', 'closed_at' => now(),
+        ]);
+
+        $service = app(EaInvoiceTakeoverService::class);
+        $entry = $service->takeover($this->data());
+
+        $this->assertNotNull($entry);
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertDatabaseHas('ea_entries', ['external_id' => 'invoice:P-2026-0001-0001']);
+        $this->assertSame('open', (string) EaMonthlyReport::forCurrentBrand()
+            ->where('year', 2026)->where('month', 5)->firstOrFail()->status);
+
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertSame('invoice_takeover_created', $dirtied->payload['cause'] ?? null);
+        $this->assertContains(['year' => 2026, 'month' => 5], $dirtied->payload['affected_months']);
+
+        $replay = $service->takeover($this->data());
+        $this->assertSame($entry->id, $replay?->id);
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame(1, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 }

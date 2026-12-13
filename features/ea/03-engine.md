@@ -175,7 +175,9 @@ acht Kennzahlen und die Zahllast:
   Festplan aus `linearPlan()` wird geliefert; die Fail-closed-Obergrenze
   berechnet sich aus dem kaufmännisch gerundeten vollen Jahres-Beleg der Nutzungseinlage
   (`Kosten / gerundeter Beleg je Jahr` plus Reserve), damit auch
-  Rundung und Halbjahresregel keinen gültigen Plan abschneiden.
+  Rundung und Halbjahresregel keinen gültigen Plan abschneiden. Rundet der
+  volle Jahres-Beleg der Nutzungseinlage auf 0 ct, wird das Gut beim Anlegen
+  und Ändern mit einer deutschen 422 abgewiesen, statt planlos gespeichert zu werden.
   Für offene Pläne werden `firstYear` (1-basiert ab Anschaffung) und die Summe
   der schon dokumentierten Belege der Nutzungseinlage als Opening übergeben. AV und Gebäude
   behalten unverändert ihre feste Laufzeit bzw. ihren Gebäudesatz mit dem

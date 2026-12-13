@@ -135,6 +135,41 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
         $this->assertSame(0, (int) $asset->years()->reorder()->orderByDesc('year')->first()->book_value_cents);
     }
 
+    /**
+     * Regression: der Jahreswechsel rechnet das relative Jahr 1-basiert ab
+     * Anschaffung. Bei einem Julikauf darf die zweite Zeile nicht erneut
+     * halbiert werden (voller Plan: 10000/5000, dann 20000/10000).
+     */
+    public function test_carry_over_into_the_second_year_does_not_halve_again_after_a_july_purchase(): void
+    {
+        $asset = $this->asset('Juli-Zweijahr', 50, 2026, 5, '2026-07-15');
+        $this->year($asset, 2026, 10000, 5000, 95000);
+
+        $this->assertSame(1, (new EaAssetCarryOver)->carryOver(2027, BrandRegistry::currentId()));
+
+        $row = $asset->years()->where('year', 2027)->firstOrFail();
+        $this->assertSame(20000, (int) $row->depreciation_cents);
+        $this->assertSame(20000, (int) $row->theoretical_depreciation_cents);
+        $this->assertSame(10000, (int) $row->nutzungseinlage_beleg_cents);
+        $this->assertSame(85000, (int) $row->book_value_cents);
+        $this->assertSame(50, (int) $row->usage_percent);
+    }
+
+    /** Regression: der Wechsel ins Anschaffungsjahr legt die halbierte Jahr-1-Zeile an. */
+    public function test_carry_over_into_the_purchase_year_creates_the_halved_first_row(): void
+    {
+        $asset = $this->asset('Juli-Anschaffungsjahr', 50, 2026, 5, '2026-07-15');
+
+        $this->assertSame(1, (new EaAssetCarryOver)->carryOver(2026, BrandRegistry::currentId()));
+
+        $row = $asset->years()->where('year', 2026)->firstOrFail();
+        $this->assertSame(10000, (int) $row->depreciation_cents);
+        $this->assertSame(10000, (int) $row->theoretical_depreciation_cents);
+        $this->assertSame(5000, (int) $row->nutzungseinlage_beleg_cents);
+        $this->assertSame(95000, (int) $row->book_value_cents);
+        $this->assertSame(50, (int) $row->usage_percent);
+    }
+
     private function asset(
         string $name,
         int $businessShare,

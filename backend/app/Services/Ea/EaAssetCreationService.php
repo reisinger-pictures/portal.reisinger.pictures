@@ -105,6 +105,7 @@ final class EaAssetCreationService
                 $month,
             );
         } elseif ($istNutzungseinlage) {
+            $this->assertNutzungseinlagePlanable($asset, $calculator, $month, $effectiveShare);
             // D-130: nur Nutzungseinlagen laufen bis zum Verbrauch der
             // kumulierten Belege der Nutzungseinlage. Der Jahresbetrag bleibt
             // Kosten / Nutzungsdauer; bereits dokumentierte Belege der Nutzungseinlage zählen
@@ -243,6 +244,7 @@ final class EaAssetCreationService
         $cost = (int) $asset->cost_cents;
         $life = (int) $asset->useful_life_years;
         $month = (int) $asset->purchase_date->format('n');
+        $this->assertNutzungseinlagePlanable($asset, $calculator, $month, $effectiveShare);
         // Der Guard oben lässt nur Nutzungseinlagen durch; der feste Plan gilt
         // hier nie, weil D-93 sie nicht degressiv führt. Der Plan wird ab Jahr 1
         // neu aufgebaut, daher gibt es keinen Opening-Beleg der Nutzungseinlage.
@@ -351,6 +353,29 @@ final class EaAssetCreationService
         }
 
         return $categories[0];
+    }
+
+    /**
+     * Fail closed: rundet der volle Jahres-Beleg der Nutzungseinlage auf
+     * 0 ct, liefert `linearPlanUntilConsumed()` keinen Plan — ein solches
+     * Gut darf gar nicht erst (oder nicht mehr) als planlos gespeichert
+     * werden. Alle Aufrufer schreiben den Plan in einer Transaktion, die
+     * 422-Antwort rollt Anlegen und Korrigieren vollständig zurück.
+     */
+    private function assertNutzungseinlagePlanable(
+        EaAsset $asset,
+        DepreciationCalculator $calculator,
+        int $month,
+        int $effectiveShare,
+    ): void {
+        if ($effectiveShare <= 0 || (int) $asset->useful_life_years <= 0 || (int) $asset->cost_cents <= 0) {
+            return;
+        }
+
+        $fullAnnual = $calculator->linearAnnualCents((int) $asset->cost_cents, (int) $asset->useful_life_years, $month, false);
+        if (Share::apply($fullAnnual, $effectiveShare) <= 0) {
+            abort(422, 'Für diese Nutzungseinlage ergibt sich kein jährlicher Beleg der Nutzungseinlage. Bitte Anschaffungskosten, Nutzungsdauer oder Betriebsanteil anpassen.');
+        }
     }
 
     /**

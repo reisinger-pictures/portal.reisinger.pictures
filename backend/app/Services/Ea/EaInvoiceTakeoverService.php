@@ -41,6 +41,10 @@ class EaInvoiceTakeoverService
 
     private const NOTE_PREFIX = 'Automatische Übernahme: ';
 
+    public function __construct(
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
+    ) {}
+
     public function takeover(EaInvoiceTakeoverData $data): ?EaEntry
     {
         // Ein Replay eines Snapshots aus einem Regeljahr (Altbestellung
@@ -107,6 +111,22 @@ class EaInvoiceTakeoverService
         ]);
 
         $this->audit('invoice_takeover_created', $entry, $data);
+
+        // D-136: wie beim Dokumenten-Intake und bei der Rechnungskorrektur
+        // bleibt auch eine Übernahme in einen abgeschlossenen Monat möglich;
+        // der Monat wird danach dirty markiert (der Service entscheidet selbst
+        // über Nachweis und Schließung). Ein Replay kehrt oben zurück und
+        // markiert nichts.
+        if ($entry->wasRecentlyCreated) {
+            $this->dirty->markDirty(
+                $data->year,
+                $data->month,
+                'invoice_takeover_created',
+                'ea_entry',
+                (int) $entry->id,
+                [['year' => $data->year, 'month' => $data->month]],
+            );
+        }
 
         return $entry;
     }

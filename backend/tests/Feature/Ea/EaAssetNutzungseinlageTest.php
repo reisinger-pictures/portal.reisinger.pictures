@@ -441,6 +441,77 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $this->assertNotContains('EUE-053', array_column($warnings, 'code'));
     }
 
+    /**
+     * Fail closed: 891 ct / 99 Jahre / 5 % ergibt einen vollen Jahres-AfA von
+     * 9 ct und einen darauf gerundeten Beleg der Nutzungseinlage von 0 ct —
+     * der Verbrauchsplan wäre leer. Das Gut wird mit deutscher 422
+     * abgewiesen und nicht gespeichert; bei 0 % bleibt der endliche Plan.
+     */
+    public function test_creating_a_nutzungseinlage_without_an_annual_beleg_is_rejected(): void
+    {
+        $token = $this->tokenFor();
+        $payload = [
+            'name' => 'Kleinstbeleg',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 891,
+            'useful_life_years' => 99,
+            'business_share' => 5,
+            'method' => 'linear',
+        ];
+
+        $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $payload);
+        $response->assertUnprocessable()
+            ->assertJsonPath('message', 'Für diese Nutzungseinlage ergibt sich kein jährlicher Beleg der Nutzungseinlage. Bitte Anschaffungskosten, Nutzungsdauer oder Betriebsanteil anpassen.');
+        $this->assertStringNotContainsString('891', (string) $response->json('message'));
+        $this->assertDatabaseCount('ea_assets', 0);
+        $this->assertDatabaseCount('ea_asset_years', 0);
+
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            ...$payload,
+            'name' => 'Nullanteil',
+            'business_share' => 0,
+        ])->assertCreated();
+        $this->assertDatabaseCount('ea_assets', 1);
+        $this->assertGreaterThan(0, EaAssetYear::query()->count());
+    }
+
+    /** Fail closed auch beim Ändern: der bisherige Stamm und Plan bleiben unverändert. */
+    public function test_updating_a_nutzungseinlage_without_an_annual_beleg_is_rejected(): void
+    {
+        $token = $this->tokenFor();
+        $created = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            'name' => 'Anpassbar',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 30,
+            'method' => 'linear',
+        ])->assertCreated()->json('asset');
+
+        $asset = EaAsset::forCurrentBrand()->findOrFail($created['id']);
+        $yearCount = $asset->years()->count();
+        $this->assertGreaterThan(0, $yearCount);
+
+        $this->withHeaders($this->bearer($token))->putJson('/api/management/ea/assets/'.$asset->id, [
+            'name' => 'Anpassbar',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 891,
+            'useful_life_years' => 99,
+            'business_share' => 5,
+            'method' => 'linear',
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'Für diese Nutzungseinlage ergibt sich kein jährlicher Beleg der Nutzungseinlage. Bitte Anschaffungskosten, Nutzungsdauer oder Betriebsanteil anpassen.');
+
+        $asset->refresh();
+        $this->assertSame(240000, (int) $asset->cost_cents);
+        $this->assertSame(3, (int) $asset->useful_life_years);
+        $this->assertSame(30, (int) $asset->business_share);
+        $this->assertSame($yearCount, $asset->years()->count());
+    }
+
     private function createAsset(
         string $name,
         string $method,
