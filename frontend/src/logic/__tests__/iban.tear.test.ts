@@ -1,4 +1,4 @@
-import { gen, property } from '@anomaly/tear/pbt';
+import { assume, gen, property } from '@anomaly/tear/pbt';
 import { propTest } from '@anomaly/tear/pbt/vitest';
 import { describe, expect } from 'vitest';
 import { compactIban, IBAN_MAX_LENGTH, isValidIban } from '../iban';
@@ -25,6 +25,20 @@ const deIbanGen = gen.array(digitGen, { minLength: 18, maxLength: 18 }).map((dig
 });
 
 const validIbanGen = gen.oneOf(atIbanGen, deIbanGen);
+
+// Tear's named charsets have no A-Z-only preset, so build the two country
+// letters by mapping 0..25 through gen.stringOf (length 2, uppercase only).
+const countryCodeGen = gen.stringOf(
+    gen.int({ min: 0, max: 25 }).map(offset => String.fromCharCode(65 + offset)),
+    { minLength: 2, maxLength: 2 },
+);
+
+// Total IBAN lengths other than the AT (20) and DE (22) lengths.
+const wrongLengthGen = gen.oneOf(
+    gen.int({ min: 4, max: 19 }),
+    gen.constantFrom(21),
+    gen.int({ min: 23, max: IBAN_MAX_LENGTH }),
+);
 
 function groupEveryFour(iban: string): string {
     const groups: string[] = [];
@@ -88,16 +102,15 @@ describe('IBAN Tear properties', () => {
     propTest(
         'wrong-country and wrong-length IBAN shapes are rejected by isValidIban',
         property(
-            gen.constantFrom(
-                // FR is a real 27-character IBAN shape, but not AT/DE.
-                'FR1420041010050500013M02606',
-                // DE expects 22 characters.
-                'DE8937040044053201300',
-                'DE893704004405320130000',
-                // AT expects 20 characters.
-                'AT6119043002345732010',
-            ),
-            (iban) => {
+            countryCodeGen,
+            wrongLengthGen,
+            gen.array(digitGen, { minLength: 0, maxLength: 30 }),
+            (country, totalLength, digits) => {
+                assume(country !== 'AT' && country !== 'DE');
+                const tailLength = totalLength - 4;
+                const tail = digits.join('').padEnd(tailLength, '0').slice(0, tailLength);
+                const iban = `${country}00${tail}`;
+                expect(iban).toHaveLength(totalLength);
                 expect(isValidIban(iban)).toBe(false);
             },
         ),

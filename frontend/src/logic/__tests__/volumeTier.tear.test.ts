@@ -107,15 +107,17 @@ describe('volume tier Tear properties', () => {
     );
 
     propTest(
-        'calculateVolumeTotal equals non-quote count times calculateVolumeTier priceCents',
+        'calculateVolumeTotal equals non-quote count times the clamped tier price',
         property(
             configGen,
             gen.array(gen.bool(), {minLength: 0, maxLength: 30})
                 .map(flags => flags.map(isQuote => ({isQuote}))),
             (config, items) => {
                 const nonQuoteCount = items.filter(item => !item.isQuote).length;
-                const expected = nonQuoteCount * calculateVolumeTier(nonQuoteCount, config).priceCents;
-                expect(calculateVolumeTotal(items, config)).toBe(expected);
+                const firstTierPrice = config.tiers[0]?.priceCents ?? 0;
+                const qualifyingPrice = config.tiers[expectedTierIndex(config, nonQuoteCount)]?.priceCents ?? 0;
+                const expectedTierPrice = Math.max(0, Math.min(firstTierPrice, qualifyingPrice));
+                expect(calculateVolumeTotal(items, config)).toBe(nonQuoteCount * expectedTierPrice);
             },
         ),
     );

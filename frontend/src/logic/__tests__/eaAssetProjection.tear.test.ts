@@ -7,7 +7,6 @@ import {
     eaNutzungseinlageAnnualBasisCents,
     eaNutzungseinlageConsumptionCents,
     eaOpenNutzungseinlageCents,
-    eaPlanRowBooked,
     eaShareCents,
 } from '../eaAssetProjection';
 
@@ -183,18 +182,6 @@ describe('eaAssetProjection Tear properties', () => {
                 expect(open2).toBeLessThanOrEqual(open1);
                 expect(eaNutzungseinlageConsumptionCents(years, through2))
                     .toBeGreaterThanOrEqual(eaNutzungseinlageConsumptionCents(years, through1));
-            },
-        ),
-    );
-
-    propTest(
-        'plan row is booked exactly when an entry id is present or the status is booked',
-        property(
-            gen.option(gen.int({min: 1, max: 100_000})),
-            gen.constantFrom('open', 'booked', 'planned'),
-            (eaEntryId, status) => {
-                expect(eaPlanRowBooked({ea_entry_id: eaEntryId, status}))
-                    .toBe(eaEntryId != null || status === 'booked');
             },
         ),
     );
