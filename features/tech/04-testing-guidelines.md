@@ -179,6 +179,20 @@ Diese Regeln sind aus Fehlschlägen entstanden, nicht aus Vermutungen. Jede nenn
   dependency so it can continue checking the published image boundary when
   image-dependent jobs are unavailable.
 
+## 8a. Tear property and model tests
+
+- Property tests live at `frontend/src/logic/__tests__/*.tear.test.ts`
+  (`@anomaly/tear/pbt/vitest`) and run inside the Vitest gate like any
+  other unit test. A failure saves its minimal counterexample under
+  `frontend/.tear-failures/` (gitignored) and prints a `PBT_REPLAY=…`
+  token that replays that one input.
+- Model tests (`*.tear.ts`) run only through the Tear CLI
+  (`pnpm test:tear`), which requires Bun on `PATH`. They are **not**
+  part of the CI frontend gate (`scripts/gates.sh full frontend` runs
+  lint, build and Vitest only), so a model result is manual evidence,
+  not gate evidence. TypeScript still type-checks them via the app
+  project; wiring them into CI is a separate decision.
+
 ## Owner Decisions
 
 ### D-19: Management organization view tests
