@@ -13,9 +13,9 @@ use Throwable;
 
 /**
  * Anonymises stored IP addresses once their retention period has elapsed
- * (owner decision for #472): after 90 days in the contract and MCP audit
- * logs, after 365 days on orders. Anonymisation means nulling the column;
- * the audited row itself is kept.
+ * (owner decision for #472): after 90 days in the contract, MCP and FTP
+ * password-reset audit logs, after 365 days on orders. Anonymisation
+ * means nulling the column; the audited row itself is kept.
  *
  * `mcp_access_tokens.last_used_ip` is operational "last used" data, not an
  * audit row: `recordUse()` always writes it together with `last_used_at`,
@@ -31,7 +31,7 @@ class AnonymizeExpiredIpAddresses extends Command
 {
     protected $signature = 'privacy:anonymize-ips';
 
-    protected $description = 'Anonymisiert abgelaufene IP-Adressen in Auftrags- und Prüfprotokollen (90 Tage Audit/MCP, 365 Tage Bestellungen).';
+    protected $description = 'Anonymisiert abgelaufene IP-Adressen in Auftrags- und Prüfprotokollen (90 Tage Audit/MCP/FTP, 365 Tage Bestellungen).';
 
     public const AUDIT_RETENTION_DAYS = 90;
 
@@ -60,6 +60,7 @@ class AnonymizeExpiredIpAddresses extends Command
             ['table' => 'mcp_tool_calls', 'column' => 'ip_address', 'date_column' => 'created_at', 'cutoff' => $auditCutoff, 'days' => self::AUDIT_RETENTION_DAYS],
             ['table' => 'mcp_token_reveals', 'column' => 'ip_address', 'date_column' => 'created_at', 'cutoff' => $auditCutoff, 'days' => self::AUDIT_RETENTION_DAYS],
             ['table' => 'mcp_access_tokens', 'column' => 'last_used_ip', 'date_column' => 'last_used_at', 'cutoff' => $auditCutoff, 'days' => self::AUDIT_RETENTION_DAYS],
+            ['table' => 'ftp_password_resets', 'column' => 'ip', 'date_column' => 'reset_at', 'cutoff' => $auditCutoff, 'days' => self::AUDIT_RETENTION_DAYS],
             ['table' => 'orders', 'column' => 'ip_address', 'date_column' => 'created_at', 'cutoff' => $orderCutoff, 'days' => self::ORDER_RETENTION_DAYS],
         ];
 

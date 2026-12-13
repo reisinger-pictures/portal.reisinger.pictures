@@ -17,7 +17,7 @@ use Tests\TestCase;
 
 /**
  * Contract coverage for `privacy:anonymize-ips` (owner decision for #472):
- * contract/MCP audit IPs and a token's `last_used_ip` are nulled after
+ * contract/MCP/FTP password-reset audit IPs and a token's `last_used_ip` are nulled after
  * 90 days, order IPs after 365 days. Rows inside the window keep their IP,
  * and a second run anonymises nothing (idempotent).
  */
@@ -66,6 +66,16 @@ final class AnonymizeExpiredIpAddressesTest extends TestCase
         ]);
     }
 
+    private function agedFtpPasswordReset(User $user, int $daysAgo, string $ip = '198.51.100.70'): int
+    {
+        return (int) DB::table('ftp_password_resets')->insertGetId([
+            'user_id' => $user->id,
+            'ip' => $ip,
+            'success' => true,
+            'reset_at' => now()->subDays($daysAgo),
+        ]);
+    }
+
     private function agedMcpToken(User $user, ?int $daysAgo, string $ip = '198.51.100.50'): string
     {
         $id = (string) Str::uuid();
@@ -104,6 +114,8 @@ final class AnonymizeExpiredIpAddressesTest extends TestCase
         $freshReveal = $this->agedMcpTokenReveal($user, 89, '198.51.100.41');
         $oldTokenId = $this->agedMcpToken($user, 91);
         $freshTokenId = $this->agedMcpToken($user, 89, '198.51.100.51');
+        $oldFtpResetId = $this->agedFtpPasswordReset($user, 91);
+        $freshFtpResetId = $this->agedFtpPasswordReset($user, 89, '198.51.100.71');
         $oldOrder = $this->agedOrder(366);
         $freshOrder = $this->agedOrder(364, '198.51.100.11');
 
@@ -112,8 +124,9 @@ final class AnonymizeExpiredIpAddressesTest extends TestCase
             ->expectsOutputToContain('mcp_tool_calls.ip_address: 1 IP-Adresse(n) anonymisiert')
             ->expectsOutputToContain('mcp_token_reveals.ip_address: 1 IP-Adresse(n) anonymisiert')
             ->expectsOutputToContain('mcp_access_tokens.last_used_ip: 1 IP-Adresse(n) anonymisiert')
+            ->expectsOutputToContain('ftp_password_resets.ip: 1 IP-Adresse(n) anonymisiert')
             ->expectsOutputToContain('orders.ip_address: 1 IP-Adresse(n) anonymisiert')
-            ->expectsOutputToContain('IP-Anonymisierung abgeschlossen. 5 IP-Adresse(n) anonymisiert.')
+            ->expectsOutputToContain('IP-Anonymisierung abgeschlossen. 6 IP-Adresse(n) anonymisiert.')
             ->assertSuccessful();
 
         // Past the cutoff: nulled, but the audited rows/orders themselves stay.
@@ -121,6 +134,7 @@ final class AnonymizeExpiredIpAddressesTest extends TestCase
         $this->assertNull($oldCall->fresh()->ip_address);
         $this->assertNull($oldReveal->fresh()->ip_address);
         $this->assertNull(DB::table('mcp_access_tokens')->where('id', $oldTokenId)->value('last_used_ip'));
+        $this->assertNull(DB::table('ftp_password_resets')->where('id', $oldFtpResetId)->value('ip'));
         $this->assertNull($oldOrder->fresh()->ip_address);
 
         // Inside the window: untouched.
@@ -128,6 +142,7 @@ final class AnonymizeExpiredIpAddressesTest extends TestCase
         $this->assertSame('198.51.100.31', $freshCall->fresh()->ip_address);
         $this->assertSame('198.51.100.41', $freshReveal->fresh()->ip_address);
         $this->assertSame('198.51.100.51', DB::table('mcp_access_tokens')->where('id', $freshTokenId)->value('last_used_ip'));
+        $this->assertSame('198.51.100.71', DB::table('ftp_password_resets')->where('id', $freshFtpResetId)->value('ip'));
         $this->assertSame('198.51.100.11', $freshOrder->fresh()->ip_address);
     }
 

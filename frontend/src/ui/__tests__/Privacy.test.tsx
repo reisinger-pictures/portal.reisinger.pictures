@@ -128,11 +128,12 @@ describe('Privacy', () => {
         expect(text).not.toContain('JWT');
         // IP addresses are stored with orders, in the contract audit log and
         // in MCP access logs. Their retention is the owner decision of #472:
-        // order IPs are anonymised after one year, audit/MCP IPs (including
+        // order IPs are anonymised after one year, audit/MCP/FTP IPs (including
         // a token's last-used IP) after 90 days.
         expect(text).toContain('mit der Bestellung');
         expect(text).toContain('Protokollen zum Vertragsabschluss');
         expect(text).toContain('Maschinenschnittstelle (MCP)');
+        expect(text).toContain('FTP-Passwort-Zurücksetzungen');
         expect(text).toContain('wird nach einem Jahr anonymisiert (gelöscht)');
         expect(text).toContain('werden nach 90 Tagen anonymisiert (gelöscht)');
         expect(text).toContain('zuletzt gespeicherten IP-Adresse eines MCP-Zugangsschlüssels');
