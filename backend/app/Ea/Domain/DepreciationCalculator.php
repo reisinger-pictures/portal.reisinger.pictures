@@ -256,12 +256,13 @@ final class DepreciationCalculator
 
             $annual = $this->linearAnnualCents($costCents, $usefulLifeYears, $acquisitionMonth, $year === 1);
             $nutzungseinlageBeleg = Share::apply($annual, $businessSharePercent);
-            if ($nutzungseinlageBeleg <= 0) {
-                // Halbe erste Rate kann auf 0 ct runden, während die vollen
-                // Folgejahre positiv sind: Jahr überspringen, nicht den Plan
-                // beenden. `$maxYears` hält die Schleife trotzdem endlich.
-                continue;
-            }
+            // F5: die halbe erste Rate kann auf einen Beleg von 0 ct runden,
+            // während die vollen Folgejahre positiv sind. Die Anschaffungs-
+            // jahr-Zeile wird trotzdem ausgegeben (theoretische AfA = halbe
+            // Jahresrate, Beleg 0 ct, Buchwert unverändert) statt das Jahr
+            // zu überspringen; die Kumulierung bleibt unberührt und
+            // `$maxYears` hält die Schleife endlich. Eine 0-ct-Zeile bucht
+            // nie (Booking-Guard `cents <= 0`, D-133).
 
             if ($nutzungseinlageBeleg > $remaining) {
                 // Rate würde überschießen: kleinste ganze Cent-AfA suchen,

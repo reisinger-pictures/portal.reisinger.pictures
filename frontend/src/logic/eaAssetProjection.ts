@@ -63,15 +63,25 @@ export function fetchEaProjection(draft: EaDepreciationDraft): Promise<EaAssetCo
  * BigInt keeps the intermediate products exact; every public helper accepts
  * only safe-integer cent/percent inputs and returns whole cents.
  */
-const divideRoundedCents = (numerator: bigint, denominator: bigint): number =>
-    Number((numerator * 2n + denominator) / (denominator * 2n));
+// Half-away-from-zero like backend `Money::scaledInt` (also for negative
+// numerators; denominators here are always positive).
+const divideRoundedCents = (numerator: bigint, denominator: bigint): number => {
+    const sign = numerator < 0n ? -1n : 1n;
+    const absolute = numerator < 0n ? -numerator : numerator;
+    return Number(sign * ((absolute * 2n + denominator) / (denominator * 2n)));
+};
 
 const isSafeNonNegativeInteger = (value: number): boolean =>
     Number.isSafeInteger(value) && value >= 0;
 
-/** Backend `Share::apply`: commercial rounding of a whole percent share. */
+/**
+ * Backend `Share::apply`: commercial rounding of a whole percent share,
+ * half-away-from-zero also for negative amounts (F7). PHP rejects a percent
+ * outside 0–100 with an exception; this display helper stays fail-safe and
+ * returns 0 there — every caller guards the share to 0–100 first.
+ */
 export function eaShareCents(amountCents: number, percent: number): number {
-    if (!isSafeNonNegativeInteger(amountCents) || !Number.isSafeInteger(percent)
+    if (!Number.isSafeInteger(amountCents) || !Number.isSafeInteger(percent)
         || percent < 0 || percent > 100) {
         return 0;
     }
@@ -180,8 +190,9 @@ export function eaNutzungseinlageAnnualBasisCents(
     }
 
     // Mirror `linearPlanUntilConsumed()`: fail closed when the full annual
-    // beleg rounds to 0, skip years whose beleg rounds to 0, cap the final
-    // beleg at the remaining cost, and end after consumption.
+    // beleg rounds to 0, emit a year whose beleg rounds to 0 with its annual
+    // basis (F5: the halved acquisition year; remaining unchanged), cap the
+    // final beleg at the remaining cost, and end after consumption.
     const fullAnnual = eaLinearAnnualCents(asset.cost_cents, usefulLifeYears, false, acquisitionMonth);
     const fullBeleg = eaShareCents(fullAnnual, share);
     if (fullBeleg <= 0) return null;
@@ -191,7 +202,12 @@ export function eaNutzungseinlageAnnualBasisCents(
     for (let year = 1; year <= relativeYear && year <= maxYears; year++) {
         const annual = eaLinearAnnualCents(asset.cost_cents, usefulLifeYears, year === 1, acquisitionMonth);
         const beleg = eaShareCents(annual, share);
-        if (beleg <= 0) continue;
+        if (beleg <= 0) {
+            // F5: zero-beleg year still has its (halved) basis; the remaining
+            // cost is unchanged for the following years.
+            if (year === relativeYear) return annual;
+            continue;
+        }
         if (beleg > remaining) {
             const capped = depreciationForNutzungseinlageBelegCents(remaining, share);
             return capped > 0 && year === relativeYear ? capped : null;

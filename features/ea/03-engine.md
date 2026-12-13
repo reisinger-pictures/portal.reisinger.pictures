@@ -153,6 +153,16 @@ acht Kennzahlen und die Zahllast:
   (`EaAsset::isNutzungseinlage()`, bei genau 50 % der gespeicherte Scope) werden
   immer linear abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv.
   Degressiv wird bei genau 50 % ausdrücklich abgelehnt (D-130/D-93/D-131).
+  Bekannte Cent-Kante (akzeptiert, keine Codeänderung): Das eigene Schlussjahr
+  entsteht nur, wenn die halbierte erste Rate tatsächlich kleiner ist als die
+  volle Rate (`erste Rate < volle Rate`); bei Beträgen von wenigen Cent über
+  die Laufzeit rundet die Halbierung auf die volle Rate zurück oder die Rate
+  auf 0 ct — linear 3 ct/3 Jahre/Juli → [1, 1, 0] ct mit Nullzeile im letzten
+  nominalen Jahr, 1 ct/5 Jahre/Januar → fünf 0-ct-Zeilen, Gebäude 4 ct zu
+  2,5 %/Juli → 39 Nullzeilen und eine 3-ct-Schlusszeile — und auch die
+  Ausscheidungs-Halbierung (`finalYearDepreciationCents(1, Monat ≤ 6)`) bleibt
+  bei 1 ct. Der Vertrag verlangt das Schlussjahr nur für einen tatsächlich
+  halbierten Satz; auf Cent-Ebene ist er nicht halbiert.
 - **D-130 (#287/#286, Owner 2026-12-02) — kumulierter Beleg der Nutzungseinlage:** eine
   Nutzungseinlage (`EaAsset::isNutzungseinlage()`: gespeicherter Scope
   `nutzungseinlage`, bei `null` aus dem effektiven Anteil abgeleitet; bei genau
@@ -178,6 +188,10 @@ acht Kennzahlen und die Zahllast:
   Rundung und Halbjahresregel keinen gültigen Plan abschneiden. Rundet der
   volle Jahres-Beleg der Nutzungseinlage auf 0 ct, wird das Gut beim Anlegen
   und Ändern mit einer deutschen 422 abgewiesen, statt planlos gespeichert zu werden.
+  Rundet dagegen nur der (halbierte) Beleg des Anschaffungsjahrs auf 0 ct, wird
+  die Anschaffungsjahr-Zeile dennoch mit diesem 0-ct-Beleg ausgegeben
+  (theoretische AfA = halbierte Jahresrate, Buchwert unverändert); aus einer
+  0-ct-Zeile entsteht keine Buchung (D-133).
   Für offene Pläne werden `firstYear` (1-basiert ab Anschaffung) und die Summe
   der schon dokumentierten Belege der Nutzungseinlage als Opening übergeben. AV und Gebäude
   behalten unverändert ihre feste Laufzeit bzw. ihren Gebäudesatz mit dem

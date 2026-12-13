@@ -195,15 +195,37 @@ class DepreciationCalculatorTest extends TestCase
         }
     }
 
-    /** D-130: eine auf 0 ct gerundete Halbjahresrate beendet den Plan nicht. */
-    public function test_zero_first_year_nutzungseinlage_beleg_is_skipped_not_terminal(): void
+    /** D-130/F5: eine auf 0 ct gerundete Halbjahresrate beendet den Plan nicht und wird nicht übersprungen. */
+    public function test_zero_first_year_nutzungseinlage_beleg_is_emitted_not_skipped(): void
     {
         $plan = $this->calculator->linearPlanUntilConsumed(1000, 99, 7, 5);
 
-        $this->assertSame(2, $plan[0]['year']);
-        $this->assertCount(1000, $plan);
+        // F5: die Anschaffungsjahr-Zeile steht mit halber Jahresrate (5 ct),
+        // 0-ct-Beleg und unverändertem Buchwert im Plan; die Folgejahre und
+        // die Kumulierung (Summe 1.000 ct) bleiben unverändert.
+        $this->assertSame([
+            'year' => 1,
+            'method' => 'linear',
+            'depreciation_cents' => 5,
+            'book_value_cents' => 1000,
+            'nutzungseinlage_beleg_cents' => 0,
+        ], $plan[0]);
+        $this->assertSame(2, $plan[1]['year']);
+        $this->assertCount(1001, $plan);
+        $this->assertSame(1001, $plan[array_key_last($plan)]['year']);
         $this->assertSame(1000, array_sum(array_column($plan, 'nutzungseinlage_beleg_cents')));
         $this->assertSame(0, $plan[array_key_last($plan)]['book_value_cents']);
+    }
+
+    /** F5-Vektor (6,3,Jul,25): halbe erste Rate 1 ct, Beleg rundet auf 0 ct. */
+    public function test_zero_beleg_acquisition_year_is_emitted_for_tiny_july_purchase(): void
+    {
+        $plan = $this->calculator->linearPlanUntilConsumed(6, 3, 7, 25);
+
+        $this->assertSame([1, 2, 3, 4, 5, 6, 7], array_column($plan, 'year'));
+        $this->assertSame([1, 2, 2, 2, 2, 2, 2], array_column($plan, 'depreciation_cents'));
+        $this->assertSame([0, 1, 1, 1, 1, 1, 1], array_column($plan, 'nutzungseinlage_beleg_cents'));
+        $this->assertSame([6, 5, 4, 3, 2, 1, 0], array_column($plan, 'book_value_cents'));
     }
 
     /** D-130: kleinste ganze Cent-AfA, die einen gegebenen Beleg der Nutzungseinlage erzeugt. */

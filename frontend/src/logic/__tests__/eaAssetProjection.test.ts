@@ -70,6 +70,15 @@ describe('eaAssetProjection NE display helpers (#464)', () => {
         expect(eaShareCents(3330, 0)).toBe(0);
         expect(eaShareCents(64782, 50)).toBe(32391);
         expect(eaShareCents(101, 50)).toBe(51);
+        // F7: half-away-from-zero also for negative amounts, mirroring PHP
+        // `Share::apply` (probe (-101, 50) = -51). A percent outside 0–100
+        // throws in PHP; the display helper fails safe with 0.
+        expect(eaShareCents(-101, 50)).toBe(-51);
+        expect(eaShareCents(-100, 50)).toBe(-50);
+        expect(eaShareCents(-1, 50)).toBe(-1);
+        expect(eaShareCents(-3, 10)).toBe(0);
+        expect(eaShareCents(101, 150)).toBe(0);
+        expect(eaShareCents(101, -5)).toBe(0);
     });
 
     it('returns the selected-year basis and halves only the acquisition year', () => {
@@ -139,15 +148,29 @@ describe('eaAssetProjection NE display helpers (#464)', () => {
         expect(eaNutzungseinlageAnnualBasisCents(grouped, 2037)).toBeNull();
     });
 
-    it('skips a movable year whose beleg rounds to zero, like the backend plan', () => {
+    it('returns the halved basis for a movable year whose beleg rounds to zero (F5)', () => {
         const tiny = asset({
             purchase_date: '2026-07-15',
             cost_cents: 1000,
             useful_life_years: 99,
             business_share: 5,
         });
-        expect(eaNutzungseinlageAnnualBasisCents(tiny, 2026)).toBeNull();
+        // Backend emits the acquisition-year row with a 0-ct beleg; the basis
+        // is the halved annual rate (5 ct), the following year stays 10 ct.
+        expect(eaNutzungseinlageAnnualBasisCents(tiny, 2026)).toBe(5);
         expect(eaNutzungseinlageAnnualBasisCents(tiny, 2027)).toBe(10);
+
+        // F5 vector (6,3,Jul,25): years 1..7, belege [0,1,1,1,1,1,1].
+        const six = asset({
+            purchase_date: '2026-07-15',
+            cost_cents: 6,
+            useful_life_years: 3,
+            business_share: 25,
+        });
+        expect(eaNutzungseinlageAnnualBasisCents(six, 2026)).toBe(1);
+        expect(eaNutzungseinlageAnnualBasisCents(six, 2027)).toBe(2);
+        expect(eaNutzungseinlageAnnualBasisCents(six, 2032)).toBe(2);
+        expect(eaNutzungseinlageAnnualBasisCents(six, 2033)).toBeNull();
     });
 
     it('counts booked belege through the selected year only (#464 redo HIGH2)', () => {

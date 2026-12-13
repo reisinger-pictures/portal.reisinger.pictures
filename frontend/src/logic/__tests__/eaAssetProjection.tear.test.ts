@@ -163,6 +163,20 @@ describe('eaAssetProjection Tear properties', () => {
         ),
     );
 
+    // F7: PHP `Share::apply` rounds half-away-from-zero, so the share is an
+    // odd function of the amount for every percent in 0–100.
+    propTest(
+        'share mirrors for negative amounts (half-away-from-zero, F7)',
+        property(
+            costCentsGen,
+            gen.int({min: 0, max: 100}),
+            (costCents, percent) => {
+                const positive = eaShareCents(costCents, percent);
+                expect(eaShareCents(-costCents, percent)).toBe(positive === 0 ? 0 : -positive);
+            },
+        ),
+    );
+
     propTest(
         'open Nutzungseinlage stays within [0, cost] and never grows with the through year',
         property(
