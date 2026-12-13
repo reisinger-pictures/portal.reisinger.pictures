@@ -113,6 +113,12 @@ class CheckoutService
 
             [$strategyItems, $isQuoteRequest] = $this->validateItems($request->items, $user);
 
+            // Compare DB-canonical ids: PG accepts non-canonical UUID spellings (case/hyphens/braces) of raw photoIds.
+            $strategyPhotoIds = array_column($strategyItems, 'id');
+            if (count($strategyPhotoIds) !== count(array_unique($strategyPhotoIds))) {
+                throw new HttpResponseException(response()->json(['error' => 'Jedes Foto kann nur einmal bestellt werden.'], 422));
+            }
+
             // A signed quote is a fixed-price purchase, never a reactive quote
             // request. Do not let a client-supplied isQuote flag downgrade the
             // flow and bypass the withdrawal/download safeguards.

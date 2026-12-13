@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Gallery;
 use App\Models\LicenseModifier;
 use App\Models\LicenseUseCase;
+use App\Models\Order;
 use App\Models\Photo;
 use App\Models\Role;
 use App\Models\Setting;
@@ -138,5 +139,63 @@ class OrderCheckoutTest extends TestCase
         // Use Case (Original) = 80€ Base * 4.0 (Keine Flatrate -> voller Preis)
         // Preis = 80€ (Base) * (Keine Modifikatoren) -> Backend Price Service gibt einfach Base zurück.
         $this->assertDatabaseHas('orders', ['id' => $orderId, 'total_amount' => 8000]);
+    }
+
+    public function test_checkout_rejects_duplicate_photo_ids()
+    {
+        $user = User::factory()->create(['flatrate_level' => 'none']);
+        $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::POWER_USER->value]));
+        $token = AuthTokenFactory::forUser($user);
+
+        $gallery = Gallery::factory()->create(['type' => 'delivery', 'is_public' => false]);
+        $user->galleries()->attach($gallery);
+        $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
+
+        $item = [
+            'photoId' => $photo->id,
+            'tier' => 'web',
+            'useCaseId' => '11111111-1111-1111-1111-111111111111',
+            'modifierIds' => [],
+        ];
+
+        $response = $this->withHeaders(['Authorization' => 'Bearer '.$token])
+            ->postJson('/api/orders/checkout', [
+                'items' => [$item, $item],
+                'billing_name' => 'Test', 'billing_street' => 'Str 1', 'billing_zip' => '1234', 'billing_city' => 'City', 'withdrawal_waived' => true,
+            ]);
+
+        $response->assertStatus(422);
+        $response->assertJson(['error' => 'Jedes Foto kann nur einmal bestellt werden.']);
+        $this->assertSame(0, Order::count());
+    }
+
+    public function test_checkout_rejects_duplicate_photo_ids_in_non_canonical_uuid_spellings()
+    {
+        $user = User::factory()->create(['flatrate_level' => 'none']);
+        $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::POWER_USER->value]));
+        $token = AuthTokenFactory::forUser($user);
+
+        $gallery = Gallery::factory()->create(['type' => 'delivery', 'is_public' => false]);
+        $user->galleries()->attach($gallery);
+        $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
+
+        $item = [
+            'photoId' => $photo->id,
+            'tier' => 'web',
+            'useCaseId' => '11111111-1111-1111-1111-111111111111',
+            'modifierIds' => [],
+        ];
+
+        foreach ([strtoupper((string) $photo->id), str_replace('-', '', (string) $photo->id)] as $spelling) {
+            $response = $this->withHeaders(['Authorization' => 'Bearer '.$token])
+                ->postJson('/api/orders/checkout', [
+                    'items' => [$item, array_merge($item, ['photoId' => $spelling])],
+                    'billing_name' => 'Test', 'billing_street' => 'Str 1', 'billing_zip' => '1234', 'billing_city' => 'City', 'withdrawal_waived' => true,
+                ]);
+
+            $response->assertStatus(422);
+            $response->assertJson(['error' => 'Jedes Foto kann nur einmal bestellt werden.']);
+        }
+        $this->assertSame(0, Order::count());
     }
 }
