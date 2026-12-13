@@ -140,6 +140,40 @@ describe('CheckoutReturnView', () => {
         expect(fetcher).toHaveBeenCalledTimes(2);
     });
 
+    it('hides the resumed-payment link when the server reports a foreign checkout host', async () => {
+        vi.mocked(fetcher).mockResolvedValue({
+            order_id: 'ord_1',
+            status: 'pending_payment',
+            payment_status: 'open',
+            checkout_url: 'https://evil.example/checkout/tr_abc123',
+        });
+
+        renderReturnView();
+
+        expect(await screen.findByTestId('payment-return-unconfirmed')).toHaveTextContent('Zahlung noch nicht bestätigt');
+        // The same hosted-checkout re-check as the cart: a foreign URL in
+        // the status response must never become a clickable redirect.
+        expect(screen.queryByRole('link', {name: 'Weiter zur Zahlung'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Erneut prüfen'})).toBeInTheDocument();
+    });
+
+    it('shows the resumed-payment link for a hosted Mollie checkout URL', async () => {
+        vi.mocked(fetcher).mockResolvedValue({
+            order_id: 'ord_1',
+            status: 'pending_payment',
+            payment_status: 'open',
+            checkout_url: 'https://www.mollie.com/checkout/select-method/tr_abc123',
+        });
+
+        renderReturnView();
+
+        expect(await screen.findByTestId('payment-return-unconfirmed')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Weiter zur Zahlung'})).toHaveAttribute(
+            'href',
+            'https://www.mollie.com/checkout/select-method/tr_abc123',
+        );
+    });
+
     it('stops polling after the bounded number of attempts', async () => {
         vi.mocked(fetcher).mockResolvedValue({
             order_id: 'ord_1',

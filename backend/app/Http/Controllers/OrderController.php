@@ -405,9 +405,21 @@ class OrderController extends Controller
 
         try {
             $payment = $mollie->getPayment($paymentId);
+            // A paid payment that was (partly) refunded or charged back does
+            // not prove the money is still there. `safePayment()` yields
+            // `null` for a malformed decimal amount, so only an exact
+            // integer zero passes either check — fail closed.
             if (($payment['status'] ?? null) === MolliePaymentAttempt::STATUS_PAID
                 && ($payment['amount_cents'] ?? null) === (int) $attempt->amount_cents
-                && strtoupper((string) ($payment['currency'] ?? '')) === 'EUR') {
+                && strtoupper((string) ($payment['currency'] ?? '')) === 'EUR'
+                && ($payment['amount_refunded_cents'] ?? null) === 0
+                && ($payment['amount_charged_back_cents'] ?? null) === 0) {
+                // Settle through the webhook seam instead of duplicating
+                // it: the attempt is marked paid (and a pending order is
+                // transitioned exactly once), then the admin write below
+                // re-applies `paid` idempotently.
+                app(MollieCheckoutService::class)->applyVerifiedPayment($attempt, $payment);
+
                 return null;
             }
         } catch (MolliePaymentException $exception) {

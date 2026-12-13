@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\MolliePaymentService;
 use App\Services\PayoutCalculationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Mollie\Api\Fake\MockResponse;
@@ -329,6 +330,135 @@ class MollieWebhookTest extends TestCase
         $this->post('/api/webhooks/mollie', ['id' => $attempt->mollie_payment_id])->assertOk();
 
         $this->assertSame('disputed', $order->fresh()->status);
+    }
+
+    public function test_a_second_paid_attempt_on_an_already_paid_order_logs_critical_exactly_once(): void
+    {
+        [$order, $attempt] = $this->pendingOrderWithAttempt();
+        $secondAttempt = MolliePaymentAttempt::create([
+            'order_id' => (string) $order->id,
+            'generation' => 2,
+            'idempotency_key' => (string) Str::uuid(),
+            'mollie_payment_id' => 'tr_secondpaid12345',
+            'mode' => 'test',
+            'credential_fingerprint' => hash('sha256', 'mollie-key|test_'.str_repeat('a', 30)),
+            'amount_cents' => 5000,
+            'currency' => 'EUR',
+            'status' => MolliePaymentAttempt::STATUS_OPEN,
+            'checkout_url' => 'https://www.mollie.com/checkout/select-method/tr_secondpaid12345',
+            'snapshot' => ['gross_cents' => 5000, 'currency' => 'EUR'],
+        ]);
+        $order->update(['status' => 'paid']);
+        $attempt->update(['status' => MolliePaymentAttempt::STATUS_PAID, 'paid_at' => now()]);
+        Log::spy();
+        $this->fakeFetch($this->paymentFor($secondAttempt, 'paid'));
+
+        $this->post('/api/webhooks/mollie', ['id' => $secondAttempt->mollie_payment_id])->assertOk();
+        // A duplicate delivery of the same second attempt is not a new
+        // duplicate payment: no second critical line, no second mail.
+        $this->post('/api/webhooks/mollie', ['id' => $secondAttempt->mollie_payment_id])->assertOk();
+
+        $this->assertSame('paid', $order->fresh()->status);
+        $this->assertSame(MolliePaymentAttempt::STATUS_PAID, $secondAttempt->fresh()->status);
+        Mail::assertQueued(InvoiceMail::class, 1);
+        Log::shouldHaveReceived('critical')
+            ->withArgs(function (string $message, array $context) use ($order, $secondAttempt): bool {
+                return $message === 'Mollie: more than one attempt for one order is paid; operator refund required'
+                    && $context['order_id'] === (string) $order->getKey()
+                    && $context['attempt_id'] === (string) $secondAttempt->getKey()
+                    && $context['payment_id'] === $secondAttempt->mollie_payment_id;
+            })
+            ->once();
+    }
+
+    public function test_a_won_dispute_restores_paid_when_the_chargeback_is_reversed(): void
+    {
+        [$order, $attempt] = $this->paidOrderWithAttempt();
+
+        $this->fakeFetch($this->paymentFor($attempt, 'paid', [
+            'amountChargedBack' => ['value' => '50.00', 'currency' => 'EUR'],
+        ]));
+        $this->post('/api/webhooks/mollie', ['id' => $attempt->mollie_payment_id])->assertOk();
+        $this->assertSame('disputed', $order->fresh()->status);
+
+        // Still charged back in full: a stale paid notification restores
+        // nothing while the money is still gone.
+        $this->fakeFetch($this->paymentFor($attempt, 'paid', [
+            'amountChargedBack' => ['value' => '50.00', 'currency' => 'EUR'],
+        ]));
+        $this->post('/api/webhooks/mollie', ['id' => $attempt->mollie_payment_id])->assertOk();
+        $this->assertSame('disputed', $order->fresh()->status);
+
+        // Won dispute: the verified payment is paid again and nothing is
+        // charged back any more, so the settlement path restores `paid`.
+        $this->fakeFetch($this->paymentFor($attempt, 'paid', [
+            'amountChargedBack' => ['value' => '0.00', 'currency' => 'EUR'],
+        ]));
+        $this->post('/api/webhooks/mollie', ['id' => $attempt->mollie_payment_id])->assertOk();
+
+        $fresh = $order->fresh();
+        $this->assertSame('paid', $fresh->status);
+        $this->assertSame(0, (int) $fresh->refunded_amount_cents);
+        $this->assertSame(MolliePaymentAttempt::STATUS_PAID, $attempt->fresh()->status);
+    }
+
+    public function test_a_partial_chargeback_keeps_paid_and_records_the_reversed_amount_once(): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create([
+            'user_id' => $user->id,
+            'status' => 'paid',
+            'total_amount' => 10000,
+        ]);
+        InvoiceSnapshot::create([
+            'order_id' => $order->id,
+            'invoice_number' => 'P-2026-9001',
+            'customer_details' => [
+                'name' => 'Tester',
+                'email' => 'buyer@example.test',
+                'items' => [['photoId' => '00000000-0000-0000-0000-000000000002', 'tier' => 'web', 'price' => 10000]],
+            ],
+            'total_net' => 10000,
+            'total_gross' => 10000,
+            'tax_rate' => 0,
+        ]);
+        $attempt = MolliePaymentAttempt::create([
+            'order_id' => (string) $order->id,
+            'generation' => 1,
+            'idempotency_key' => (string) Str::uuid(),
+            'mollie_payment_id' => 'tr_partialcb123456',
+            'mode' => 'test',
+            'credential_fingerprint' => hash('sha256', 'mollie-key|test_'.str_repeat('a', 30)),
+            'amount_cents' => 10000,
+            'currency' => 'EUR',
+            'status' => MolliePaymentAttempt::STATUS_PAID,
+            'paid_at' => now(),
+            'snapshot' => ['gross_cents' => 10000, 'currency' => 'EUR'],
+        ]);
+        Log::spy();
+        $this->fakeFetch($this->paymentFor($attempt, 'paid', [
+            'amountChargedBack' => ['value' => '30.00', 'currency' => 'EUR'],
+        ]));
+
+        $this->post('/api/webhooks/mollie', ['id' => $attempt->mollie_payment_id])->assertOk();
+        // A replayed delivery with the same cumulative amount records and
+        // logs nothing twice.
+        $this->post('/api/webhooks/mollie', ['id' => $attempt->mollie_payment_id])->assertOk();
+
+        $fresh = $order->fresh();
+        $this->assertSame('paid', $fresh->status);
+        $this->assertSame(3000, (int) $fresh->refunded_amount_cents);
+        Log::shouldHaveReceived('warning')
+            ->withArgs(function (string $message, array $context) use ($order, $attempt): bool {
+                return $message === 'Mollie partial chargeback recorded'
+                    && $context['order_id'] === (string) $order->getKey()
+                    && $context['attempt_id'] === (string) $attempt->getKey()
+                    && $context['reason'] === 'partial_chargeback'
+                    && $context['charged_back_cents'] === 3000
+                    && $context['refunded_cents'] === 0
+                    && $context['reversed_amount_cents'] === 3000;
+            })
+            ->once();
     }
 
     public function test_a_paid_notification_cannot_reopen_a_cancelled_order(): void

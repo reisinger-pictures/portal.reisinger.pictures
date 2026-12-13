@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
 import {Trans} from '@lingui/react/macro';
 import {fetcher, type OrderPaymentStatus} from '../../api';
+import {isHostedCheckoutUrl} from '../../logic/hostedCheckout';
 import {useBrand} from '../../logic/useBrand';
 import PageLayout from '../components/PageLayout';
 
@@ -102,7 +103,12 @@ export default function CheckoutReturnView({
         setAttempt(value => value + 1);
     };
 
-    const checkoutUrl = paymentStatus?.checkout_url ?? null;
+    // The resumed-payment link is re-checked exactly like the cart's
+    // redirect: a tampered status response must not send the customer to a
+    // foreign host. An invalid URL hides the link entirely.
+    const checkoutUrl = paymentStatus?.checkout_url && isHostedCheckoutUrl(paymentStatus.checkout_url)
+        ? paymentStatus.checkout_url
+        : null;
 
     return (
         <PageLayout currentView="cart">

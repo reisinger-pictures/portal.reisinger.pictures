@@ -308,7 +308,14 @@ class MollieCheckoutService
 
             $locked->mollie_payment_id = $paymentId;
             $locked->checkout_url = $checkoutUrl;
-            $locked->status = $status ?? MolliePaymentAttempt::STATUS_OPEN;
+            // A create that raced a webhook or reconciliation must never
+            // regress a paid or terminal attempt back to open — the same
+            // guard `observeNonPaid()` and `markStatus()` apply.
+            $terminal = $locked->isPaid()
+                || in_array($locked->status, MolliePaymentAttempt::RETRYABLE_STATUSES, true);
+            if (! $terminal) {
+                $locked->status = $status ?? MolliePaymentAttempt::STATUS_OPEN;
+            }
             $locked->last_reconciled_at = now();
             $locked->save();
         });
@@ -719,7 +726,7 @@ class MollieCheckoutService
     {
         $paymentId = (string) ($payment['id'] ?? '');
 
-        $transition = DB::transaction(function () use ($attempt, $paymentId): string {
+        $transition = DB::transaction(function () use ($attempt, $payment, $paymentId): string {
             $lockedOrder = Order::query()
                 ->with(['user', 'invoiceSnapshot'])
                 ->lockForUpdate()
@@ -740,7 +747,8 @@ class MollieCheckoutService
                 ->where('status', MolliePaymentAttempt::STATUS_PAID)
                 ->exists();
 
-            if ($lockedAttempt->status !== MolliePaymentAttempt::STATUS_PAID) {
+            $attemptWasPaid = $lockedAttempt->status === MolliePaymentAttempt::STATUS_PAID;
+            if (! $attemptWasPaid) {
                 $lockedAttempt->mollie_payment_id ??= $paymentId;
                 $lockedAttempt->status = MolliePaymentAttempt::STATUS_PAID;
                 $lockedAttempt->paid_at = now();
@@ -755,9 +763,37 @@ class MollieCheckoutService
             $lockedAttempt->save();
 
             if ($lockedOrder->status === 'paid') {
+                // A second, different attempt verified paid on an order that
+                // is already paid is duplicate money: the operator must
+                // refund it. Log before this early return, or the critical
+                // below (reachable only on the pending transition) never
+                // fires for exactly that case. A replay of an attempt that
+                // was already paid is not a new duplicate.
+                if ($duplicatePaid && ! $attemptWasPaid) {
+                    Log::critical('Mollie: more than one attempt for one order is paid; operator refund required', [
+                        'order_id' => (string) $lockedOrder->getKey(),
+                        'attempt_id' => (string) $lockedAttempt->getKey(),
+                        'payment_id' => $paymentId,
+                    ]);
+                }
+
                 return 'already_paid';
             }
-            if ($lockedOrder->status !== 'pending_payment') {
+
+            // A won dispute restores `paid`: the verified payment is paid
+            // again with nothing charged back. Identity (metadata, mode,
+            // amount, currency) was already verified by
+            // `identityMismatch()` before this method ran, exactly as on
+            // the pending path. A malformed or missing charged-back amount
+            // fails closed — only an exact integer zero restores access.
+            // Every other non-pending state (refunded, cancelled, …)
+            // stays terminal for this payment.
+            $chargedBackCents = $payment['amount_charged_back_cents'] ?? null;
+            $wonDispute = $lockedOrder->status === 'disputed'
+                && is_int($chargedBackCents)
+                && $chargedBackCents === 0;
+
+            if ($lockedOrder->status !== 'pending_payment' && ! $wonDispute) {
                 // A refund, dispute, cancellation, or admin transition is
                 // terminal for this payment. Never reopen access from a stale
                 // provider event; keep the payment as reconciliation evidence.
@@ -766,7 +802,7 @@ class MollieCheckoutService
 
             $updated = Order::query()
                 ->whereKey($lockedOrder->getKey())
-                ->where('status', 'pending_payment')
+                ->where('status', $lockedOrder->status)
                 ->update(['status' => 'paid']);
 
             if ($updated !== 1) {
@@ -848,7 +884,10 @@ class MollieCheckoutService
      *
      * A refund is payout evidence, not a status fact: a partial refund keeps
      * the order paid and downloadable, while a full refund or chargeback is
-     * terminal. The cumulative refunded amount and the matching negative
+     * terminal. A partial chargeback is treated exactly like a partial
+     * refund: the charged-back amount is folded into the cumulative reversed
+     * amount (see below) and the order keeps its status. The cumulative
+     * refunded amount and the matching negative
      * correction for an already-closed statement are written in one
      * transaction. Repeated webhook deliveries are idempotent twice over: the
      * stored amount is monotonic, so a replay with the same cumulative value
@@ -860,29 +899,63 @@ class MollieCheckoutService
     private function applyMonetaryReversal(MolliePaymentAttempt $attempt, array $payment): void
     {
         $amount = (int) $attempt->amount_cents;
-        $chargedBack = is_int($payment['amount_charged_back_cents'] ?? null)
-            ? $payment['amount_charged_back_cents']
-            : 0;
-        $refunded = is_int($payment['amount_refunded_cents'] ?? null)
-            ? $payment['amount_refunded_cents']
-            : 0;
+        $chargedBackRaw = $payment['amount_charged_back_cents'] ?? null;
+        $refundedRaw = $payment['amount_refunded_cents'] ?? null;
+        // `safePayment()` yields `null` for a malformed decimal amount
+        // (`centsFromDecimal()` fails closed). A non-integer or negative
+        // value therefore never becomes a recorded amount; a missing key
+        // is treated as zero, as before.
+        $chargedBack = is_int($chargedBackRaw) && $chargedBackRaw >= 0 ? $chargedBackRaw : 0;
+        $refunded = is_int($refundedRaw) && $refundedRaw >= 0 ? $refundedRaw : 0;
 
         $target = match (true) {
             $amount > 0 && $chargedBack >= $amount => 'disputed',
             $amount > 0 && $refunded >= $amount => 'refunded',
             default => null,
         };
-        if ($target === null && $refunded <= 0) {
+
+        // A partial chargeback mirrors a partial refund: payout evidence
+        // only, no status change. The refunded and charged-back buckets
+        // are disjoint portions of the payment, so the reversed amount is
+        // their sum — no portion is counted twice — and
+        // `recordRefundedAmount()` clamps it to the order total. A full
+        // chargeback keeps the existing behaviour (`$refunded` only): the
+        // `disputed` status already excludes the order from the payout,
+        // and a won dispute restoring `paid` must not find a full
+        // reversed amount recorded against it.
+        $partialChargeback = $target === null
+            && $amount > 0
+            && is_int($chargedBackRaw)
+            && $chargedBackRaw > 0
+            && $chargedBackRaw < $amount;
+        $reversedAmount = $partialChargeback ? $refunded + $chargedBack : $refunded;
+
+        if ($target === null && $reversedAmount <= 0) {
             return;
         }
 
-        DB::transaction(function () use ($attempt, $target, $refunded): void {
+        DB::transaction(function () use ($attempt, $target, $reversedAmount, $partialChargeback, $chargedBack, $refunded): void {
             $lockedOrder = Order::query()->lockForUpdate()->find($attempt->order_id);
             if ($lockedOrder === null) {
                 return;
             }
 
-            $this->recordRefundedAmount($lockedOrder, $refunded);
+            $previousStored = max(0, (int) ($lockedOrder->refunded_amount_cents ?? 0));
+            $this->recordRefundedAmount($lockedOrder, $reversedAmount);
+
+            if ($partialChargeback) {
+                $stored = max(0, (int) ($lockedOrder->refunded_amount_cents ?? 0));
+                if ($stored > $previousStored) {
+                    Log::warning('Mollie partial chargeback recorded', [
+                        'order_id' => (string) $lockedOrder->getKey(),
+                        'attempt_id' => (string) $attempt->getKey(),
+                        'reason' => 'partial_chargeback',
+                        'charged_back_cents' => $chargedBack,
+                        'refunded_cents' => $refunded,
+                        'reversed_amount_cents' => $stored,
+                    ]);
+                }
+            }
 
             if ($target === null) {
                 return;

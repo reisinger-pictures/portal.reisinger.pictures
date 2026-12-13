@@ -13,14 +13,17 @@ use App\Models\Order;
 use App\Models\Photo;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\MollieCheckoutService;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Mollie\Api\Exceptions\RetryableNetworkRequestException;
 use Mollie\Api\Fake\MockMollieClient;
 use Mollie\Api\Fake\MockResponse;
 use Mollie\Api\Http\Data\Money;
 use Mollie\Api\Http\Requests\CreatePaymentRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AuthTokenFactory;
 use Tests\Support\FakesMollie;
 use Tests\TestCase;
@@ -607,6 +610,73 @@ class MollieCheckoutTest extends TestCase
         $this->assertSame(MolliePaymentAttempt::STATUS_AMBIGUOUS, $attempt->status);
         $this->assertNull($attempt->checkout_url);
         $this->assertSame('pending_payment', Order::query()->sole()->status);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function terminalAttemptStatusProvider(): array
+    {
+        return [
+            'paid' => [MolliePaymentAttempt::STATUS_PAID],
+            'failed' => [MolliePaymentAttempt::STATUS_FAILED],
+            'canceled' => [MolliePaymentAttempt::STATUS_CANCELED],
+            'expired' => [MolliePaymentAttempt::STATUS_EXPIRED],
+        ];
+    }
+
+    #[DataProvider('terminalAttemptStatusProvider')]
+    public function test_persist_created_payment_never_regresses_a_terminal_attempt_to_open(string $status): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create([
+            'user_id' => $user->id,
+            'status' => 'pending_payment',
+            'total_amount' => 5000,
+        ]);
+        InvoiceSnapshot::create([
+            'order_id' => $order->id,
+            'invoice_number' => 'P-2026-9101',
+            'customer_details' => [
+                'name' => 'Tester',
+                'email' => 'buyer@example.test',
+                'items' => [['photoId' => '00000000-0000-0000-0000-000000000002', 'tier' => 'web', 'price' => 5000]],
+            ],
+            'total_net' => 5000,
+            'total_gross' => 5000,
+            'tax_rate' => 0,
+        ]);
+        $attempt = MolliePaymentAttempt::create([
+            'order_id' => (string) $order->id,
+            'generation' => 1,
+            'idempotency_key' => (string) Str::uuid(),
+            'mollie_payment_id' => 'tr_terminalpersist1',
+            'mode' => 'test',
+            'credential_fingerprint' => hash('sha256', 'mollie-key|test_'.str_repeat('a', 30)),
+            'amount_cents' => 5000,
+            'currency' => 'EUR',
+            'status' => $status,
+            'checkout_url' => 'https://www.mollie.com/checkout/select-method/tr_terminalpersist1',
+            'snapshot' => ['gross_cents' => 5000, 'currency' => 'EUR'],
+            'paid_at' => $status === MolliePaymentAttempt::STATUS_PAID ? now() : null,
+        ]);
+
+        // A create answer that arrives after a webhook or reconciliation
+        // already settled the attempt terminally must not reopen it.
+        $persisted = app(MollieCheckoutService::class)->persistCreatedPayment($attempt, [
+            'id' => 'tr_terminalpersist1',
+            'checkout_url' => 'https://www.mollie.com/checkout/select-method/tr_terminalpersist1',
+            'status' => 'open',
+        ]);
+
+        $fresh = $persisted->fresh();
+        $this->assertSame($status, $fresh->status);
+        $this->assertSame('tr_terminalpersist1', $fresh->mollie_payment_id);
+        if ($status === MolliePaymentAttempt::STATUS_PAID) {
+            $this->assertNotNull($fresh->paid_at);
+        } else {
+            $this->assertNull($fresh->paid_at);
+        }
     }
 
     /**

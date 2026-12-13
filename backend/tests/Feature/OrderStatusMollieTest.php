@@ -57,6 +57,41 @@ class OrderStatusMollieTest extends TestCase
         $this->changeStatus($order, 'paid')->assertOk();
 
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'paid']);
+        // The admin verification settles through the webhook seam, so the
+        // attempt itself is marked paid instead of staying merely open.
+        $this->assertSame(MolliePaymentAttempt::STATUS_PAID, $attempt->fresh()->status);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>}>
+     */
+    public static function reversedProviderPaymentProvider(): array
+    {
+        return [
+            'refunded' => [[
+                'amountRefunded' => ['value' => '10.00', 'currency' => 'EUR'],
+            ]],
+            'charged back' => [[
+                'amountChargedBack' => ['value' => '10.00', 'currency' => 'EUR'],
+            ]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    #[DataProvider('reversedProviderPaymentProvider')]
+    public function test_a_provider_paid_payment_with_a_refund_or_chargeback_never_allows_paid(array $overrides): void
+    {
+        $order = $this->orderWithAttempt(MolliePaymentAttempt::STATUS_OPEN);
+        $attempt = $order->molliePaymentAttempts()->sole();
+        $this->fakeFetch($this->paymentFor($attempt, 'paid', $overrides));
+
+        $response = $this->changeStatus($order, 'paid')->assertStatus(422);
+        $this->assertStringContainsString('bestätigten Zahlung', $response->json('error'));
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending_payment']);
+        $this->assertNotSame(MolliePaymentAttempt::STATUS_PAID, $attempt->fresh()->status);
     }
 
     public function test_a_provider_payment_with_a_different_amount_is_rejected(): void
