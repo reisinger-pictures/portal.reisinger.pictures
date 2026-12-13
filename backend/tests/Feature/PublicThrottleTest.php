@@ -35,6 +35,12 @@ class PublicThrottleTest extends TestCase
             'api.contracts.join.check' => 'throttle:api',
             'api.contracts.join.join' => 'throttle:api',
             'api.contracts.sign.sign' => 'throttle:api',
+            'api.settings.brand-config' => 'throttle:api',
+            'api.sitemap.galleries' => 'throttle:api',
+            'api.sitemap.images' => 'throttle:api',
+            'api.invites.check' => 'throttle:api',
+            'api.org-invites.check' => 'throttle:api',
+            'api.orders.quote-decode' => 'throttle:api',
         ];
     }
 

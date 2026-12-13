@@ -112,7 +112,9 @@ Route::get('/ping', function () {
 })->name('api.ping');
 // R-01 (naming): Brand-Konfiguration — öffentlich, KEINE Bank-/Firmendaten
 // (diese liegen in /settings/billing-details hinter auth:api).
-Route::get('/settings/brand-config', [SettingsController::class, 'getBrandConfig'])->name('api.settings.brand-config');
+Route::get('/settings/brand-config', [SettingsController::class, 'getBrandConfig'])
+    ->middleware('throttle:api')
+    ->name('api.settings.brand-config');
 // Öffentlicher, bewusst minimierter Preisanzeige-Endpunkt für den Kauf-Flow:
 // ausschliesslich Lizenz-Modus und Mengenrabatt-Staffel. Die vollständigen
 // Preisparameter liefert nur noch der super_admin-Endpunkt /settings/license-terms.
@@ -196,11 +198,19 @@ Route::post('/webhooks/mollie', [MollieWebhookController::class, 'handle'])->nam
 // does no heavy work — it never touches the inbox, it only enqueues a job.
 Route::post('/internal/ftp/upload-event', [FtpEventController::class, 'handleUpload'])->name('api.internal.ftp.upload-event');
 
-Route::get('/sitemap-galleries.xml', [SitemapController::class, 'galleries'])->name('api.sitemap.galleries');
-Route::get('/sitemap-images.xml', [SitemapController::class, 'images'])->name('api.sitemap.images');
+Route::get('/sitemap-galleries.xml', [SitemapController::class, 'galleries'])
+    ->middleware('throttle:api')
+    ->name('api.sitemap.galleries');
+Route::get('/sitemap-images.xml', [SitemapController::class, 'images'])
+    ->middleware('throttle:api')
+    ->name('api.sitemap.images');
 
-Route::get('/invites/{token}', [InviteController::class, 'check'])->name('api.invites.check');
-Route::get('/org-invites/{token}', [OrgInviteController::class, 'check'])->name('api.org-invites.check');
+Route::get('/invites/{token}', [InviteController::class, 'check'])
+    ->middleware('throttle:api')
+    ->name('api.invites.check');
+Route::get('/org-invites/{token}', [OrgInviteController::class, 'check'])
+    ->middleware('throttle:api')
+    ->name('api.org-invites.check');
 
 // Model-Registrierung (öffentlich, Token = Credential). Eigener benannter
 // Rate-Limiter, damit das Budget nicht mit den positionalen `throttle:*`-Routen
@@ -264,7 +274,9 @@ Route::get('/media/{slug}/{filename}', [FileDeliveryController::class, 'serve'])
 
 $downloadThrottle = config('app.throttle_download', 60);
 Route::middleware("throttle:$downloadThrottle,1")->get('/photos/{id}/download', [PhotoDownloadController::class, 'downloadSingle'])->name('api.photos.download');
-Route::get('/orders/quote-decode', [QuoteController::class, 'decodeQuoteLink'])->name('api.orders.quote-decode');
+Route::get('/orders/quote-decode', [QuoteController::class, 'decodeQuoteLink'])
+    ->middleware('throttle:api')
+    ->name('api.orders.quote-decode');
 Route::middleware('throttle:'.config('app.throttle_zip_download', 3).',1')->get('/galleries/{galleryId}/download-zip', [PhotoDownloadController::class, 'downloadZip'])->name('api.galleries.download-zip');
 
 // The refresh endpoint deliberately sits outside auth:api. Its dedicated

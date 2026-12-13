@@ -249,6 +249,39 @@ class ImageProcessorHardeningTest extends TestCase
         }
     }
 
+    public function test_unscaled_jpeg_to_png_is_reencoded_instead_of_copied_verbatim(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagejpeg')
+            || ! function_exists('imagepng')) {
+            $this->markTestSkipped('GD extension not available');
+        }
+
+        $directory = $this->makeTempDirectory();
+        $source = $directory.'/source.jpg';
+        $dest = $directory.'/copy.png';
+
+        try {
+            $this->writeJpeg($source, 200, 100);
+            $processor = $this->processorWithCountingDecode();
+
+            // No max width and a .png destination: the copy shortcut used to
+            // key only on the destination extension, so it would have
+            // delivered the JPEG source bytes verbatim (EXIF/GPS included)
+            // under a .png name. The sniffed source format must gate it.
+            $this->assertTrue($processor->scaleImage($source, $dest, null));
+            $this->assertFileExists($dest);
+            $this->assertGreaterThan(
+                0,
+                $processor->decodeCalls,
+                'A jpg->png unscaled call must take the GD re-encode path, not the copy shortcut.',
+            );
+            $this->assertSame('image/png', $processor->detectMimeType($dest));
+            $this->assertNotSame(hash_file('sha256', $source), hash_file('sha256', $dest));
+        } finally {
+            $this->deleteTempDirectory($directory);
+        }
+    }
+
     public function test_watermarked_jpeg_derivative_strips_metadata_instead_of_copying_source_tags(): void
     {
         if (! function_exists('imagecreatetruecolor') || ! function_exists('imagejpeg')
@@ -363,6 +396,24 @@ class ImageProcessorHardeningTest extends TestCase
                 }
 
                 return parent::unlinkPath($path);
+            }
+        };
+    }
+
+    /**
+     * @return ImageProcessor&object{decodeCalls:int}
+     */
+    private function processorWithCountingDecode(): ImageProcessor
+    {
+        return new class extends ImageProcessor
+        {
+            public int $decodeCalls = 0;
+
+            protected function decodeImage(string $path, string $mime): \GdImage|false
+            {
+                $this->decodeCalls++;
+
+                return parent::decodeImage($path, $mime);
             }
         };
     }

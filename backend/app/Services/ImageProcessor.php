@@ -212,10 +212,22 @@ class ImageProcessor
         if (! $maxWidth) {
             // A JPEG copy would deliver the source bytes verbatim, EXIF/GPS
             // included, and without the orientation baked in. JPEGs fall
-            // through to the GD re-encode below instead (F4); every other
-            // format keeps the byte-identical copy shortcut.
+            // through to the GD re-encode below instead (F4). The shortcut
+            // is also format-bound: it may only fire when the destination
+            // extension matches the sniffed source format, otherwise a
+            // verbatim copy would deliver e.g. JPEG bytes (EXIF/GPS
+            // included) under a .png name. Mismatches fall through to the
+            // GD re-encode path below.
             $destExt = strtolower(pathinfo($destPath, PATHINFO_EXTENSION));
-            if (! in_array($destExt, ['jpg', 'jpeg'], true)) {
+            $extensionsByMime = [
+                'image/jpeg' => ['jpg', 'jpeg'],
+                'image/png' => ['png'],
+                'image/webp' => ['webp'],
+            ];
+            $sourceMime = $this->detectMimeType($sourcePath);
+            $matchingExtensions = $sourceMime !== null ? ($extensionsByMime[$sourceMime] ?? []) : [];
+            if (! in_array($destExt, ['jpg', 'jpeg'], true)
+                && in_array($destExt, $matchingExtensions, true)) {
                 if (! $this->ensureOutputDirectory($destPath)) {
                     $this->removeFailedOutput($destPath, $sourcePath);
 
