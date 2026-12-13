@@ -44,7 +44,10 @@ overrides:
 allowBuilds:
   esbuild: true
   # bun's postinstall places the binary the Tear model test (test:tear)
-  # spawns; dev-only, never imported by shipped code.
+  # spawns; dev-only, never imported by shipped code. Accepted residual
+  # (security review): bun's install.js fallback download is unverified
+  # and inert under a frozen-lockfile install; primary path is
+  # integrity-pinned platform packages.
   bun: true
 onlyBuiltDependencies:
   - esbuild
