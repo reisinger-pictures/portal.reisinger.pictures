@@ -96,7 +96,10 @@ class MollieCheckoutService
      * so a missing webhook or a broken method list must not answer `503` to a
      * customer whose payment already exists — and
      * `mollie:reconcile-payments` settles such an order without any webhook
-     * configuration.
+     * configuration. The one exception is the credential itself (#471): a
+     * `resume_link` is handed out only when the attempt's stored
+     * mode/fingerprint still match the configured key; a mismatch is
+     * ambiguous, never a handed-out link.
      *
      * `$mollieMethod` is the customer's choice from the configured allowlist.
      * It is absent only for an older client; then the first allowlist entry is
@@ -361,7 +364,9 @@ class MollieCheckoutService
      *
      * It applies to creation only. An existing hosted link and a paid replay
      * create nothing at the provider and stay available while creation is
-     * refused.
+     * refused — a `resume_link` still requires the attempt's stored
+     * credential fingerprint to match the configured key (#471, enforced in
+     * `decideAttempt()`).
      */
     public function creationRefusal(?Order $order = null): ?JsonResponse
     {
@@ -481,7 +486,27 @@ class MollieCheckoutService
             if ($latest->isActive()) {
                 if (is_string($latest->checkout_url) && $latest->checkout_url !== '') {
                     // The payment already exists at Mollie; only its persisted
-                    // link is handed out, so no configuration is needed.
+                    // link is handed out, so no webhook or method
+                    // configuration is needed. The credential is the
+                    // exception (#471): a rotated or missing key must not
+                    // hand out a link minted under another credential, so
+                    // the stored mode/fingerprint are re-checked first —
+                    // the same fail-closed mismatch handling (ambiguous,
+                    // never replaced, order stays pending) as an unresolved
+                    // `creating` attempt above. A missing/legacy stored
+                    // fingerprint cannot occur through the non-nullable
+                    // column, but is treated as a mismatch rather than
+                    // dereferenced.
+                    if ($mode === null
+                        || $fingerprint === null
+                        || $latest->mode !== $mode
+                        || ! is_string($latest->credential_fingerprint)
+                        || ! hash_equals($latest->credential_fingerprint, $fingerprint)) {
+                        $this->markAmbiguous($latest);
+
+                        return $this->ambiguousResponse($lockedOrder);
+                    }
+
                     return ['action' => 'resume_link', 'attempt' => $latest];
                 }
 

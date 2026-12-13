@@ -361,6 +361,70 @@ class MollieCheckoutTest extends TestCase
         );
     }
 
+    /**
+     * @return array<string, array{0: ?string}>
+     */
+    public static function rotatedCredentialProvider(): array
+    {
+        return [
+            'rotated test key' => ['test_'.str_repeat('b', 30)],
+            'live key' => ['live_'.str_repeat('b', 30)],
+            'missing key' => [null],
+        ];
+    }
+
+    #[DataProvider('rotatedCredentialProvider')]
+    public function test_a_rotated_credential_never_resumes_the_persisted_link_and_marks_the_attempt_ambiguous(?string $rotatedKey): void
+    {
+        // #471: the persisted hosted link was minted under the original
+        // credential. After a key rotation (or a missing key) a resume must
+        // not hand it out again; the attempt becomes ambiguous exactly like
+        // an unresolved `creating` attempt, the order stays pending and no
+        // replacement payment is created.
+        [$user, $photo] = $this->createCheckoutItem();
+        $headers = [
+            'Authorization' => 'Bearer '.AuthTokenFactory::forUser($user),
+            'Idempotency-Key' => 'mollie-resume-after-rotation-0001',
+        ];
+
+        $first = $this->withHeaders($headers)->postJson('/api/orders/checkout', $this->payload($photo));
+        $first->assertOk();
+        $checkoutUrl = $first->json('checkout_url');
+        $this->assertIsString($checkoutUrl);
+        $this->assertNotSame('', $checkoutUrl);
+
+        $attempt = MolliePaymentAttempt::query()->sole();
+        $this->assertSame('test', $attempt->mode);
+        $this->assertSame(
+            hash('sha256', 'mollie-key|test_'.str_repeat('a', 30)),
+            $attempt->credential_fingerprint,
+        );
+        $this->assertSame(MolliePaymentAttempt::STATUS_OPEN, $attempt->status);
+
+        config(['services.mollie.key' => $rotatedKey]);
+
+        $retry = $this->withHeaders($headers)->postJson('/api/orders/checkout', $this->payload($photo));
+
+        $retry->assertStatus(503)
+            ->assertHeader('Retry-After', '60')
+            ->assertJson([
+                'error' => 'Der Zahlungsvorgang konnte nicht eindeutig abgeschlossen werden. Bitte wende dich an den Support, damit die Zahlung geprüft wird.',
+                'payment_ambiguous' => true,
+            ]);
+        $this->assertArrayNotHasKey('checkout_url', $retry->json());
+        $this->assertStringNotContainsString($checkoutUrl, (string) $retry->getContent());
+
+        $this->assertSame(MolliePaymentAttempt::STATUS_AMBIGUOUS, $attempt->fresh()->status);
+        $this->assertSame('pending_payment', Order::query()->sole()->status);
+        $this->assertSame(1, Order::query()->count());
+        $this->assertSame(1, MolliePaymentAttempt::query()->count());
+        $this->assertCount(
+            1,
+            $this->mollieRecordedIdempotencyKeys($this->mollieClient),
+            'A refused resume must not create a second payment at the provider.',
+        );
+    }
+
     public function test_a_paid_attempt_replays_the_paid_response_without_a_usable_webhook(): void
     {
         Mail::fake();
