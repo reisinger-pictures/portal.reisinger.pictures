@@ -144,6 +144,31 @@ class MollieReconcilePaymentsTest extends TestCase
         $this->assertSame(5000, $order->fresh()->refunded_amount_cents);
     }
 
+    public function test_a_refund_beyond_the_former_window_is_recorded_without_a_webhook(): void
+    {
+        // #470 (owner decision 2026-12-13): the creation-date window is gone,
+        // so a refund on an attempt far older than the former 90-day default
+        // is still re-read and corrected on the reconcile interval.
+        [$order, $attempt] = $this->paidOrderWithAttempt();
+        $attempt->forceFill([
+            'created_at' => now()->subDays(1000),
+            'paid_at' => now()->subDays(1000),
+            'last_reconciled_at' => now()->subDays(1000),
+        ])->save();
+        $this->fakeFetch($this->paymentFor($attempt, 'paid', [
+            'amountRefunded' => ['value' => '50.00', 'currency' => 'EUR'],
+        ]));
+
+        $this->artisan('mollie:reconcile-payments', ['--minutes' => 0])
+            ->assertExitCode(0)
+            ->expectsOutputToContain('1 late refunds recorded');
+
+        $fresh = $order->fresh();
+        $this->assertSame(5000, $fresh->refunded_amount_cents);
+        $this->assertSame('refunded', $fresh->status);
+        $this->assertTrue($attempt->fresh()->last_reconciled_at->greaterThan(now()->subDays(1)));
+    }
+
     public function test_a_recently_reconciled_paid_attempt_is_not_reread(): void
     {
         // Issue #3: the interval throttle must hold — an attempt observed

@@ -122,20 +122,23 @@ class MollieReconcilePayments extends Command
      * Issue #3: a verified paid attempt is otherwise never re-read, so a late
      * refund or chargeback that arrived without a webhook (and without anyone
      * opening the order) kept `refunded_amount_cents = 0` and overpaid the
-     * photographer. Re-read paid attempts within a bounded window and feed the
-     * fact through the same `applyVerifiedPayment()` seam as the webhook: the
-     * refund write and its late-refund correction stay idempotent there.
+     * photographer. Re-read paid attempts on the interval — with no
+     * creation-date window (#470), so a refund on a years-old payment whose
+     * webhook was missed is still corrected — and feed the fact through the
+     * same `applyVerifiedPayment()` seam as the webhook: the refund write
+     * and its late-refund correction stay idempotent there. The batch stays
+     * bounded by `--limit`, stalest `last_reconciled_at` first, so history
+     * drains over successive runs instead of one unbounded pass.
      */
     private function reconcilePaidAttemptsForRefunds(
         MolliePaymentService $mollie,
         MollieCheckoutService $mollieCheckout,
         int $limit,
     ): int {
-        $windowDays = max(1, (int) config('services.mollie.refund_reconcile_window_days', 90));
         $intervalDays = max(1, (int) config('services.mollie.refund_reconcile_interval_days', 3));
 
         $paidAttempts = MolliePaymentAttempt::query()
-            ->needsRefundReconciliation($windowDays, $intervalDays)
+            ->needsRefundReconciliation($intervalDays)
             ->orderBy('last_reconciled_at')
             ->orderBy('created_at')
             ->limit($limit)
@@ -157,7 +160,19 @@ class MollieReconcilePayments extends Command
                 continue;
             }
 
-            $mollieCheckout->applyVerifiedPayment($attempt, $payment);
+            try {
+                $mollieCheckout->applyVerifiedPayment($attempt, $payment);
+            } catch (Throwable $exception) {
+                // One failing attempt must not block the rest of the batch
+                // (or the phases after it) — with no creation-date window it
+                // would otherwise be retried first on every run forever.
+                Log::warning('mollie.reconcile.refund_apply_failed', [
+                    'attempt_id' => (string) $attempt->getKey(),
+                    'exception_class' => $exception::class,
+                ]);
+
+                continue;
+            }
 
             $after = (int) (Order::query()->find($attempt->order_id)?->refunded_amount_cents ?? 0);
             if ($after > $before) {
