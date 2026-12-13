@@ -145,6 +145,15 @@ describe('Privacy', () => {
         expect(text).toContain('Ausweisdokumente');
         expect(text).toContain('Modellfotos');
         expect(text).toContain('KI-Funktionen');
+        // Minor models: guardian name/e-mail and the explicit consent
+        // declaration are kept with the birthdate in the encrypted
+        // registration record as consent evidence (no retention period stated).
+        expect(text).toContain('minderjährigen Modellen');
+        expect(text).toContain('zum Nachweis der Einwilligung');
+        expect(text).toContain('Name und E-Mail-Adresse der Sorgeberechtigten');
+        expect(text).toContain('ausdrückliche Einwilligungserklärung');
+        expect(text).toContain('zusammen mit dem Geburtsdatum');
+        expect(text).toContain('verschlüsselten Registrierungsdatensatz');
     });
 
     it('keeps the legal layer a named gap instead of inventing it', () => {

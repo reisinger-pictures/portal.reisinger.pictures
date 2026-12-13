@@ -119,6 +119,9 @@ export default function Privacy() {
                     <p>
                         <Trans>Auch für die im Portal gespeicherten Ausweisdokumente und Modellfotos sowie für die Verarbeitung von Bildern mit KI-Funktionen sind die konkreten Aufbewahrungsfristen und Löschregeln noch nicht abschließend festgelegt.</Trans>
                     </p>
+                    <p>
+                        <Trans>Bei minderjährigen Modellen speichern wir zum Nachweis der Einwilligung Name und E-Mail-Adresse der Sorgeberechtigten sowie die ausdrückliche Einwilligungserklärung zusammen mit dem Geburtsdatum in dem verschlüsselten Registrierungsdatensatz.</Trans>
+                    </p>
 
                     <p className="mt-8">
                         <Trans>Weitere rechtliche Informationen:</Trans>{' '}

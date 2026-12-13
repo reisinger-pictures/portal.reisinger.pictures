@@ -2726,6 +2726,10 @@ msgstr "Bei Betriebsvermögen bucht das Portal den Erlös auf 9060 „Verkauf An
 msgid "Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer."
 msgstr "Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer."
 
+#: src/ui/Privacy.tsx
+msgid "Bei minderjährigen Modellen speichern wir zum Nachweis der Einwilligung Name und E-Mail-Adresse der Sorgeberechtigten sowie die ausdrückliche Einwilligungserklärung zusammen mit dem Geburtsdatum in dem verschlüsselten Registrierungsdatensatz."
+msgstr "Bei minderjährigen Modellen speichern wir zum Nachweis der Einwilligung Name und E-Mail-Adresse der Sorgeberechtigten sowie die ausdrückliche Einwilligungserklärung zusammen mit dem Geburtsdatum in dem verschlüsselten Registrierungsdatensatz."
+
 #: src/ui/LicenseTerms.tsx
 msgid "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert."
 msgstr "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert."
