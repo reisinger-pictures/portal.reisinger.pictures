@@ -67,7 +67,7 @@ class OrderController extends Controller
             ->findOrFail($id);
 
         if ($order->status === 'paid') {
-            return $this->paymentStatusResponse($order, null);
+            return $this->paymentStatusResponse($order, null, $mollieCheckout);
         }
 
         $attempt = MolliePaymentAttempt::query()
@@ -76,7 +76,7 @@ class OrderController extends Controller
             ->first();
 
         if ($attempt === null) {
-            return $this->paymentStatusResponse($order, null);
+            return $this->paymentStatusResponse($order, null, $mollieCheckout);
         }
 
         if ($attempt->mollie_payment_id !== null && $mollie->hasCredential()) {
@@ -95,16 +95,23 @@ class OrderController extends Controller
         $order->refresh();
         $attempt->refresh();
 
-        return $this->paymentStatusResponse($order, $attempt);
+        return $this->paymentStatusResponse($order, $attempt, $mollieCheckout);
     }
 
-    private function paymentStatusResponse(Order $order, ?MolliePaymentAttempt $attempt)
+    private function paymentStatusResponse(Order $order, ?MolliePaymentAttempt $attempt, MollieCheckoutService $mollieCheckout)
     {
         $active = $attempt !== null && in_array($attempt->status, [
             MolliePaymentAttempt::STATUS_OPEN,
             MolliePaymentAttempt::STATUS_PENDING,
             MolliePaymentAttempt::STATUS_AUTHORIZED,
         ], true);
+
+        // #471: a link minted under another credential must not be handed
+        // out here either. A mismatch only omits the link on this read poll;
+        // marking the attempt ambiguous stays with the resume path.
+        $checkoutUrl = $active && $attempt !== null && $mollieCheckout->attemptMatchesCurrentCredential($attempt)
+            ? $attempt->checkout_url
+            : null;
 
         return response()->json([
             'order_id' => (string) $order->getKey(),
@@ -113,7 +120,7 @@ class OrderController extends Controller
             'payment_status' => $attempt?->status,
             'payment_ambiguous' => $attempt?->status === MolliePaymentAttempt::STATUS_AMBIGUOUS,
             'retryable' => $attempt?->isRetryable() ?? false,
-            'checkout_url' => $active ? $attempt->checkout_url : null,
+            'checkout_url' => $checkoutUrl,
         ]);
     }
 

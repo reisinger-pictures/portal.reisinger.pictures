@@ -412,6 +412,31 @@ class MollieCheckoutService
     }
 
     /**
+     * Whether an attempt's persisted hosted link may be handed out under the
+     * currently configured credential (#471): the stored mode and credential
+     * fingerprint must still match, fail-closed on a rotated, replaced or
+     * missing key. Read-only — a mismatch found here never marks the attempt
+     * ambiguous; that stays with the resume path in `decideAttempt()`.
+     */
+    public function attemptMatchesCurrentCredential(MolliePaymentAttempt $attempt): bool
+    {
+        return $this->credentialMatches(
+            $attempt,
+            $this->mollie->mode(),
+            $this->mollie->credentialFingerprint(),
+        );
+    }
+
+    private function credentialMatches(MolliePaymentAttempt $attempt, ?string $mode, ?string $fingerprint): bool
+    {
+        return $mode !== null
+            && $fingerprint !== null
+            && $attempt->mode === $mode
+            && is_string($attempt->credential_fingerprint)
+            && hash_equals($attempt->credential_fingerprint, $fingerprint);
+    }
+
+    /**
      * @return array{action: 'create'|'resume_create'|'resume_link'|'settle_paid', attempt: MolliePaymentAttempt}|JsonResponse
      */
     private function decideAttempt(
@@ -497,11 +522,7 @@ class MollieCheckoutService
                     // fingerprint cannot occur through the non-nullable
                     // column, but is treated as a mismatch rather than
                     // dereferenced.
-                    if ($mode === null
-                        || $fingerprint === null
-                        || $latest->mode !== $mode
-                        || ! is_string($latest->credential_fingerprint)
-                        || ! hash_equals($latest->credential_fingerprint, $fingerprint)) {
+                    if (! $this->credentialMatches($latest, $mode, $fingerprint)) {
                         $this->markAmbiguous($latest);
 
                         return $this->ambiguousResponse($lockedOrder);

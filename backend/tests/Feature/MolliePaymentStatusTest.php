@@ -49,6 +49,30 @@ class MolliePaymentStatusTest extends TestCase
             ]);
     }
 
+    public function test_a_rotated_credential_omits_the_persisted_link_from_the_payment_status(): void
+    {
+        // #471: the persisted hosted link was minted under key A. After a
+        // rotation to key B the owner poll must not hand it out, and this
+        // read must not mark the attempt ambiguous — that stays with the
+        // resume path. The matching-key control above still returns it.
+        [$user, $order, $attempt] = $this->pendingOrderWithAttempt();
+        $this->fakeFetch($this->paymentFor($attempt, 'open'));
+        config(['services.mollie.key' => 'test_'.str_repeat('b', 30)]);
+
+        $this->actingAsUser($user)
+            ->getJson("/api/orders/{$order->id}/payment-status")
+            ->assertOk()
+            ->assertJson([
+                'status' => 'pending_payment',
+                'payment_status' => 'open',
+                'payment_ambiguous' => false,
+                'checkout_url' => null,
+            ]);
+
+        $this->assertSame(MolliePaymentAttempt::STATUS_OPEN, $attempt->fresh()->status);
+        $this->assertSame('pending_payment', $order->fresh()->status);
+    }
+
     public function test_a_verified_paid_status_settles_the_order_and_hides_the_link(): void
     {
         [$user, $order, $attempt] = $this->pendingOrderWithAttempt();
@@ -145,10 +169,13 @@ class MolliePaymentStatusTest extends TestCase
             ->assertJson([
                 'status' => 'pending_payment',
                 'payment_status' => 'open',
-                'checkout_url' => $attempt->checkout_url,
+                // A missing key is a credential mismatch (#471), so the
+                // persisted link is omitted like on a rotated key.
+                'checkout_url' => null,
             ]);
 
         $this->assertSame('pending_payment', $order->fresh()->status);
+        $this->assertSame(MolliePaymentAttempt::STATUS_OPEN, $attempt->fresh()->status);
         $this->assertSame([], $client->getHttpClient()->recorded());
     }
 
