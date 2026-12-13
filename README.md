@@ -103,8 +103,8 @@ Das Backend ruft per Symfony `Process` zwei externe CLI-Tools auf: **`exiftool`*
 |---|---|---|---|
 | `ImageController.php:52` | `exiftool -MIMEType` | Ingest, MIME-Gate | **ja** |
 | `PhotoProcessingService.php:80` | `exiftool -json` | Ingest, Metadaten — `processImage()`, aufgerufen von `ImageController.php:73` und `FtpController.php:262` | **ja** |
-| `ImageProcessor.php:286` | `exiftool -all= -Orientation=1` (Metadaten-Strip; früher `-TagsFromFile -All:All`, das EXIF/GPS in abgeleitete JPEGs kopierte) | `scaleImage()` → `PhotoDownloadController.php:334,576,973` | nein — Download/Auslieferung |
-| `ImageProcessor.php:432` | `exiftool -all= -Orientation=1` (Metadaten-Strip, s. o.) | `applyCenteredWatermark()` → `PhotoDownloadController.php:676`, `FileDeliveryController.php:317` | nein — Auslieferung |
+| `ImageProcessor.php:298` | `exiftool -all= -Orientation=1` (Metadaten-Strip; früher `-TagsFromFile -All:All`, das EXIF/GPS in abgeleitete JPEGs kopierte) | `scaleImage()` → `PhotoDownloadController.php:346,623,1020` | nein — Download/Auslieferung |
+| `ImageProcessor.php:444` | `exiftool -all= -Orientation=1` (Metadaten-Strip, s. o.) | `applyCenteredWatermark()` → `PhotoDownloadController.php:723`, `FileDeliveryController.php:332` | nein — Auslieferung |
 | `DownscaleEditorialMasterFiles.php:34`, `:39` | `magick`, sonst `convert` | Kommando `app:downscale-editorial` | nein |
 
 **Problem auf macOS:** Wenn PHP als GUI-Daemon via `launchd` betriebt wird (z. B. Herd), erben GUI-Prozesse beim Systemstart nur `/usr/local/bin` und die Systempfade aus `/etc/paths` — **nicht** die Shell-Config (`~/.zshrc`). Homebrew installiert die Tools unter `/opt/homebrew/bin` (Apple Silicon) bzw. `/usr/local/bin` (Intel). Auf Intel-Macs sind die Tools somit automatisch erreichbar, auf Apple Silicon jedoch **nicht**.
