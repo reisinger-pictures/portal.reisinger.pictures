@@ -177,6 +177,18 @@ class ModelRegistrationController extends Controller
             }
         }
 
+        // Age gate for akt/bikini (§6.10): a `requires_age_proof` category may
+        // only be selected from age 18; the error rides on the birthdate
+        // field so the frontend's 422 mapping stays intact.
+        foreach ($personsInput as $index => $person) {
+            $answers = (array) ($person['answers'] ?? []);
+            foreach ($this->questionnaire->ageGatedCategoryErrors($answers) as $field => $message) {
+                $validator->after(function ($validator) use ($index, $field, $message): void {
+                    $validator->errors()->add("persons.{$index}.answers.{$field}", $message);
+                });
+            }
+        }
+
         // Server-authoritative photo cap: existing photos + new uploads ≤ 5.
         foreach ($personsInput as $index => $person) {
             $newPhotos = $person['photos'] ?? null;

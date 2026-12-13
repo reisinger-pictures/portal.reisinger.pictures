@@ -302,6 +302,62 @@ class ModelRegistrationTest extends TestCase
         }
     }
 
+    public function test_submit_rejects_a_minor_who_selects_akt(): void
+    {
+        $invite = $this->makeInvite();
+
+        // §6.10: akt requires age proof in the hard sense — only adults (18+)
+        // may select it, regardless of the uploaded ID copy.
+        $response = $this->submit($invite, [
+            $this->person([
+                'birthdate' => now()->subYears(16)->format('Y-m-d'),
+                'experience_akt' => '+',
+            ], true),
+        ]);
+
+        $response->assertStatus(422)->assertJsonValidationErrors(['persons.0.answers.birthdate']);
+        $this->assertDatabaseCount('customers', 0);
+        $this->assertDatabaseCount('model_profiles', 0);
+    }
+
+    public function test_submit_rejects_a_minor_who_is_willing_to_do_bikini(): void
+    {
+        $invite = $this->makeInvite();
+
+        $response = $this->submit($invite, [
+            $this->person([
+                'birthdate' => now()->subYears(16)->format('Y-m-d'),
+                'willingness_bikini' => 'gerne',
+            ], true),
+        ]);
+
+        $response->assertStatus(422)->assertJsonValidationErrors(['persons.0.answers.birthdate']);
+        $this->assertDatabaseCount('customers', 0);
+    }
+
+    public function test_submit_accepts_a_minor_who_selects_only_portrait(): void
+    {
+        $invite = $this->makeInvite();
+
+        // The age gate applies only to requires_age_proof categories; a minor
+        // portrait-only registration stays accepted as before.
+        $this->submit($invite, [
+            $this->person([
+                'birthdate' => now()->subYears(16)->format('Y-m-d'),
+                'experience_portrait' => '+',
+            ], true),
+        ])->assertCreated();
+    }
+
+    public function test_submit_accepts_an_adult_who_selects_akt(): void
+    {
+        $invite = $this->makeInvite();
+
+        $this->submit($invite, [
+            $this->person(['experience_akt' => '+'], true),
+        ])->assertCreated();
+    }
+
     public function test_submit_requires_age_proof_for_every_person(): void
     {
         $invite = $this->makeInvite();

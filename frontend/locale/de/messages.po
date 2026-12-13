@@ -2138,6 +2138,10 @@ msgstr "AT..."
 msgid "ATU..."
 msgstr "ATU..."
 
+#: src/ui/Privacy.tsx
+msgid "Auch für die im Portal gespeicherten Ausweisdokumente und Modellfotos sowie für die Verarbeitung von Bildern mit KI-Funktionen sind die konkreten Aufbewahrungsfristen und Löschregeln noch nicht abschließend festgelegt."
+msgstr "Auch für die im Portal gespeicherten Ausweisdokumente und Modellfotos sowie für die Verarbeitung von Bildern mit KI-Funktionen sind die konkreten Aufbewahrungsfristen und Löschregeln noch nicht abschließend festgelegt."
+
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Auf Anfrage"
 msgstr "Auf Anfrage"
@@ -2759,8 +2763,12 @@ msgid "Beigetreten"
 msgstr "Beigetreten"
 
 #: src/ui/Privacy.tsx
-msgid "Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. In den separaten Audit- und Download-Logs der Fotografen wird keine vollständige IP-Adresse gespeichert."
-msgstr "Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. In den separaten Audit- und Download-Logs der Fotografen wird keine vollständige IP-Adresse gespeichert."
+#~ msgid "Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. In den separaten Audit- und Download-Logs der Fotografen wird keine vollständige IP-Adresse gespeichert."
+#~ msgstr "Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. In den separaten Audit- und Download-Logs der Fotografen wird keine vollständige IP-Adresse gespeichert."
+
+#: src/ui/Privacy.tsx
+msgid "Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. IP-Adressen werden außerdem in den Protokollen zum Vertragsabschluss und zu Zugriffen über die Maschinenschnittstelle (MCP) gespeichert. Eine abschließende Löschfrist für diese gespeicherten IP-Adressen ist noch in Klärung; hierzu informieren wir in der finalen Fassung dieser Erklärung (siehe Abschnitt 6)."
+msgstr "Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. IP-Adressen werden außerdem in den Protokollen zum Vertragsabschluss und zu Zugriffen über die Maschinenschnittstelle (MCP) gespeichert. Eine abschließende Löschfrist für diese gespeicherten IP-Adressen ist noch in Klärung; hierzu informieren wir in der finalen Fassung dieser Erklärung (siehe Abschnitt 6)."
 
 #: src/ui/Privacy.tsx
 msgid "Beim Download hochauflösender Bilder wird Ihr Name bzw. Ihre Kennung sowie ein Verweis auf unsere Nutzungsbedingungen technisch in die Metadaten (IPTC/EXIF) der Bilddatei eingebettet. Dies dient dem Schutz vor unautorisierter Weitergabe und Leaks."
@@ -6040,6 +6048,10 @@ msgstr "Der Wareneingang konnte nicht geladen werden. Prüfen Sie Ihre Verbindun
 msgid "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut."
 msgstr "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut."
 
+#: src/ui/Privacy.tsx
+msgid "Der Warenkorb wird im lokalen Speicher Ihres Browsers (localStorage) gespeichert, damit er beim erneuten Besuch wiederhergestellt werden kann. Entwürfe für manuell erstellte Rechnungen und Angebote werden ebenfalls nur lokal in Ihrem Browser gespeichert. Diese lokalen Einträge werden nicht als solche an den Server übertragen; sie verbleiben ausschließlich auf Ihrem Gerät, bis die Browserdaten gelöscht oder die Einträge zurückgesetzt werden."
+msgstr "Der Warenkorb wird im lokalen Speicher Ihres Browsers (localStorage) gespeichert, damit er beim erneuten Besuch wiederhergestellt werden kann. Entwürfe für manuell erstellte Rechnungen und Angebote werden ebenfalls nur lokal in Ihrem Browser gespeichert. Diese lokalen Einträge werden nicht als solche an den Server übertragen; sie verbleiben ausschließlich auf Ihrem Gerät, bis die Browserdaten gelöscht oder die Einträge zurückgesetzt werden."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit der Höhe der Nutzungseinlage als Beleg und automatischer 31.12.-Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
 msgstr "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit der Höhe der Nutzungseinlage als Beleg und automatischer 31.12.-Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
@@ -7046,8 +7058,12 @@ msgid "Diese Nummer wurde beim Generieren reserviert und ist fest."
 msgstr "Diese Nummer wurde beim Generieren reserviert und ist fest."
 
 #: src/ui/Privacy.tsx
-msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
-msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
+#~ msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
+#~ msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
+
+#: src/ui/Privacy.tsx
+msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
+msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 
 #: src/ui/McpAccessView.tsx
 #~ msgid "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."

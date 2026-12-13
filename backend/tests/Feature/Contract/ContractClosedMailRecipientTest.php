@@ -16,8 +16,9 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Issue #355: every closure mail is addressed to its own recipient but all
- * recipients receive the identical complete PDF.
+ * Issue #355 minimisation correction: every closure mail is addressed to
+ * its own recipient and the PDF is filtered to that recipient — a signer
+ * gets only their own identity page, the billing address none.
  */
 final class ContractClosedMailRecipientTest extends TestCase
 {
@@ -62,7 +63,7 @@ final class ContractClosedMailRecipientTest extends TestCase
         }
     }
 
-    public function test_every_recipient_gets_the_same_complete_pdf(): void
+    public function test_every_recipient_gets_a_pdf_filtered_to_their_own_identity_pages(): void
     {
         $contract = Contract::factory()->create([
             'status' => 'closed',
@@ -72,17 +73,20 @@ final class ContractClosedMailRecipientTest extends TestCase
             'billing_details' => ['name' => 'Rechnung', 'email' => 'billing@example.com'],
         ]);
 
-        $this->mock(ContractPdfService::class)
-            ->shouldReceive('generate')
-            ->times(3)
-            ->with(\Mockery::on(static fn (Contract $model): bool => $model->is($contract)))
-            ->andReturn('%PDF-1.4 identical-for-all');
+        $pdf = $this->mock(ContractPdfService::class);
+        foreach (['anna@example.com', 'ben@example.com', 'billing@example.com'] as $expectedRecipient) {
+            $pdf->shouldReceive('generate')
+                ->once()
+                ->withArgs(static fn (Contract $model, ?string $recipientEmail = null): bool => $model->is($contract)
+                    && $recipientEmail === $expectedRecipient)
+                ->andReturn('%PDF-1.4 for-'.$expectedRecipient);
+        }
 
         foreach (['anna@example.com', 'ben@example.com', 'billing@example.com'] as $recipient) {
             $mailable = (new ContractClosedMail($contract, $recipient))->build();
 
             $this->assertSame($recipient, $mailable->recipientEmail);
-            $this->assertSame('%PDF-1.4 identical-for-all', $mailable->rawAttachments[0]['data']);
+            $this->assertSame('%PDF-1.4 for-'.$recipient, $mailable->rawAttachments[0]['data']);
         }
     }
 

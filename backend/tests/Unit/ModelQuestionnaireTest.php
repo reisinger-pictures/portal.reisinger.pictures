@@ -384,6 +384,75 @@ class ModelQuestionnaireTest extends TestCase
         ]));
     }
 
+    public function test_age_gated_categories_reject_minors_and_accept_adults(): void
+    {
+        $minor = date('Y-m-d', strtotime('-16 years'));
+        $adult = date('Y-m-d', strtotime('-30 years'));
+        $justAdult = date('Y-m-d', strtotime('-18 years'));
+
+        // Selected via experience: akt is gated, portrait is not.
+        $errors = $this->questionnaire->ageGatedCategoryErrors([
+            'birthdate' => $minor,
+            'experience_akt' => '+',
+        ]);
+        $this->assertArrayHasKey('birthdate', $errors);
+        $this->assertStringContainsString('18 Jahre', $errors['birthdate']);
+        $this->assertStringContainsString('Akt', $errors['birthdate']);
+
+        // Selected via willingness alone (above `nein`) also counts.
+        $errors = $this->questionnaire->ageGatedCategoryErrors([
+            'birthdate' => $minor,
+            'willingness_bikini' => 'gerne',
+        ]);
+        $this->assertArrayHasKey('birthdate', $errors);
+
+        $this->assertSame([], $this->questionnaire->ageGatedCategoryErrors([
+            'birthdate' => $minor,
+            'experience_portrait' => '++',
+            'willingness_portrait' => 'sehr_gerne',
+            'willingness_akt' => 'nein',
+            'experience_akt' => '--',
+        ]));
+
+        $this->assertSame([], $this->questionnaire->ageGatedCategoryErrors([
+            'birthdate' => $adult,
+            'experience_akt' => '+',
+        ]));
+
+        // Exactly 18 completed years passes the gate.
+        $this->assertSame([], $this->questionnaire->ageGatedCategoryErrors([
+            'birthdate' => $justAdult,
+            'experience_bikini' => '+',
+        ]));
+
+        // A missing/unparseable birthdate is left to the base date rule.
+        $this->assertSame([], $this->questionnaire->ageGatedCategoryErrors([
+            'experience_akt' => '+',
+        ]));
+        $this->assertSame([], $this->questionnaire->ageGatedCategoryErrors([
+            'birthdate' => 'kein-datum',
+            'experience_akt' => '+',
+        ]));
+    }
+
+    public function test_validate_answers_rejects_a_minor_with_an_age_gated_category(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        try {
+            $this->questionnaire->validateAnswers(
+                'person',
+                $this->validPersonAnswers([
+                    'birthdate' => date('Y-m-d', strtotime('-16 years')),
+                    'experience_akt' => '+',
+                ])
+            );
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('birthdate', $exception->errors());
+            throw $exception;
+        }
+    }
+
     public function test_willingness_ordinal_lookup(): void
     {
         $this->assertSame(4, $this->questionnaire->willingnessOrdinal('sehr_gerne'));

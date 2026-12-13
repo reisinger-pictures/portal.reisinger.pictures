@@ -62,9 +62,10 @@ class ContractPdfServiceTest extends TestCase
         app(ContractPdfService::class)->generate($contract);
     }
 
-    public function test_pdf_has_no_recipient_filter_all_signers_are_carried(): void
+    public function test_recipient_filter_keeps_only_the_recipients_identity_pages_and_management_stays_complete(): void
     {
         [$contract] = $this->contractWithIdentityDocument('anna@example.com');
+        $contract->update(['identity_document_required' => true]);
         $second = ContractSigner::factory()->signed()->create([
             'contract_id' => $contract->id,
             'name' => 'Ben Model',
@@ -72,27 +73,42 @@ class ContractPdfServiceTest extends TestCase
         ]);
         $this->identityDocument($contract, $second);
 
-        $this->mockPdfDependencies(2);
+        $this->mockPdfDependencies(4);
 
         $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->twice()->andReturn('%PDF-1.4 complete');
+        $domPdfMock->shouldReceive('output')->times(4)->andReturn('%PDF-1.4 filtered');
 
+        $capturedAudits = [];
+        $capturedImages = [];
         Pdf::shouldReceive('loadView')
-            ->twice()
-            ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
-                $this->assertSame(
-                    ['Anna Model', 'Ben Model'],
-                    array_column($data['identityAudits'], 'name'),
-                );
+            ->times(4)
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use (&$capturedAudits, &$capturedImages): bool {
+                $capturedAudits[] = array_column($data['identityAudits'], 'name');
+                $capturedImages[] = array_column($data['identityImages'], 'name');
 
                 return true;
             }))
             ->andReturn($domPdfMock);
 
-        // No recipient argument exists any more: admin and every signer get
-        // exactly the same PDF (#355).
-        app(ContractPdfService::class)->generate($contract);
-        app(ContractPdfService::class)->generate($contract);
+        $service = app(ContractPdfService::class);
+
+        // Management download without a recipient stays the complete archive.
+        $service->generate($contract);
+        // A signer recipient (case-insensitive address) gets only their own
+        // identity page — audit and image alike (#355 minimisation).
+        $service->generate($contract, 'ANNA@example.com');
+        // The signer model works as the recipient filter, too.
+        $service->generate($contract, $second);
+        // A billing-address recipient who is not a signer gets none.
+        $service->generate($contract, 'billing@example.com');
+
+        $this->assertSame([
+            ['Anna Model', 'Ben Model'],
+            ['Anna Model'],
+            ['Ben Model'],
+            [],
+        ], $capturedAudits);
+        $this->assertSame($capturedAudits, $capturedImages);
     }
 
     public function test_foreign_brand_identity_document_is_not_rendered(): void

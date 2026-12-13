@@ -10,6 +10,7 @@ use App\Services\Contract\ContractIdentityImageService;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Support\AgeHelper;
 use App\Support\BrandRegistry;
+use App\Support\EmailNormalizer;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class ContractPdfService
@@ -24,11 +25,18 @@ class ContractPdfService
     ) {}
 
     /**
-     * One identical PDF for every recipient (#355): the management download
-     * and every closure mail carry the complete contract, all audit pages and
-     * the combined audit-and-image identity page per signer (#364).
+     * The management download (no recipient) carries the complete contract
+     * archive: all audit pages and the combined audit-and-image identity
+     * page per signer (#364). A mail recipient filter (#355 minimisation
+     * correction) restricts the identity pages to that recipient's own
+     * page — a billing-address recipient who is not a signer receives no
+     * identity page at all. The signer list and contract body are part of
+     * the contract for every recipient and are never filtered.
+     *
+     * @param  string|ContractSigner|null  $recipientEmail  Recipient address (or the signer model) the identity pages are filtered to; `null` keeps the complete archive.
+     * @param  string|ContractSigner|null  $recipient  Alias of $recipientEmail for callers holding the recipient as a signer model.
      */
-    public function generate(Contract $contract): string
+    public function generate(Contract $contract, string|ContractSigner|null $recipientEmail = null, string|ContractSigner|null $recipient = null): string
     {
         $contract->loadMissing('signers.auditLogs', 'signers.identityDocuments');
 
@@ -60,7 +68,7 @@ class ContractPdfService
         $offerMarker = "%OFFER_JWT:{$offerPayload}%";
 
         $signers = $contract->signers->where('status', 'signed');
-        $identityPages = $this->identityPages($contract);
+        $identityPages = $this->identityPages($contract, $this->recipientFilter($recipient ?? $recipientEmail));
         $identityAudits = array_values(array_filter(array_column($identityPages, 'audit')));
         $identityImages = array_values(array_filter(array_column($identityPages, 'image')));
         $invoiceSnapshot = $this->invoiceSnapshot($contract);
@@ -119,14 +127,31 @@ class ContractPdfService
     }
 
     /**
+     * Normalised recipient filter for the identity pages: `null` means the
+     * complete management archive, a string keeps only that signer's own
+     * page (matched case-insensitively by e-mail), and an empty string —
+     * a recipient who is not a signer — keeps none (fail-closed).
+     */
+    private function recipientFilter(string|ContractSigner|null $recipient): ?string
+    {
+        if ($recipient === null) {
+            return null;
+        }
+
+        return EmailNormalizer::normalize($recipient instanceof ContractSigner ? (string) $recipient->email : $recipient);
+    }
+
+    /**
      * One combined identity page per signed signer: the verification audit and
      * the identity image share a page so the heading and the image are not
      * split across two pages (#364). The audit carries metadata only, never
-     * image data (#346); no recipient filtering applies (#355).
+     * image data (#346). With a recipient filter (#355 minimisation
+     * correction) only the recipient's own page is included; the complete
+     * archive keeps every signer's page.
      *
      * @return list<array{audit: array<string, mixed>|null, image: array<string, mixed>|null}>
      */
-    private function identityPages(Contract $contract): array
+    private function identityPages(Contract $contract, ?string $recipientEmail = null): array
     {
         $brand = BrandRegistry::normalizeId($contract->brand);
         $withImage = (bool) $contract->identity_document_required && $brand !== null;
@@ -134,6 +159,11 @@ class ContractPdfService
         $pages = [];
         foreach ($contract->signers as $signer) {
             if ($signer->status !== 'signed') {
+                continue;
+            }
+
+            if ($recipientEmail !== null
+                && ($recipientEmail === '' || EmailNormalizer::normalize((string) $signer->email) !== $recipientEmail)) {
                 continue;
             }
 

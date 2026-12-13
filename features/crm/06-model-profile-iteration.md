@@ -141,9 +141,10 @@ die Schema-Factory in `frontend/src/logic/modelRegistration.ts`.
 - Grundlage ist die bestehende Altersberechnung aus
   `features/crm/04-birthdate-age-verification.md`; keine zweite, abweichende
   Logik.
-- Validierung bleibt: Datum in der Vergangenheit, Pflichtfeld. Ein
-  Mindestalter als **harte** Regel ist nicht Teil der Anforderung (offene Frage
-  Minderjährigkeit §6.10).
+- Validierung bleibt: Datum in der Vergangenheit, Pflichtfeld. Für Kategorien
+  mit `requires_age_proof` (Akt/Bikini) gilt zusätzlich eine harte Altersgrenze:
+  nur Personen ab 18 Jahren dürfen diese wählen (umgesetzt 2026-12-13, §6.10);
+  eine Erziehungsberechtigten-Regel für Minderjährige bleibt offen.
 
 ### 2.3 Kontaktweg-Validierung (UI-seitig)
 
@@ -517,7 +518,7 @@ darstellen.
 | 6.7 | **Offen:** Welche optionalen Aussehen-/Maß-Felder entfallen? | Katalogpflege; die aktuelle UI klappt die Sektion standardmäßig auf. |
 | 6.8 | ✅ **Technischer Contract umgesetzt:** `public|internal`, Default `internal`, Primary nur `public`; die Produktfrage, wer welche öffentlichen Fotos freigibt, bleibt eine Governance-/Einwilligungsentscheidung. | §2.4, §5.2 |
 | 6.9 | ~~**Altersnachweis bei Migration**~~ — **gegenstandslos** (Single-Katalog, keine Migration). | — |
-| 6.10 | **Offen:** harte Mindestalters-/Erziehungsberechtigten-Regel. | Validierung, Rechtsseiten |
+| 6.10 | **Teilweise umgesetzt (2026-12-13):** harte 18+-Grenze für `requires_age_proof`-Kategorien (Akt/Bikini) serverseitig über das Geburtsdatum bei Registrierung und Profil-Update (`ModelQuestionnaire::ageGatedCategoryErrors()`); die Erziehungsberechtigten-Regel für Minderjährige bleibt eine offene Prozessentscheidung. | Validierung, Rechtsseiten |
 | 6.11 | ✅ **Technische Limits umgesetzt:** maximal 5 Fotos, jpg/jpeg/png/webp, 10 MB; Scope-Erweiterungen bleiben eine separate Entscheidung. | §2.4 |
 | 6.12 | **Offen:** eigener `/agb`-Pfad oder bestehender `/license-terms`-Link. | Routing, Rechtstext |
 | 6.13 | ✅ **Umgesetzt:** T+12/13/14-Reminder, idempotent und brand-aware. | §3.3 |

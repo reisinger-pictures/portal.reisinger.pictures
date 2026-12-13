@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\AgeHelper;
+use DateTimeInterface;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -72,6 +74,12 @@ class ModelQuestionnaire
         'WhatsApp' => 'phone',
         'Instagram' => 'instagram',
     ];
+
+    /**
+     * Minimum completed years for categories flagged `requires_age_proof`
+     * (akt/bikini): such a category may only be selected by adults.
+     */
+    public const AGE_PROOF_CATEGORY_MIN_AGE = 18;
 
     /**
      * Shooting-Kategorien (stabil: Key/Label/Beschreibung). Fashion/Editorial
@@ -325,6 +333,68 @@ class ModelQuestionnaire
     }
 
     /**
+     * Age gate for `requires_age_proof` categories (§6.10 hard-codeable
+     * part): a category counts as selected when its experience level is not
+     * the no-experience sentinel or its willingness is above `nein`. When
+     * any such category is selected, the birthdate must prove a completed
+     * age of at least {@see self::AGE_PROOF_CATEGORY_MIN_AGE} years at
+     * registration. Returns field-key => error message, ready to be
+     * attached per person; an unparseable or future birthdate is left to
+     * the base `date|before:today` rule.
+     *
+     * @param  array<string, mixed>  $answers
+     * @return array<string, string>
+     */
+    public function ageGatedCategoryErrors(array $answers): array
+    {
+        $selectedLabels = [];
+        foreach (self::SHOOTING_CATEGORIES as $key => $category) {
+            if (empty($category['requires_age_proof'])) {
+                continue;
+            }
+
+            $experience = $answers['experience_'.$key] ?? null;
+            $willingness = $answers['willingness_'.$key] ?? null;
+            $willingnessOrdinal = is_string($willingness) ? $this->willingnessOrdinal($willingness) : null;
+
+            if ((is_string($experience) && $experience !== '' && $experience !== self::EXPERIENCE_NONE)
+                || ($willingnessOrdinal !== null && $willingnessOrdinal > 0)) {
+                $selectedLabels[] = $category['label'];
+            }
+        }
+
+        if ($selectedLabels === []) {
+            return [];
+        }
+
+        $birthdate = $answers['birthdate'] ?? null;
+        $birthdate = $birthdate instanceof DateTimeInterface
+            ? $birthdate->format('Y-m-d')
+            : (is_string($birthdate) ? trim($birthdate) : null);
+
+        if ($birthdate === null || $birthdate === '') {
+            return [];
+        }
+
+        try {
+            $age = AgeHelper::calculate($birthdate);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        if ($age === null || $age >= self::AGE_PROOF_CATEGORY_MIN_AGE) {
+            return [];
+        }
+
+        $labels = implode('“ und „', $selectedLabels);
+        $categoryPhrase = count($selectedLabels) === 1 ? 'gewählte Kategorie' : 'gewählten Kategorien';
+
+        return [
+            'birthdate' => "Für die {$categoryPhrase} „{$labels}“ müssen Sie mindestens ".self::AGE_PROOF_CATEGORY_MIN_AGE.' Jahre alt sein.',
+        ];
+    }
+
+    /**
      * Map the German catalog value to the stored model_profiles.gender code.
      */
     public function genderCode(?string $value): ?string
@@ -382,6 +452,14 @@ class ModelQuestionnaire
     public function validateAnswers(string $scope, array $answers, array $context = []): array
     {
         $validator = Validator::make($answers, $this->rules($scope, $answers, $context));
+
+        if ($scope === 'person') {
+            foreach ($this->ageGatedCategoryErrors($answers) as $field => $message) {
+                $validator->after(static function ($validator) use ($field, $message): void {
+                    $validator->errors()->add($field, $message);
+                });
+            }
+        }
 
         if ($validator->fails()) {
             throw new ValidationException($validator);

@@ -32,7 +32,7 @@ export default function Privacy() {
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>1. IP-Adressen und technische Protokolle</Trans></h2>
                     <p>
-                        <Trans>Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. In den separaten Audit- und Download-Logs der Fotografen wird keine vollständige IP-Adresse gespeichert.</Trans>
+                        <Trans>Beim Checkout speichern wir die zum Zeitpunkt der Bestellung ermittelte IP-Adresse zusammen mit der Bestellung. Sie wird für die Zahlungsabwicklung, die Betrugs- und Missbrauchsprävention sowie die Nachvollziehbarkeit der Transaktion verarbeitet. IP-Adressen werden außerdem in den Protokollen zum Vertragsabschluss und zu Zugriffen über die Maschinenschnittstelle (MCP) gespeichert. Eine abschließende Löschfrist für diese gespeicherten IP-Adressen ist noch in Klärung; hierzu informieren wir in der finalen Fassung dieser Erklärung (siehe Abschnitt 6).</Trans>
                     </p>
                     <p>
                         <Trans>Für den Checkout-Missbrauchsschutz werden aus der IP-Adresse abgeleitete Risikoschlüssel (IP-Risikoschlüssel) zur Überwachung und Limitierung von Versuchen verwendet. Diese Schlüssel dienen nicht als seitenübergreifendes Browser-Fingerprinting. Webserver-Logs können technisch bedingt IP-Adressen enthalten.</Trans>
@@ -46,7 +46,10 @@ export default function Privacy() {
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>2. Cookies und Authentifizierung</Trans></h2>
                     <p>
-                        <Trans>Diese Plattform verwendet sogenannte "HttpOnly"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden.</Trans>
+                        <Trans>Diese Plattform verwendet sogenannte "HttpOnly"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden.</Trans>
+                    </p>
+                    <p>
+                        <Trans>Der Warenkorb wird im lokalen Speicher Ihres Browsers (localStorage) gespeichert, damit er beim erneuten Besuch wiederhergestellt werden kann. Entwürfe für manuell erstellte Rechnungen und Angebote werden ebenfalls nur lokal in Ihrem Browser gespeichert. Diese lokalen Einträge werden nicht als solche an den Server übertragen; sie verbleiben ausschließlich auf Ihrem Gerät, bis die Browserdaten gelöscht oder die Einträge zurückgesetzt werden.</Trans>
                     </p>
 
                     <h2 className="text-2xl font-bold mt-8 mb-4"><Trans>3. Download-Tracking und Urheberrechtsschutz</Trans></h2>
@@ -112,6 +115,9 @@ export default function Privacy() {
                     </p>
                     <p>
                         <Trans>Zu den in dieser Erklärung genannten Kennungen und Signalen sind die technischen Angaben vollständig beschrieben. Die zugehörigen Rechtsgrundlagen, die konkreten Aufbewahrungsfristen sowie die Regeln zu Löschung und Anonymisierung sind noch nicht abschließend festgelegt; der Betreiber teilt sie Ihnen auf Anfrage und mit der finalen Fassung dieser Erklärung mit.</Trans>
+                    </p>
+                    <p>
+                        <Trans>Auch für die im Portal gespeicherten Ausweisdokumente und Modellfotos sowie für die Verarbeitung von Bildern mit KI-Funktionen sind die konkreten Aufbewahrungsfristen und Löschregeln noch nicht abschließend festgelegt.</Trans>
                     </p>
 
                     <p className="mt-8">

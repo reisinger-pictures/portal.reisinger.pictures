@@ -141,6 +141,14 @@ class ModelProfileAccessController extends Controller
             });
         }
 
+        // Same age gate as the registration submit (§6.10): the owner update
+        // must not re-select an akt/bikini category below age 18.
+        foreach ($this->questionnaire->ageGatedCategoryErrors($answers) as $field => $message) {
+            $validator->after(function ($validator) use ($field, $message): void {
+                $validator->errors()->add("answers.{$field}", $message);
+            });
+        }
+
         if ($validator->fails()) {
             throw new ValidationException($validator);
         }

@@ -119,6 +119,28 @@ describe('Privacy', () => {
         expect(text).toContain('Prüfergebnis selbst werden im Portal gespeichert');
     });
 
+    it('discloses stored IP addresses, local browser storage and image data without inventing retention rules', () => {
+        const { container } = renderPrivacy();
+        const text = container.textContent ?? '';
+
+        // The authentication cookie is no longer described as a JWT.
+        expect(text).not.toContain('JWT');
+        // IP addresses are stored with orders, in the contract audit log and
+        // in MCP access logs; the deletion period is a named open point.
+        expect(text).toContain('mit der Bestellung');
+        expect(text).toContain('Protokollen zum Vertragsabschluss');
+        expect(text).toContain('Maschinenschnittstelle (MCP)');
+        expect(text).toContain('noch in Klärung');
+        // Cart and manual-invoice drafts live only in the browser.
+        expect(text).toContain('localStorage');
+        expect(text).toContain('Entwürfe für manuell erstellte Rechnungen');
+        expect(text).toContain('ausschließlich auf Ihrem Gerät');
+        // Identity documents, model photos and AI image processing exist.
+        expect(text).toContain('Ausweisdokumente');
+        expect(text).toContain('Modellfotos');
+        expect(text).toContain('KI-Funktionen');
+    });
+
     it('keeps the legal layer a named gap instead of inventing it', () => {
         const { container } = renderPrivacy();
         const text = container.textContent ?? '';

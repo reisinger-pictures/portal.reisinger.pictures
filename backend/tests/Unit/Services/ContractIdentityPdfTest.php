@@ -52,7 +52,7 @@ final class ContractIdentityPdfTest extends TestCase
         $this->assertStringContainsString('Das Ausweisbild konnte nicht in das PDF eingebettet werden', $html);
     }
 
-    public function test_the_complete_pdf_is_identical_for_admin_and_every_signer(): void
+    public function test_the_management_pdf_is_complete_and_stable_without_a_recipient(): void
     {
         [$contract, $signer] = $this->contractWithSigner(true, true);
         $second = ContractSigner::factory()->signed()->create([
@@ -65,8 +65,8 @@ final class ContractIdentityPdfTest extends TestCase
         $admin = $this->pdfViewData($contract);
         $again = $this->pdfViewData($contract);
 
-        // generate() has no recipient parameter at all: every caller receives
-        // the same identity pages and the same rendered document.
+        // Without a recipient argument generate() stays the complete archive:
+        // every management render carries every signer's identity pages.
         foreach (['identityAudits', 'identityImages'] as $key) {
             $this->assertSame(
                 json_encode($admin[$key], JSON_THROW_ON_ERROR),
@@ -82,6 +82,32 @@ final class ContractIdentityPdfTest extends TestCase
             array_column($admin['identityImages'], 'name'),
         );
         $this->assertSame($this->renderedContract($contract, $admin), $this->renderedContract($contract, $again));
+    }
+
+    public function test_a_recipient_pdf_contains_only_the_recipients_identity_page(): void
+    {
+        [$contract, $signer] = $this->contractWithSigner(true, true);
+        $second = ContractSigner::factory()->signed()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Ben Model',
+            'email' => 'ben@example.com',
+        ]);
+        $this->identityDocument($contract, $second);
+
+        // Signer A's mail PDF carries A's audit and image marker, not B's.
+        $anna = $this->pdfViewData($contract, 'anna@example.com');
+        $this->assertSame(['Anna Model'], array_column($anna['identityAudits'], 'name'));
+        $this->assertSame(['Anna Model'], array_column($anna['identityImages'], 'name'));
+
+        $ben = $this->pdfViewData($contract, 'ben@example.com');
+        $this->assertSame(['Ben Model'], array_column($ben['identityAudits'], 'name'));
+        $this->assertSame(['Ben Model'], array_column($ben['identityImages'], 'name'));
+
+        // The billing address is not a signer: no identity page at all.
+        $billing = $this->pdfViewData($contract, 'billing@example.com');
+        $this->assertSame([], $billing['identityAudits']);
+        $this->assertSame([], $billing['identityImages']);
+        $this->assertSame([], $billing['identityPages']);
     }
 
     public function test_a_raster_document_is_downscaled_and_encoded_as_jpeg_without_metadata(): void
@@ -334,7 +360,7 @@ final class ContractIdentityPdfTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function pdfViewData(Contract $contract): array
+    private function pdfViewData(Contract $contract, ?string $recipientEmail = null): array
     {
         $this->mock(ManualInvoiceService::class)
             ->shouldReceive('getBankDetails')
@@ -356,7 +382,7 @@ final class ContractIdentityPdfTest extends TestCase
             }))
             ->andReturn($domPdf);
 
-        app(ContractPdfService::class)->generate($contract);
+        app(ContractPdfService::class)->generate($contract, $recipientEmail);
 
         $this->assertIsArray($data);
 
