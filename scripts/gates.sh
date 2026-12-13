@@ -77,7 +77,7 @@ case "$mode" in
         ;;
       frontend)
         [ "$#" -eq 0 ] || fail "frontend accepts no arguments"
-        (cd frontend && pnpm lint && pnpm lint:e2e && pnpm exec tsc -p tsconfig.tests.json --noEmit --pretty false && VITE_TURNSTILE_SITE_KEY="${VITE_TURNSTILE_SITE_KEY-}" TURNSTILE_SITE_KEY="${TURNSTILE_SITE_KEY-}" TURNSTILE_BUILD_REQUIRED="${TURNSTILE_BUILD_REQUIRED-false}" pnpm build && pnpm test:run)
+        (cd frontend && pnpm lint && pnpm lint:e2e && pnpm exec tsc -p tsconfig.tests.json --noEmit --pretty false && VITE_TURNSTILE_SITE_KEY="${VITE_TURNSTILE_SITE_KEY-}" TURNSTILE_SITE_KEY="${TURNSTILE_SITE_KEY-}" TURNSTILE_BUILD_REQUIRED="${TURNSTILE_BUILD_REQUIRED-false}" pnpm build && pnpm test:run && pnpm test:tear)
         ;;
       e2e)
         [ "$#" -gt 0 ] || fail "e2e requires the workflow matrix arguments"
