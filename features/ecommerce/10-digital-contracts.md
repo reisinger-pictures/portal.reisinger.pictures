@@ -401,7 +401,7 @@ POST   /api/contracts/sign/{personal_token}/identity-document → Ausweis-Upload
 | `app/Mail/ContractResignRequestMail.php` | German re-sign request to the unchanged personal link |
 | `app/Services/ContractCloseService.php` | Close orchestration (invoice + PDF + mail; `invoiced_at` idempotency) |
 | `app/Exceptions/ContractCloseConflictException.php` | Generic retryable close conflict |
-| `app/Mail/ContractClosedMail.php` | PDF mail; since #355 every recipient receives the same complete PDF, replacing the #346 recipient-scoped identity page |
+| `app/Mail/ContractClosedMail.php` | PDF mail; #355 made every recipient receive the same complete PDF, reversing #346 — mail part reversed again 2026-12-13: mails carry only the recipient signer's own identity page, the management archive stays complete (see crm/04 #355) |
 | `resources/views/pdf/contract_signatures.blade.php` | PDF template |
 | `routes/api.php` | Route definitions |
 
