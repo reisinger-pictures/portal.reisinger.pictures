@@ -82,6 +82,20 @@ class ModelQuestionnaire
     public const AGE_PROOF_CATEGORY_MIN_AGE = 18;
 
     /**
+     * Minimum completed years from which no guardian consent is required:
+     * below this age a registration is only accepted with guardian consent
+     * evidence (see {@see self::guardianConsentErrors()}).
+     */
+    public const GUARDIAN_CONSENT_MIN_AGE = 18;
+
+    /**
+     * Answer keys carrying the guardian consent evidence of a minor person.
+     *
+     * @var array<int, string>
+     */
+    public const GUARDIAN_CONSENT_KEYS = ['guardian_name', 'guardian_email', 'guardian_consent'];
+
+    /**
      * Shooting-Kategorien (stabil: Key/Label/Beschreibung). Fashion/Editorial
      * und Business/Corporate bleiben bewusst getrennt von Portrait.
      */
@@ -367,20 +381,7 @@ class ModelQuestionnaire
             return [];
         }
 
-        $birthdate = $answers['birthdate'] ?? null;
-        $birthdate = $birthdate instanceof DateTimeInterface
-            ? $birthdate->format('Y-m-d')
-            : (is_string($birthdate) ? trim($birthdate) : null);
-
-        if ($birthdate === null || $birthdate === '') {
-            return [];
-        }
-
-        try {
-            $age = AgeHelper::calculate($birthdate);
-        } catch (\Throwable) {
-            return [];
-        }
+        $age = $this->ageFromAnswers($answers);
 
         if ($age === null || $age >= self::AGE_PROOF_CATEGORY_MIN_AGE) {
             return [];
@@ -392,6 +393,97 @@ class ModelQuestionnaire
         return [
             'birthdate' => "Für die {$categoryPhrase} „{$labels}“ müssen Sie mindestens ".self::AGE_PROOF_CATEGORY_MIN_AGE.' Jahre alt sein.',
         ];
+    }
+
+    /**
+     * Guardian consent gate (§6.10, owner decision #473): a person whose
+     * birthdate proves a completed age below
+     * {@see self::GUARDIAN_CONSENT_MIN_AGE} years may only register with
+     * guardian consent evidence — full guardian name, guardian e-mail and
+     * an explicit consent flag. Returns field-key => error message, ready
+     * to be attached per person; adults (and a missing, unparseable or
+     * future birthdate, left to the base `date|before:today` rule) produce
+     * no errors and any guardian fields are ignored. The evidence is
+     * stored in the encrypted `model_profiles.answers` snapshot next to
+     * the birthdate; its timestamp is the profile's `created_at`.
+     *
+     * @param  array<string, mixed>  $answers
+     * @return array<string, string>
+     */
+    public function guardianConsentErrors(array $answers): array
+    {
+        if (! $this->isMinor($answers)) {
+            return [];
+        }
+
+        $errors = [];
+
+        $name = $answers['guardian_name'] ?? null;
+        if (! is_string($name) || trim($name) === '') {
+            $errors['guardian_name'] = 'Für minderjährige Personen ist der vollständige Name eines Erziehungsberechtigten erforderlich.';
+        }
+
+        $email = $answers['guardian_email'] ?? null;
+        if (! is_string($email) || trim($email) === '') {
+            $errors['guardian_email'] = 'Für minderjährige Personen ist die E-Mail-Adresse eines Erziehungsberechtigten erforderlich.';
+        }
+
+        if (! $this->consentGiven($answers['guardian_consent'] ?? null)) {
+            $errors['guardian_consent'] = 'Für minderjährige Personen ist die ausdrückliche Einwilligung eines Erziehungsberechtigten erforderlich.';
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Completed years from the `birthdate` answer, or null when the value
+     * is missing, unparseable or in the future (same deferral semantics as
+     * the akt/bikini age gate).
+     *
+     * @param  array<string, mixed>  $answers
+     */
+    private function ageFromAnswers(array $answers): ?int
+    {
+        $birthdate = $answers['birthdate'] ?? null;
+        $birthdate = $birthdate instanceof DateTimeInterface
+            ? $birthdate->format('Y-m-d')
+            : (is_string($birthdate) ? trim($birthdate) : null);
+
+        if ($birthdate === null || $birthdate === '') {
+            return null;
+        }
+
+        try {
+            return AgeHelper::calculate($birthdate);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $answers
+     */
+    private function isMinor(array $answers): bool
+    {
+        $age = $this->ageFromAnswers($answers);
+
+        return $age !== null && $age < self::GUARDIAN_CONSENT_MIN_AGE;
+    }
+
+    /**
+     * Tolerant boolean read of a multipart consent flag ("1"/"on"/true).
+     */
+    private function consentGiven(mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (! is_scalar($value)) {
+            return false;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
     }
 
     /**
@@ -455,6 +547,11 @@ class ModelQuestionnaire
 
         if ($scope === 'person') {
             foreach ($this->ageGatedCategoryErrors($answers) as $field => $message) {
+                $validator->after(static function ($validator) use ($field, $message): void {
+                    $validator->errors()->add($field, $message);
+                });
+            }
+            foreach ($this->guardianConsentErrors($answers) as $field => $message) {
                 $validator->after(static function ($validator) use ($field, $message): void {
                     $validator->errors()->add($field, $message);
                 });
@@ -538,6 +635,7 @@ class ModelQuestionnaire
             $visible = match ($type) {
                 'is_manager' => (bool) ($context['is_manager'] ?? false),
                 'multiple_persons' => ((int) ($context['person_count'] ?? 1)) > 1,
+                'is_minor' => $this->isMinor($answers),
                 'answer_equals' => ($answers[$condition['key']] ?? null) === ($condition['value'] ?? null),
                 default => true,
             };
@@ -558,6 +656,15 @@ class ModelQuestionnaire
     {
         $type = $question['type'] ?? 'text';
         $required = (bool) ($question['required'] ?? false);
+
+        // Guardian questions are catalog-required (visible only for minors,
+        // which drives the frontend required marking), but their presence
+        // is enforced by guardianConsentErrors() with a message naming the
+        // minor condition — the base rules here only check the format,
+        // mirroring the contact-channel gating of the optional `phone`.
+        if (in_array($question['key'] ?? '', self::GUARDIAN_CONSENT_KEYS, true)) {
+            $required = false;
+        }
 
         if ($type === 'checkbox') {
             $rules = [$required ? 'accepted' : 'boolean'];
@@ -728,6 +835,41 @@ class ModelQuestionnaire
                         'description' => 'Ich stimme der Speicherung der Personen-Fotos und, falls als öffentlich markiert, deren Veröffentlichung zu.',
                         'url' => '/license-terms',
                         'urls' => ['/license-terms', '/privacy'],
+                    ],
+                    // Guardian consent evidence (#473): only visible (and
+                    // required) for minors; presence is enforced by
+                    // guardianConsentErrors(), the snapshot stores the trio
+                    // encrypted with the other person answers.
+                    [
+                        'key' => 'guardian_name',
+                        'label' => 'Vollständiger Name eines Erziehungsberechtigten',
+                        'type' => 'text',
+                        'required' => true,
+                        'scope' => 'person',
+                        'visible_if' => [
+                            ['type' => 'is_minor'],
+                        ],
+                    ],
+                    [
+                        'key' => 'guardian_email',
+                        'label' => 'E-Mail eines Erziehungsberechtigten',
+                        'type' => 'email',
+                        'required' => true,
+                        'scope' => 'person',
+                        'visible_if' => [
+                            ['type' => 'is_minor'],
+                        ],
+                    ],
+                    [
+                        'key' => 'guardian_consent',
+                        'label' => 'Einwilligung eines Erziehungsberechtigten',
+                        'type' => 'checkbox',
+                        'required' => true,
+                        'scope' => 'person',
+                        'description' => 'Ich willige als Erziehungsberechtigte/r ein, dass die minderjährige Person registriert wird.',
+                        'visible_if' => [
+                            ['type' => 'is_minor'],
+                        ],
                     ],
                     [
                         'key' => 'consent_all_persons',

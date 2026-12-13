@@ -35,6 +35,9 @@ const catalog: ModelRegistrationCheck = {
                 { key: 'age_proof', label: 'Altersnachweis', type: 'file', required: true, scope: 'person', visible_if: [{ type: 'requires_age_proof' }] },
                 { key: 'consent_privacy', label: 'DSGVO', type: 'checkbox', required: true, scope: 'person' },
                 { key: 'consent_all_persons', label: 'Alle Personen einverstanden', type: 'checkbox', required: true, scope: 'person', visible_if: [{ type: 'is_manager' }] },
+                { key: 'guardian_name', label: 'Vollständiger Name eines Erziehungsberechtigten', type: 'text', required: true, scope: 'person', visible_if: [{ type: 'is_minor' }] },
+                { key: 'guardian_email', label: 'E-Mail eines Erziehungsberechtigten', type: 'email', required: true, scope: 'person', visible_if: [{ type: 'is_minor' }] },
+                { key: 'guardian_consent', label: 'Einwilligung eines Erziehungsberechtigten', type: 'checkbox', required: true, scope: 'person', visible_if: [{ type: 'is_minor' }] },
             ],
         },
         sonstiges: {
@@ -212,6 +215,46 @@ describe('RegistrationForm person state', () => {
         renderForm({ submit });
         fireEvent.change(screen.getByLabelText('Geburtsdatum'), { target: { value: '2000-01-01' } });
         expect(screen.getByTestId('birthdate-age')).toHaveTextContent(/\d+ Jahre/);
+    });
+
+    // #473: a minor's birthdate reveals the required guardian consent
+    // fields; an adult birthdate hides them again.
+    it('shows required guardian fields only for minors and submits them (#473)', async () => {
+        const user = userEvent.setup();
+        renderForm({ submit });
+        const year = new Date().getFullYear();
+
+        expect(screen.queryByLabelText('Vollständiger Name eines Erziehungsberechtigten')).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Geburtsdatum'), { target: { value: `${year - 16}-01-01` } });
+
+        const guardianName = screen.getByLabelText('Vollständiger Name eines Erziehungsberechtigten');
+        const guardianEmail = screen.getByLabelText('E-Mail eines Erziehungsberechtigten');
+        const guardianConsent = screen.getByLabelText('Einwilligung eines Erziehungsberechtigten');
+        expect(guardianName).toBeRequired();
+        expect(guardianEmail).toBeRequired();
+        expect(guardianConsent).toBeRequired();
+
+        await user.type(guardianName, 'Elternteil Beispiel');
+        await user.type(guardianEmail, 'eltern@example.com');
+        await user.click(guardianConsent);
+
+        await user.type(screen.getByLabelText('Vorname'), 'Maria');
+        await user.type(screen.getByLabelText('E-Mail'), 'maria@example.com');
+        await user.click(screen.getByLabelText('DSGVO'));
+        await user.click(screen.getByLabelText('Alle Personen einverstanden'));
+        await user.click(screen.getByRole('button', { name: /registrierung absenden/i }));
+
+        expect(submit).toHaveBeenCalledTimes(1);
+        const values = submit.mock.calls[0][0];
+        expect(values.persons[0].answers.guardian_name).toBe('Elternteil Beispiel');
+        expect(values.persons[0].answers.guardian_email).toBe('eltern@example.com');
+        expect(values.persons[0].answers.guardian_consent).toBe(true);
+
+        fireEvent.change(screen.getByLabelText('Geburtsdatum'), { target: { value: `${year - 30}-01-01` } });
+        expect(screen.queryByLabelText('Vollständiger Name eines Erziehungsberechtigten')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('E-Mail eines Erziehungsberechtigten')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Einwilligung eines Erziehungsberechtigten')).not.toBeInTheDocument();
     });
 
     it('caps photo uploads at five per person', () => {

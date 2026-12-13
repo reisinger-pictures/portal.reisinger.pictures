@@ -12,6 +12,7 @@ import {
     isAgeProofRequired,
     isCatalogOutdated,
     isContactChannelAvailable,
+    isMinorAnswers,
     isQuestionVisible,
     isScaleQuestion,
     isSkillRowRelevant,
@@ -87,6 +88,7 @@ const catalog: ModelRegistrationCheck = {
                     option_labels: { nein: 'Nein', gerne: 'Gerne', sehr_gerne: 'Sehr gerne' },
                 },
                 { key: 'experience_bikini', label: 'Erfahrung: Bikini', type: 'select', required: false, scope: 'person', options: ['keine', 'Anfänger'] },
+                { key: 'birthdate', label: 'Geburtsdatum', type: 'date', required: false, scope: 'person' },
             ],
         },
         aussehen: {
@@ -118,6 +120,9 @@ const catalog: ModelRegistrationCheck = {
                     scope: 'person',
                     visible_if: [{ type: 'is_manager' }, { type: 'multiple_persons' }],
                 },
+                { key: 'guardian_name', label: 'Vollständiger Name eines Erziehungsberechtigten', type: 'text', required: true, scope: 'person', visible_if: [{ type: 'is_minor' }] },
+                { key: 'guardian_email', label: 'E-Mail eines Erziehungsberechtigten', type: 'email', required: true, scope: 'person', visible_if: [{ type: 'is_minor' }] },
+                { key: 'guardian_consent', label: 'Einwilligung eines Erziehungsberechtigten', type: 'checkbox', required: true, scope: 'person', visible_if: [{ type: 'is_minor' }] },
             ],
         },
         sonstiges: {
@@ -261,6 +266,62 @@ describe('createRegistrationSchema', () => {
         expect(schema.safeParse(single).success).toBe(true);
     });
 
+    it('requires guardian consent evidence only for minors (#473)', () => {
+        const schema = createRegistrationSchema(catalog);
+        const minorBirthdate = `${new Date().getFullYear() - 16}-01-01`;
+
+        const withoutGuardian = schema.safeParse(validValues({
+            persons: [person({
+                first_name: 'Maria',
+                email: 'maria@example.com',
+                birthdate: minorBirthdate,
+                consent_privacy: true,
+                consent_all_persons: true,
+            })],
+        }));
+        expect(withoutGuardian.success).toBe(false);
+        if (!withoutGuardian.success) {
+            const paths = withoutGuardian.error.issues.map(issue => issue.path.join('.'));
+            expect(paths).toContain('persons.0.answers.guardian_name');
+            expect(paths).toContain('persons.0.answers.guardian_email');
+            expect(paths).toContain('persons.0.answers.guardian_consent');
+        }
+
+        const consentFalse = schema.safeParse(validValues({
+            persons: [person({
+                first_name: 'Maria',
+                email: 'maria@example.com',
+                birthdate: minorBirthdate,
+                guardian_name: 'Elternteil Beispiel',
+                guardian_email: 'eltern@example.com',
+                guardian_consent: false,
+                consent_privacy: true,
+                consent_all_persons: true,
+            })],
+        }));
+        expect(consentFalse.success).toBe(false);
+        if (!consentFalse.success) {
+            expect(consentFalse.error.issues.map(issue => issue.path.join('.'))).toContain('persons.0.answers.guardian_consent');
+        }
+
+        const withGuardian = schema.safeParse(validValues({
+            persons: [person({
+                first_name: 'Maria',
+                email: 'maria@example.com',
+                birthdate: minorBirthdate,
+                guardian_name: 'Elternteil Beispiel',
+                guardian_email: 'eltern@example.com',
+                guardian_consent: true,
+                consent_privacy: true,
+                consent_all_persons: true,
+            })],
+        }));
+        expect(withGuardian.success).toBe(true);
+
+        // Adults need no guardian evidence (validValues has no birthdate).
+        expect(schema.safeParse(validValues()).success).toBe(true);
+    });
+
     it('always demands an age proof in v2', () => {
         const schema = createRegistrationSchema(catalog);
         const withoutProof = validValues({
@@ -361,6 +422,31 @@ describe('createProfileAnswersSchema', () => {
             expect(result.error.issues.map(issue => issue.path.join('.'))).toContain('answers.preferred_contact');
         }
     });
+
+    it('requires guardian consent evidence for a minor profile (#473)', () => {
+        const schema = createProfileAnswersSchema(catalog);
+        const minorBirthdate = `${new Date().getFullYear() - 16}-01-01`;
+        const base = { first_name: 'Maria', email: 'maria@example.com', willingness_bikini: 'nein', consent_privacy: true, birthdate: minorBirthdate };
+
+        const withoutGuardian = schema.safeParse({ answers: base });
+        expect(withoutGuardian.success).toBe(false);
+        if (!withoutGuardian.success) {
+            const paths = withoutGuardian.error.issues.map(issue => issue.path.join('.'));
+            expect(paths).toContain('answers.guardian_name');
+            expect(paths).toContain('answers.guardian_email');
+            expect(paths).toContain('answers.guardian_consent');
+        }
+
+        const withGuardian = schema.safeParse({
+            answers: {
+                ...base,
+                guardian_name: 'Elternteil Beispiel',
+                guardian_email: 'eltern@example.com',
+                guardian_consent: true,
+            },
+        });
+        expect(withGuardian.success).toBe(true);
+    });
 });
 
 describe('catalogue helpers', () => {
@@ -405,6 +491,17 @@ describe('catalogue helpers', () => {
         expect(defaultAnswerForQuestion({ key: 'experience_akt', label: 'x', type: 'select', required: false, scope: 'person', options: ['--', '-', '0', '+', '++'] })).toBe('--');
         expect(defaultAnswerForQuestion({ key: 'experience_akt', label: 'x', type: 'select', required: false, scope: 'person' })).toBe('');
         expect(defaultAnswerForQuestion({ key: 'gender', label: 'x', type: 'select', required: false, scope: 'person' })).toBe('');
+    });
+
+    it('detects minors from the birthdate answer (#473)', () => {
+        const year = new Date().getFullYear();
+        expect(isMinorAnswers({ birthdate: `${year - 16}-01-01` })).toBe(true);
+        expect(isMinorAnswers({ birthdate: `${year - 30}-01-01` })).toBe(false);
+        expect(isMinorAnswers({ birthdate: `${year - 18}-01-01` })).toBe(false);
+        expect(isMinorAnswers({})).toBe(false);
+        expect(isMinorAnswers({ birthdate: '' })).toBe(false);
+        expect(isMinorAnswers({ birthdate: 'kein-datum' })).toBe(false);
+        expect(isMinorAnswers({ birthdate: `${year + 1}-01-01` })).toBe(false);
     });
 
     it('gates contact channels on their carrier fields', () => {
@@ -485,6 +582,47 @@ describe('buildRegistrationFormData', () => {
         expect(formData.get('persons[1][answers][consent_privacy]')).toBe('0');
         expect(formData.get('act[answers][act_notes]')).toBe('Notiz');
         expect(formData.get('manager_index')).toBe('1');
+    });
+
+    it('includes guardian consent evidence only for minors (#473)', () => {
+        const minorBirthdate = `${new Date().getFullYear() - 16}-01-01`;
+        const formData = buildRegistrationFormData({
+            persons: [
+                {
+                    answers: {
+                        first_name: 'Minor',
+                        birthdate: minorBirthdate,
+                        guardian_name: 'Elternteil Beispiel',
+                        guardian_email: 'eltern@example.com',
+                        guardian_consent: true,
+                    },
+                    create_account: false,
+                    age_proof: null,
+                    photos: [],
+                },
+                {
+                    answers: {
+                        first_name: 'Adult',
+                        birthdate: '1995-05-05',
+                        guardian_name: 'Elternteil Beispiel',
+                        guardian_email: 'eltern@example.com',
+                        guardian_consent: true,
+                    },
+                    create_account: false,
+                    age_proof: null,
+                    photos: [],
+                },
+            ],
+            act_answers: {},
+            manager_index: 0,
+        });
+
+        expect(formData.get('persons[0][answers][guardian_name]')).toBe('Elternteil Beispiel');
+        expect(formData.get('persons[0][answers][guardian_email]')).toBe('eltern@example.com');
+        expect(formData.get('persons[0][answers][guardian_consent]')).toBe('1');
+        expect(formData.get('persons[1][answers][guardian_name]')).toBeNull();
+        expect(formData.get('persons[1][answers][guardian_email]')).toBeNull();
+        expect(formData.get('persons[1][answers][guardian_consent]')).toBeNull();
     });
 });
 
@@ -641,6 +779,9 @@ describe('skill matrix & answer sections', () => {
         expect(modelAnswerSection('willingness_bikini')).toBe('erfahrung');
         expect(modelAnswerSection('experience_bikini')).toBe('erfahrung');
         expect(modelAnswerSection('consent_privacy')).toBe('einwilligungen');
+        expect(modelAnswerSection('guardian_name')).toBe('einwilligungen');
+        expect(modelAnswerSection('guardian_email')).toBe('einwilligungen');
+        expect(modelAnswerSection('guardian_consent')).toBe('einwilligungen');
         expect(modelAnswerSection('person_notes')).toBe('sonstiges');
         expect(modelAnswerSection('some_unknown_key')).toBe('sonstiges');
 

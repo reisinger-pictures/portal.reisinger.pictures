@@ -272,6 +272,41 @@ class ModelProfileAccessTest extends TestCase
             ->assertJsonValidationErrors(['answers.last_name']);
     }
 
+    public function test_update_rejects_a_minor_without_guardian_consent_and_accepts_with_it(): void
+    {
+        $profile = $this->createModel();
+        $token = $this->issueToken($profile->customer);
+
+        // #473 (§6.10): the owner update is gated exactly like the
+        // registration submit — a minor without guardian consent evidence
+        // is rejected on the guardian answer fields.
+        $minorAnswers = $this->personAnswers();
+        $minorAnswers['birthdate'] = now()->subYears(16)->format('Y-m-d');
+
+        $this->postJson("/api/model-profil/{$token->token}", ['answers' => $minorAnswers])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'answers.guardian_name',
+                'answers.guardian_email',
+                'answers.guardian_consent',
+            ]);
+
+        $this->assertSame('1995-05-05', $profile->fresh()->answersMap()['birthdate']);
+
+        $minorAnswers['guardian_name'] = 'Elternteil Beispiel';
+        $minorAnswers['guardian_email'] = 'eltern@example.com';
+        $minorAnswers['guardian_consent'] = true;
+
+        $this->postJson("/api/model-profil/{$token->token}", ['answers' => $minorAnswers])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $profile->refresh();
+        $this->assertSame('Elternteil Beispiel', $profile->answersMap()['guardian_name']);
+        $this->assertSame('eltern@example.com', $profile->answersMap()['guardian_email']);
+        $this->assertSame(true, $profile->answersMap()['guardian_consent']);
+    }
+
     public function test_public_confirm_resets_timer_without_snapshot_change(): void
     {
         $profile = $this->createModel();

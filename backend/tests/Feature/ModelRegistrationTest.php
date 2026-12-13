@@ -335,18 +335,70 @@ class ModelRegistrationTest extends TestCase
         $this->assertDatabaseCount('customers', 0);
     }
 
-    public function test_submit_accepts_a_minor_who_selects_only_portrait(): void
+    public function test_submit_rejects_a_minor_portrait_without_guardian_consent(): void
     {
         $invite = $this->makeInvite();
 
-        // The age gate applies only to requires_age_proof categories; a minor
-        // portrait-only registration stays accepted as before.
-        $this->submit($invite, [
+        // #473 (§6.10): the akt/bikini gate stays, but a minor may now only
+        // register (even portrait-only) with guardian consent evidence.
+        $response = $this->submit($invite, [
             $this->person([
                 'birthdate' => now()->subYears(16)->format('Y-m-d'),
                 'experience_portrait' => '+',
             ], true),
+        ]);
+
+        $response->assertStatus(422)->assertJsonValidationErrors([
+            'persons.0.answers.guardian_name',
+            'persons.0.answers.guardian_email',
+            'persons.0.answers.guardian_consent',
+        ]);
+        $this->assertDatabaseCount('customers', 0);
+        $this->assertDatabaseCount('model_profiles', 0);
+    }
+
+    public function test_submit_accepts_a_minor_with_guardian_consent_and_stores_it(): void
+    {
+        $invite = $this->makeInvite();
+
+        $this->submit($invite, [
+            $this->person([
+                'birthdate' => now()->subYears(16)->format('Y-m-d'),
+                'experience_portrait' => '+',
+                'guardian_name' => 'Elternteil Beispiel',
+                'guardian_email' => 'eltern@example.com',
+                'guardian_consent' => true,
+            ], true),
         ])->assertCreated();
+
+        // Stored with the registration record: the encrypted answers
+        // snapshot next to the birthdate; the snapshot timestamp is the
+        // profile's submitted_at/created_at.
+        $profile = ModelProfile::firstOrFail();
+        $this->assertSame('Elternteil Beispiel', collect($profile->answers)->firstWhere('key', 'guardian_name')['value']);
+        $this->assertSame('eltern@example.com', collect($profile->answers)->firstWhere('key', 'guardian_email')['value']);
+        $this->assertSame(true, collect($profile->answers)->firstWhere('key', 'guardian_consent')['value']);
+        $this->assertNotNull($profile->submitted_at);
+        $this->assertNotNull($profile->created_at);
+    }
+
+    public function test_submit_rejects_a_minor_with_guardian_consent_false(): void
+    {
+        $invite = $this->makeInvite();
+
+        $response = $this->submit($invite, [
+            $this->person([
+                'birthdate' => now()->subYears(16)->format('Y-m-d'),
+                'experience_portrait' => '+',
+                'guardian_name' => 'Elternteil Beispiel',
+                'guardian_email' => 'eltern@example.com',
+                'guardian_consent' => false,
+            ], true),
+        ]);
+
+        $response->assertStatus(422)->assertJsonValidationErrors(['persons.0.answers.guardian_consent']);
+        $this->assertDatabaseCount('customers', 0);
+        $this->assertDatabaseCount('model_profiles', 0);
     }
 
     public function test_submit_accepts_an_adult_who_selects_akt(): void

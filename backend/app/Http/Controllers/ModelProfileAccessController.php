@@ -149,6 +149,15 @@ class ModelProfileAccessController extends Controller
             });
         }
 
+        // Same guardian consent gate as the registration submit (#473,
+        // §6.10): a minor's update is only accepted with guardian consent
+        // evidence in the answers.
+        foreach ($this->questionnaire->guardianConsentErrors($answers) as $field => $message) {
+            $validator->after(function ($validator) use ($field, $message): void {
+                $validator->errors()->add("answers.{$field}", $message);
+            });
+        }
+
         if ($validator->fails()) {
             throw new ValidationException($validator);
         }

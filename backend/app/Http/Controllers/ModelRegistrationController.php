@@ -189,6 +189,19 @@ class ModelRegistrationController extends Controller
             }
         }
 
+        // Guardian consent for minors (#473, §6.10): below age 18 the
+        // registration is only accepted with guardian name, guardian
+        // e-mail and an explicit consent flag; the errors ride on the
+        // guardian answer fields so the frontend's 422 mapping stays intact.
+        foreach ($personsInput as $index => $person) {
+            $answers = (array) ($person['answers'] ?? []);
+            foreach ($this->questionnaire->guardianConsentErrors($answers) as $field => $message) {
+                $validator->after(function ($validator) use ($index, $field, $message): void {
+                    $validator->errors()->add("persons.{$index}.answers.{$field}", $message);
+                });
+            }
+        }
+
         // Server-authoritative photo cap: existing photos + new uploads ≤ 5.
         foreach ($personsInput as $index => $person) {
             $newPhotos = $person['photos'] ?? null;

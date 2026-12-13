@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { z } from "zod";
 import { apiMutate, apiUpload, fetcher } from "../api";
+import { calcAge } from "./utils";
 
 /**
  * Public model registration over a one-time invite token.
@@ -29,7 +30,7 @@ export type RegistrationQuestionType =
     | 'email';
 
 export interface RegistrationVisibleIf {
-    type: 'requires_age_proof' | 'is_manager' | 'multiple_persons' | 'answer_equals';
+    type: 'requires_age_proof' | 'is_manager' | 'multiple_persons' | 'answer_equals' | 'is_minor';
     key?: string;
     value?: string | boolean | null;
 }
@@ -399,7 +400,7 @@ const ANSWER_SECTION_KEYS: Record<Exclude<ModelAnswerSectionKey, 'sonstiges'>, s
     erfahrung: [
         'previous_shoots', 'references', 'agency_name', 'agency_link', 'skills_details',
     ],
-    einwilligungen: ['age_proof'],
+    einwilligungen: ['age_proof', 'guardian_name', 'guardian_email', 'guardian_consent'],
 };
 
 /** Section a snapshot answer belongs to; unknown keys fall back to "Sonstiges". */
@@ -575,6 +576,23 @@ export function questionOptionLabel(question: RegistrationQuestion, value: strin
 /** The file question key that maps to `persons[i][age_proof]`. */
 export const AGE_PROOF_KEY = 'age_proof';
 
+/** Answer keys carrying the guardian consent evidence of a minor (#473). */
+export const GUARDIAN_CONSENT_KEYS = ['guardian_name', 'guardian_email', 'guardian_consent'];
+
+/**
+ * Whether the `birthdate` answer proves an age below 18 years. Mirrors the
+ * backend gate (`ModelQuestionnaire::guardianConsentErrors`): a missing,
+ * unparseable or future birthdate defers to the base date rule and does
+ * not count as a minor. The backend stays authoritative.
+ */
+export function isMinorAnswers(answers: AnswersRecord): boolean {
+    const raw = answers.birthdate;
+    if (typeof raw !== 'string' || raw.trim() === '') return false;
+    const parsed = new Date(raw.trim());
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now()) return false;
+    return calcAge(parsed) < 18;
+}
+
 /** Contact channels with their backing field dependency (§2.3). */
 export const CONTACT_CHANNEL_FIELDS: Record<string, string | null> = {
     'E-Mail': 'email',
@@ -689,6 +707,9 @@ export function isQuestionVisible(
             if (answers[key] !== condition.value) {
                 return false;
             }
+        }
+        if (condition.type === 'is_minor' && !isMinorAnswers(answers)) {
+            return false;
         }
     }
     return true;
@@ -1071,6 +1092,20 @@ export function resolveServerErrorPath(key: string, renderedPaths: Set<string>):
     return null;
 }
 
+/**
+ * Answers as sent to the backend: guardian consent evidence is included
+ * only for minors — for adults the fields are hidden in the form and
+ * omitted from the payload (the backend ignores them either way).
+ */
+function answersForPayload(answers: AnswersRecord): AnswersRecord {
+    if (isMinorAnswers(answers)) return answers;
+    const copy = { ...answers };
+    for (const key of GUARDIAN_CONSENT_KEYS) {
+        delete copy[key];
+    }
+    return copy;
+}
+
 function appendAnswer(formData: FormData, prefix: string, key: string, value: unknown): void {
     if (value === undefined || value === null) return;
     if (Array.isArray(value)) {
@@ -1095,7 +1130,7 @@ export function buildRegistrationFormData(values: RegistrationFormValues): FormD
     const formData = new FormData();
 
     values.persons.forEach((person, index) => {
-        for (const [key, value] of Object.entries(person.answers)) {
+        for (const [key, value] of Object.entries(answersForPayload(person.answers))) {
             appendAnswer(formData, `persons[${index}][answers]`, key, value);
         }
         formData.append(`persons[${index}][create_account]`, person.create_account ? '1' : '0');
@@ -1183,7 +1218,7 @@ export function buildProfileUpdateFormData(
     ageProof: File,
 ): FormData {
     const formData = new FormData();
-    for (const [key, value] of Object.entries(answers)) {
+    for (const [key, value] of Object.entries(answersForPayload(answers))) {
         appendAnswer(formData, 'answers', key, value);
     }
     (photos ?? []).forEach((photo, index) => {
@@ -1209,7 +1244,7 @@ export function updateModelProfileAccess(
             buildProfileUpdateFormData(answers, photos, ageProof),
         );
     }
-    const body: { answers: AnswersRecord; photos?: ModelProfilePhotoUpdate[] } = { answers };
+    const body: { answers: AnswersRecord; photos?: ModelProfilePhotoUpdate[] } = { answers: answersForPayload(answers) };
     if (photos && photos.length > 0) body.photos = photos;
     return apiMutate<ModelProfileUpdateResult>(modelProfileUrl(token), 'POST', body);
 }

@@ -453,6 +453,131 @@ class ModelQuestionnaireTest extends TestCase
         }
     }
 
+    public function test_guardian_consent_errors_require_evidence_for_minors_only(): void
+    {
+        $minor = date('Y-m-d', strtotime('-16 years'));
+        $adult = date('Y-m-d', strtotime('-30 years'));
+        $justAdult = date('Y-m-d', strtotime('-18 years'));
+
+        $errors = $this->questionnaire->guardianConsentErrors(['birthdate' => $minor]);
+        $this->assertArrayHasKey('guardian_name', $errors);
+        $this->assertArrayHasKey('guardian_email', $errors);
+        $this->assertArrayHasKey('guardian_consent', $errors);
+        $this->assertStringContainsString('Erziehungsberechtigten', $errors['guardian_name']);
+        $this->assertStringContainsString('Erziehungsberechtigten', $errors['guardian_email']);
+        $this->assertStringContainsString('Erziehungsberechtigten', $errors['guardian_consent']);
+
+        // Complete evidence (multipart-style consent flag) passes.
+        $this->assertSame([], $this->questionnaire->guardianConsentErrors([
+            'birthdate' => $minor,
+            'guardian_name' => 'Elternteil Beispiel',
+            'guardian_email' => 'eltern@example.com',
+            'guardian_consent' => '1',
+        ]));
+
+        // A false consent flag on a minor is rejected even with name/e-mail.
+        $errors = $this->questionnaire->guardianConsentErrors([
+            'birthdate' => $minor,
+            'guardian_name' => 'Elternteil Beispiel',
+            'guardian_email' => 'eltern@example.com',
+            'guardian_consent' => false,
+        ]);
+        $this->assertSame(['guardian_consent'], array_keys($errors));
+
+        // Adults (including exactly 18 completed years) need no evidence.
+        $this->assertSame([], $this->questionnaire->guardianConsentErrors(['birthdate' => $adult]));
+        $this->assertSame([], $this->questionnaire->guardianConsentErrors(['birthdate' => $justAdult]));
+
+        // A missing/unparseable/future birthdate is left to the base date rule.
+        $this->assertSame([], $this->questionnaire->guardianConsentErrors([]));
+        $this->assertSame([], $this->questionnaire->guardianConsentErrors(['birthdate' => 'kein-datum']));
+        $this->assertSame([], $this->questionnaire->guardianConsentErrors([
+            'birthdate' => date('Y-m-d', strtotime('+1 day')),
+        ]));
+    }
+
+    public function test_validate_answers_rejects_a_minor_without_guardian_consent(): void
+    {
+        try {
+            $this->questionnaire->validateAnswers(
+                'person',
+                $this->validPersonAnswers(['birthdate' => date('Y-m-d', strtotime('-16 years'))])
+            );
+            $this->fail('Expected a ValidationException for a minor without guardian consent.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('guardian_name', $exception->errors());
+            $this->assertArrayHasKey('guardian_email', $exception->errors());
+            $this->assertArrayHasKey('guardian_consent', $exception->errors());
+        }
+    }
+
+    public function test_validate_answers_accepts_a_minor_with_guardian_consent(): void
+    {
+        $validated = $this->questionnaire->validateAnswers('person', $this->validPersonAnswers([
+            'birthdate' => date('Y-m-d', strtotime('-16 years')),
+            'guardian_name' => 'Elternteil Beispiel',
+            'guardian_email' => 'eltern@example.com',
+            'guardian_consent' => true,
+        ]));
+
+        $this->assertSame('Elternteil Beispiel', $validated['guardian_name']);
+        $this->assertSame('eltern@example.com', $validated['guardian_email']);
+        $this->assertTrue($validated['guardian_consent']);
+    }
+
+    public function test_validate_answers_ignores_guardian_fields_for_adults(): void
+    {
+        $validated = $this->questionnaire->validateAnswers('person', $this->validPersonAnswers([
+            'guardian_name' => 'Elternteil Beispiel',
+            'guardian_email' => 'eltern@example.com',
+            'guardian_consent' => false,
+        ]));
+
+        $this->assertArrayNotHasKey('guardian_name', $validated);
+        $this->assertArrayNotHasKey('guardian_email', $validated);
+        $this->assertArrayNotHasKey('guardian_consent', $validated);
+    }
+
+    public function test_guardian_questions_are_visible_only_for_minors(): void
+    {
+        $minorRules = $this->questionnaire->rules('person', $this->validPersonAnswers([
+            'birthdate' => date('Y-m-d', strtotime('-16 years')),
+        ]));
+        $this->assertArrayHasKey('guardian_name', $minorRules);
+        $this->assertArrayHasKey('guardian_email', $minorRules);
+        $this->assertArrayHasKey('guardian_consent', $minorRules);
+        // Presence is enforced by guardianConsentErrors(); the base rules
+        // only check the format (nullable e-mail rule carries the format).
+        $this->assertContains('email', $minorRules['guardian_email']);
+
+        $adultRules = $this->questionnaire->rules('person', $this->validPersonAnswers());
+        $this->assertArrayNotHasKey('guardian_name', $adultRules);
+        $this->assertArrayNotHasKey('guardian_email', $adultRules);
+        $this->assertArrayNotHasKey('guardian_consent', $adultRules);
+    }
+
+    public function test_snapshot_stores_guardian_consent_for_minors_only(): void
+    {
+        $minorSnapshot = $this->questionnaire->buildSnapshot('person', $this->validPersonAnswers([
+            'birthdate' => date('Y-m-d', strtotime('-16 years')),
+            'guardian_name' => 'Elternteil Beispiel',
+            'guardian_email' => 'eltern@example.com',
+            'guardian_consent' => '1',
+        ]));
+        $this->assertSame('Elternteil Beispiel', collect($minorSnapshot)->firstWhere('key', 'guardian_name')['value']);
+        $this->assertSame('eltern@example.com', collect($minorSnapshot)->firstWhere('key', 'guardian_email')['value']);
+        $this->assertSame(true, collect($minorSnapshot)->firstWhere('key', 'guardian_consent')['value']);
+
+        $adultSnapshot = $this->questionnaire->buildSnapshot('person', $this->validPersonAnswers([
+            'guardian_name' => 'Elternteil Beispiel',
+            'guardian_email' => 'eltern@example.com',
+            'guardian_consent' => true,
+        ]));
+        $this->assertNull(collect($adultSnapshot)->firstWhere('key', 'guardian_name'));
+        $this->assertNull(collect($adultSnapshot)->firstWhere('key', 'guardian_email'));
+        $this->assertNull(collect($adultSnapshot)->firstWhere('key', 'guardian_consent'));
+    }
+
     public function test_willingness_ordinal_lookup(): void
     {
         $this->assertSame(4, $this->questionnaire->willingnessOrdinal('sehr_gerne'));
