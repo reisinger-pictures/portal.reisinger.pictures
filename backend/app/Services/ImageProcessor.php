@@ -210,14 +210,21 @@ class ImageProcessor
         }
 
         if (! $maxWidth) {
-            if (! $this->ensureOutputDirectory($destPath)) {
-                $this->removeFailedOutput($destPath, $sourcePath);
+            // A JPEG copy would deliver the source bytes verbatim, EXIF/GPS
+            // included, and without the orientation baked in. JPEGs fall
+            // through to the GD re-encode below instead (F4); every other
+            // format keeps the byte-identical copy shortcut.
+            $destExt = strtolower(pathinfo($destPath, PATHINFO_EXTENSION));
+            if (! in_array($destExt, ['jpg', 'jpeg'], true)) {
+                if (! $this->ensureOutputDirectory($destPath)) {
+                    $this->removeFailedOutput($destPath, $sourcePath);
 
-                return false;
+                    return false;
+                }
+                $success = @copy($sourcePath, $destPath);
+
+                return $success && $this->isValidImageFile($destPath);
             }
-            $success = @copy($sourcePath, $destPath);
-
-            return $success && $this->isValidImageFile($destPath);
         }
 
         $img = $this->loadGdImage($sourcePath);
@@ -237,7 +244,7 @@ class ImageProcessor
         $width = imagesx($img);
         $height = imagesy($img);
 
-        if ($width > $maxWidth) {
+        if ($maxWidth && $width > $maxWidth) {
             $ratio = $maxWidth / $width;
             $newWidth = $maxWidth;
             $newHeight = max(1, (int) ($height * $ratio));
@@ -276,8 +283,7 @@ class ImageProcessor
         }
 
         if (in_array($ext, ['jpg', 'jpeg'], true)) {
-            $process = new Process(['exiftool', '-TagsFromFile', $sourcePath, '-All:All', '-Orientation=1', '-n', '-overwrite_original', $destPath]);
-            $process->run();
+            $this->stripJpegMetadata($destPath);
         }
 
         return true;
@@ -423,8 +429,7 @@ class ImageProcessor
             }
 
             if (in_array($ext, ['jpg', 'jpeg'], true)) {
-                $process = new Process(['exiftool', '-TagsFromFile', $sourcePath, '-All:All', '-Orientation=1', '-n', '-overwrite_original', $destPath]);
-                $process->run();
+                $this->stripJpegMetadata($destPath);
             }
 
             if (! $this->writeWatermarkMarker($sourcePath, $destPath, $galleryType, $maxWidth, $bucket, $wmPath)) {
@@ -694,6 +699,30 @@ class ImageProcessor
     protected function createTrueColorImage(int $width, int $height): \GdImage|false
     {
         return imagecreatetruecolor($width, $height);
+    }
+
+    /**
+     * Strip every metadata tag from a GD-encoded JPEG derivative (F4).
+     *
+     * The source EXIF orientation is already baked into the pixels by
+     * loadGdImage(), so an explicit normal orientation is both correct and
+     * sufficient for display: no source tag (GPS, camera serials, XMP, …)
+     * is copied into the delivered file. The previous
+     * `-TagsFromFile … -All:All` copy leaked the full source metadata,
+     * GPS included, into every watermarked/scaled derivative.
+     */
+    protected function stripJpegMetadata(string $destPath): void
+    {
+        $process = new Process($this->jpegMetadataStripArguments($destPath));
+        $process->run();
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function jpegMetadataStripArguments(string $destPath): array
+    {
+        return ['exiftool', '-all=', '-Orientation=1', '-n', '-overwrite_original', $destPath];
     }
 
     private function loadGdImage($path)

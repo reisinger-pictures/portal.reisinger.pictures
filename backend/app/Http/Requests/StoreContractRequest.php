@@ -4,12 +4,29 @@ namespace App\Http\Requests;
 
 use App\Services\ContractPricingService;
 use Illuminate\Foundation\Http\FormRequest;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 
 class StoreContractRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * F7: `terms_html` is rendered raw (`{!! !!}`) into the signed contract
+     * PDF, so it is sanitised here, on save, with the same Symfony HtmlSanitizer
+     * configuration the text-snippet write path uses (AppServiceProvider) —
+     * the web view's client-side sanitising is not a server boundary.
+     */
+    protected function prepareForValidation(): void
+    {
+        $termsHtml = $this->input('terms_html');
+        if (is_string($termsHtml)) {
+            $this->merge([
+                'terms_html' => app(HtmlSanitizer::class)->sanitize($termsHtml),
+            ]);
+        }
     }
 
     public function rules(): array

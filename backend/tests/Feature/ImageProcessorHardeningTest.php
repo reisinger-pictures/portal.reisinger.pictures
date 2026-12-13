@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Services\ImageProcessor;
 use App\Services\PhotoProcessingService;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /**
@@ -183,6 +185,164 @@ class ImageProcessorHardeningTest extends TestCase
             }
             $this->deleteTempDirectory($directory);
         }
+    }
+
+    /**
+     * F4: JPEG derivatives must not copy the source metadata. The old
+     * `-TagsFromFile … -All:All` invocation copied every tag, GPS included,
+     * into the delivered watermarked/scaled file. The exiftool call is a
+     * protected seam (like PhotoProcessingService::runExifTool), so the
+     * subclass captures the argument list instead of running the binary.
+     */
+    public function test_scaled_jpeg_derivative_strips_metadata_instead_of_copying_source_tags(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagejpeg')) {
+            $this->markTestSkipped('GD extension not available');
+        }
+
+        $directory = $this->makeTempDirectory();
+        $source = $directory.'/source.jpg';
+        $dest = $directory.'/scaled.jpg';
+
+        try {
+            $this->writeJpeg($source, 200, 100);
+            $processor = $this->processorCapturingMetadataStrip();
+
+            $this->assertTrue($processor->scaleImage($source, $dest, 100));
+            $this->assertFileExists($dest);
+
+            $this->assertSame(
+                ['exiftool', '-all=', '-Orientation=1', '-n', '-overwrite_original', $dest],
+                $processor->capturedStripArguments,
+            );
+            $this->assertNotContains('-TagsFromFile', $processor->capturedStripArguments);
+            $this->assertNotContains('-All:All', $processor->capturedStripArguments);
+        } finally {
+            $this->deleteTempDirectory($directory);
+        }
+    }
+
+    public function test_unscaled_jpeg_derivative_is_reencoded_and_stripped_instead_of_copied_verbatim(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagejpeg')) {
+            $this->markTestSkipped('GD extension not available');
+        }
+
+        $directory = $this->makeTempDirectory();
+        $source = $directory.'/source.jpg';
+        $dest = $directory.'/copy.jpg';
+
+        try {
+            $this->writeJpeg($source, 200, 100);
+            $processor = $this->processorCapturingMetadataStrip();
+
+            // No max width: the JPEG copy shortcut would have delivered the
+            // source bytes (EXIF/GPS included) unchanged.
+            $this->assertTrue($processor->scaleImage($source, $dest, null));
+            $this->assertFileExists($dest);
+            $this->assertSame(
+                ['exiftool', '-all=', '-Orientation=1', '-n', '-overwrite_original', $dest],
+                $processor->capturedStripArguments,
+            );
+        } finally {
+            $this->deleteTempDirectory($directory);
+        }
+    }
+
+    public function test_watermarked_jpeg_derivative_strips_metadata_instead_of_copying_source_tags(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagejpeg')
+            || ! function_exists('imagepng') || ! function_exists('imagecopy')) {
+            $this->markTestSkipped('GD extension not available');
+        }
+
+        $directory = $this->makeTempDirectory();
+        Storage::fake('photos');
+        $disk = Storage::disk('photos');
+
+        $source = $directory.'/source.jpg';
+        $dest = $directory.'/watermarked.jpg';
+
+        try {
+            $this->writeJpeg($source, 300, 300);
+
+            // Smallest watermark bucket (300/3 <= 500); a real PNG so the
+            // processor decodes it instead of failing closed.
+            $watermark = imagecreatetruecolor(10, 10);
+            $colour = imagecolorallocatealpha($watermark, 255, 255, 255, 64);
+            imagefill($watermark, 0, 0, $colour);
+            $watermarkPath = $directory.'/master_500.png';
+            imagepng($watermark, $watermarkPath);
+            imagedestroy($watermark);
+            $disk->put('_watermarks/master_500.png', file_get_contents($watermarkPath));
+
+            $processor = $this->processorCapturingMetadataStrip();
+
+            $this->assertTrue($processor->applyCenteredWatermark($source, $dest, null, 'delivery'));
+            $this->assertFileExists($dest);
+            $this->assertSame(
+                ['exiftool', '-all=', '-Orientation=1', '-n', '-overwrite_original', $dest],
+                $processor->capturedStripArguments,
+            );
+            $this->assertNotContains('-TagsFromFile', $processor->capturedStripArguments);
+            $this->assertNotContains('-All:All', $processor->capturedStripArguments);
+        } finally {
+            $this->deleteTempDirectory($directory);
+        }
+    }
+
+    public function test_real_exiftool_strip_removes_gps_from_the_derivative(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagejpeg')
+            || ! function_exists('exif_read_data')) {
+            $this->markTestSkipped('GD/exif support not available');
+        }
+        try {
+            $exiftoolAvailable = (new Process(['exiftool', '-ver']))->run() === 0;
+        } catch (\Throwable) {
+            $exiftoolAvailable = false;
+        }
+        if (! $exiftoolAvailable) {
+            $this->markTestSkipped('exiftool binary not available');
+        }
+
+        $directory = $this->makeTempDirectory();
+        $source = $directory.'/source.jpg';
+        $dest = $directory.'/scaled.jpg';
+
+        try {
+            $this->writeJpeg($source, 200, 100);
+            (new Process(['exiftool', '-GPSLatitude=48.2082', '-GPSLongitude=16.3738', '-ImageDescription=secret-place', '-overwrite_original', $source]))->run();
+            $sourceExif = exif_read_data($source) ?: [];
+            $this->assertArrayHasKey('GPSLatitude', $sourceExif, 'Fixture source must carry GPS before scaling.');
+
+            $this->assertTrue((new ImageProcessor)->scaleImage($source, $dest, 100));
+
+            $destExif = exif_read_data($dest) ?: [];
+            $this->assertArrayNotHasKey('GPSLatitude', $destExif);
+            $this->assertArrayNotHasKey('GPSLongitude', $destExif);
+            $this->assertArrayNotHasKey('ImageDescription', $destExif);
+            $this->assertSame(1, (int) ($destExif['Orientation'] ?? 0));
+        } finally {
+            $this->deleteTempDirectory($directory);
+        }
+    }
+
+    /**
+     * @return ImageProcessor&object{capturedStripArguments: ?array}
+     */
+    private function processorCapturingMetadataStrip(): ImageProcessor
+    {
+        return new class extends ImageProcessor
+        {
+            /** @var list<string>|null */
+            public ?array $capturedStripArguments = null;
+
+            protected function stripJpegMetadata(string $destPath): void
+            {
+                $this->capturedStripArguments = $this->jpegMetadataStripArguments($destPath);
+            }
+        };
     }
 
     private function processorWithFailedTrueColor(bool $unlinkFails = false): ImageProcessor

@@ -4,12 +4,28 @@ namespace App\Http\Requests;
 
 use App\Services\ContractPricingService;
 use Illuminate\Foundation\Http\FormRequest;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 
 class UpdateContractRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * F7: see StoreContractRequest — `terms_html` reaches the signed PDF
+     * raw, so a partial update must not be able to store unsanitised HTML
+     * either. Same HtmlSanitizer configuration (AppServiceProvider).
+     */
+    protected function prepareForValidation(): void
+    {
+        $termsHtml = $this->input('terms_html');
+        if (is_string($termsHtml)) {
+            $this->merge([
+                'terms_html' => app(HtmlSanitizer::class)->sanitize($termsHtml),
+            ]);
+        }
     }
 
     public function rules(): array

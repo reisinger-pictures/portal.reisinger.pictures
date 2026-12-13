@@ -95,6 +95,25 @@ final class AuthTokenService
     }
 
     /**
+     * Revoke every token issued to a persisted user (F3).
+     *
+     * Password reset calls this after the new password is saved and before
+     * the fresh pair is issued, so a stolen 7-day refresh cookie (or any
+     * other older session) cannot survive the reset. Logout and rotation
+     * keep their narrower semantics and do not call this.
+     *
+     * @return int number of token rows deleted
+     */
+    public function revokeAll(User $user): int
+    {
+        if ($user->getKey() === null || ! $user->exists) {
+            return 0;
+        }
+
+        return (int) $user->tokens()->delete();
+    }
+
+    /**
      * Read the structured transient claims carried by a credential.
      */
     public function claimsOf(?string $credential): TransientClaims

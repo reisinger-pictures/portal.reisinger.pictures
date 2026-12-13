@@ -450,6 +450,12 @@ class AuthController extends Controller
 
         $tokens = app(AuthTokenService::class);
 
+        // F3: the reset deletes only the reset-token row above, so every
+        // previously issued access/refresh pair would otherwise stay live
+        // (the refresh cookie lives 7 days). Revoke all of them first; the
+        // pair issued below is the only fresh session that survives.
+        $tokens->revokeAll($user);
+
         return $this->respondWithTokens(
             $tokens->issue($user),
             $tokens->issueRefresh($user),

@@ -227,25 +227,40 @@ Route::get('/public/model-contact-sheet/{token}', [ModelContactSheetPublicContro
     ->middleware('throttle:api')
     ->name('api.public.model-contact-sheet.show');
 
-Route::get('/contracts/join/{token}', [ContractJoinController::class, 'check'])->name('api.contracts.join.check');
-Route::post('/contracts/join/{token}', [ContractJoinController::class, 'join'])->name('api.contracts.join.join');
+// F5: the join token is the credential on these public routes, so they carry
+// the generic `throttle:api` budget like the other public read endpoints
+// instead of sitting unthrottled next to them.
+Route::middleware('throttle:api')->group(function () {
+    Route::get('/contracts/join/{token}', [ContractJoinController::class, 'check'])->name('api.contracts.join.check');
+    Route::post('/contracts/join/{token}', [ContractJoinController::class, 'join'])->name('api.contracts.join.join');
+});
 // SEC-20261018-12: the per-token budget must hold under simultaneous requests,
 // so this route uses the count-first middleware instead of `throttle:contract-content`.
 // Every other `throttle:` route stays on the framework middleware unchanged.
 Route::middleware(AtomicThrottleRequests::class.':contract-content')
     ->get('/contracts/sign/{personalToken}', [ContractJoinController::class, 'contractContent'])
     ->name('api.contracts.sign.content');
-Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])->name('api.contracts.sign.sign');
+// F5: the signing POST was the one contract endpoint still unthrottled (the
+// content GET above already carries the count-first `contract-content`
+// limiter); the token is the credential here too.
+Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])->middleware('throttle:api')->name('api.contracts.sign.sign');
 Route::middleware('throttle:20,1')->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])->name('api.contracts.sign.identity-document');
 Route::middleware('throttle:60,1')->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
 Route::middleware("throttle:$throttleLimit,1")->post('/invites/redeem', [InviteController::class, 'redeem'])->name('api.invites.redeem');
 Route::middleware("throttle:$throttleLimit,1")->post('/org-invites/redeem', [OrgInviteController::class, 'redeem'])->name('api.org-invites.redeem');
 
-Route::get('/search', [SearchController::class, 'search'])->name('api.search');
-Route::get('/search/locations', [SearchController::class, 'locations'])->name('api.search.locations');
-Route::get('/photos/{id}/context', [SearchController::class, 'photoContext'])->name('api.photos.context');
-Route::get('/galleries/{slug}', [GalleryFrontendController::class, 'show'])->name('api.galleries.show');
-Route::get('/media/{slug}/{filename}', [FileDeliveryController::class, 'serve'])->name('api.media.serve')->where('filename', '.*');
+// F5: these public read/delivery routes were reachable with no rate limit at
+// all (bootstrap never calls `throttleApi()`); the search/gallery reads use
+// the shared `api` limiter, media delivery the looser positional budget —
+// a gallery page legitimately loads many derivatives in one minute, so the
+// bound has to stop scraping without breaking browsing.
+Route::middleware('throttle:api')->group(function () {
+    Route::get('/search', [SearchController::class, 'search'])->name('api.search');
+    Route::get('/search/locations', [SearchController::class, 'locations'])->name('api.search.locations');
+    Route::get('/photos/{id}/context', [SearchController::class, 'photoContext'])->name('api.photos.context');
+    Route::get('/galleries/{slug}', [GalleryFrontendController::class, 'show'])->name('api.galleries.show');
+});
+Route::get('/media/{slug}/{filename}', [FileDeliveryController::class, 'serve'])->middleware('throttle:600,1')->name('api.media.serve')->where('filename', '.*');
 
 $downloadThrottle = config('app.throttle_download', 60);
 Route::middleware("throttle:$downloadThrottle,1")->get('/photos/{id}/download', [PhotoDownloadController::class, 'downloadSingle'])->name('api.photos.download');

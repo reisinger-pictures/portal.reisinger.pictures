@@ -126,6 +126,52 @@ class ContractControllerTest extends TestCase
         ]);
     }
 
+    public function test_store_sanitizes_terms_html_before_it_reaches_the_signed_pdf(): void
+    {
+        // F7: terms_html is rendered raw ({!! !!}) into the signed contract
+        // PDF, so script/event-handler payloads must already be stripped
+        // when the row is saved — client-side sanitising is not a boundary.
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+
+        $response = $this->withHeaders($headers)->postJson('/api/management/contracts', [
+            'available_roles' => ['Model'],
+            'terms_html' => '<p>Erlaubt</p><script>alert(1)</script><p onclick="alert(2)">Text</p><img src="x" onerror="alert(3)">',
+            'items' => [],
+            'discounts' => [],
+        ]);
+
+        $response->assertStatus(201);
+        $stored = (string) Contract::query()->firstOrFail()->terms_html;
+        $this->assertStringContainsString('<p>Erlaubt</p>', $stored);
+        $this->assertStringContainsString('Text', $stored);
+        $this->assertStringNotContainsString('<script', $stored);
+        $this->assertStringNotContainsString('onclick', $stored);
+        $this->assertStringNotContainsString('onerror', $stored);
+        $this->assertStringNotContainsString('<img', $stored);
+        $this->assertStringNotContainsString('alert(1)', $stored);
+    }
+
+    public function test_update_sanitizes_terms_html_before_it_reaches_the_signed_pdf(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B, 'terms_html' => '<p>Original</p>']);
+
+        $response = $this->withHeaders($headers)->putJson("/api/management/contracts/{$contract->id}", [
+            'terms_html' => '<p>Neu</p><script>alert(1)</script><a href="https://example.com" onclick="alert(2)">Link</a>',
+        ]);
+
+        $response->assertStatus(200);
+        $stored = (string) $contract->fresh()->terms_html;
+        $this->assertStringContainsString('<p>Neu</p>', $stored);
+        $this->assertStringContainsString('https://example.com', $stored);
+        $this->assertStringNotContainsString('<script', $stored);
+        $this->assertStringNotContainsString('onclick', $stored);
+        $this->assertStringNotContainsString('alert(1)', $stored);
+        $this->assertStringNotContainsString('Original', $stored);
+    }
+
     public function test_store_response_exposes_a_portal_url_for_the_created_contract(): void
     {
         config()->set('app.frontend_url', 'https://portal.example.test/');
