@@ -43,5 +43,9 @@ overrides:
   postcss-selector-parser: 7.1.6
 allowBuilds:
   esbuild: true
+  # bun's postinstall places the binary the Tear model test (test:tear)
+  # spawns; dev-only, never imported by shipped code.
+  bun: true
 onlyBuiltDependencies:
   - esbuild
+  - bun
