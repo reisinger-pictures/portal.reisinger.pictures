@@ -47,3 +47,7 @@ Schedule::command('app:process-collective-invoices --frequency=monthly')->monthl
 
 // Automatische Sammelrechnungen (quartalsweise)
 Schedule::command('app:process-collective-invoices --frequency=quarterly')->quarterly()->withoutOverlapping()->onOneServer();
+
+// IP-Anonymisierung (#472): Audit-/MCP-IPs nach 90 Tagen, Bestell-IPs nach
+// einem Jahr nullen. Idempotent; bereits anonymisierte Zeilen bleiben unberührt.
+Schedule::command('privacy:anonymize-ips')->dailyAt('03:15')->withoutOverlapping()->onOneServer();

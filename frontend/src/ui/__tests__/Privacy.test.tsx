@@ -35,9 +35,10 @@ describe('Privacy', () => {
     });
     // D-16 splits this page in two: the technical description of the stored
     // identifiers is complete and documented here, the legal layer (legal
-    // ground, concrete retention, deletion/anonymization rules) is a named gap
-    // awaiting DPO/owner approval. The first test pins the half that is
-    // supposed to be written; the third pins the half that is not.
+    // ground, the remaining retention and deletion rules) is a named gap
+    // awaiting DPO/owner approval. The IP retention periods are the decided
+    // exception (#472: 90 days audit/MCP, one year orders) and are pinned
+    // with the IP-disclosure test below.
     it('names every identifier class the checkout abuse defense stores', () => {
         renderPrivacy();
 
@@ -119,18 +120,23 @@ describe('Privacy', () => {
         expect(text).toContain('Prüfergebnis selbst werden im Portal gespeichert');
     });
 
-    it('discloses stored IP addresses, local browser storage and image data without inventing retention rules', () => {
+    it('discloses stored IP addresses with their decided retention periods, local browser storage and image data', () => {
         const { container } = renderPrivacy();
         const text = container.textContent ?? '';
 
         // The authentication cookie is no longer described as a JWT.
         expect(text).not.toContain('JWT');
         // IP addresses are stored with orders, in the contract audit log and
-        // in MCP access logs; the deletion period is a named open point.
+        // in MCP access logs. Their retention is the owner decision of #472:
+        // order IPs are anonymised after one year, audit/MCP IPs (including
+        // a token's last-used IP) after 90 days.
         expect(text).toContain('mit der Bestellung');
         expect(text).toContain('Protokollen zum Vertragsabschluss');
         expect(text).toContain('Maschinenschnittstelle (MCP)');
-        expect(text).toContain('noch in Klärung');
+        expect(text).toContain('wird nach einem Jahr anonymisiert (gelöscht)');
+        expect(text).toContain('werden nach 90 Tagen anonymisiert (gelöscht)');
+        expect(text).toContain('zuletzt gespeicherten IP-Adresse eines MCP-Zugangsschlüssels');
+        expect(text).not.toContain('noch in Klärung');
         // Cart and manual-invoice drafts live only in the browser.
         expect(text).toContain('localStorage');
         expect(text).toContain('Entwürfe für manuell erstellte Rechnungen');
@@ -147,12 +153,10 @@ describe('Privacy', () => {
 
         expect(text).toContain('sind noch nicht abschließend festgelegt');
         expect(text).toContain('der Betreiber teilt sie Ihnen auf Anfrage');
-        // A concrete retention period or a cited DSGVO article is the owner/DPO
-        // decision this page must not make on its own. Adding one turns this
-        // test red, which is the point: it forces that decision to be made.
-        expect(text).not.toMatch(
-            /\d+\s*(Tag|Tage|Tagen|Woche|Wochen|Monat|Monate|Monaten|Jahr|Jahre|Jahren)\b/
-        );
+        // The IP retention periods are decided (#472) and pinned by the
+        // IP-disclosure test above; every other retention period and any
+        // cited DSGVO article are still owner/DPO decisions this page must
+        // not invent on its own.
         expect(text).not.toMatch(/(Art\.|§)\s*\d+\s*DSGVO/);
     });
 
