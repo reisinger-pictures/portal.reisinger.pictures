@@ -25,6 +25,7 @@
         "test:screenshots:grep": "playwright test -c playwright.screenshots.config.ts --grep",
         "test": "vitest",
         "test:run": "vitest run",
+        "test:tear": "tear test src/logic/__tests__/cartLogic.tear.ts --runs 200",
         "test:coverage": "vitest run --coverage",
         "test:watch": "vitest",
         "lingui:extract": "lingui extract",
@@ -60,6 +61,7 @@
         "zod": "^4.6.7"
     },
     "devDependencies": {
+        "@anomaly/tear": "^0.3.1",
         "@babel/core": "^8.1.2",
         "@eslint/js": "^10.0.1",
         "@iconify-json/material-symbols": "^1.2.100",

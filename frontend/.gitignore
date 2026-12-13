@@ -5,6 +5,9 @@
 # Vitest v8 coverage report (pnpm test:coverage)
 coverage/
 
+# Tear property-test saved failures (replay tokens live in the test reports)
+.tear-failures/
+
 # UI-review screenshot harness (playwright.screenshots.config.ts).
 # Already covered globally by the root .gitignore; kept here for explicitness.
 test-results/
