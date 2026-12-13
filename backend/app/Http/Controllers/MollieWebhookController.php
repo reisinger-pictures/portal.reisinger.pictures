@@ -22,13 +22,16 @@ use Illuminate\Support\Facades\Log;
  */
 class MollieWebhookController extends Controller
 {
-    public function __construct(
-        private readonly MolliePaymentService $mollie,
-        private readonly MollieCheckoutService $mollieCheckout,
-    ) {}
-
     public function handle(Request $request): JsonResponse
     {
+        // Resolved per request, not injected: the router caches the
+        // controller instance on the route, so constructor-injected
+        // services (and the Mollie client/credential they carry) could
+        // go stale under controller reuse. Verification must always use
+        // the currently bound credential.
+        $mollie = app(MolliePaymentService::class);
+        $mollieCheckout = app(MollieCheckoutService::class);
+
         $paymentId = $request->input('id');
 
         if (! is_string($paymentId)
@@ -39,7 +42,7 @@ class MollieWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
-        if (! $this->mollie->hasCredential()) {
+        if (! $mollie->hasCredential()) {
             Log::error('mollie.webhook.no_credential');
 
             // Mollie retries a non-2xx answer, which is correct here: without
@@ -50,7 +53,7 @@ class MollieWebhookController extends Controller
         }
 
         try {
-            $payment = $this->mollie->getPayment($paymentId);
+            $payment = $mollie->getPayment($paymentId);
         } catch (MolliePaymentException $exception) {
             Log::warning('mollie.webhook.payment_lookup_failed', [
                 'payment_id' => $paymentId,
@@ -84,7 +87,7 @@ class MollieWebhookController extends Controller
                 return response()->json(['ok' => true]);
             }
 
-            $attempt = $this->mollieCheckout->bindMissingPaymentId($attempt, $payment);
+            $attempt = $mollieCheckout->bindMissingPaymentId($attempt, $payment);
             if ($attempt === null) {
                 Log::warning('mollie.webhook.bind_rejected', [
                     'payment_id' => $paymentId,
@@ -95,7 +98,7 @@ class MollieWebhookController extends Controller
             }
         }
 
-        $result = $this->mollieCheckout->applyVerifiedPayment($attempt, $payment);
+        $result = $mollieCheckout->applyVerifiedPayment($attempt, $payment);
 
         if ($result['status'] === 'retryable') {
             Log::warning('mollie.webhook.retryable', [
