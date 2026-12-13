@@ -44,6 +44,17 @@ describe('addToCartPure', () => {
         expect(result.map(i => i.photoId)).toEqual(['a', 'b']);
         expect(result.find(i => i.photoId === 'a')?.price).toBe(9999);
     });
+
+    it('drops later duplicates already in prev, keeping the new item at the first position', () => {
+        const prev = [
+            item({photoId: 'a', price: 1000}),
+            item({photoId: 'b', price: 2000}),
+            item({photoId: 'a', price: 3000}),
+        ];
+        const result = addToCartPure(prev, item({photoId: 'a', price: 9999}));
+        expect(result.map(i => i.photoId)).toEqual(['a', 'b']);
+        expect(result[0].price).toBe(9999);
+    });
 });
 
 describe('removeFromCartPure', () => {
@@ -265,6 +276,21 @@ describe('quote-aware cart persistence', () => {
         sessionStorage.setItem(tokenKey, 'header.payload.signature');
 
         expect(loadCartState(key)).toEqual({items: [], quoteToken: null, error: 'none'});
+    });
+
+    it('dedupes duplicate photoIds before writing to storage', () => {
+        const duplicates = [
+            item({photoId: 'p1', price: 1000}),
+            item({photoId: 'p2', price: 2000}),
+            item({photoId: 'p1', tier: 'print', price: 3000}),
+        ];
+        const expected = [
+            item({photoId: 'p1', tier: 'print', price: 3000}),
+            item({photoId: 'p2', price: 2000}),
+        ];
+
+        expect(persistCartItems(key, duplicates)).toBe(true);
+        expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual(expected);
     });
 
     it('clears quote metadata when persisting an empty cart', () => {

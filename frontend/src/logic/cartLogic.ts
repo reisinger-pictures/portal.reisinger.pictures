@@ -67,11 +67,12 @@ const readSessionQuoteToken = (cartKey: string): string | null => {
 
 /** Ersetzt ein Item mit gleicher photoId, hängt sonst an (verhaltensgleich zu CartProvider.addToCart). */
 export function addToCartPure(prev: CartItem[], item: CartItem): CartItem[] {
-    const existing = prev.find(i => i.photoId === item.photoId);
-    if (existing) {
-        return prev.map(i => (i.photoId === item.photoId ? item : i));
-    }
-    return [...prev, item];
+    const firstIndex = prev.findIndex(i => i.photoId === item.photoId);
+    if (firstIndex === -1) return [...prev, item];
+    return prev.flatMap((entry, index) => {
+        if (index === firstIndex) return [item];
+        return entry.photoId === item.photoId ? [] : [entry];
+    });
 }
 
 /** Filtert das Item mit der photoId heraus (verhaltensgleich zu CartProvider.removeFromCart). */
@@ -222,13 +223,14 @@ export function persistCartItems(key: string, items: CartItem[], quoteToken: str
     const validatedItems = cartSchema.safeParse(items);
     if (!validatedItems.success) return false;
     if (quoteToken !== null && !quoteTokenSchema.safeParse(quoteToken).success) return false;
+    const dedupedItems = dedupeByPhotoId(validatedItems.data);
 
     try {
-        const effectiveQuoteToken = validatedItems.data.length > 0 ? quoteToken : null;
-        if (validatedItems.data.length > 0 || localStorage.getItem(key)) {
+        const effectiveQuoteToken = dedupedItems.length > 0 ? quoteToken : null;
+        if (dedupedItems.length > 0 || localStorage.getItem(key)) {
             // Always the bare item array: any legacy token previously embedded
             // in the localStorage envelope is dropped on the next write.
-            localStorage.setItem(key, JSON.stringify(validatedItems.data));
+            localStorage.setItem(key, JSON.stringify(dedupedItems));
         }
 
         const tokenKey = quoteTokenStorageKey(key);
