@@ -417,10 +417,15 @@ class OrderController extends Controller
                 // Settle through the webhook seam instead of duplicating
                 // it: the attempt is marked paid (and a pending order is
                 // transitioned exactly once), then the admin write below
-                // re-applies `paid` idempotently.
-                app(MollieCheckoutService::class)->applyVerifiedPayment($attempt, $payment);
+                // re-applies `paid` idempotently. An `ignored` result (for
+                // example an identity mismatch) never settled anything, so
+                // it must fail closed at the rejection below instead of
+                // passing verification here.
+                $result = app(MollieCheckoutService::class)->applyVerifiedPayment($attempt, $payment);
 
-                return null;
+                if (in_array($result['status'], ['paid', 'already_paid'], true)) {
+                    return null;
+                }
             }
         } catch (MolliePaymentException $exception) {
             Log::warning('order.paid.mollie_lookup_failed', [

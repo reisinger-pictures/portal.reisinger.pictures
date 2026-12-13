@@ -94,6 +94,27 @@ class OrderStatusMollieTest extends TestCase
         $this->assertNotSame(MolliePaymentAttempt::STATUS_PAID, $attempt->fresh()->status);
     }
 
+    public function test_a_provider_paid_payment_with_mismatched_metadata_never_allows_paid(): void
+    {
+        $order = $this->orderWithAttempt(MolliePaymentAttempt::STATUS_OPEN);
+        $attempt = $order->molliePaymentAttempts()->sole();
+        $this->fakeFetch($this->paymentFor($attempt, 'paid', [
+            'metadata' => [
+                'order_id' => (string) Str::uuid(),
+                'attempt_id' => (string) $attempt->id,
+                'generation' => (string) $attempt->generation,
+                'amount_cents' => (string) $attempt->amount_cents,
+                'currency' => 'EUR',
+            ],
+        ]));
+
+        $response = $this->changeStatus($order, 'paid')->assertStatus(422);
+        $this->assertStringContainsString('bestätigten Zahlung', $response->json('error'));
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending_payment']);
+        $this->assertNotSame(MolliePaymentAttempt::STATUS_PAID, $attempt->fresh()->status);
+    }
+
     public function test_a_provider_payment_with_a_different_amount_is_rejected(): void
     {
         $order = $this->orderWithAttempt(MolliePaymentAttempt::STATUS_OPEN);
