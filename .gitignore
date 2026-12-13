@@ -7,6 +7,9 @@ Thumbs.db
 
 # Frontend
 **/node_modules/
+# Tear saved property failures (frontend/.tear-failures/ is ignored in
+# frontend/.gitignore; this covers a repo-root tear invocation)
+/.tear-failures/
 frontend/dist/
 frontend/.env*
 !frontend/.env.example

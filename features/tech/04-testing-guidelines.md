@@ -186,12 +186,13 @@ Diese Regeln sind aus Fehlschlägen entstanden, nicht aus Vermutungen. Jede nenn
   other unit test. A failure saves its minimal counterexample under
   `frontend/.tear-failures/` (gitignored) and prints a `PBT_REPLAY=…`
   token that replays that one input.
-- Model tests (`*.tear.ts`) run only through the Tear CLI
-  (`pnpm test:tear`), which requires Bun on `PATH`. They are **not**
-  part of the CI frontend gate (`scripts/gates.sh full frontend` runs
-  lint, build and Vitest only), so a model result is manual evidence,
-  not gate evidence. TypeScript still type-checks them via the app
-  project; wiring them into CI is a separate decision.
+- Model tests (`*.tear.ts`) run through the Tear CLI
+  (`pnpm test:tear`), which requires Bun on `PATH`; Bun is a pinned
+  devDependency, so after `pnpm install` the `node_modules/.bin`
+  entry provides it with no manual PATH setup. The CI frontend gate
+  runs `pnpm test:tear` (`scripts/gates.sh full frontend` → lint,
+  build, Vitest, Tear models), so a model failure fails CI like any
+  Vitest failure.
 
 ## Owner Decisions
 
