@@ -9,10 +9,15 @@ use App\Http\Requests\StoreContractRequest;
 use App\Http\Requests\UpdateContractRequest;
 use App\Models\Contract;
 use App\Models\Customer;
+use App\Services\Contract\ContractIdentityVerificationService;
+use App\Services\Contract\ContractNumberService;
+use App\Services\Contract\WithdrawalInstructionService;
+use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
 use App\Services\ContractPricingService;
 use App\Support\BrandRegistry;
+use App\Support\ContractLegalClassification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,16 +36,25 @@ class ContractController extends Controller
         ContractAuditService $contractAuditService,
         ContractCloseService $contractCloseService,
         ContractPricingService $contractPricingService,
+        private WithdrawalInstructionService $withdrawalInstruction,
+        private ContractNumberService $contractNumbers,
+        ContractIdentityVerificationService $identityVerificationService,
+        WithdrawalPeriodService $withdrawalPeriodService,
     ) {
         $this->contractAuditService = $contractAuditService;
         $this->contractCloseService = $contractCloseService;
         $this->contractPricingService = $contractPricingService;
+        $this->identityVerificationService = $identityVerificationService;
+        $this->withdrawalPeriodService = $withdrawalPeriodService;
+        $this->withdrawalInstructionService = $withdrawalInstruction;
     }
 
     public function index(Request $request)
     {
-        $query = Contract::with(['signers', 'identityDocumentSource.modelProfile'])
-            ->where('brand', BrandRegistry::currentOrDefault());
+        $query = Contract::with(array_merge(
+            ['identityDocumentSource.modelProfile'],
+            $this->contractReadRelations(),
+        ))->where('brand', BrandRegistry::currentOrDefault());
 
         if ($request->has('type') && in_array($request->query('type'), ['contract', 'template'])) {
             $query->where('type', $request->query('type'));
@@ -71,21 +85,33 @@ class ContractController extends Controller
         $data['identity_document_required'] = $request->has('identity_document_required')
             ? $request->boolean('identity_document_required')
             : false;
-        $data['is_consumer_contract'] = $request->has('is_consumer_contract')
-            ? $request->boolean('is_consumer_contract')
-            : false;
+
+        // The classification is authoritative; `is_consumer_contract` is a
+        // derived read/write compatibility flag and is only honoured when the
+        // client still sends the legacy boolean without a classification.
+        // A new contract without any signal is a consumer contract: the
+        // withdrawal right is never taken away by an omission.
+        $classification = $data['legal_classification'] ?? null;
+        if ($classification === null && $request->has('is_consumer_contract')) {
+            $classification = $request->boolean('is_consumer_contract')
+                ? ContractLegalClassification::CONSUMER_DISTANCE
+                : ContractLegalClassification::BUSINESS;
+        }
+        $classification ??= ContractLegalClassification::CONSUMER_DISTANCE;
+        $data['legal_classification'] = $classification;
+        $data['is_consumer_contract'] = ContractLegalClassification::isConsumer($classification);
 
         $contract = Contract::create($data);
 
         return response()->json([
             'success' => true,
-            'contract' => $this->serializeContract($contract->load('signers')),
+            'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
         ], 201);
     }
 
     public function show($id)
     {
-        $contract = Contract::with(['signers.auditLogs'])->findOrFail($id);
+        $contract = Contract::with($this->contractReadRelations())->findOrFail($id);
 
         if ($this->isBrandMismatch(auth('api')->user(), $contract)) {
             return response()->json(['error' => 'Forbidden (Brand Isolation)'], 403);
@@ -120,8 +146,27 @@ class ContractController extends Controller
             $data['identity_document_required'] = $request->boolean('identity_document_required');
         }
 
-        if ($request->has('is_consumer_contract')) {
-            $data['is_consumer_contract'] = $request->boolean('is_consumer_contract');
+        if (array_key_exists('legal_classification', $data)) {
+            $classification = $data['legal_classification'];
+            $data['is_consumer_contract'] = $classification !== null
+                && ContractLegalClassification::isConsumer($classification);
+            if ($classification !== ContractLegalClassification::CONSUMER_NO_WITHDRAWAL
+                && ! $request->has('withdrawal_exclusion_basis')) {
+                $data['withdrawal_exclusion_basis'] = null;
+            }
+        } elseif ($request->has('is_consumer_contract')) {
+            // Legacy clients still send only the compatibility boolean. Map it
+            // into the authoritative classification so the two fields can
+            // never contradict each other.
+            $classification = $request->boolean('is_consumer_contract')
+                ? ContractLegalClassification::CONSUMER_DISTANCE
+                : ContractLegalClassification::BUSINESS;
+            $data['legal_classification'] = $classification;
+            $data['is_consumer_contract'] = ContractLegalClassification::isConsumer($classification);
+            if ($classification !== ContractLegalClassification::CONSUMER_NO_WITHDRAWAL
+                && ! $request->has('withdrawal_exclusion_basis')) {
+                $data['withdrawal_exclusion_basis'] = null;
+            }
         }
 
         // Content and content_version must move together. In autocommit mode a
@@ -185,7 +230,7 @@ class ContractController extends Controller
 
         return response()->json([
             'success' => true,
-            'contract' => $this->serializeContract($contract->load('signers')),
+            'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
         ]);
     }
 
@@ -197,47 +242,83 @@ class ContractController extends Controller
             return response()->json(['error' => 'Forbidden (Brand Isolation)'], 403);
         }
 
-        if ($contract->status !== 'draft') {
-            return response()->json(['error' => 'Nur Entwürfe können geöffnet werden'], 400);
-        }
-
-        // VT-01: joining requires a non-empty `roles` subset of
-        // `available_roles` (ContractJoinController), so opening a role-less
-        // contract would publish a join link that can never be used.
-        if (empty($contract->available_roles)) {
-            return response()->json(['error' => 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.'], 422);
-        }
-
-        if ($contract->type === 'template' && (! $contract->expires_at || $contract->expires_at->isPast())) {
-            return response()->json(['error' => 'Für Vorlagen muss ein gültiges Ablaufdatum in der Zukunft gesetzt sein'], 422);
-        }
-
         try {
-            // Validate the authoritative amount before changing lifecycle state
-            // or generating a join token. This also enforces the persisted
-            // order/invoice money ceiling for contracts that may be closed.
-            $this->contractCloseService->calculateTotal($contract);
-            if ($contract->type === 'template'
-                && ! $this->contractPricingService->canCopySnapshotWithoutReordering($contract->items, $contract->discounts)
-            ) {
-                return response()->json([
-                    'error' => 'Die Reihenfolge der Legacy-Preiszpositionen dieser Vorlage kann nicht verlustfrei kopiert werden.',
-                ], 422);
-            }
+            // Publishing is one unit under the contract row lock: lifecycle
+            // state, frozen instruction, contract number and join token must
+            // land together or not at all. The status/role checks are repeated
+            // inside the transaction so two concurrent opens cannot both
+            // allocate a number and overwrite each other's join token.
+            $result = DB::transaction(function () use ($contract): array {
+                $locked = Contract::query()
+                    ->whereKey($contract->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($locked->status !== 'draft') {
+                    return ['status' => 400, 'error' => 'Nur Entwürfe können geöffnet werden'];
+                }
+
+                // VT-01: joining requires a non-empty `roles` subset of
+                // `available_roles` (ContractJoinController), so opening a
+                // role-less contract would publish a join link that can never
+                // be used.
+                if (empty($locked->available_roles)) {
+                    return [
+                        'status' => 422,
+                        'error' => 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.',
+                    ];
+                }
+
+                if ($locked->type === 'template' && (! $locked->expires_at || $locked->expires_at->isPast())) {
+                    return ['status' => 422, 'error' => 'Für Vorlagen muss ein gültiges Ablaufdatum in der Zukunft gesetzt sein'];
+                }
+
+                // Validate the authoritative amount before changing lifecycle
+                // state or generating a join token. This also enforces the
+                // persisted order/invoice money ceiling.
+                $this->contractCloseService->calculateTotal($locked);
+                if ($locked->type === 'template'
+                    && ! $this->contractPricingService->canCopySnapshotWithoutReordering($locked->items, $locked->discounts)
+                ) {
+                    return [
+                        'status' => 422,
+                        'error' => 'Die Reihenfolge der Legacy-Preiszpositionen dieser Vorlage kann nicht verlustfrei kopiert werden.',
+                    ];
+                }
+
+                $locked->status = 'active';
+                $locked->join_token = Str::random(64);
+
+                // A frozen withdrawal instruction is part of the published
+                // contract: once the signing period starts, the text the signer
+                // will see is fixed.
+                $this->withdrawalInstruction->freeze($locked);
+
+                if ($locked->contract_number === null) {
+                    $locked->contract_number = $this->contractNumbers->allocate(
+                        (string) BrandRegistry::normalizeId($locked->brand),
+                    );
+                }
+
+                $locked->save();
+
+                return ['contract' => $locked];
+            }, 3);
         } catch (InvalidArgumentException $exception) {
             return response()->json(['error' => $exception->getMessage()], 422);
         }
 
-        $contract->status = 'active';
-        $contract->join_token = Str::random(64);
-        $contract->save();
+        if (isset($result['error'])) {
+            return response()->json(['error' => $result['error']], $result['status']);
+        }
 
+        $contract = $result['contract'];
         $frontendUrl = BrandRegistry::frontendUrl();
 
         return response()->json([
             'success' => true,
             'join_link' => rtrim($frontendUrl, '/').'/contracts/join/'.$contract->join_token,
-            'contract' => $this->serializeContract($contract),
+            'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
         ]);
     }
 
@@ -253,8 +334,7 @@ class ContractController extends Controller
             return response()->json(['error' => 'Nicht gefunden'], 404);
         }
 
-        $instances = Contract::with('signers')
-            ->where('template_id', $id)
+        $instances = Contract::with($this->contractReadRelations())->where('template_id', $id)
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -295,7 +375,7 @@ class ContractController extends Controller
 
         return response()->json([
             'success' => true,
-            'contract' => $this->serializeContract($result['contract']->load('signers')),
+            'contract' => $this->serializeContract($result['contract']->load($this->contractReadRelations())),
         ]);
     }
 

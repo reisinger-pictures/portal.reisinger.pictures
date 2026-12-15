@@ -27,8 +27,8 @@ use Tests\TestCase;
  * tools go through the real JSON-RPC surface with the token owner pinned on
  * `auth:api`; the portal's own gates, FormRequests and brand scopes still decide
  * the outcome. `invite.list` deliberately returns the raw invite token as a
- * credential; `order.status` may write a verified payment under a read
- * annotation. No tool sends mail and no token is logged.
+ * credential; `order.status` may persist a verified payment and is therefore
+ * annotated as a write. No tool sends mail and no token is logged.
  */
 final class McpWave3InvitesRolesOrdersTest extends TestCase
 {

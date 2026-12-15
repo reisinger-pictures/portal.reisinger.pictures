@@ -18,12 +18,13 @@ class ContractSigner extends Model
 
     protected $fillable = [
         'contract_id', 'name', 'email', 'normalized_email', 'join_scope_key', 'roles',
-        'personal_token', 'status', 'signed_at',
+        'personal_token', 'status', 'signed_at', 'withdrawal_instruction_delivered_at',
     ];
 
     protected $casts = [
         'roles' => 'array',
         'signed_at' => 'datetime',
+        'withdrawal_instruction_delivered_at' => 'datetime',
     ];
 
     /**

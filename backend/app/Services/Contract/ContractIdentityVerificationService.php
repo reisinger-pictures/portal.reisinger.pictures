@@ -142,12 +142,27 @@ final class ContractIdentityVerificationService
     }
 
     /** The single authority for the signing gate; controller and tests share it. */
-    public function hasValidDocument(ContractSigner $signer): bool
+    public function hasValidDocument(ContractSigner $signer, ?CarbonInterface $now = null): bool
     {
         // Database clock like every deadline decision, and brand-scoped even
         // though the signer is already bound to its contract: defence in depth.
-        $cutoff = Contract::databaseNow()->subHours(self::VALID_FOR_HOURS);
+        $cutoff = ($now ?? Contract::databaseNow())->copy()->subHours(self::VALID_FOR_HOURS);
         $brand = $signer->contract?->brand?->value;
+
+        if ($signer->relationLoaded('identityDocuments')) {
+            return $signer->getRelation('identityDocuments')->contains(
+                static function (ContractIdentityDocument $document) use ($brand, $cutoff): bool {
+                    if ($document->status !== 'verified'
+                        || $document->invalidated_at !== null
+                        || $document->checked_at === null
+                        || $document->checked_at->lessThan($cutoff)) {
+                        return false;
+                    }
+
+                    return ! is_string($brand) || $brand === '' || $document->brand === $brand;
+                },
+            );
+        }
 
         $query = $signer->identityDocuments()
             ->where('status', 'verified')
@@ -256,14 +271,21 @@ final class ContractIdentityVerificationService
      *     identity_document_invalidated_at: ?string
      * }
      */
-    public function identitySummary(ContractSigner $signer): array
+    public function identitySummary(ContractSigner $signer, ?CarbonInterface $now = null): array
     {
-        $query = $signer->identityDocuments();
         $brand = $signer->contract?->brand?->value;
-        if (is_string($brand) && $brand !== '') {
-            $query->where('brand', $brand);
+        if ($signer->relationLoaded('identityDocuments')) {
+            $documents = $signer->getRelation('identityDocuments');
+            if (is_string($brand) && $brand !== '') {
+                $documents = $documents->where('brand', $brand);
+            }
+        } else {
+            $query = $signer->identityDocuments();
+            if (is_string($brand) && $brand !== '') {
+                $query->where('brand', $brand);
+            }
+            $documents = $query->get();
         }
-        $documents = $query->get();
         $latest = $documents->sortByDesc(static fn ($document) => $document->checked_at?->getTimestamp() ?? 0)->first();
         $invalidated = $documents
             ->filter(static fn ($document): bool => $document->invalidated_at !== null)
@@ -273,7 +295,7 @@ final class ContractIdentityVerificationService
         return [
             'identity_document_status' => $latest?->status ?? 'none',
             'identity_document_checked_at' => $latest?->checked_at?->toIso8601String(),
-            'identity_document_valid' => $this->hasValidDocument($signer),
+            'identity_document_valid' => $this->hasValidDocument($signer, $now),
             'identity_document_invalidated_at' => $invalidated?->invalidated_at?->toIso8601String(),
         ];
     }

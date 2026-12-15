@@ -6,6 +6,7 @@ use App\Enums\Brand;
 use App\Exceptions\ContractCloseConflictException;
 use App\Mail\ContractClosedMail;
 use App\Models\Contract;
+use App\Models\ContractAuditLog;
 use App\Models\ContractSigner;
 use App\Models\Customer;
 use App\Models\ModelProfile;
@@ -13,6 +14,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\ContractPricingService;
 use App\Support\BrandRegistry;
+use App\Support\ContractLegalClassification;
 use App\Support\PersistedMoney;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -532,15 +534,23 @@ class ContractControllerTest extends TestCase
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
         $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
-        ContractSigner::factory()->create([
+        $signer = ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'personal_token' => 'must-not-leak-token',
             'status' => 'joined',
+        ]);
+        ContractAuditLog::factory()->create([
+            'contract_id' => $contract->id,
+            'contract_signer_id' => $signer->id,
+            'action' => 'signed',
+            'details' => ['early_performance' => ['requested' => true, 'acknowledged' => false]],
         ]);
 
         $show = $this->withHeaders($headers)->getJson("/api/management/contracts/{$contract->id}");
         $show->assertOk();
         $this->assertArrayNotHasKey('personal_token', $show->json('contract.signers.0'));
+        $show->assertJsonPath('contract.signers.0.early_performance_requested', true);
+        $show->assertJsonPath('contract.signers.0.early_performance_acknowledged', false);
 
         $index = $this->withHeaders($headers)->getJson('/api/management/contracts');
         $index->assertOk();
@@ -658,6 +668,96 @@ class ContractControllerTest extends TestCase
         $response->assertJsonPath('contract.status', 'active');
         $this->assertNotNull($response->json('contract.join_token'));
         $this->assertStringContainsString('/contracts/join/', $response->json('join_link'));
+    }
+
+    public function test_open_consumer_contract_assigns_number_and_freezes_instruction(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'brand' => Brand::B2B,
+            'available_roles' => ['Model'],
+            'legal_classification' => ContractLegalClassification::CONSUMER_DISTANCE,
+            'is_consumer_contract' => true,
+            'contract_number' => null,
+        ]);
+
+        $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
+
+        $response->assertStatus(200);
+        $fresh = $contract->fresh();
+        $this->assertSame('active', $fresh->status);
+        $this->assertNotNull($fresh->join_token);
+        $this->assertMatchesRegularExpression('/^\d{4}-0001$/', (string) $fresh->contract_number);
+        $this->assertNotNull($fresh->withdrawal_instruction_text);
+        $this->assertNotNull($fresh->withdrawal_model_form_text);
+    }
+
+    public function test_open_rolls_back_state_and_number_when_publish_save_fails(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'brand' => Brand::B2B,
+            'available_roles' => ['Model'],
+            'legal_classification' => ContractLegalClassification::CONSUMER_DISTANCE,
+            'is_consumer_contract' => true,
+            'contract_number' => null,
+            'join_token' => null,
+        ]);
+
+        $fail = true;
+        Event::listen('eloquent.saving: '.Contract::class, function (Contract $candidate) use (&$fail): void {
+            if ($fail && $candidate->status === 'active' && $candidate->contract_number !== null) {
+                $fail = false;
+
+                throw new \RuntimeException('simulated publish failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
+            $this->fail('Expected the publish save to fail.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('simulated publish failure', $exception->getMessage());
+        }
+        $this->withExceptionHandling();
+
+        $fresh = $contract->fresh();
+        $this->assertSame('draft', $fresh->status);
+        $this->assertNull($fresh->join_token);
+        $this->assertNull($fresh->contract_number);
+        $this->assertNull($fresh->withdrawal_instruction_text);
+        $this->assertSame(0, DB::table('contract_number_sequences')->count());
+
+        $retry = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
+        $retry->assertStatus(200);
+        $this->assertMatchesRegularExpression('/^\d{4}-0001$/', (string) $contract->fresh()->contract_number);
+    }
+
+    public function test_management_contract_reads_omit_frozen_statutory_texts(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'withdrawal_instruction_text' => 'Eingefrorene Belehrung',
+            'withdrawal_model_form_text' => 'Eingefrorenes Formular',
+        ]);
+
+        $index = $this->withHeaders($headers)->getJson('/api/management/contracts')->assertOk();
+        $this->assertArrayNotHasKey('withdrawal_instruction_text', $index->json('0'));
+        $this->assertArrayNotHasKey('withdrawal_model_form_text', $index->json('0'));
+
+        $this->withHeaders($headers)
+            ->getJson("/api/management/contracts/{$contract->id}")
+            ->assertOk()
+            ->assertJsonMissingPath('contract.withdrawal_instruction_text')
+            ->assertJsonMissingPath('contract.withdrawal_model_form_text');
     }
 
     public function test_cannot_open_contract_without_roles(): void

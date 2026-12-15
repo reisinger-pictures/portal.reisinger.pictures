@@ -111,6 +111,7 @@ export default function Sidebar(props: SidebarProps) {
                                         <li><Link to="/admin-products" className={props.currentView === 'admin-products' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--package-variant-closed text-lg"></span> <Trans>Produkte & Leistungen</Trans></Link></li>
                                         <li><Link to="/admin-snippets" className={props.currentView === 'admin-snippets' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--text-box-multiple text-lg"></span> <Trans>Textbausteine</Trans></Link></li>
                                         <li><Link to="/admin-contracts" className={props.currentView === 'admin-contracts' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--file-sign text-lg"></span> <Trans>Verträge</Trans></Link></li>
+                                        <li><Link to="/admin-withdrawals" className={props.currentView === 'admin-withdrawals' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--undo-variant text-lg"></span> <Trans>Widerrufe</Trans></Link></li>
                                     </>
                                 )}
                                 {isAdmin && (

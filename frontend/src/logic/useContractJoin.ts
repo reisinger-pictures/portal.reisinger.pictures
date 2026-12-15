@@ -27,8 +27,34 @@ export interface SignContractItem extends ContractWireItem {
 
 export type SignContractDiscount = ContractWireDiscount;
 
+export type SignContractLegalClassification =
+    | 'consumer_distance'
+    | 'consumer_off_premises'
+    | 'consumer_no_withdrawal'
+    | 'business'
+    | 'unclear';
+
+/** Frozen withdrawal window for the signer; every field is display-only. */
+export interface SignContractWithdrawal {
+    available: boolean;
+    ends_at: string | null;
+    ends_at_label: string | null;
+    open: boolean;
+    instruction_text?: string;
+    model_form_text?: string;
+    function_url?: string;
+}
+
+/** The two independent early-performance declarations; both are optional. */
+export interface SignContractEarlyPerformance {
+    request_text: string;
+    acknowledgement_text: string;
+}
+
 export interface SignContract {
     id: string;
+    /** Human contract reference; fallback to the UUID for legacy rows. */
+    contract_number?: string | null;
     terms_html: string;
     items: SignContractItem[];
     discounts: SignContractDiscount[];
@@ -43,13 +69,19 @@ export interface SignContract {
      * The client only uses this flag to show the upload step (#344).
      */
     identity_document_required?: boolean;
+    /** Austrian FAGG classification; drives the withdrawal UI. */
+    legal_classification?: SignContractLegalClassification;
+    /** Frozen withdrawal instruction and window for this signer. */
+    withdrawal?: SignContractWithdrawal;
     /**
-     * UI info only, optional for legacy payloads (#467). The authoritative
-     * gate is the sign endpoint, which requires the separate
-     * early-performance declaration in its transaction when this is set.
+     * Optional declarations. Rendering both boxes is a display concern; the
+     * server records whichever were sent and never requires either one.
      */
-    is_consumer_contract?: boolean;
-    /** Display text sourced from the payload (#467); the backend const is the single definition. */
+    early_performance?: SignContractEarlyPerformance;
+    /**
+     * Deprecated single declaration text (#467). Kept for legacy payloads;
+     * new responses use `early_performance`.
+     */
     early_performance_text?: string;
     /**
      * A staff-chosen profile/customer document exists (#351). Display only:
@@ -122,8 +154,18 @@ export async function fetchSignContract(personalToken: string): Promise<SignCont
     return normalizeSignContractResponse(response);
 }
 
-export function submitSign(personalToken: string, contentVersion: number, earlyPerformanceRequested = false): Promise<{ success: boolean; message: string }> {
-    return apiMutate(`/api/contracts/sign/${personalToken}`, 'POST', { accept_contract: true, content_version: contentVersion, early_performance_requested: earlyPerformanceRequested });
+export function submitSign(
+    personalToken: string,
+    contentVersion: number,
+    earlyPerformanceRequested = false,
+    earlyPerformanceAcknowledged = false,
+): Promise<{ success: boolean; message: string }> {
+    return apiMutate(`/api/contracts/sign/${personalToken}`, 'POST', {
+        accept_contract: true,
+        content_version: contentVersion,
+        early_performance_requested: earlyPerformanceRequested,
+        early_performance_acknowledged: earlyPerformanceAcknowledged,
+    });
 }
 
 export function sendPageExit(personalToken: string): void {

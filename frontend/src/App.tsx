@@ -41,6 +41,8 @@ const Privacy = lazy(() => import('./ui/Privacy'));
 const Impressum = lazy(() => import('./ui/Impressum'));
 const LicenseTerms = lazy(() => import('./ui/LicenseTerms'));
 const Widerrufsbelehrung = lazy(() => import('./ui/Widerrufsbelehrung'));
+const WithdrawalLookupView = lazy(() => import('./ui/WithdrawalLookupView'));
+const WithdrawalFormView = lazy(() => import('./ui/WithdrawalFormView'));
 const PublicNotFound = lazy(() => import('./ui/PublicNotFound'));
 const ClientNotificationsView = lazy(() => import('./ui/client/ClientNotificationsView'));
 const ClientCartView = lazy(() => import('./ui/client/ClientCartView'));
@@ -181,6 +183,8 @@ export default function App() {
                             <Route path="/impressum" element={<ErrorBoundary><Impressum/></ErrorBoundary>}/>
                             <Route path="/license-terms" element={<ErrorBoundary><LicenseTerms/></ErrorBoundary>}/>
                             <Route path="/widerruf" element={<ErrorBoundary><Widerrufsbelehrung/></ErrorBoundary>}/>
+                            <Route path="/vertrag-widerrufen" element={<ErrorBoundary><WithdrawalLookupView/></ErrorBoundary>}/>
+                            <Route path="/vertrag-widerrufen/:contractId" element={<ErrorBoundary><WithdrawalFormView/></ErrorBoundary>}/>
                             <Route path="/notifications" element={<ProtectedRoute><ErrorBoundary><ClientNotificationsView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/cart" element={<ProtectedRoute guestFallback={<CartLoginPrompt/>}><ErrorBoundary><ClientCartView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/checkout/return" element={<ProtectedRoute><ErrorBoundary><CheckoutReturnView/></ErrorBoundary></ProtectedRoute>}/>
@@ -200,6 +204,7 @@ export default function App() {
                             <Route path="/admin-snippets" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-payouts" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-contracts" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/admin-withdrawals" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-model-invites" element={<Navigate to="/admin-models" replace/>}/>
                             <Route path="/admin-models" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-coupons" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>

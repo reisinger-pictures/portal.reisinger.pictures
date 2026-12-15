@@ -1,6 +1,6 @@
 // Deterministic fixture for the #467 UI-review state: the public sign view of
-// a consumer contract (is_consumer_contract), whose separate early-performance
-// checkbox gates the sign button.
+// a consumer contract (is_consumer_contract) with its optional, independent
+// early-performance declarations.
 //
 // The helper is per-worker cached: every call logs the harness admin in once,
 // and the data persists for the worker's route.

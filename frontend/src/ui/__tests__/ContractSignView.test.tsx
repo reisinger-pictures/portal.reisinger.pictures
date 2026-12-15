@@ -417,8 +417,8 @@ describe('ContractSignView stale detection', () => {
         expect(screen.queryByText(/laden Sie die Seite neu/)).not.toBeInTheDocument();
     });
 
-    // VT-12: the success state names the next step (copy by e-mail) as a status.
-    it('names the e-mail copy as the next step on the success state (VT-12)', async () => {
+    // The signer-specific confirmation is sent after this signer's signature.
+    it('confirms the signer-specific documents are emailed after signing', async () => {
         vi.mocked(fetchSignContract).mockResolvedValueOnce(version1Data);
         vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'ok'});
 
@@ -431,7 +431,8 @@ describe('ContractSignView stale detection', () => {
         const nextStep = await screen.findByTestId('contract-signed-next-step');
         expect(nextStep).toHaveAttribute('role', 'status');
         expect(nextStep).toHaveTextContent('Deine Unterschrift ist gespeichert.');
-        expect(nextStep).toHaveTextContent('erhältst du das unterschriebene Vertragsdokument per E-Mail an test@example.com');
+        expect(nextStep).toHaveTextContent('Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an test@example.com gesendet.');
+        expect(nextStep).not.toHaveTextContent('Sobald alle Unterzeichner unterschrieben haben');
         const home = screen.getByRole('button', {name: 'Zur Startseite'});
         expect(home).toHaveClass('min-h-11');
     });
@@ -488,53 +489,220 @@ describe('ContractSignView stale detection', () => {
         expect(screen.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
 
-    // #467: a consumer contract shows the separate early-performance
-    // declaration; the sign button stays disabled until it is checked and
-    // the flag travels with the sign POST.
-    it('requires the separate early-performance checkbox for consumer contracts (#467)', async () => {
-        // Fix round #467: the label text comes from the payload, not a
-        // frontend literal — a distinct mock string proves the sourcing
-        // (the canonical text itself stays pinned in the backend test).
-        const payloadText = 'Test-Deklaration aus dem Sign-Payload: vorzeitiger Leistungsbeginn auf ausdrücklichen Wunsch des Unterzeichners.';
+    // Austrian FAGG: the signer sees the frozen withdrawal instruction and a
+    // direct entry point; the model form is optional, never a gate.
+    it('renders the frozen withdrawal instruction, window and function link', async () => {
         vi.mocked(fetchSignContract).mockResolvedValueOnce({
             ...version1Data,
-            contract: {...version1Data.contract, is_consumer_contract: true, early_performance_text: payloadText},
+            contract: {
+                ...version1Data.contract,
+                legal_classification: 'consumer_distance',
+                withdrawal: {
+                    available: true,
+                    ends_at: '2030-01-15T00:00:00Z',
+                    ends_at_label: '15.01.2030',
+                    open: true,
+                    instruction_text: 'Widerrufsbelehrung aus dem Sign-Payload.\nZeile zwei',
+                    model_form_text: 'Muster-Widerrufsformular aus dem Sign-Payload.\nFormularzeile zwei',
+                    function_url: '/vertrag-widerrufen',
+                },
+            },
         });
-        vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'ok'});
+
+        renderWithProviders(<ContractSignView />);
+
+        const block = await screen.findByTestId('contract-withdrawal');
+        expect(block).toHaveTextContent('Rücktrittsfrist bis 15.01.2030');
+        expect(block).toHaveTextContent('Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben.');
+        const withdrawLink = within(block).getByRole('link', { name: 'Vertrag widerrufen' });
+        expect(withdrawLink).toHaveAttribute('href', '/vertrag-widerrufen');
+        expect(withdrawLink).toHaveClass('min-h-11');
+
+        const details = screen.getByTestId('contract-withdrawal-instruction');
+        expect(details).toHaveTextContent('Widerrufsbelehrung');
+        expect(details).toHaveTextContent('Widerrufsbelehrung aus dem Sign-Payload.');
+        expect(details).toHaveTextContent('Muster-Widerrufsformular aus dem Sign-Payload.');
+
+        // Frozen plain text renders as text with its line breaks preserved,
+        // never as sanitized HTML or collapsed whitespace.
+        const instruction = screen.getByTestId('contract-withdrawal-instruction-text');
+        expect(instruction).toHaveClass('whitespace-pre-wrap');
+        expect(instruction.textContent).toBe('Widerrufsbelehrung aus dem Sign-Payload.\nZeile zwei');
+        expect(instruction.querySelector('p')).toBeNull();
+        const modelForm = screen.getByTestId('contract-withdrawal-model-form-text');
+        expect(modelForm).toHaveClass('whitespace-pre-wrap');
+        expect(modelForm.textContent).toBe('Muster-Widerrufsformular aus dem Sign-Payload.\nFormularzeile zwei');
+        expect(screen.queryByTestId('contract-withdrawal-window-ended')).not.toBeInTheDocument();
+    });
+
+    it('shows a neutral message before the withdrawal period starts', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                legal_classification: 'consumer_distance',
+                withdrawal: {
+                    available: true,
+                    ends_at: null,
+                    ends_at_label: null,
+                    open: false,
+                    instruction_text: 'Widerrufsbelehrung aus dem Sign-Payload.\nZeile zwei',
+                    model_form_text: 'Muster-Widerrufsformular aus dem Sign-Payload.\nFormularzeile zwei',
+                    function_url: '/vertrag-widerrufen',
+                },
+            },
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        const block = await screen.findByTestId('contract-withdrawal');
+        expect(block).toHaveTextContent('Die Rücktrittsfrist beginnt mit der Unterzeichnung.');
+        expect(block).not.toHaveTextContent('Rücktrittsfrist bis');
+        expect(block).not.toHaveTextContent('abgelaufen');
+        expect(block).toHaveTextContent('Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben.');
+        expect(within(block).getByRole('link', { name: 'Vertrag widerrufen' })).toHaveAttribute('href', '/vertrag-widerrufen');
+        expect(screen.queryByTestId('contract-withdrawal-window-ended')).not.toBeInTheDocument();
+
+        const details = screen.getByTestId('contract-withdrawal-instruction');
+        expect(details).toHaveTextContent('Widerrufsbelehrung aus dem Sign-Payload.');
+        expect(details).toHaveTextContent('Muster-Widerrufsformular aus dem Sign-Payload.');
+    });
+
+    it('notes an ended withdrawal period neutrally', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                legal_classification: 'consumer_distance',
+                withdrawal: {
+                    available: true,
+                    ends_at: '2020-01-15T00:00:00Z',
+                    ends_at_label: '15.01.2020',
+                    open: false,
+                    instruction_text: 'Widerrufsbelehrung aus dem Sign-Payload.',
+                    function_url: '/vertrag-widerrufen',
+                },
+            },
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('contract-withdrawal-window-ended'))
+            .toHaveTextContent('Die Rücktrittsfrist ist abgelaufen.');
+    });
+
+    // Austrian FAGG: both declarations are optional, independent and never
+    // preselected; the contract stays signable without either.
+    it('renders both early-performance declarations unchecked and signs without them', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                legal_classification: 'consumer_distance',
+                early_performance: {
+                    request_text: 'Anfrage-Text aus dem Sign-Payload.',
+                    acknowledgement_text: 'Kenntnisnahme-Text aus dem Sign-Payload.',
+                },
+            },
+        });
+        vi.mocked(submitSign).mockResolvedValueOnce({ success: true, message: 'ok' });
 
         renderWithProviders(<ContractSignView />);
 
         const block = await screen.findByTestId('contract-early-performance-consent');
         expect(block).toHaveTextContent('Vorzeitiger Leistungsbeginn');
-        expect(block).toHaveTextContent(payloadText);
-        expect(block).not.toHaveTextContent('Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf');
+        expect(block).toHaveTextContent('Anfrage-Text aus dem Sign-Payload.');
+        expect(block).toHaveTextContent('Kenntnisnahme-Text aus dem Sign-Payload.');
+        expect(block).toHaveTextContent('nur dann vor Ablauf der Rücktrittsfrist beginnen');
 
-        const signButton = screen.getByRole('button', {name: 'Verbindlich unterschreiben'});
+        const declarations = within(block).getAllByRole('checkbox');
+        expect(declarations).toHaveLength(2);
+        expect(declarations[0]).not.toBeChecked();
+        expect(declarations[1]).not.toBeChecked();
+        expect(declarations[0]).not.toHaveAttribute('required');
+        expect(declarations[1]).not.toHaveAttribute('required');
+
+        const signButton = screen.getByRole('button', { name: 'Verbindlich unterschreiben' });
         expect(signButton).toBeDisabled();
 
-        // Accept-contract checkbox first, early-performance checkbox second.
         fireEvent.click(screen.getAllByRole('checkbox')[0]);
-        expect(signButton).toBeDisabled();
-
-        fireEvent.click(within(block).getByRole('checkbox'));
         expect(signButton).toBeEnabled();
 
         fireEvent.click(signButton);
-        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('test-token-123', 0, true));
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('test-token-123', 0, false, false));
     });
 
-    // #467: without the consumer flag no early-performance block appears and
-    // the single-checkbox flow is unchanged.
-    it('shows no early-performance checkbox for non-consumer contracts (#467)', async () => {
+    it('submits the request declaration independently of the acknowledgement', async () => {
         vi.mocked(fetchSignContract).mockResolvedValueOnce({
             ...version1Data,
-            contract: {...version1Data.contract, is_consumer_contract: false},
+            contract: {
+                ...version1Data.contract,
+                legal_classification: 'consumer_distance',
+                early_performance: {
+                    request_text: 'Anfrage-Text aus dem Sign-Payload.',
+                    acknowledgement_text: 'Kenntnisnahme-Text aus dem Sign-Payload.',
+                },
+            },
+        });
+        vi.mocked(submitSign).mockResolvedValueOnce({ success: true, message: 'ok' });
+
+        renderWithProviders(<ContractSignView />);
+
+        const block = await screen.findByTestId('contract-early-performance-consent');
+        const [requestBox, acknowledgementBox] = within(block).getAllByRole('checkbox');
+
+        fireEvent.click(requestBox);
+        expect(requestBox).toBeChecked();
+        expect(acknowledgementBox).not.toBeChecked();
+
+        fireEvent.click(screen.getAllByRole('checkbox')[0]);
+        fireEvent.click(screen.getByRole('button', { name: 'Verbindlich unterschreiben' }));
+
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('test-token-123', 0, true, false));
+    });
+
+    it('submits the acknowledgement declaration independently of the request', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                legal_classification: 'consumer_distance',
+                early_performance: {
+                    request_text: 'Anfrage-Text aus dem Sign-Payload.',
+                    acknowledgement_text: 'Kenntnisnahme-Text aus dem Sign-Payload.',
+                },
+            },
+        });
+        vi.mocked(submitSign).mockResolvedValueOnce({ success: true, message: 'ok' });
+
+        renderWithProviders(<ContractSignView />);
+
+        const block = await screen.findByTestId('contract-early-performance-consent');
+        const [requestBox, acknowledgementBox] = within(block).getAllByRole('checkbox');
+
+        fireEvent.click(acknowledgementBox);
+        expect(acknowledgementBox).toBeChecked();
+        expect(requestBox).not.toBeChecked();
+
+        fireEvent.click(screen.getAllByRole('checkbox')[0]);
+        fireEvent.click(screen.getByRole('button', { name: 'Verbindlich unterschreiben' }));
+
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('test-token-123', 0, false, true));
+    });
+
+    // Austrian FAGG: a business contract has no withdrawal right and therefore
+    // no declaration block at all.
+    it('shows no declaration checkboxes for a business contract', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {...version1Data.contract, legal_classification: 'business'},
         });
 
         renderWithProviders(<ContractSignView />);
 
         await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
         expect(screen.queryByTestId('contract-early-performance-consent')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('contract-withdrawal')).not.toBeInTheDocument();
         expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     });
 });

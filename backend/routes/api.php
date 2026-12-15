@@ -9,6 +9,8 @@ use App\Http\Controllers\ContractDownloadController;
 use App\Http\Controllers\ContractDraftController;
 use App\Http\Controllers\ContractIdentityInvalidationController;
 use App\Http\Controllers\ContractJoinController;
+use App\Http\Controllers\ContractWithdrawalController;
+use App\Http\Controllers\ContractWithdrawalManagementController;
 use App\Http\Controllers\CouponAdminController;
 use App\Http\Controllers\CouponCheckoutController;
 use App\Http\Controllers\CustomerController;
@@ -256,6 +258,16 @@ Route::middleware(AtomicThrottleRequests::class.':contract-content')
 Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])->middleware('throttle:api')->name('api.contracts.sign.sign');
 Route::middleware('throttle:20,1')->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])->name('api.contracts.sign.identity-document');
 Route::middleware('throttle:60,1')->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
+
+// FAGG § 13a: electronic withdrawal without login. The lookup is deliberately
+// indistinguishable for hit and miss (always 202); the form endpoints are
+// authorised by the mailed credential (contract, signer, e-mail, expiry), never
+// by a session. The mailed link lands on the SPA and the SPA forwards the
+// signed query string verbatim to these endpoints.
+Route::middleware('throttle:10,1')->post('/contracts/withdraw/lookup', [ContractWithdrawalController::class, 'lookup'])->name('api.withdrawal.lookup');
+Route::middleware('throttle:10,1')->get('/contracts/withdraw/form.pdf', [ContractWithdrawalController::class, 'form'])->name('api.withdrawal.model-form');
+Route::middleware(['signed:relative', 'throttle:30,1'])->get('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'show'])->name('api.withdrawal.form.show');
+Route::middleware(['signed:relative', 'throttle:10,1'])->post('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'submit'])->name('api.withdrawal.form.submit');
 Route::middleware("throttle:$throttleLimit,1")->post('/invites/redeem', [InviteController::class, 'redeem'])->name('api.invites.redeem');
 Route::middleware("throttle:$throttleLimit,1")->post('/org-invites/redeem', [OrgInviteController::class, 'redeem'])->name('api.org-invites.redeem');
 
@@ -560,6 +572,18 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // applies the same brand-isolation guard as the other contract routes.
     Route::post('/management/contracts/{contract}/signers/{signer}/identity/invalidate', [ContractIdentityInvalidationController::class, 'invalidate'])
         ->name('api.management.contracts.signers.identity.invalidate');
+
+    // FAGG withdrawal requests: effective on receipt; these endpoints only
+    // record internal processing (status, refund in cents, resend receipt).
+    // Like the contract management routes, the UI and the server authorize
+    // super admins only.
+    Route::middleware('super_admin')->group(function () {
+        Route::get('/management/contract-withdrawals', [ContractWithdrawalManagementController::class, 'index'])->name('api.management.withdrawals.index');
+        Route::get('/management/contract-withdrawals/{id}', [ContractWithdrawalManagementController::class, 'show'])->name('api.management.withdrawals.show');
+        Route::patch('/management/contract-withdrawals/{id}', [ContractWithdrawalManagementController::class, 'update'])->name('api.management.withdrawals.update');
+        Route::post('/management/contract-withdrawals/{id}/refund', [ContractWithdrawalManagementController::class, 'refund'])->name('api.management.withdrawals.refund');
+        Route::post('/management/contract-withdrawals/{id}/resend-confirmation', [ContractWithdrawalManagementController::class, 'resendConfirmation'])->name('api.management.withdrawals.resend-confirmation');
+    });
 
     Route::middleware(['super_admin'])->group(function () {
         Route::post('/management/settings/license-use-cases', [LicenseCatalogController::class, 'storeUseCase'])->name('api.management.settings.license-use-cases.store');

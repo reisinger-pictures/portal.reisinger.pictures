@@ -2,12 +2,17 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
+use App\Models\Contract;
 use App\Services\ContractPricingService;
+use App\Support\ContractLegalClassification;
 use Illuminate\Foundation\Http\FormRequest;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 
 class UpdateContractRequest extends FormRequest
 {
+    use EnforcesBrandIsolation;
+
     public function authorize(): bool
     {
         return true;
@@ -59,8 +64,41 @@ class UpdateContractRequest extends FormRequest
             'allow_multiple_roles_per_signer' => 'boolean',
             'identity_document_required' => 'boolean',
             'is_consumer_contract' => 'sometimes|boolean',
+            'legal_classification' => 'sometimes|string|in:'.implode(',', ContractLegalClassification::ALL),
+            'withdrawal_exclusion_basis' => 'nullable|string|in:'.implode(',', ContractLegalClassification::EXCLUSION_BASES),
             'identity_document_source_customer_id' => 'nullable|uuid|exists:customers,id',
             'closes_at' => 'nullable|date',
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator): void {
+            $contract = Contract::query()->find($this->route('id'));
+            if ($contract !== null && $this->isBrandMismatch($this->user(), $contract)) {
+                // Never branch validation feedback on another brand's row; the
+                // controller still rejects the foreign update after validation.
+                $contract = null;
+            }
+
+            $classification = $this->has('legal_classification')
+                ? $this->input('legal_classification')
+                : $contract?->legal_classification;
+            $basis = $this->has('withdrawal_exclusion_basis')
+                ? $this->input('withdrawal_exclusion_basis')
+                : (($this->has('legal_classification')
+                    && $classification !== ContractLegalClassification::CONSUMER_NO_WITHDRAWAL)
+                    ? null
+                    : $contract?->withdrawal_exclusion_basis);
+
+            $error = ContractLegalClassification::exclusionBasisError(
+                is_string($classification) ? $classification : null,
+                is_string($basis) ? $basis : null,
+            );
+
+            if ($error !== null) {
+                $validator->errors()->add('withdrawal_exclusion_basis', $error);
+            }
+        });
     }
 }

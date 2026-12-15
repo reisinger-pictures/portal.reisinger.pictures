@@ -8,6 +8,9 @@ use App\Http\Requests\AppendContractDraftBlocksRequest;
 use App\Http\Requests\PatchContractDraftRequest;
 use App\Models\Contract;
 use App\Models\TextSnippet;
+use App\Services\Contract\ContractIdentityVerificationService;
+use App\Services\Contract\WithdrawalInstructionService;
+use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractPricingService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -32,8 +35,14 @@ class ContractDraftController extends Controller
     public function __construct(
         private readonly HtmlSanitizer $htmlSanitizer,
         ContractPricingService $contractPricingService,
+        ContractIdentityVerificationService $identityVerificationService,
+        WithdrawalPeriodService $withdrawalPeriodService,
+        WithdrawalInstructionService $withdrawalInstructionService,
     ) {
         $this->contractPricingService = $contractPricingService;
+        $this->identityVerificationService = $identityVerificationService;
+        $this->withdrawalPeriodService = $withdrawalPeriodService;
+        $this->withdrawalInstructionService = $withdrawalInstructionService;
     }
 
     public function append(AppendContractDraftBlocksRequest $request, $id): JsonResponse
@@ -140,7 +149,7 @@ class ContractDraftController extends Controller
     {
         return response()->json([
             'success' => true,
-            'contract' => $this->serializeContract($contract->load('signers')),
+            'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
         ]);
     }
 }

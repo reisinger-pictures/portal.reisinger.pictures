@@ -243,7 +243,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByText('5,00 €', { exact: true })).toBeVisible();
         await expect(main.getByText('85,00 €', { exact: true })).toBeVisible();
 
-        await main.getByRole('checkbox').check();
+        await main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ }).check();
         await main.getByRole('button', { name: 'Zahlungspflichtig abschließen' }).click();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
     });
@@ -321,7 +321,7 @@ test.describe('Digital Contracts Workflow', () => {
         await page.goto(`/contracts/sign/${firstJoinData.personal_token}`);
         await expect(main.getByRole('heading', { name: 'Vertrag', exact: true })).toBeVisible({ timeout: 10000 });
         await expect(main.getByText(`First token contract ${uniqueSuffix}`)).toBeVisible();
-        await main.getByRole('checkbox').check();
+        await main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ }).check();
         await main.getByRole('button', { name: 'Verbindlich unterschreiben' }).click();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
 
@@ -334,7 +334,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByText('Second Signer')).toBeVisible({ timeout: 10000 });
         await expect(main.getByText(`Second token contract ${uniqueSuffix}`)).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toHaveCount(0);
-        await expect(main.getByRole('checkbox')).not.toBeChecked();
+        await expect(main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ })).not.toBeChecked();
         await expect(main.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
 
@@ -408,7 +408,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(page.locator('.alert.alert-warning')).toBeHidden({ timeout: 5000 });
 
         // Sign with the new version works
-        await page.getByRole('checkbox').check();
+        await page.getByRole('main').getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ }).check();
         await page.getByRole('button', { name: 'Verbindlich unterschreiben' }).click();
         await expect(page.locator('h2').filter({ hasText: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
     });

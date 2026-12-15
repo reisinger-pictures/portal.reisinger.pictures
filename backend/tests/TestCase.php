@@ -25,6 +25,24 @@ abstract class TestCase extends BaseTestCase
      */
     private array $fakedDiskNames = [];
 
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+
+        // SQLite test harness only. A migration that adds a column *with* a
+        // foreign key makes the schema grammar rebuild the whole table (create
+        // temp copy, drop, rename). The `contract_signers` identity triggers
+        // from V039 reference `contracts`, so that rename fails with
+        // "error in trigger ...: no such table: main.contracts" and a fresh
+        // `migrate` stops at V103 on the local/test engine. Legacy alter-table
+        // behaviour keeps trigger bodies untouched; production is PostgreSQL.
+        if ($app['db']->connection()->getDriverName() === 'sqlite') {
+            $app['db']->connection()->statement('PRAGMA legacy_alter_table = ON');
+        }
+
+        return $app;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

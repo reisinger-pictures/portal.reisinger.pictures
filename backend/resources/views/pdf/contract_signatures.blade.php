@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <title>Vertrag {{ $contract->id }}</title>
+    <title>Vertrag {{ $contract->contract_number ?? $contract->id }}</title>
     @include('pdf.fragments.styles', [
         'primaryColor' => $primaryColor ?? '#1E5631',
         'secondaryColor' => $secondaryColor ?? '#A4B494',
@@ -20,6 +20,7 @@
         .audit-section th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; }
         .early-performance { margin-top: 12px; padding: 10px; border: 1px solid #ddd; font-size: 11px; }
         .early-performance h4 { margin-top: 0; }
+        .withdrawal-text { font-size: 10.5px; margin-top: 6px; }
         .section-title { font-size: 18px; font-weight: bold; color: {{ $secondaryColor }}; border-bottom: 2px solid {{ $secondaryColor }}; padding-bottom: 5px; margin-top: 30px; margin-bottom: 15px; }
         .identity-page { page-break-before: always; page-break-inside: avoid; }
         .identity-page table { width: 100%; border-collapse: collapse; font-size: 11px; }
@@ -51,10 +52,19 @@
                     @endif
                 @endif
             </td>
+            @php
+                $contractStatusLabels = [
+                    'draft' => 'Entwurf',
+                    'active' => 'Aktiv',
+                    'closed' => 'Geschlossen',
+                    'cancelled' => 'Storniert',
+                ];
+                $contractStatusLabel = $contractStatusLabels[$contract->status] ?? (string) $contract->status;
+            @endphp
             <td style="width: 50%; text-align: right;">
-                <strong>Vertragsnummer:</strong> {{ $contract->id }}<br>
+                <strong>Vertragsnummer:</strong> {{ $contract->contract_number ?? $contract->id }}<br>
                 <strong>Datum:</strong> {{ \Carbon\Carbon::parse($contract->created_at)->format('d.m.Y') }}<br>
-                <strong>Status:</strong> Geschlossen am {{ now()->format('d.m.Y') }}
+                <strong>Status:</strong> {{ $contractStatusLabel }}@if($contract->status === 'closed' && $contract->updated_at) am {{ $contract->updated_at->timezone('Europe/Vienna')->format('d.m.Y') }}@endif
             </td>
         </tr>
     </table>
@@ -81,6 +91,27 @@
             </p>
         @endif
     </div>
+
+    @php
+        // V108: only a contract that actually received a frozen instruction
+        // renders the withdrawal pages. Legacy rows stay byte-identical.
+        $withdrawalClassification = \App\Support\ContractLegalClassification::resolve(
+            $contract->legal_classification,
+            (bool) $contract->is_consumer_contract,
+        );
+        $showWithdrawal = \App\Support\ContractLegalClassification::hasWithdrawalRight($withdrawalClassification)
+            && !empty($contract->withdrawal_instruction_text);
+    @endphp
+
+    @if($showWithdrawal)
+        <div class="section-title">Widerrufsbelehrung</div>
+        <div class="withdrawal-text">{!! nl2br(e($contract->withdrawal_instruction_text)) !!}</div>
+
+        @if(!empty($contract->withdrawal_model_form_text))
+            <div class="section-title">Muster-Widerrufsformular</div>
+            <div class="withdrawal-text">{!! nl2br(e($contract->withdrawal_model_form_text)) !!}</div>
+        @endif
+    @endif
 
     <div class="signature-section">
         <div class="section-title">Unterschriften</div>
@@ -153,18 +184,43 @@
                 @endif
                 @php
                     // Latest signed log wins (#467): a resign round (#345) can
-                    // leave two signed entries; the operative confirmation
-                    // is the most recent one.
-                    $signedLogWithEarlyPerformance = $logs->last(
+                    // leave two signed entries; the operative confirmation is
+                    // the most recent one. Legacy rows carry the combined
+                    // `text`; new rows carry two independent declarations.
+                    $signedLog = $logs->last(
                         static fn ($log): bool => $log->action === 'signed'
-                            && !empty($log->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY][\App\Services\ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY]),
+                            && !empty($log->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY]),
                     );
+                    $earlyPerformance = $signedLog?->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY] ?? null;
+                    $legacyEarlyPerformanceText = is_array($earlyPerformance)
+                        ? ($earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY] ?? null)
+                        : null;
+                    $requested = is_array($earlyPerformance)
+                        && ($earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_REQUESTED_KEY] ?? false) === true;
+                    $acknowledged = is_array($earlyPerformance)
+                        && ($earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGED_KEY] ?? false) === true;
                 @endphp
-                @if($signedLogWithEarlyPerformance !== null)
+                @if($legacyEarlyPerformanceText !== null)
                     <div class="early-performance">
                         <h4>Vorzeitiger Leistungsbeginn</h4>
-                        <p>{{ $signedLogWithEarlyPerformance->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY][\App\Services\ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY] }}</p>
-                        <p>Bestätigt am {{ \Carbon\Carbon::parse($signedLogWithEarlyPerformance->details[\App\Services\ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY][\App\Services\ContractAuditService::EARLY_PERFORMANCE_AT_KEY] ?? $signedLogWithEarlyPerformance->created_at)->format('d.m.Y, H:i') }} Uhr</p>
+                        <p>{{ $legacyEarlyPerformanceText }}</p>
+                        <p>Bestätigt am {{ \Carbon\Carbon::parse($earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_AT_KEY] ?? $signedLog->created_at)->format('d.m.Y, H:i') }} Uhr</p>
+                    </div>
+                @elseif($signedLog !== null && is_array($earlyPerformance))
+                    <div class="early-performance">
+                        <h4>Vorzeitiger Leistungsbeginn</h4>
+                        <p><strong>Verlangen:</strong> {{ $requested ? 'Ja' : 'Nein' }}</p>
+                        @if($requested && isset($earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT_KEY]))
+                            <p>{{ $earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT_KEY] }}</p>
+                        @endif
+                        <p><strong>Kenntnisnahme vom Erlöschen des Rücktrittsrechts:</strong> {{ $acknowledged ? 'Ja' : 'Nein' }}</p>
+                        @if($acknowledged && isset($earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT_KEY]))
+                            <p>{{ $earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT_KEY] }}</p>
+                        @endif
+                        @if(!$requested || !$acknowledged)
+                            <p><strong>Ein vorzeitiger Leistungsbeginn ist nicht freigegeben.</strong></p>
+                        @endif
+                        <p>Bestätigt am {{ \Carbon\Carbon::parse($earlyPerformance[\App\Services\ContractAuditService::EARLY_PERFORMANCE_AT_KEY] ?? $signedLog->created_at)->format('d.m.Y, H:i') }} Uhr</p>
                     </div>
                 @endif
             </div>
@@ -177,7 +233,7 @@
                 'title' => 'RECHNUNG',
                 'snapshot' => $invoiceSnapshot,
                 'items' => $invoiceItems ?? [],
-                'contractReference' => (string) $contract->id,
+                'contractReference' => (string) ($contract->contract_number ?? $contract->id),
                 'withFooter' => false,
                 'bankHolder' => $bankHolder,
                 'bankIban' => $bankIban,

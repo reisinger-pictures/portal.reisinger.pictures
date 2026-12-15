@@ -439,10 +439,10 @@ final class McpToolRegistry
             ],
         ],
         // Publishing a join token creates a customer-visible artifact but queues
-        // no mail: ContractController::open() (lines 133-175) only sets status
-        // and join_token. `close` stays human-only: ContractCloseService::close()
-        // calls ContractClosedMailDispatcher at line 259, which queues
-        // ContractClosedMail at ContractClosedMailDispatcher.php:51.
+        // no mail: ContractController::open() sets status and join_token, freezes
+        // the withdrawal instruction and allocates a contract number in one
+        // transaction. `close` stays human-only: ContractCloseService::close()
+        // queues ContractClosedMail via ContractClosedMailDispatcher.
         'contract.open' => [
             [
                 'name' => 'contract.open',
@@ -474,14 +474,14 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'GET', 'uri' => '/api/orders/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
             // The tool name deliberately avoids `pay` so the D-140
-            // forbidden-name guard stays green. The handler looks up the Mollie
-            // payment and may call applyVerifiedPayment() — a write side effect
-            // under a read annotation, documented in the description below.
+            // forbidden-name guard stays green. The stable `order.read`
+            // permission remains unchanged, but reconciliation can persist
+            // verified payment changes, so the tool itself is write-annotated.
             [
                 'name' => 'order.status',
                 'capability' => 'all',
-                'description' => 'Zeigt den Zahlungsstatus einer eigenen Bestellung. Der Aufruf schlägt die Mollie-Zahlung nach und kann applyVerifiedPayment() ausführen — eine schreibende Nebenwirkung unter einer Lese-Annotation; der Handler ist auf die Bestellungen des Aufrufers selbst begrenzt.',
-                'annotations' => self::READ,
+                'description' => 'Zeigt den Zahlungsstatus einer eigenen Bestellung und gleicht ihn mit Mollie ab. Ein verifizierter Zahlungsstand kann gespeicherte Zahlungs- und Bestelldaten aktualisieren.',
+                'annotations' => self::WRITE,
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/orders/{id}/payment-status', 'route' => ['id'], 'query' => [], 'body' => []],

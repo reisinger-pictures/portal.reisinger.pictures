@@ -16,7 +16,9 @@ use App\Services\ContractPdfService;
 use App\Services\ManualInvoiceService;
 use App\Services\OfferTokenService;
 use App\Support\BrandRegistry;
+use App\Support\ContractLegalClassification;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -109,6 +111,42 @@ class ContractPdfServiceTest extends TestCase
             [],
         ], $capturedAudits);
         $this->assertSame($capturedAudits, $capturedImages);
+    }
+
+    public function test_withdrawal_pages_render_contract_number_status_and_frozen_text(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'contract_number' => '2026-0007',
+            'legal_classification' => ContractLegalClassification::CONSUMER_DISTANCE,
+            'is_consumer_contract' => true,
+            'withdrawal_instruction_text' => "Widerrufsbelehrung\nZeile zwei",
+            'withdrawal_model_form_text' => "Muster-Widerrufsformular\nFormularzeile",
+            'billing_details' => ['name' => 'Rechnung', 'email' => 'billing@example.com'],
+            'items' => [],
+            'discounts' => [],
+            'terms_html' => '<p>AGB</p>',
+        ]);
+
+        $html = $this->renderContractSignatures($contract, null, []);
+
+        $this->assertStringContainsString('<title>Vertrag 2026-0007</title>', $html);
+        $this->assertStringContainsString('Vertragsnummer:</strong> 2026-0007', $html);
+        $this->assertStringContainsString('Status:</strong> Aktiv', $html);
+        $this->assertStringNotContainsString('Geschlossen am', $html);
+        $this->assertStringContainsString('Widerrufsbelehrung', $html);
+        $this->assertStringContainsString('Zeile zwei', $html);
+        $this->assertStringContainsString('Muster-Widerrufsformular', $html);
+        $this->assertStringContainsString('Formularzeile', $html);
+
+        $contract->forceFill([
+            'status' => 'closed',
+            'updated_at' => Carbon::parse('2026-05-04 12:00:00', 'Europe/Vienna'),
+        ])->save();
+        $contract->refresh();
+        $closedHtml = $this->renderContractSignatures($contract, null, []);
+        $this->assertStringContainsString('Status:</strong> Geschlossen am 04.05.2026', $closedHtml);
     }
 
     public function test_foreign_brand_identity_document_is_not_rendered(): void
