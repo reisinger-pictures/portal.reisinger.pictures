@@ -161,9 +161,10 @@ return new class extends Migration
             $table->foreign('contract_id')->references('id')->on('contracts')->cascadeOnDelete();
             $table->foreign('contract_signer_id')->references('id')->on('contract_signers')->nullOnDelete();
 
-            $table->unique(['brand', 'contract_id', 'contract_signer_id']);
-            $table->index(['brand', 'status', 'received_at']);
-            $table->index(['brand', 'contract_id']);
+            // Explicit short names: generated names exceed MariaDB's 64-char limit.
+            $table->unique(['brand', 'contract_id', 'contract_signer_id'], 'cwr_brand_contract_signer_unique');
+            $table->index(['brand', 'status', 'received_at'], 'cwr_brand_status_received_index');
+            $table->index(['brand', 'contract_id'], 'cwr_brand_contract_index');
         });
     }
 
