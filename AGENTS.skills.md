@@ -52,7 +52,6 @@ nicht.
 |---|---|---|---|
 | `agent-config` | nein | | Maschinen-Setup (globale `opencode.jsonc`, MCP, `skills`-Array, Slash-Command-Templates) und die Commit-Konvention **des Skills-Repos** — die Range ergänzt §6 um die Kurzformen der neuen Amend-Ausnahme (mit „**This repo does not take it**") und der Pfad-Commit-Klausel, jetzt um den bindenden Satz (die Ausnahme der Repo-Policy greift für die Pfad-Commit-Klausel **nicht**); das Projekt definiert kein eigenes Agent-Setup und ist nicht das Skills-Repo — trifft nicht zu |
 | `build-verify` | ja | `AGENTS.md` §6 (Z. 48): der gemeinsame pull/verify/commit/push-Prozess ist im Skill `build-verify` definiert, repo-spezifische Kommandos bleiben in dieser Datei; die Ausnahme-Klausel der Regel 4 (Pfad-Commit-Klausel) ist **nicht** per Repo-Policy abschaltbar — das Projekt trägt keine eigene (gemessen am committeten Stand `d79f404`: **0** Treffer in `AGENTS.md`) | — |
-| `codegraph-project-setup` | ja | `AGENTS.md` §10 (CodeGraph index and Git hook): `.codegraph/` optional und maschinenlokal, `.githooks/pre-commit` fails open, kein Commit-Gate | Lokaler Index ist optional, kein Commit-Gate |
 | `docker-test-image` | ja | `deployment/Dockerfile.e2e` (`ARG PLAYWRIGHT_VERSION` Z. 34, Browser-Install Z. 73-74), `.github/workflows/e2e-image.yml` (Versionsextraktion Z. 47) | — (die Lockfile-Regel des Skills — Browserversion aus dem Lockfile — ist am 2026-10-21 umgesetzt: `db13b2c`; die Board-Position 6 ist damit geschlossen und aus dem Board entfernt, `23ca866`) |
 | `generated-docs` | ja | `features/infrastructure/29-production-operations-runbook.md` (Z. 53 — `DB_CONNECTION`: `mariadb` before cutover, `pgsql` after verification and switch; `backend/config/database.php` Z. 20 defaults to the PostgreSQL target); the marker's line numbers are measured on the committed tree and name their reference frame — the skill rule (`generated-docs/SKILL.md` → “## Numbers in prose”) is followed | — |
 | `ghcr-visibility` | ja | `.github/workflows/ci.yml` GHCR-Voraussetzung (Z. 57-66) + `container:`-Image (Z. 588) | — |
@@ -174,7 +173,7 @@ unverändert**.
   Zeilenanker sind **gedriftet** und korrigiert (siehe unten), dazu **1** inhaltliche Angabe
   ohne Zeilennummer (der Pin der `ratchet-cli`-Action; die Zähleinheit zählt keine Werte).
   Unverändert gemessen und stimmig:
-  `AGENTS.md` §10 (CodeGraph index and Git hook; die Datei ist 97 Zeilen lang), `.github/workflows/ci.yml`
+  `.github/workflows/ci.yml`
   Z. 36/44/57-66/155-173/24 (Zeilenzahl generiert), `deployment/Dockerfile.e2e` Z. 34/73-74,
   `.github/workflows/e2e-image.yml` Z. 47, `backend/AGENTS.md` (Commands mit Pint-Gate, Database Setup Policy, Migration Policy, Parallel testing, Test groups),
   `backend/phpunit.xml` Z. 30-54, `backend/routes/api.php` Z. 127-128,
@@ -183,8 +182,7 @@ unverändert**.
   `frontend/package.json` Z. 72, `frontend/pnpm-lock.yaml` Z. 768,
   `frontend/playwright.config.ts` Z. 19/22, `frontend/src/main.tsx` Z. 5,
   `frontend/AGENTS.md` §„Lingui / i18n — no module-scope `t`", `frontend/tests/screenshots/ui-review.config.ts` Z. 9-10.
-  Die Datei-Anker ohne Zeilennummer sind auf **Existenz** geprüft (`.codegraph/`,
-  `.githooks/pre-commit`, `backend/app/Http/Requests/` mit 22 FormRequests,
+  Die Datei-Anker ohne Zeilennummer sind auf **Existenz** geprüft (`.githooks/pre-commit`, `backend/app/Http/Requests/` mit 22 FormRequests,
   `backend/app/Policies/`, `frontend/lingui.config.ts`, `frontend/scripts/check-i18n.mjs`,
   `features/security/2026-10-18-review-closure.md` mit 14 Befunden SEC-01…SEC-14,
   `features/security/accepted-risks.md`, `frontend/tests/screenshots/` mit
@@ -221,7 +219,6 @@ unverändert**.
   | Stelle | alt | neu | Grund |
   |---|---|---|---|
   | `AGENTS.md` §6 (Skill-Stand, Zeile `build-verify`) | Z. 47 | Z. 48 | `AGENTS.md` ist um **eine** Zeile **oberhalb** von §6 gewachsen (`bab24a8` fügte die Regel „A statement about how the code looks belongs to a **commit**, not to a working tree" ein) — die `build-verify`-Zeile rutschte von 47 auf 48. |
-  | `AGENTS.md` §11 (Skill-Stand, Zeile `codegraph-project-setup`) | Z. 89-92 | Z. 90-93 | dieselbe Verschiebung: die Überschrift §11 von 89 auf 90, die `.codegraph/`-Zeile von 91 auf 92, die `.githooks/pre-commit`-Zeile von 92 auf 93. |
   | `.github/workflows/ci.yml` (Skill-Stand, Zeile `ghcr-visibility`) | Z. 397 | Z. 588 | der Workflow ist von 784 auf **978** Zeilen gewachsen (194 Zeilen im Pull `134ff32..c6004d8`); die `image:`-Zeile des E2E-Containers steht jetzt bei 588 (der `container:`-Schlüssel bei 580). |
   | `.github/workflows/ci.yml` (Skill-Stand, Zeile `playwright-parallel`) | Z. 430-436 | Z. 621-627 | derselbe Wachstumsschritt: die sieben Matrix-Einträge des E2E-Jobs rutschten von 430-436 auf 621-627 (der `matrix:`-Schlüssel bei 608). |
   | `.github/workflows/ci.yml` (Abschnitt „Geändert", Zeile `ratchet-gates`) | `bedc915967faaced135aec231d5d9b056abdc981` | `d45867fe6b92ff1e8bdf6744e1baed3e1c77b721` | der Commit-Pin der `ratchet-cli`-Action wurde im Pull umgeschaltet (`02d130e`, „the action is pinned to the release of 0.3.0"); weiterhin ein Commit-SHA, kein beweglicher Tag — die Abweichung zur Upstream-Angabe `all-the-rest/ratchet-cli@v1` bleibt bestehen. |
