@@ -41,9 +41,6 @@ Module `AGENTS.md` files apply additionally (loaded on reading their files):
 ## 9. Security
 - Never weaken tenant isolation, authentication, upload validation, authenticated file delivery, server-authoritative pricing, or HTML-sanitization boundaries; follow the applicable `features/` contract. Accepted dependency risk C8 (`features/security/accepted-risks.md`) — do not change its boundary without a reviewed decision.
 
-## 10. Optional CodeGraph index and Git hook
-- `.codegraph/` optional/machine-local (only `.codegraph/.gitignore` tracked; never commit DB/daemon files); check `codegraph status` before relying on an initialized (directory may exist uninitialized). Optional `.githooks/pre-commit` sync is best-effort/fails-open, not a freshness guarantee/commit gate; activate with `git config core.hooksPath .githooks`.
-
 ## 11. Skills ownership
 - Shared repo-owned skills live in `~/dev/agents-skills/`, registered globally — do not copy them here. Third-party packs stay installer-managed; genuinely repo-specific skills stay in the project.
 
