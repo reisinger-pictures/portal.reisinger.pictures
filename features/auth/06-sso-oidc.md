@@ -176,15 +176,20 @@ der OIDC-Callback dort läuft und nach `FRONTEND_URL` zurückleitet.
    `grant_types=["authorization_code","refresh_token"]`,
    `sub_mode=hashed_user_id`, den Scope-Mappings `openid`, `profile`,
    `email`; Application-Slug `portal-local`. Lokal darf das E-Mail-Mapping
-   `email_verified: True` liefern (Produktion bleibt `False`, damit
-   bestehende Konten explizit verknüpft werden). Ein Testnutzer mit Passwort
+   `email_verified: True` liefern. In Produktion bleibt es `False`: eine
+   unverifizierte Identität wird mit `email_unverified` abgelehnt, und die
+   Verknüpfung mit einem bestehenden Konto setzt ohnehin eine lokal
+   angemeldete Sitzung voraus (Abschnitt 4). Ein Testnutzer mit Passwort
    genügt.
 3. **Backend lokal** (PostgreSQL, nicht SQLite – V103 ist PostgreSQL-only):
    `OIDC_ENABLED=true`,
    `OIDC_ISSUER=http://localhost:9000/application/o/portal-local/`,
    `OIDC_CLIENT_ID`/`OIDC_CLIENT_SECRET` aus dem Provider,
    `OIDC_REDIRECT_URI=http://localhost:8000/api/auth/oidc/callback`,
-   `FRONTEND_URL=http://localhost:4321`.
+   `FRONTEND_URL=http://localhost:4321`. Das Brand-Flag
+   `SSO_OIDC_ENABLED` (Default `true`) muss ebenfalls aktiv sein – eine
+   DB-Override kann es abschalten; `GET /api/settings/brand-config` muss
+   `features.sso_oidc: true` liefern (der Client cached das bis zu 5 Minuten).
 4. **Frontend** mit `VITE_API_PROXY=http://localhost:8000` starten.
 
 ## 11. Offene Entscheidungen (Issue #479)
@@ -197,6 +202,7 @@ Noch offen bzw. vom IdP-Betrieb abhängig:
 
 - Passkey-RP-ID bestätigen (folgt der Auth-Domain).
 - MFA-Policy in Authentik konkret konfigurieren.
+- Rollback (`OIDC_ENABLED=false`) gegen Produktions-Authentik üben.
 
 ## 12. Tests
 
@@ -210,5 +216,7 @@ Noch offen bzw. vom IdP-Betrieb abhängig:
 - `backend/tests/Feature/Auth/GrantSuperAdminCommandTest.php`: Vergabe,
   Idempotenz, kein Account-Anlegen.
 - `frontend/src/ui/__tests__/SidebarLoginForm.test.tsx`: bei effektiv aktivem
-  SSO nur der SSO-Button (kein Passwortformular, kein Passwort-vergessen-Link),
-  ohne SSO das Passwortformular als Rollback, feste Fehlertexte.
+  SSO standardmäßig nur der SSO-Button (kein Passwortformular, kein
+  Passwort-vergessen-Link); das Passwortformular erscheint als Rollback ohne
+  SSO sowie bei `account_exists`/`sso_disabled`/`sso_not_configured`, feste
+  Fehlertexte.

@@ -30,9 +30,9 @@ function brandWithFeatures(features: Record<string, boolean>) {
     };
 }
 
-function renderForm() {
+function renderForm(initialEntries: string[] = ['/']) {
     return renderWithProviders(
-        <MemoryRouter>
+        <MemoryRouter initialEntries={initialEntries}>
             <SidebarLoginForm />
         </MemoryRouter>,
     );
@@ -221,6 +221,25 @@ describe('SidebarLoginForm', () => {
         expect(screen.queryByTestId('sso-login-button')).not.toBeInTheDocument();
         // Rollback path: OIDC_ENABLED=false must bring the password form back.
         expect(screen.getByLabelText('E-Mail Adresse')).toBeInTheDocument();
+    });
+
+    it('offers the password form when SSO reports an existing account', () => {
+        vi.mocked(useBrand).mockReturnValue(brandWithFeatures({ sso_oidc: true }));
+        renderForm(['/?sso_error=account_exists']);
+
+        // Existing accounts must authenticate once before linking the identity.
+        expect(screen.getByText(/existiert bereits ein Konto/)).toBeInTheDocument();
+        expect(screen.getByTestId('sso-login-button')).toBeInTheDocument();
+        expect(screen.getByLabelText('E-Mail Adresse')).toBeInTheDocument();
+        expect(screen.getByLabelText('Passwort')).toBeInTheDocument();
+    });
+
+    it('offers the password form when the IdP is unavailable', () => {
+        vi.mocked(useBrand).mockReturnValue(brandWithFeatures({ sso_oidc: true }));
+        renderForm(['/?sso_error=sso_disabled']);
+
+        expect(screen.getByTestId('sso-login-button')).toBeInTheDocument();
+        expect(screen.getByLabelText('Passwort')).toBeInTheDocument();
     });
 
     it('shows the mapped SSO error from the callback query', () => {

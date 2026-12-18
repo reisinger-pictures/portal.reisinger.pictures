@@ -68,22 +68,35 @@ export default function SidebarLoginForm() {
     const passwordErrorId = 'sidebar-login-password-error';
     const authErrorId = 'sidebar-login-auth-error';
 
+    // SSO stays the only default entry. The password form appears only when
+    // SSO cannot help the user: an existing local account must authenticate
+    // once before it can link the identity (account_exists), and a broken or
+    // disabled IdP must not lock everybody out (sso_disabled /
+    // sso_not_configured). A linked super-admin is still refused by the
+    // backend in that state - by design, no break-glass password.
+    const passwordFallback = !features.sso_oidc
+        || ssoError === 'account_exists'
+        || ssoError === 'sso_disabled'
+        || ssoError === 'sso_not_configured';
+
     return (
         <div className="p-6 pb-4 border-b border-base-300 bg-base-200">
             <h3 className="font-bold mb-3 flex items-center gap-2"><span className="iconify mdi--login"></span> <Trans>Anmelden</Trans></h3>
             {ssoError && <p id="sidebar-sso-error" role="alert" className="text-sm text-error font-semibold leading-tight mb-3">{ssoErrorMessage(ssoError)}</p>}
-            {features.sso_oidc ? (
-                /* SSO-only: the effective brand feature is true only when the
-                   deployment master switch is on (SettingsController computes
-                   `hasFeature && OIDC_ENABLED`), so the password form is gone
-                   exactly while the IdP can be used. OIDC_ENABLED=false brings
-                   the form back as the documented rollback. */
+            {features.sso_oidc && (
+                /* SSO-only by default: the effective brand feature is true
+                   only when the deployment master switch is on
+                   (SettingsController computes `hasFeature && OIDC_ENABLED`),
+                   so the password form is gone exactly while the IdP can be
+                   used. OIDC_ENABLED=false brings the form back as the
+                   documented rollback. */
                 <a href="/api/auth/oidc/redirect" className="btn btn-primary min-h-11 w-full" data-testid="sso-login-button">
                     <span className="mdi--shield-account text-lg" aria-hidden="true"></span>
                     <Trans>Mit SSO anmelden</Trans>
                 </a>
-            ) : (
-                <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4" noValidate>
+            )}
+            {passwordFallback && (
+                <form onSubmit={handleSubmit(onSubmit)} className={`grid grid-cols-1 gap-4 ${features.sso_oidc ? 'mt-4' : ''}`} noValidate>
                     <div className="form-control">
                         <label className="label py-1" htmlFor="sidebar-login-email">
                             <span className="label-text text-sm font-bold"><Trans>E-Mail Adresse</Trans></span>
