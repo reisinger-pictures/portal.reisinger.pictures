@@ -267,6 +267,24 @@ services:
       # Unset-only defaults keep an explicit empty header as the opt-out.
       - AI_SESSION_HEADER=${AI_SESSION_HEADER-x-opencode-session}
       - AI_SESSION_PREFIX=${AI_SESSION_PREFIX-portal-}
+      # --- SSO / OIDC (Authentik, issues #478/#479) --------------------------
+      # OIDC_ENABLED is the deployment master switch and stays off until the
+      # Authentik application exists; features.sso_oidc (SSO_OIDC_ENABLED) is
+      # the brand switch and on by default. Both must be on before a login is
+      # offered. OIDC_ISSUER is the exact application URL including the slug
+      # path (`.../application/o/portal/`), never just the auth host. Empty
+      # values fail closed in OidcService, so no default is invented here.
+      # Contract: features/auth/06-sso-oidc.md.
+      - OIDC_ENABLED=${OIDC_ENABLED:-false}
+      - OIDC_ISSUER=${OIDC_ISSUER:-}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-}
+      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_REDIRECT_URI=${OIDC_REDIRECT_URI:-}
+      - OIDC_SCOPES=${OIDC_SCOPES:-openid profile email}
+      - OIDC_HTTP_TIMEOUT=${OIDC_HTTP_TIMEOUT:-10}
+      - OIDC_TRANSACTION_TTL=${OIDC_TRANSACTION_TTL:-600}
+      - OIDC_CLOCK_LEEWAY=${OIDC_CLOCK_LEEWAY:-60}
+      - SSO_OIDC_ENABLED=${SSO_OIDC_ENABLED:-true}
     healthcheck:
       test:
         - CMD-SHELL
