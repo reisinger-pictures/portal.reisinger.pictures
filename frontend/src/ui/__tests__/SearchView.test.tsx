@@ -65,7 +65,7 @@ describe('SearchView gallery results (FS-01)', () => {
         renderSearch();
 
         expect(screen.getByText(/Private Galerien werden erst nach der Anmeldung angezeigt/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Zur Anmeldung' })).toHaveAttribute('href', '/');
+        expect(screen.queryByRole('link', { name: 'Zur Anmeldung' })).not.toBeInTheDocument();
     });
 
     it('renders photo hits with gallery context and a guest sign-in path (RT-12)', () => {
@@ -92,7 +92,7 @@ describe('SearchView gallery results (FS-01)', () => {
         link.focus();
         expect(link).toHaveFocus();
         expect(screen.getByText(/Private Galerien werden erst/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Zur Anmeldung' })).toHaveAttribute('href', '/');
+        expect(screen.queryByRole('link', { name: 'Zur Anmeldung' })).not.toBeInTheDocument();
     });
 
     it('opens the gallery when the result is activated by keyboard', async () => {

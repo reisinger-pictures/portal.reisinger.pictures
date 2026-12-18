@@ -19685,7 +19685,6 @@ msgid "Zuordnung und Steuer"
 msgstr "Zuordnung und Steuer"
 
 #: src/ui/client/ClientDashboard.tsx
-#: src/ui/SearchView.tsx
 msgid "Zur Anmeldung"
 msgstr "Zur Anmeldung"
 

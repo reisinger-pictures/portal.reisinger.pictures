@@ -72,6 +72,7 @@ export default function Sidebar(props: SidebarProps) {
             )}
 
             <div className="flex-1 overflow-y-auto w-full">
+            {!isGuest && (
             <ul className="menu bg-base-200 w-full p-2 border-b border-base-300">
                 {isStaff && (
                     <>
@@ -181,6 +182,7 @@ export default function Sidebar(props: SidebarProps) {
                 </li>
                 )}
             </ul>
+            )}
             </div>
 
             <div className="mt-auto border-t border-base-300 bg-base-200 shrink-0">

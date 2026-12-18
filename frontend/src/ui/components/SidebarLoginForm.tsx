@@ -69,7 +69,7 @@ export default function SidebarLoginForm() {
     const authErrorId = 'sidebar-login-auth-error';
 
     return (
-        <div className="p-6 border-b border-base-300 bg-base-100">
+        <div className="p-6 pb-4 border-b border-base-300 bg-base-200">
             <h3 className="font-bold mb-3 flex items-center gap-2"><span className="iconify mdi--login"></span> <Trans>Anmelden</Trans></h3>
             {ssoError && <p id="sidebar-sso-error" role="alert" className="text-sm text-error font-semibold leading-tight mb-3">{ssoErrorMessage(ssoError)}</p>}
             {features.sso_oidc ? (
