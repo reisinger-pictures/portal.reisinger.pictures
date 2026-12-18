@@ -36,9 +36,6 @@ function fakeLocator(name: string, visible = true): FakeLocator {
         isVisible: vi.fn<() => Promise<boolean>>(async () => visible),
         fill: vi.fn<(value: string) => Promise<void>>(async () => undefined),
         click: vi.fn<() => Promise<void>>(async () => undefined),
-        // `'false'` makes the drawer branch actually click the trigger before
-        // re-reading `aria-expanded`, so a regression cannot hide behind an
-        // already-open drawer.
         getAttribute: vi.fn<(name: string) => Promise<string | null>>(async () => 'false'),
         scrollIntoViewIfNeeded: vi.fn<() => Promise<void>>(async () => undefined),
     };
@@ -48,7 +45,6 @@ function fakeLocator(name: string, visible = true): FakeLocator {
 interface FakeSidebar {
     name: string;
     getByRole: MockOf<(role: string, options?: { name?: string; exact?: boolean }) => FakeLocator>;
-    getByLabel: MockOf<(text: string, options?: { exact?: boolean }) => FakeLocator>;
 }
 
 interface Harness {
@@ -57,18 +53,14 @@ interface Harness {
         getByTestId: MockOf<(id: string) => FakeLocator>;
         getByRole: MockOf<(role: string, options?: { name?: string }) => unknown>;
         locator: MockOf<(selector: string) => FakeLocator>;
-        keyboard: { press: MockOf<(key: string) => Promise<void>> };
         context: MockOf<() => { clearCookies: MockOf<() => Promise<void>> }>;
-        waitForResponse: MockOf<() => Promise<unknown>>;
+        request: { post: MockOf<(url: string, options?: unknown) => Promise<{ ok: () => boolean; text: () => Promise<string> }>> };
     };
     appLoader: FakeLocator;
     appLoaderFallback: FakeLocator;
     main: FakeLocator;
     sidebar: FakeSidebar;
-    menuButton: FakeLocator;
-    emailInput: FakeLocator;
-    passwordInput: FakeLocator;
-    loginButton: FakeLocator;
+    loginHeading: FakeLocator;
     logoutButton: FakeLocator;
 }
 
@@ -78,38 +70,30 @@ interface Harness {
  * throw is the regression guard, not an accident of the fixture:
  *
  *  - `page.locator()` is never used by the current helper (it waits through
- *    role / testid / label locators), so any CSS selector reaching it means a
- *    removed selector came back. The messages name the regression and the
- *    correct hook instead of a generic mismatch.
+ *    role / testid locators), so any CSS selector reaching it means a removed
+ *    selector came back. The messages name the regression and the correct hook
+ *    instead of a generic mismatch.
  *  - `getByTestId()` only knows the two boot signals the helper is allowed to
  *    assert on: `app-loader` (rendered inside the lazy route) and
  *    `app-loader-fallback` (App.tsx SuspenseFallback). The ambiguous
  *    `.loading-spinner.loading-lg` class (43 sites in `src/`) cannot be reached
  *    through it, and neither can any id invented ad hoc to make a wait pass.
- *  - `getByRole()` / `getByLabel()` only resolve the roles and names the
- *    helper's own contract lists.
+ *  - `getByRole()` only resolves the roles and names the helper's own contract
+ *    lists.
  */
-function createHarness(options: { loginFormVisible: boolean; menuTriggerVisible: boolean }): Harness {
+function createHarness(): Harness {
     const appLoader = fakeLocator('app-loader');
     const appLoaderFallback = fakeLocator('app-loader-fallback');
     const main = fakeLocator('main');
-    const emailInput = fakeLocator('login-email', options.loginFormVisible);
-    const passwordInput = fakeLocator('login-password');
-    const loginButton = fakeLocator('login-button');
+    const loginHeading = fakeLocator('login-heading');
     const logoutButton = fakeLocator('logout-button');
-    const menuButton = fakeLocator('menu-btn', options.menuTriggerVisible);
 
     const sidebar: FakeSidebar = {
         name: 'sidebar',
         getByRole: vi.fn((role: string, options?: { name?: string; exact?: boolean }) => {
-            if (role === 'textbox' && options?.name === 'E-Mail Adresse') return emailInput;
-            if (role === 'button' && options?.name === 'Anmelden' && options.exact === true) return loginButton;
+            if (role === 'heading' && options?.name === 'Anmelden') return loginHeading;
             if (role === 'button' && options?.name === 'Abmelden') return logoutButton;
             throw new Error(`Unexpected sidebar role in AuthHelper: ${role} ${options?.name ?? ''}`);
-        }),
-        getByLabel: vi.fn((text: string, options?: { exact?: boolean }) => {
-            if (text === 'Passwort' && options?.exact === true) return passwordInput;
-            throw new Error(`Unexpected sidebar label in AuthHelper: ${text}`);
         }),
     };
 
@@ -129,7 +113,6 @@ function createHarness(options: { loginFormVisible: boolean; menuTriggerVisible:
         getByRole: vi.fn((role: string, options?: { name?: string }) => {
             if (role === 'main') return main;
             if (role === 'complementary') return sidebar;
-            if (role === 'button' && options?.name === 'Menü öffnen') return menuButton;
             throw new Error(`Unexpected page role in AuthHelper: ${role} ${options?.name ?? ''}`);
         }),
         locator: vi.fn((selector: string): FakeLocator => {
@@ -150,23 +133,18 @@ function createHarness(options: { loginFormVisible: boolean; menuTriggerVisible:
             }
             throw new Error(`AuthHelper resolved an unexpected CSS selector: ${JSON.stringify(selector)}`);
         }),
-        keyboard: { press: vi.fn<(key: string) => Promise<void>>(async () => undefined) },
         context: vi.fn(() => ({ clearCookies: vi.fn<() => Promise<void>>(async () => undefined) })),
-        waitForResponse: vi.fn<() => Promise<unknown>>(async () => ({})),
+        request: {
+            post: vi.fn(async (url: string) => {
+                if (url !== '/api/test/login') {
+                    throw new Error(`AuthHelper posted to an unexpected endpoint: ${url}`);
+                }
+                return { ok: () => true, text: async () => '' };
+            }),
+        },
     };
 
-    return {
-        page,
-        appLoader,
-        appLoaderFallback,
-        main,
-        sidebar,
-        menuButton,
-        emailInput,
-        passwordInput,
-        loginButton,
-        logoutButton,
-    };
+    return { page, appLoader, appLoaderFallback, main, sidebar, loginHeading, logoutButton };
 }
 
 /** Every locator handed to an `expect()` wait, in call order. */
@@ -193,18 +171,18 @@ describe('AuthHelper regression guards', () => {
         playwrightExpect.mockReturnValue({ toBeHidden, toBeVisible, toBeAttached, toHaveCount, toHaveAttribute, toPass });
     });
 
-    it('logs in by asserting BOTH boot loaders absent, then asserts the session via the form, never a scrim', async () => {
-        const { page, appLoader, appLoaderFallback, main, menuButton, emailInput } = createHarness({
-            loginFormVisible: true,
-            menuTriggerVisible: true,
-        });
+    it('opens the session through the E2E endpoint, then asserts BOTH boot loaders absent', async () => {
+        const { page, appLoader, appLoaderFallback, main } = createHarness();
 
         await new AuthHelper(page as unknown as Page).login();
 
+        // No password form is driven any more: the session comes from the
+        // E2E-only endpoint, the page only boots afterwards.
+        expect(page.request.post).toHaveBeenCalledWith('/api/test/login', { data: { email: 'admin@example.com' } });
         // Order is boot order: the Suspense fallback is the loader that is on
         // screen while the ProtectedDashboard chunk is in flight, so its wait
         // has to come first for the first budget to mean anything.
-        expect(awaitedLocators()).toEqual([appLoaderFallback, appLoader, main, menuButton, emailInput]);
+        expect(awaitedLocators()).toEqual([appLoaderFallback, appLoader, main]);
         expect(page.getByTestId).toHaveBeenCalledTimes(2);
         expect(page.getByTestId).toHaveBeenNthCalledWith(1, 'app-loader-fallback');
         expect(page.getByTestId).toHaveBeenNthCalledWith(2, 'app-loader');
@@ -220,23 +198,15 @@ describe('AuthHelper regression guards', () => {
         expect(toHaveCount).toHaveBeenNthCalledWith(2, 0, { timeout: 15000 });
         // The loader waits must not swallow the `main` budget.
         expect(toBeVisible).toHaveBeenCalledWith({ timeout: 15000 });
-        // The drawer is opened because its trigger reports yes, then state is read
-        // from `aria-expanded` — not from a backdrop overlay.
-        expect(page.getByRole).toHaveBeenCalledWith('button', { name: 'Menü öffnen' });
-        expect(menuButton.getAttribute).toHaveBeenCalledWith('aria-expanded');
-        expect(menuButton.click).toHaveBeenCalledTimes(1);
-        expect(toBeHidden).toHaveBeenCalledWith({ timeout: 15000 });
+        expect(page.goto).toHaveBeenCalledWith('/');
     });
 
-    it('logs out through the app-loader testid, then asserts the guest form and no Abmelden button', async () => {
-        const { page, appLoader, emailInput, logoutButton } = createHarness({
-            loginFormVisible: false,
-            menuTriggerVisible: false,
-        });
+    it('logs out through the app-loader testid, then asserts the guest login area and no Abmelden button', async () => {
+        const { page, appLoader, loginHeading, logoutButton } = createHarness();
 
         await new AuthHelper(page as unknown as Page).logout();
 
-        expect(awaitedLocators()).toEqual([appLoader, emailInput, logoutButton]);
+        expect(awaitedLocators()).toEqual([appLoader, loginHeading, logoutButton]);
         expect(page.getByTestId).toHaveBeenCalledTimes(1);
         expect(page.getByTestId).toHaveBeenCalledWith('app-loader');
         // The `toBeHidden` on the testid is the only wait on a loading signal;
@@ -260,7 +230,7 @@ describe('AuthHelper regression guards', () => {
  * generic matcher error.
  */
 describe('AuthHelper guard is live, not vacuous', () => {
-    const harness = () => createHarness({ loginFormVisible: false, menuTriggerVisible: false }).page;
+    const harness = () => createHarness().page;
 
     it('still fails on a reintroduced scrim selector, naming the regression', () => {
         const page = harness();

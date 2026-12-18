@@ -56,21 +56,16 @@ test.describe('User Setup via Mailpit Workflow', () => {
             if (createdUser) helper.trackUser(createdUser.id);
         }
 
-        // --- Phase 2: User setzt Passwort ---
-        const token = await mailpit.extractPasswordResetToken(newUserEmail);
+        // --- Phase 2: User aktiviert den Account über den Magic Link ---
+        const token = await mailpit.extractActivationToken(newUserEmail);
 
         expect(token).toBeTruthy();
-        const setupLink = `http://localhost:4321/reset-password?token=${token}&email=${encodeURIComponent(newUserEmail)}`;
+        const setupLink = `http://localhost:4321/aktivieren?token=${token}&email=${encodeURIComponent(newUserEmail)}`;
 
         await page.goto(setupLink);
-        // RT-10 (#427): the reset page is a real h1 page with labelled fields,
-        // no longer an h2 "Konto einrichten" card.
-        const resetMain = page.getByRole('main');
-        await expect(resetMain.getByRole('heading', { level: 1, name: 'Passwort zurücksetzen' })).toBeVisible();
-
-        await resetMain.getByLabel('Neues Passwort').fill('SecurePassword123!');
-        await resetMain.getByLabel('Passwort bestätigen').fill('SecurePassword123!'); 
-        await resetMain.getByRole('button', { name: 'Passwort speichern & Anmelden' }).click();
+        // The activation link opens the session directly (no password form)
+        // and redirects into the portal.
+        await expect(page).toHaveURL(/localhost:4321\/$/);
 
         await expect(page.locator('.loading-spinner')).toBeHidden();
         await expect(page.locator('text=Aktuell sind keine privaten Galerien für dich freigeschaltet').first()).toBeVisible();

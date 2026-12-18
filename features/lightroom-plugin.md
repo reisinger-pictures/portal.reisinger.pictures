@@ -88,11 +88,18 @@ The plugin has no Lua runtime in the repository container. Run `admin.lrplugin/t
 | RP (portal.reisinger.pictures) | ✅ |
 | SRP (buy.reisinger.pictures) | ❌ *entfernt in 1.1.1* |
 
+## Authentifizierung
+
+Der frühere Passwort-Login (`POST /api/auth/login`) ist mit der SSO-Umstellung
+entfernt worden. Das Plugin kann sich derzeit nicht anmelden; die Migration auf
+einen browsertauglichen Flow (Device-Authorization-Grant oder Personal Access
+Token) ist in Issue [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)
+verfolgt.
+
 ## Backend-Endpunkte (Plugin-Nutzung)
 
 | Methode | URI | Plugin-Nutzung |
 |---------|-----|----------------|
-| POST | `/api/auth/login` | Login (JWT) |
 | GET | `/api/auth/me` | Role-Check (is_photographer/is_admin) |
 | GET | `/api/management/galleries?filter_type=selection\|delivery` | Galeriebaum |
 | POST | `/api/management/galleries` | Galerie anlegen |

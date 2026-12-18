@@ -350,13 +350,16 @@ this is the runbook for it.
 
    A plain restart keeps the old container environment. For a Compose-file
    change, deploy with `./deployment/deploy.sh`.
-   For `ADMIN_PASSWORD` this step **is** the rotation: the boot flow runs
-   `admin:update`, which always re-hashes the configured bootstrap password
-   onto the existing admin account (`backend/app/Console/Commands/AdminUpdate.php:33-37`).
+   For `ADMIN_PASSWORD` the boot flow runs `admin:update`, which re-hashes the
+   configured bootstrap value onto the existing admin account
+   (`backend/app/Console/Commands/AdminUpdate.php:33-37`). It is no longer a
+   login credential: the web login is SSO-only, so rotating it changes the
+   stored bootstrap value, not anyone's way in.
 3. **Verify the new value is live without printing it** — a length, not the
    value: `docker exec portal_backend sh -c 'printenv AI_API_KEY | wc -c'`.
 4. **Verify the function that uses it:**
-   - the admin login with the new password (`POST /api/auth/login`),
+   - the admin login via SSO (`GET /api/auth/oidc/redirect`),
+   - an activation magic link (`POST /api/auth/activate`) if one is in flight,
    - the AI status (`GET /api/ai/status`) must answer `available`, not
      `unconfigured` (`AIService::isUnconfigured()`).
 5. **Revoke the old value at its source** — the provider's API-key console for

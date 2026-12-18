@@ -77,8 +77,6 @@ describe('ProtectedRoute trailing-slash normalization', () => {
             },
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -129,8 +127,6 @@ describe('ProtectedRoute trailing-slash normalization', () => {
             user: undefined,
             isLoading: false,
             isError: new Error('Unauthenticated'),
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -162,8 +158,6 @@ describe('ProtectedRoute trailing-slash normalization', () => {
             user: undefined,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

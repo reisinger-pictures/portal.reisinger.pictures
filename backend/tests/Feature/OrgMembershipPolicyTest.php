@@ -278,17 +278,16 @@ class OrgMembershipPolicyTest extends TestCase
             'org_id' => $orgA->id,
         ]);
         $member->roles()->attach([$client->id, $orgAdmin->id]);
-        $resetToken = Str::random(64);
+        $activationToken = Str::random(64);
         DB::table('password_reset_tokens')->insert([
             'email' => $member->email,
-            'token' => Hash::make($resetToken),
+            'token' => Hash::make($activationToken),
             'created_at' => now(),
         ]);
 
-        $this->postJson('/api/auth/reset-password', [
+        $this->postJson('/api/auth/activate', [
             'email' => $member->email,
-            'token' => $resetToken,
-            'password' => 'UpdatedSecurePassword123!',
+            'token' => $activationToken,
         ])->assertOk();
 
         $this->assertSame($orgA->id, $member->fresh()->org_id);

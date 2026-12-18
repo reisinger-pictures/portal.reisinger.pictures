@@ -12,7 +12,7 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
-        const loginRes = await request.post('/api/auth/login', {
+        const loginRes = await request.post('/api/test/login', {
             data: { email: 'admin@example.com', password: 'admin' },
             headers: { 'Accept': 'application/json' }
         });
@@ -77,15 +77,11 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
             headers
         });
 
-        const mailpit = new MailpitHelper(request);
-        const resetToken = await mailpit.extractPasswordResetToken(email);
-        if (!resetToken) throw new Error(`Password reset token not found for ${email}`);
-
-        const resetRes = await request.post('/api/auth/reset-password', {
-            data: { email, token: resetToken, password },
+        const resetRes = await request.post('/api/test/login', {
+            data: { email },
             headers: { ...headers, 'Referer': 'http://localhost:4321/' },
         });
-        if (!resetRes.ok()) throw new Error(`Password reset failed: ${await resetRes.text()}`);
+        if (!resetRes.ok()) throw new Error(`Test login failed: ${await resetRes.text()}`);
 
         return { email, password, orgName, orgId, userId };
     }
@@ -166,7 +162,7 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
         expect(invitedUser.roles?.map((role) => role.name)).not.toContain('photographer');
         expect(invitedUser.is_photographer).toBe(false);
 
-        const invitedLoginRes = await request.post('/api/auth/login', {
+        const invitedLoginRes = await request.post('/api/test/login', {
             data: { email: guestEmail, password: 'SecurePass123!' },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) }
         });

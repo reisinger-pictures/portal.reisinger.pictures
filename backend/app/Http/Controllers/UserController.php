@@ -131,12 +131,12 @@ class UserController extends Controller
             $token = app(ActivationTokenService::class)->issue($user->email);
 
             if ($token !== null) {
-                $link = BrandRegistry::frontendUrl().'/reset-password?token='.$token.'&email='.urlencode($user->email);
+                $link = BrandRegistry::frontendUrl().'/aktivieren?token='.$token.'&email='.urlencode($user->email);
 
                 Mail::to($user->email)->send(
                     new ActivateAccountMail(
                         $user->name,
-                        'Es wurde ein Account für dich angelegt. Klicke hier, um ein Passwort zu vergeben:',
+                        'Es wurde ein Account für dich angelegt. Klicke hier, um deinen Account zu aktivieren:',
                         $link,
                         'Account aktivieren',
                         'Dein neuer Account'

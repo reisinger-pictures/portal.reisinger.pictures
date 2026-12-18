@@ -61,8 +61,6 @@ describe('OrgInviteView invite lookup', () => {
             user: undefined,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -172,8 +170,6 @@ describe('OrgInviteView invite lookup', () => {
             },
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -254,8 +250,6 @@ describe('OrgInviteView invite lookup', () => {
             },
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

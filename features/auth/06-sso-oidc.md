@@ -8,14 +8,17 @@ status: active
 
 ## 1. Zweck und Abgrenzung
 
-OIDC-Login über Authentik als **zusätzlicher** Login neben Passwort, Magic
-Links und Invites. Authentifizierung ist zentral (IdP liefert Identität),
-Autorisierung bleibt lokal: Rollen, Brands, Mandanten und Galerie-Rechte kommen
-weiterhin aus der Portal-Datenbank, nie aus einem IdP-Claim (ADR-003, D-78).
+OIDC-Login über Authentik ist der **einzige interaktive Login** der
+Web-Oberfläche; der frühere Passwort-Login (inkl. Registrierung, Passwort-Reset
+und „Passwort vergessen“) wurde vollständig entfernt. Passwortlose Einmal-Links
+(Aktivierungs-Magic-Link, Invites, Modell-Zugang) bleiben bestehen und öffnen
+weiterhin Sitzungen ohne Passwort. Authentifizierung ist zentral (IdP liefert
+Identität), Autorisierung bleibt lokal: Rollen, Brands, Mandanten und
+Galerie-Rechte kommen weiterhin aus der Portal-Datenbank, nie aus einem
+IdP-Claim (ADR-003, D-78).
 
-Nicht-Ziele: kein Ersatz des lokalen Passwort-Logins, kein Gate vor
-kundenöffentlichen Routen, keine Rollenverwaltung im IdP, kein Umbau des
-Invite-/Gast-Flows.
+Nicht-Ziele: kein Gate vor kundenöffentlichen Routen, keine Rollenverwaltung im
+IdP, kein Umbau des Invite-/Gast-Flows.
 
 ## 2. Flags und Rollback
 
@@ -35,7 +38,10 @@ ist ein davon unabhängiger Gerätekanal und wird von SSO nicht berührt.
 
 Rollback ist `OIDC_ENABLED=false` oder `features.sso_oidc=false`: bestehende
 `rp_jwt`/`rp_jwt_refresh`-Sessions bleiben gültig, `external_identities` bleibt
-liegen (additive Migration, kein Datenverlust).
+liegen (additive Migration, kein Datenverlust). Da es keinen Passwort-Login mehr
+gibt, ist bei abgeschaltetem SSO nur noch ein bestehender Magic Link oder eine
+noch gültige Sitzung ein Einstieg – die Abschaltung ist deshalb eine bewusste
+Betriebsentscheidung, kein stiller Fallback.
 
 ## 3. Ablauf
 
@@ -48,7 +54,7 @@ liegen (additive Migration, kein Datenverlust).
    Der Callback liest die Cookie, konsumiert die Transaktion **einmalig**
    (Replay ist damit ungültig), prüft `state` und Brand-Kontext, tauscht den
    Code per PKCE-Verifier gegen Tokens und validiert das ID-Token.
-3. Bei Erfolg werden dieselben zwei Cookies wie beim Passwort-Login
+3. Bei Erfolg werden dieselben zwei Cookies wie beim Aktivierungs-Magic-Link
    ausgestellt (`rp_jwt`, `rp_jwt_refresh`) und der Browser zur Frontend-URL
    der Brand geleitet. Bei Fehler: Redirect auf `/?sso_error=<code>` mit
    festen Codes; IdP-Text wird nie reflektiert.
@@ -69,17 +75,19 @@ Identität ist das Paar `(issuer, subject)` in `external_identities`,
 2. Ist der Browser bereits angemeldet, wird die Identität **explizit** an
    diesen Account verknüpft.
 3. Existiert bereits ein lokaler Account mit derselben E-Mail: **kein
-   Auto-Link**, Fehler `account_exists`. Der Nutzer muss sich lokal anmelden
-   und SSO dann aus einer angemeldeten Sitzung verknüpfen.
+   Auto-Link**, Fehler `account_exists`. Die Verknüpfung ist nur aus einer
+   bereits angemeldeten Sitzung möglich (z. B. über einen Magic Link), da es
+   keinen Passwort-Login mehr gibt.
 4. Unbekannte Identität mit verifizierter E-Mail (`email_verified`) und ohne
    lokalen Account: Es wird ein passwortloser, **pending** Account angelegt
-   (derselbe Ausgangszustand wie nach `/auth/register`) und verknüpft. Eine
+   (derselbe Ausgangszustand wie bei einem per Admin angelegten Account) und
+   verknüpft. Eine
    unverifizierte oder fehlende E-Mail wird abgelehnt (`email_unverified`).
 
 Der IdP vergibt dabei keine Rolle. Ein neuer SSO-Account hat keine Rollen und
 keine Galerie-Zuordnung, bis ein Admin sie vergibt oder eine Einladung greift.
 
-Nach der Verknüpfung laufen dieselben Portal-Prüfungen wie beim Passwort-Login:
+Nach der Verknüpfung laufen dieselben Portal-Prüfungen wie beim Magic Link:
 reservierter Null-Brand-Actor wird abgelehnt, fremde Brand → 403 ohne Tokens;
 ein Cross-Brand-Super-Admin (Brand `null`) passiert.
 
@@ -92,12 +100,8 @@ Break-Glass-Passwort** unter SSO.
 - `php artisan admin:grant-super-admin <E-Mail>` vergibt die Rolle an einen
   **bestehenden** Account, idempotent und mit Audit-Logzeile. Es legt keinen
   Account an und ist kein Automatismus.
-- Sobald ein Super-Admin-Account eine externe Identität verknüpft hat und
-  `OIDC_ENABLED` an ist, wird der Passwort-Login für ihn mit 403 abgelehnt
-  („Bitte melde dich über SSO an“). Das Passwort bleibt nur bis zum ersten
-  Linking nutzbar – ohne angemeldete Sitzung könnte das Linking sonst nie
-  beginnen.
-- Kunden und andere Rollen behalten den Passwort-Login auch nach einem Linking.
+- Es gibt keinen Passwort-Login mehr, auch nicht als Break-Glass für
+  Super-Admins; die Rolle schützt nichts vor dem IdP-Ausfall.
 - Konsequenz: Ist der IdP nicht erreichbar, kommt der Admin nicht über das
   Portal herein. Wiederherstellung ist dann eine Server-Aktion (Identitätszeile
   in `external_identities` per Tinker/SQL entfernen oder Rolle per CLI neu
@@ -115,6 +119,11 @@ Die Übernahme von Authentik-Gruppen/Claims als Rollen ist abgelehnt (D-78).
 Beide liegen im öffentlichen Auth-Block und außerhalb der `auth:api`-Gruppen;
 sie sind reine GET-Navigationen und daher nicht Teil der Mutations-CSRF-Grenze
 (State/Nonce/PKCE und die Einmal-Transaktion sind die Schutzmaßnahmen).
+
+Der passwordlose Aktivierungs-Magic-Link (`POST /api/auth/activate`) ist kein
+OIDC-Endpunkt, sondern der zweite verbliebene Login-Weg; er liegt in der
+Mutations-CSRF-Grenze und ist in
+[Magic Links §4](02-magic-links.md) beschrieben.
 
 ## 7. Datenmodell (V109)
 
@@ -178,9 +187,9 @@ der OIDC-Callback dort läuft und nach `FRONTEND_URL` zurückleitet.
    `email`; Application-Slug `portal-local`. Lokal darf das E-Mail-Mapping
    `email_verified: True` liefern. In Produktion bleibt es `False`: eine
    unverifizierte Identität wird mit `email_unverified` abgelehnt, und die
-   Verknüpfung mit einem bestehenden Konto setzt ohnehin eine lokal
-   angemeldete Sitzung voraus (Abschnitt 4). Ein Testnutzer mit Passwort
-   genügt.
+   Verknüpfung mit einem bestehenden Konto setzt ohnehin eine bereits
+   angemeldete Sitzung voraus (Abschnitt 4), z. B. über einen Magic Link.
+   Ein Testnutzer im lokalen Authentik genügt.
 3. **Backend lokal** (PostgreSQL, nicht SQLite – V103 ist PostgreSQL-only):
    `OIDC_ENABLED=true`,
    `OIDC_ISSUER=http://localhost:9000/application/o/portal-local/`,

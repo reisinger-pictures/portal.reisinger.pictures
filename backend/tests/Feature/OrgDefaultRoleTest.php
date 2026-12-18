@@ -54,7 +54,7 @@ class OrgDefaultRoleTest extends TestCase
         ]);
     }
 
-    private function resetToken(User $user): string
+    private function activationToken(User $user): string
     {
         $token = Str::random(64);
         DB::table('password_reset_tokens')->insert([
@@ -66,12 +66,11 @@ class OrgDefaultRoleTest extends TestCase
         return $token;
     }
 
-    private function resetPassword(User $user, string $token): void
+    private function activate(User $user, string $token): void
     {
-        $this->postJson('/api/auth/reset-password', [
+        $this->postJson('/api/auth/activate', [
             'email' => $user->email,
             'token' => $token,
-            'password' => 'NewSecurePassword123!',
         ])->assertOk();
     }
 
@@ -95,7 +94,7 @@ class OrgDefaultRoleTest extends TestCase
                 'org_id' => null,
             ]);
 
-            $this->resetPassword($autoJoinUser, $this->resetToken($autoJoinUser));
+            $this->activate($autoJoinUser, $this->activationToken($autoJoinUser));
 
             $autoJoined = $autoJoinUser->fresh();
             $this->assertSame($autoJoinOrg->id, $autoJoined->org_id);
@@ -136,25 +135,6 @@ class OrgDefaultRoleTest extends TestCase
             $this->assertSame($directOrg->id, $directMember->org_id);
             $this->assertSame([$roleName], $directMember->roles()->pluck('name')->all());
 
-            $pendingDomain = 'pending-'.$domainSuffix.'.example.com';
-            $pendingOrg = $this->org($defaultRole, $pendingDomain, AutoJoinPolicy::REQUIRES_INVITE);
-            $pendingEmail = 'pending-'.$roleName.'@'.$pendingDomain;
-            OrgInvite::create([
-                'email' => $pendingEmail,
-                'org_id' => $pendingOrg->id,
-                'token' => 'pending-'.$roleName,
-                'expires_at' => now()->addDays(7),
-            ]);
-
-            $this->postJson('/api/auth/register', [
-                'name' => 'Pending invite member',
-                'email' => $pendingEmail,
-            ])->assertOk();
-
-            $pendingMember = User::query()->where('email', $pendingEmail)->firstOrFail();
-            $this->assertSame($pendingOrg->id, $pendingMember->org_id);
-            $this->assertSame([$roleName], $pendingMember->roles()->pluck('name')->all());
-            $this->assertDatabaseMissing('org_invites', ['token' => 'pending-'.$roleName]);
         }
     }
 
@@ -169,7 +149,7 @@ class OrgDefaultRoleTest extends TestCase
             'org_id' => null,
         ]);
 
-        $this->resetPassword($autoJoinUser, $this->resetToken($autoJoinUser));
+        $this->activate($autoJoinUser, $this->activationToken($autoJoinUser));
 
         $autoJoined = $autoJoinUser->fresh();
         $this->assertSame($autoJoinOrg->id, $autoJoined->org_id);
@@ -191,23 +171,6 @@ class OrgDefaultRoleTest extends TestCase
         ])->assertOk();
         $directMember = User::query()->where('email', 'direct-null-default@example.com')->firstOrFail();
         $this->assertSame([$client->name], $directMember->roles()->pluck('name')->all());
-
-        $pendingDomain = 'pending-null-default.example.com';
-        $pendingOrg = $this->org(null, $pendingDomain, AutoJoinPolicy::REQUIRES_INVITE);
-        $pendingEmail = 'pending@'.$pendingDomain;
-        OrgInvite::create([
-            'email' => $pendingEmail,
-            'org_id' => $pendingOrg->id,
-            'token' => 'pending-null-default',
-            'expires_at' => now()->addDays(7),
-        ]);
-        $this->postJson('/api/auth/register', [
-            'name' => 'Pending null default member',
-            'email' => $pendingEmail,
-        ])->assertOk();
-        $pendingMember = User::query()->where('email', $pendingEmail)->firstOrFail();
-        $this->assertSame($pendingOrg->id, $pendingMember->org_id);
-        $this->assertSame([$client->name], $pendingMember->roles()->pluck('name')->all());
 
         $managedOrg = $this->org();
         $orgAdmin = $this->admin(UserRole::ORG_ADMIN->value, $managedOrg);
@@ -244,7 +207,7 @@ class OrgDefaultRoleTest extends TestCase
                 'org_id' => null,
             ]);
 
-            $this->resetPassword($autoJoinUser, $this->resetToken($autoJoinUser));
+            $this->activate($autoJoinUser, $this->activationToken($autoJoinUser));
 
             $autoJoined = $autoJoinUser->fresh();
             $this->assertSame($autoJoinOrg->id, $autoJoined->org_id);
@@ -270,24 +233,6 @@ class OrgDefaultRoleTest extends TestCase
             $this->assertSame([$client->name], $directMember->roles()->pluck('name')->all());
             $this->assertFalse($directMember->roles->contains('name', $unsupportedName));
 
-            $pendingDomain = 'pending-'.$domainSuffix.'.example.com';
-            $pendingOrg = $this->org($unsupportedRole, $pendingDomain, AutoJoinPolicy::REQUIRES_INVITE);
-            $pendingEmail = 'pending-'.$domainSuffix.'@'.$pendingDomain;
-            OrgInvite::create([
-                'email' => $pendingEmail,
-                'org_id' => $pendingOrg->id,
-                'token' => 'pending-'.$domainSuffix,
-                'expires_at' => now()->addDays(7),
-            ]);
-            $this->postJson('/api/auth/register', [
-                'name' => 'Pending legacy default member',
-                'email' => $pendingEmail,
-            ])->assertOk();
-            $pendingMember = User::query()->where('email', $pendingEmail)->firstOrFail();
-            $this->assertSame($pendingOrg->id, $pendingMember->org_id);
-            $this->assertSame([$client->name], $pendingMember->roles()->pluck('name')->all());
-            $this->assertFalse($pendingMember->roles->contains('name', $unsupportedName));
-
             $managedOrg = $this->org($unsupportedRole);
             $orgAdmin = $this->admin(UserRole::ORG_ADMIN->value, $managedOrg);
             $response = $this->withHeaders($this->headersFor($orgAdmin))
@@ -304,7 +249,7 @@ class OrgDefaultRoleTest extends TestCase
         }
 
         Log::shouldHaveReceived('warning')
-            ->times(16)
+            ->times(12)
             ->with(
                 'Unsupported organization default role; using CLIENT for a new assignment.',
                 \Mockery::on(fn (array $context): bool => array_keys($context) === [
@@ -326,7 +271,7 @@ class OrgDefaultRoleTest extends TestCase
         ]);
         $user->roles()->attach($powerUser->id);
 
-        $this->resetPassword($user, $this->resetToken($user));
+        $this->activate($user, $this->activationToken($user));
 
         $joined = $user->fresh();
         $this->assertSame($org->id, $joined->org_id);

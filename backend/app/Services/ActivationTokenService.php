@@ -9,9 +9,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * Issues the one-time token of `password_reset_tokens` — the link that lets a
- * person without a password set one (registration, admin-created account,
- * portal account from a model registration).
+ * Issues the one-time token of `password_reset_tokens` — the link that opens a
+ * session without a password (admin-created account, portal account from a
+ * model registration, organisation invite).
  *
  * ## Why this is a claim and not an upsert
  *
@@ -44,7 +44,7 @@ use Illuminate\Support\Str;
  * ## The price, stated plainly
  *
  * Skipping the mail means the person must find the *earlier* mail. That mail is
- * still valid and still works — `AuthController::resetPassword()` resolves the
+ * still valid and still works — `AuthController::activate()` resolves the
  * account by email at click time — but it can expire while it waits. The window
  * is the broker lifetime (`config('auth.passwords.users.expire')`, 60 minutes),
  * and the alternative was a link that dies the moment a second click arrives.
@@ -97,68 +97,21 @@ class ActivationTokenService
     }
 
     /**
-     * Issues a replacement token for an explicit password-reset request
-     * (`POST /api/auth/forgot-password`), invalidating any earlier token.
-     *
-     * This deliberately differs from the claim semantics of `issue()`: a
-     * registration must never kill a link that is already on its way to the
-     * person's inbox (D-17), but a person who actively asks for a new reset
-     * link gets a working one — and the superseded link must stop working, so
-     * a leaked earlier mail cannot be redeemed after the newer one. The
-     * per-address request limit in front of this method caps how often a
-     * mailbox can be made to rotate its link. Consumption is unchanged:
-     * `AuthController::resetPassword()` deletes the row on success.
-     */
-    public function issueReplacement(string $email): string
-    {
-        $email = EmailNormalizer::normalize($email);
-        $token = Str::random(64);
-        $issuedAt = Carbon::now();
-        $attributes = [
-            'token' => Hash::make($token),
-            'created_at' => $issuedAt,
-        ];
-
-        $updated = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->update($attributes);
-
-        if ($updated === 1) {
-            return $token;
-        }
-
-        $inserted = DB::table('password_reset_tokens')->insertOrIgnore([
-            'email' => $email,
-            ...$attributes,
-        ]);
-
-        if ($inserted !== 1) {
-            // A row appeared between the update and the insert; overwrite it
-            // so the token this call returns is the live one.
-            DB::table('password_reset_tokens')
-                ->whereRaw('LOWER(email) = ?', [$email])
-                ->update($attributes);
-        }
-
-        return $token;
-    }
-
-    /**
-     * The lifetime of an activation link, from the same config the reset
-     * endpoint validates against (`AuthController::resetPassword()` compares
+     * The lifetime of an activation link, from the same config the activation
+     * endpoint validates against (`AuthController::activate()` compares
      * `created_at` against it).
      *
      * The two comparisons differ at the boundary, and the difference is
      * deliberate and load-bearing rather than a rounding accident: the claim
      * takes over at `created_at <= now - lifetime` (this `where('created_at',
-     * '<=', $expiredBefore)`), while `resetPassword()` calls a token expired
+     * '<=', $expiredBefore)`), while `activate()` calls a token expired
      * only at `created_at < now - lifetime` (its `Carbon::parse(...)->lt(...)`).
      * `created_at` is stored to the second, so the two agree on every
      * timestamp except the boundary second itself — a sliver in which
-     * `issue()` may replace a token the reset endpoint would still have
+     * `issue()` may replace a token the activation endpoint would still have
      * accepted. **"Still valid" is therefore two statements, not one:**
      * a `null` return means *a token the claim treats as live exists*, not
-     * *a token the reset endpoint would honour*.
+     * *a token the activation endpoint would honour*.
      */
     public function lifetimeMinutes(): int
     {

@@ -47,46 +47,27 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
         $this->assertTrue($target->fresh()->roles->contains($superAdminRole));
     }
 
-    public function test_null_brand_non_super_admin_cannot_log_in(): void
-    {
-        $user = User::factory()->create([
-            'brand' => null,
-            'password' => Hash::make('password123'),
-        ]);
-        $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::ADMIN->value]));
-
-        $response = $this->postJson('/api/auth/login', [
-            'email' => $user->email,
-            'password' => 'password123',
-        ]);
-
-        $response->assertForbidden();
-        $response->assertJsonMissingPath('token');
-    }
-
-    public function test_null_brand_non_super_admin_cannot_reset_password(): void
+    public function test_null_brand_non_super_admin_cannot_activate(): void
     {
         $user = User::factory()->create([
             'brand' => null,
             'password' => null,
         ]);
         $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
-        $resetToken = 'reserved-null-reset-token';
+        $activationToken = 'reserved-null-activation-token';
 
         DB::table('password_reset_tokens')->insert([
             'email' => $user->email,
-            'token' => Hash::make($resetToken),
+            'token' => Hash::make($activationToken),
             'created_at' => now(),
         ]);
 
-        $response = $this->postJson('/api/auth/reset-password', [
+        $response = $this->postJson('/api/auth/activate', [
             'email' => $user->email,
-            'token' => $resetToken,
-            'password' => 'new-password-123',
+            'token' => $activationToken,
         ]);
 
         $response->assertForbidden();
-        $this->assertNull($user->fresh()->password);
         $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
     }
 

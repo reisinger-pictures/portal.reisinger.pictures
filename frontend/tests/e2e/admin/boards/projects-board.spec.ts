@@ -274,7 +274,7 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
         await setup(page, superAdmin, 'Workflow', 'Workflow');
 
         // 1) Echtes Angebot-PDF mit eingebettetem Kundenname/-E-Mail über das Backend erzeugen.
-        const loginApi = await request.post('/api/auth/login', {
+        const loginApi = await request.post('/api/test/login', {
             data: { email: superAdmin.email, password: superAdmin.password },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
@@ -333,7 +333,7 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
         await setup(page, superAdmin, 'Workflow', 'Workflow');
 
-        const loginApi = await request.post('/api/auth/login', {
+        const loginApi = await request.post('/api/test/login', {
             data: { email: superAdmin.email, password: superAdmin.password },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });

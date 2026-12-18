@@ -239,8 +239,6 @@ describe('ManagementGalleryView', () => {
             },
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

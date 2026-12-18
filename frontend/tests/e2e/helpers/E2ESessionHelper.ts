@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { APIRequestContext, type APIResponse } from '@playwright/test';
 import { E2ECookieJar, extractCookieHeader } from './E2ECookieJar';
-import { MailpitHelper } from './MailpitHelper';
 import {browserAuthHeaders, browserAuthHeadersFromRequest} from './BrowserAuthHeaders';
 
 const e2eBrandSettings = {
@@ -189,7 +188,7 @@ export class E2ESessionHelper {
 
     private async ensureAdminLogin() {
         if (this.adminToken) return;
-        const loginRes = await this.request.post('/api/auth/login', {
+        const loginRes = await this.request.post('/api/test/login', {
             data: { email: process.env.ADMIN_EMAIL || 'admin@example.com', password: process.env.ADMIN_PASSWORD || 'admin' },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(this.request) }
         });
@@ -332,7 +331,7 @@ export class E2ESessionHelper {
     }
 
     async loginAs(email: string, password: string, _options?: { brand?: string }): Promise<string> {
-        const loginRes = await this.request.post('/api/auth/login', {
+        const loginRes = await this.request.post('/api/test/login', {
             data: { email, password },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(this.request) },
         });
@@ -409,13 +408,11 @@ export class E2ESessionHelper {
         }
 
         const refererBrand = 'http://localhost:4321/';
-        const mailpit = new MailpitHelper(this.request);
-        const token = await mailpit.extractPasswordResetToken(email);
-        const resetRes = await this.request.post('/api/auth/reset-password', {
-            data: { email, token, password },
+        const resetRes = await this.request.post('/api/test/login', {
+            data: { email },
             headers: { ...headers, 'Referer': refererBrand },
         });
-        if (!resetRes.ok()) throw new Error(`Password reset failed for ${email}. Token: ${token}. Response: ${await resetRes.text()}`);
+        if (!resetRes.ok()) throw new Error(`Test login failed for ${email}. Response: ${await resetRes.text()}`);
         const userCookies = extractCookieHeader(resetRes);
         if (!userCookies) throw new Error(`Password reset response for ${email} did not contain an auth cookie`);
 
