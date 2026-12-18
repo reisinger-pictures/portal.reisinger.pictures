@@ -156,7 +156,38 @@ würde zudem anonyme Zugänge gefährden. Kundenrouten (`/galleries/*`,
 bleiben ohne Login erreichbar, MCP-Clients nutzen weiter ihr eigenes
 opakes Token.
 
-## 10. Offene Entscheidungen (Issue #479)
+## 10. Lokale Entwicklung
+
+Für einen vollständigen Logintest lokal muss der Callback beim lokalen
+Backend landen – ein Vite-Proxy auf die Produktions-API kann das nicht, weil
+der OIDC-Callback dort läuft und nach `FRONTEND_URL` zurückleitet.
+
+1. **Lokales Authentik** aus `~/dev/identity` (`compose.yaml`). Beim ersten
+   Start `./scripts/bootstrap-env.sh`, danach
+   `docker compose up -d`. Für einen bootstrapped Admin samt API-Token
+   zusätzlich `AUTHENTIK_BOOTSTRAP_PASSWORD`, `AUTHENTIK_BOOTSTRAP_TOKEN` und
+   `AUTHENTIK_BOOTSTRAP_EMAIL` setzen und `AUTHENTIK_WEB__BASE_URL`
+   (z. B. `http://localhost:9000`) mitgeben – ohne Base-URL startet der
+   Server-Worker nicht. Der Default-Flow hat keine MFA-Stage; eine
+   Zwei-Faktor-Abfrage erscheint nur für bereits registrierte Geräte.
+2. **Provider/Application** (API `http://localhost:9000/api/v3` mit dem
+   Bootstrap-Token): OAuth2/OpenID-Provider mit
+   `redirect_uris=[http://localhost:8000/api/auth/oidc/callback]`,
+   `grant_types=["authorization_code","refresh_token"]`,
+   `sub_mode=hashed_user_id`, den Scope-Mappings `openid`, `profile`,
+   `email`; Application-Slug `portal-local`. Lokal darf das E-Mail-Mapping
+   `email_verified: True` liefern (Produktion bleibt `False`, damit
+   bestehende Konten explizit verknüpft werden). Ein Testnutzer mit Passwort
+   genügt.
+3. **Backend lokal** (PostgreSQL, nicht SQLite – V103 ist PostgreSQL-only):
+   `OIDC_ENABLED=true`,
+   `OIDC_ISSUER=http://localhost:9000/application/o/portal-local/`,
+   `OIDC_CLIENT_ID`/`OIDC_CLIENT_SECRET` aus dem Provider,
+   `OIDC_REDIRECT_URI=http://localhost:8000/api/auth/oidc/callback`,
+   `FRONTEND_URL=http://localhost:4321`.
+4. **Frontend** mit `VITE_API_PROXY=http://localhost:8000` starten.
+
+## 11. Offene Entscheidungen (Issue #479)
 
 Entschieden 2026-12-18: Issuer-Slug `portal`, SSO für Kunden und Staff,
 kein Break-Glass-Passwort, kein Admin-Host-Gate, MFA in Authentik und
@@ -164,13 +195,10 @@ Logout nur lokal.
 
 Noch offen bzw. vom IdP-Betrieb abhängig:
 
-- Authentik-Application anlegen (Client-ID/Secret, Redirect-URIs) – der
-  Discovery-Endpunkt `.../application/o/portal/` antwortet noch mit 404.
 - Passkey-RP-ID bestätigen (folgt der Auth-Domain).
 - MFA-Policy in Authentik konkret konfigurieren.
-- Realer Roundtrip-Test gegen Authentik; Rollback üben.
 
-## 11. Tests
+## 12. Tests
 
 - `backend/tests/Feature/Auth/OidcAuthTest.php` (Fake-IdP: RSA-Schlüssel +
   `Http::fake`, kein echter Authentik nötig): PKCE/State/Nonce, Happy Path mit
@@ -181,5 +209,6 @@ Noch offen bzw. vom IdP-Betrieb abhängig:
   für diese).
 - `backend/tests/Feature/Auth/GrantSuperAdminCommandTest.php`: Vergabe,
   Idempotenz, kein Account-Anlegen.
-- `frontend/src/ui/__tests__/SidebarLoginForm.test.tsx`: SSO-Button nur bei
-  Flag, feste Fehlertexte.
+- `frontend/src/ui/__tests__/SidebarLoginForm.test.tsx`: bei effektiv aktivem
+  SSO nur der SSO-Button (kein Passwortformular, kein Passwort-vergessen-Link),
+  ohne SSO das Passwortformular als Rollback, feste Fehlertexte.
