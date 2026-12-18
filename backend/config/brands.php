@@ -18,6 +18,11 @@ return [
             'coupons' => true,
             'orgs' => true,
             'volume_licensing' => false,
+            // SSO/OIDC login button (issues #478/#479). On by default because
+            // the owner decided SSO for customers and staff alike; the
+            // deployment master switch `OIDC_ENABLED` still has to be on, so
+            // nothing is offered before OIDC is configured.
+            'sso_oidc' => (bool) env('SSO_OIDC_ENABLED', true),
         ],
         'is_active' => true,
         'frontend_url' => 'https://portal.reisinger.pictures',

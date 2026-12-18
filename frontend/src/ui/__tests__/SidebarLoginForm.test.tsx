@@ -5,10 +5,30 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import SidebarLoginForm from '../components/SidebarLoginForm';
 import { useAuth } from '../../logic/useAuth';
+import { useBrand } from '../../logic/useBrand';
 
 vi.mock('../../logic/useAuth', () => ({
     useAuth: vi.fn(),
 }));
+
+vi.mock('../../logic/useBrand', () => ({
+    useBrand: vi.fn(),
+}));
+
+function brandWithFeatures(features: Record<string, boolean>) {
+    return {
+        brand: 'rp',
+        config: null,
+        logoSrc: '/brands/rp/android-chrome-192x192.png',
+        svgUrl: '/brands/rp/safari-pinned-tab.svg',
+        portalName: 'Reisinger Foto Portal',
+        impressumUrl: null,
+        features,
+        theme: { light: 'rp-light', dark: 'rp-dark' },
+        primaryColor: '#1E5631',
+        secondaryColor: '#A4B494',
+    };
+}
 
 function renderForm() {
     return renderWithProviders(
@@ -23,6 +43,7 @@ describe('SidebarLoginForm', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(useBrand).mockReturnValue(brandWithFeatures({}));
         vi.mocked(useAuth).mockReturnValue({
             user: undefined,
             isLoading: false,
@@ -178,5 +199,28 @@ describe('SidebarLoginForm', () => {
             expect(screen.getByRole('alert')).toHaveTextContent('Zu viele fehlgeschlagene Anmeldeversuche. Bitte in 12 Minuten erneut versuchen.');
         });
         expect(screen.getByRole('alert')).toBeVisible();
+    });
+
+    it('offers the SSO button only when the brand feature is enabled', () => {
+        vi.mocked(useBrand).mockReturnValue(brandWithFeatures({ sso_oidc: true }));
+        renderForm();
+
+        expect(screen.getByTestId('sso-login-button')).toHaveAttribute('href', '/api/auth/oidc/redirect');
+    });
+
+    it('hides the SSO button while the feature is off', () => {
+        renderForm();
+
+        expect(screen.queryByTestId('sso-login-button')).not.toBeInTheDocument();
+    });
+
+    it('shows the mapped SSO error from the callback query', () => {
+        renderWithProviders(
+            <MemoryRouter initialEntries={['/?sso_error=account_exists']}>
+                <SidebarLoginForm />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Für diese E-Mail-Adresse existiert bereits ein Konto.');
     });
 });

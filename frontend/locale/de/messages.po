@@ -5454,6 +5454,10 @@ msgstr "Deine Bestellungen können über die Organisation abgerechnet werden"
 msgid "Deine E-Mail"
 msgstr "Deine E-Mail"
 
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Deine E-Mail-Adresse ist beim Identity-Provider nicht verifiziert."
+msgstr "Deine E-Mail-Adresse ist beim Identity-Provider nicht verifiziert."
+
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 msgid "Deine Lightroom-Kataloge"
 msgstr "Deine Lightroom-Kataloge"
@@ -6279,6 +6283,10 @@ msgstr "Die Anfrage konnte nicht gesendet werden."
 msgid "Die Anlagegüter konnten nicht geladen werden."
 msgstr "Die Anlagegüter konnten nicht geladen werden."
 
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
+msgstr "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
+
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 #~ msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
 #~ msgstr "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -6985,6 +6993,14 @@ msgstr "Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden."
 msgid "Die signierte PDF wird hochgeladen …"
 msgstr "Die signierte PDF wird hochgeladen …"
 
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen."
+msgstr "Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die SSO-Anmeldung ist derzeit nicht verfügbar."
+msgstr "Die SSO-Anmeldung ist derzeit nicht verfügbar."
+
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Die Startsaldi konnten nicht gespeichert werden."
 msgstr "Die Startsaldi konnten nicht gespeichert werden."
@@ -7227,6 +7243,10 @@ msgstr "Dieselbe Datei (identischer Inhalt)"
 #: src/ui/ContractJoinView.tsx
 msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
 msgstr "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Dieser Account ist für ein anderes Portal registriert."
+msgstr "Dieser Account ist für ein anderes Portal registriert."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Dieser Anteil liegt außerhalb der Nutzungseinlagen (0–50 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis."
@@ -9655,6 +9675,10 @@ msgstr "Für diese Buchung ist kein Beleg hinterlegt."
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird erst mit der Abschlussvorbereitung vergeben. Eine Korrektur ist erst möglich, wenn die Ursprungsbuchung eine Nummer trägt."
 msgstr "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird erst mit der Abschlussvorbereitung vergeben. Eine Korrektur ist erst möglich, wenn die Ursprungsbuchung eine Nummer trägt."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
+msgstr "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
@@ -12963,6 +12987,10 @@ msgstr "Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die kein
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Mit Kamera fotografieren"
 msgstr "Mit Kamera fotografieren"
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Mit SSO anmelden"
+msgstr "Mit SSO anmelden"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Mitfahrer"
@@ -16797,6 +16825,10 @@ msgstr "Spezifischer Bild-Kontext für {fileLabel}"
 #: src/logic/modelRegistration.ts
 msgid "Sport / Fitness"
 msgstr "Sport / Fitness"
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "SSO-Anmeldung fehlgeschlagen. Bitte erneut versuchen."
+msgstr "SSO-Anmeldung fehlgeschlagen. Bitte erneut versuchen."
 
 #: src/ui/components/IptcMetadataEditor.tsx
 #: src/ui/management/components/AIBatchEditModal.tsx

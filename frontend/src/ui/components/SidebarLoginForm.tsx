@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../logic/useAuth';
+import { useBrand } from '../../logic/useBrand';
 import PasswordInput from './PasswordInput';
 
 const createLoginSchema = () => z.object({
@@ -14,10 +15,38 @@ const createLoginSchema = () => z.object({
 });
 type LoginFormValues = z.infer<ReturnType<typeof createLoginSchema>>;
 
+/**
+ * Fixed German texts for the fixed backend error codes of the OIDC callback.
+ * The backend never reflects IdP-provided text, so this map is complete.
+ */
+function ssoErrorMessage(code: string): string {
+    switch (code) {
+        case 'sso_disabled':
+        case 'sso_not_configured':
+            return t`Die SSO-Anmeldung ist derzeit nicht verfügbar.`;
+        case 'invalid_state':
+            return t`Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen.`;
+        case 'account_exists':
+            return t`Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil.`;
+        case 'email_unverified':
+            return t`Deine E-Mail-Adresse ist beim Identity-Provider nicht verifiziert.`;
+        case 'brand_mismatch':
+        case 'reserved_account':
+            return t`Dieser Account ist für ein anderes Portal registriert.`;
+        case 'idp_error':
+            return t`Die Anmeldung beim Identity-Provider ist fehlgeschlagen.`;
+        default:
+            return t`SSO-Anmeldung fehlgeschlagen. Bitte erneut versuchen.`;
+    }
+}
+
 export default function SidebarLoginForm() {
     "use no memo";
     const loginSchema = createLoginSchema();
     const { login } = useAuth();
+    const { features } = useBrand();
+    const [searchParams] = useSearchParams();
+    const ssoError = searchParams.get('sso_error');
     const [authError, setAuthError] = useState('');
     const { register, handleSubmit, formState: { errors, isSubmitting, submitCount } } = useForm<LoginFormValues>({
         resolver: zodResolver(loginSchema)
@@ -60,10 +89,17 @@ export default function SidebarLoginForm() {
                     <PasswordInput id="sidebar-login-password" required autoComplete="current-password" placeholder={t`Passwort`} resetKey={submitCount} {...register('password')} aria-invalid={errors.password ? true : undefined} aria-describedby={errors.password ? passwordErrorId : authError ? authErrorId : undefined} className={`w-full ${errors.password ? 'input-error' : ''}`}/>
                     {errors.password && <p id={passwordErrorId} role="alert" className="text-sm text-error mt-1">{errors.password.message}</p>}
                 </div>
+                {ssoError && <p id="sidebar-sso-error" role="alert" className="text-sm text-error font-semibold leading-tight">{ssoErrorMessage(ssoError)}</p>}
                 {authError && <p id={authErrorId} role="alert" className="text-sm text-error font-semibold leading-tight">{authError}</p>}
                 <button type="submit" className="btn btn-primary min-h-11 w-full mt-2" disabled={isSubmitting}>
                     {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Anmelden</Trans>}
                 </button>
+                {features.sso_oidc && (
+                    <a href="/api/auth/oidc/redirect" className="btn btn-outline min-h-11 w-full" data-testid="sso-login-button">
+                        <span className="mdi--shield-account text-lg" aria-hidden="true"></span>
+                        <Trans>Mit SSO anmelden</Trans>
+                    </a>
+                )}
             </form>
         </div>
     );

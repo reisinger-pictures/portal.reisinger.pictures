@@ -69,6 +69,7 @@ use App\Http\Controllers\ModelRegistrationController;
 use App\Http\Controllers\MolliePaymentCheckController;
 use App\Http\Controllers\MollieWebhookController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OidcController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrgController;
 use App\Http\Controllers\OrgInviteController;
@@ -108,6 +109,13 @@ Route::middleware("throttle:$throttleLimit,1")->group(function () {
     Route::post('/auth/register', [AuthController::class, 'register'])->name('api.auth.register');
     Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->name('api.auth.reset-password');
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->name('api.auth.forgot-password');
+});
+// SSO/OIDC (issues #478/#479): public login endpoints. Both are GET
+// navigations (the callback comes from the IdP), so they are outside the
+// mutation CSRF boundary; state/nonce/PKCE are validated server-side instead.
+Route::middleware('throttle:api')->group(function () {
+    Route::get('/auth/oidc/redirect', [OidcController::class, 'redirect'])->name('api.auth.oidc.redirect');
+    Route::get('/auth/oidc/callback', [OidcController::class, 'callback'])->name('api.auth.oidc.callback');
 });
 Route::get('/ping', function () {
     return response()->json(['message' => 'API OK']);

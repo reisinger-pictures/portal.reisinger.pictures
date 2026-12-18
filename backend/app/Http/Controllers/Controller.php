@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Auth\AuthTokenService;
+use Symfony\Component\HttpFoundation\Cookie;
 
 abstract class Controller
 {
@@ -16,6 +17,28 @@ abstract class Controller
      * lifetimes come from the migration config (D-76).
      */
     protected function respondWithTokens(string $accessToken, string $refreshToken, array $additionalData = [])
+    {
+        $tokens = app(AuthTokenService::class);
+        $ttl = $tokens->accessTtlMinutes();
+        $cookies = $this->tokenCookies($accessToken, $refreshToken);
+
+        $responseBody = array_merge([
+            'success' => true,
+            'expires_in' => $ttl * 60,
+        ], $additionalData);
+
+        return response()->json($responseBody)
+            ->withCookie($cookies['access'])
+            ->withCookie($cookies['refresh']);
+    }
+
+    /**
+     * The two httpOnly credential cookies, shared by the JSON login responses
+     * and the OIDC callback redirect.
+     *
+     * @return array{access: Cookie, refresh: Cookie}
+     */
+    protected function tokenCookies(string $accessToken, string $refreshToken): array
     {
         $tokens = app(AuthTokenService::class);
         $ttl = $tokens->accessTtlMinutes();
@@ -48,13 +71,6 @@ abstract class Controller
             'Lax'
         );
 
-        $responseBody = array_merge([
-            'success' => true,
-            'expires_in' => $ttl * 60,
-        ], $additionalData);
-
-        return response()->json($responseBody)
-            ->withCookie($accessCookie)
-            ->withCookie($refreshCookie);
+        return ['access' => $accessCookie, 'refresh' => $refreshCookie];
     }
 }

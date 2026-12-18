@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\ActivationTokenService;
 use App\Services\AIService;
 use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\OidcService;
 use App\Services\AuthorizationService;
 use App\Services\FtpCredentialService;
 use App\Services\OrgDefaultRolePolicy;
@@ -110,6 +111,20 @@ class AuthController extends Controller
             if ($user->brand !== null && $userBrandValue !== BrandRegistry::currentId()) {
                 return response()->json([
                     'error' => 'Dieser Account ist für ein anderes Portal registriert.',
+                ], 403);
+            }
+
+            // SSO enforcement (issue #479, owner decision: no break-glass
+            // password): a Super-Admin who has linked an external identity
+            // must log in through the IdP. The password stays usable only
+            // until the first link exists — otherwise linking itself could
+            // never be started from a logged-in session.
+            if (app(OidcService::class)->enabled()
+                && $authorization->isSuperAdmin($user)
+                && $user->externalIdentities()->exists()
+            ) {
+                return response()->json([
+                    'error' => 'Dieser Admin-Account ist mit SSO verknüpft. Bitte melde dich über SSO an.',
                 ], 403);
             }
 

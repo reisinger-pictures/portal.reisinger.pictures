@@ -1,0 +1,185 @@
+---
+domain: auth
+topic: sso-oidc
+status: active
+---
+
+# SSO über Authentik (OIDC)
+
+## 1. Zweck und Abgrenzung
+
+OIDC-Login über Authentik als **zusätzlicher** Login neben Passwort, Magic
+Links und Invites. Authentifizierung ist zentral (IdP liefert Identität),
+Autorisierung bleibt lokal: Rollen, Brands, Mandanten und Galerie-Rechte kommen
+weiterhin aus der Portal-Datenbank, nie aus einem IdP-Claim (ADR-003, D-78).
+
+Nicht-Ziele: kein Ersatz des lokalen Passwort-Logins, kein Gate vor
+kundenöffentlichen Routen, keine Rollenverwaltung im IdP, kein Umbau des
+Invite-/Gast-Flows.
+
+## 2. Flags und Rollback
+
+Zwei Schalter:
+
+| Schalter | Ort | Wirkung |
+|---|---|---|
+| `OIDC_ENABLED` | `config/services.php` → `services.oidc.enabled` | Deployment-weiter Hauptschalter, standardmäßig aus |
+| `features.sso_oidc` | `config/brands.php`, per Brand auch als `brand_config.features.sso_oidc` in `settings` überschreibbar | Brand-Schalter, standardmäßig an (`SSO_OIDC_ENABLED`) |
+
+Ein Login wird nur angeboten, wenn **beide** an sind. SSO gilt für Staff **und**
+Kunden auf derselben technischen Basis (Owner-Entscheidung 2026-12-18): Die
+Rolle entscheidet weiterhin lokal, SSO identifiziert nur die Person. Anonyme
+Zugänge (Galerie-Links, Invites, Kontaktbögen, Vertragslinks) brauchen keinen
+Login und bleiben unverändert öffentlich. Die FTP-/SFTPGo-Anmeldung der Kameras
+ist ein davon unabhängiger Gerätekanal und wird von SSO nicht berührt.
+
+Rollback ist `OIDC_ENABLED=false` oder `features.sso_oidc=false`: bestehende
+`rp_jwt`/`rp_jwt_refresh`-Sessions bleiben gültig, `external_identities` bleibt
+liegen (additive Migration, kein Datenverlust).
+
+## 3. Ablauf
+
+1. `GET /api/auth/oidc/redirect` erzeugt serverseitig `state`, `nonce` und
+   PKCE-Verifier, legt sie mit Ablaufzeit im Cache ab und setzt eine
+   kurzlebige httpOnly-Transaktions-Cookie `rp_oidc_tx` (SameSite=Lax). Die
+   Antwort ist ein Redirect zum Authorization-Endpoint mit
+   `code_challenge_method=S256`.
+2. Nach dem Login beim IdP kommt `GET /api/auth/oidc/callback?code&state`.
+   Der Callback liest die Cookie, konsumiert die Transaktion **einmalig**
+   (Replay ist damit ungültig), prüft `state` und Brand-Kontext, tauscht den
+   Code per PKCE-Verifier gegen Tokens und validiert das ID-Token.
+3. Bei Erfolg werden dieselben zwei Cookies wie beim Passwort-Login
+   ausgestellt (`rp_jwt`, `rp_jwt_refresh`) und der Browser zur Frontend-URL
+   der Brand geleitet. Bei Fehler: Redirect auf `/?sso_error=<code>` mit
+   festen Codes; IdP-Text wird nie reflektiert.
+
+ID-Token-Prüfung (lokal, fail-closed): RS256-Signatur gegen JWKS, `iss` exakt
+gegen `OIDC_ISSUER`, `aud` enthält `OIDC_CLIENT_ID` (bei mehreren Audiences
+zusätzlich `azp`), `exp`/`nbf`/`iat` mit konfigurierbarer Toleranz, `nonce`
+exakt. Andere Algorithmen (auch `none`) werden abgelehnt. Discovery- und
+JWKS-Dokument werden kurz gecacht; `iss` der Discovery muss zu `OIDC_ISSUER`
+passen.
+
+## 4. Verknüpfung und neue Nutzer
+
+Identität ist das Paar `(issuer, subject)` in `external_identities`,
+**niemals** die E-Mail-Adresse. Reihenfolge im Callback:
+
+1. Bestehende Verknüpfung gewinnt → lokaler Account.
+2. Ist der Browser bereits angemeldet, wird die Identität **explizit** an
+   diesen Account verknüpft.
+3. Existiert bereits ein lokaler Account mit derselben E-Mail: **kein
+   Auto-Link**, Fehler `account_exists`. Der Nutzer muss sich lokal anmelden
+   und SSO dann aus einer angemeldeten Sitzung verknüpfen.
+4. Unbekannte Identität mit verifizierter E-Mail (`email_verified`) und ohne
+   lokalen Account: Es wird ein passwortloser, **pending** Account angelegt
+   (derselbe Ausgangszustand wie nach `/auth/register`) und verknüpft. Eine
+   unverifizierte oder fehlende E-Mail wird abgelehnt (`email_unverified`).
+
+Der IdP vergibt dabei keine Rolle. Ein neuer SSO-Account hat keine Rollen und
+keine Galerie-Zuordnung, bis ein Admin sie vergibt oder eine Einladung greift.
+
+Nach der Verknüpfung laufen dieselben Portal-Prüfungen wie beim Passwort-Login:
+reservierter Null-Brand-Actor wird abgelehnt, fremde Brand → 403 ohne Tokens;
+ein Cross-Brand-Super-Admin (Brand `null`) passiert.
+
+## 5. Super-Admin
+
+Super-Admin bleibt eine lokale DB-Rolle (`user_roles`); kein IdP-Gruppen- oder
+E-Mail-Claim kann sie erzeugen. Owner-Entscheidung 2026-12-18: **kein
+Break-Glass-Passwort** unter SSO.
+
+- `php artisan admin:grant-super-admin <E-Mail>` vergibt die Rolle an einen
+  **bestehenden** Account, idempotent und mit Audit-Logzeile. Es legt keinen
+  Account an und ist kein Automatismus.
+- Sobald ein Super-Admin-Account eine externe Identität verknüpft hat und
+  `OIDC_ENABLED` an ist, wird der Passwort-Login für ihn mit 403 abgelehnt
+  („Bitte melde dich über SSO an“). Das Passwort bleibt nur bis zum ersten
+  Linking nutzbar – ohne angemeldete Sitzung könnte das Linking sonst nie
+  beginnen.
+- Kunden und andere Rollen behalten den Passwort-Login auch nach einem Linking.
+- Konsequenz: Ist der IdP nicht erreichbar, kommt der Admin nicht über das
+  Portal herein. Wiederherstellung ist dann eine Server-Aktion (Identitätszeile
+  in `external_identities` per Tinker/SQL entfernen oder Rolle per CLI neu
+  vergeben), keine Hintertür im Login.
+
+Die Übernahme von Authentik-Gruppen/Claims als Rollen ist abgelehnt (D-78).
+
+## 6. API
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/auth/oidc/redirect` | Start des Logins, setzt die Transaktions-Cookie |
+| GET | `/api/auth/oidc/callback` | Code-Tausch, Token-Prüfung, Session-Ausgabe |
+
+Beide liegen im öffentlichen Auth-Block und außerhalb der `auth:api`-Gruppen;
+sie sind reine GET-Navigationen und daher nicht Teil der Mutations-CSRF-Grenze
+(State/Nonce/PKCE und die Einmal-Transaktion sind die Schutzmaßnahmen).
+
+## 7. Datenmodell (V109)
+
+`external_identities`: `id` (bigint), `user_id` (UUID-FK `users`, cascade),
+`issuer` (string 255), `subject` (string 255), `linked_at` (nullable timestamp),
+`created_at`/`updated_at`, UNIQUE `(issuer, subject)`, Index `(user_id)`.
+
+Kein Backfill: kein Bestandsaccount hat eine externe Identität, und eine aus
+der E-Mail erfundene wäre genau das verbotene Auto-Linking. `down()` ist leer
+(deployte Migrationen werden nicht zurückgerollt); Reversibilität leistet das
+Flag.
+
+## 8. Konfiguration
+
+```
+OIDC_ENABLED=false
+OIDC_ISSUER=https://auth.reisinger.pictures/application/o/portal/
+OIDC_CLIENT_ID=
+OIDC_CLIENT_SECRET=
+OIDC_REDIRECT_URI=https://portal.reisinger.pictures/api/auth/oidc/callback
+OIDC_SCOPES="openid profile email"
+OIDC_HTTP_TIMEOUT=10
+OIDC_TRANSACTION_TTL=600
+OIDC_CLOCK_LEEWAY=60
+SSO_OIDC_ENABLED=true
+```
+
+Secrets stehen ausschließlich in der Environment, nie im Repository. Der
+Issuer ist die exakte Authentik-Application-URL inklusive Pfad; der Slug
+`portal` ist entschieden (Owner 2026-12-18).
+
+## 9. Admin-Host-Gate
+
+Owner-Entscheidung 2026-12-18: **kein separates Admin-Host-Gate.** Authentik
+übernimmt die Anmeldung für Kunden und Admins gleichermaßen; ein
+Caddy-`forward_auth`-Gate wäre eine zweite Authentifizierungsschicht davor und
+würde zudem anonyme Zugänge gefährden. Kundenrouten (`/galleries/*`,
+`/invite/*`, `/org-invite/*`, `/model-*`, `/kontaktbogen/*`, `/contracts/*`)
+bleiben ohne Login erreichbar, MCP-Clients nutzen weiter ihr eigenes
+opakes Token.
+
+## 10. Offene Entscheidungen (Issue #479)
+
+Entschieden 2026-12-18: Issuer-Slug `portal`, SSO für Kunden und Staff,
+kein Break-Glass-Passwort, kein Admin-Host-Gate, MFA in Authentik und
+Logout nur lokal.
+
+Noch offen bzw. vom IdP-Betrieb abhängig:
+
+- Authentik-Application anlegen (Client-ID/Secret, Redirect-URIs) – der
+  Discovery-Endpunkt `.../application/o/portal/` antwortet noch mit 404.
+- Passkey-RP-ID bestätigen (folgt der Auth-Domain).
+- MFA-Policy in Authentik konkret konfigurieren.
+- Realer Roundtrip-Test gegen Authentik; Rollback üben.
+
+## 11. Tests
+
+- `backend/tests/Feature/Auth/OidcAuthTest.php` (Fake-IdP: RSA-Schlüssel +
+  `Http::fake`, kein echter Authentik nötig): PKCE/State/Nonce, Happy Path mit
+  normalen Session-Cookies, Reuse, kein E-Mail-Auto-Link, explizites Linking,
+  Brand-Mismatch, unverifizierte E-Mail, Replay, falsche Nonce/Issuer/Audience,
+  Ablauf, falsche Signatur, Feature-Flags, IdP-Fehlertext nicht reflektiert,
+  Super-Admin bleibt lokal, SSO-Pflicht für verknüpfte Super-Admins (und nur
+  für diese).
+- `backend/tests/Feature/Auth/GrantSuperAdminCommandTest.php`: Vergabe,
+  Idempotenz, kein Account-Anlegen.
+- `frontend/src/ui/__tests__/SidebarLoginForm.test.tsx`: SSO-Button nur bei
+  Flag, feste Fehlertexte.

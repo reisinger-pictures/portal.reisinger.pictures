@@ -5,3 +5,4 @@
 * [Roles and rbac](03-roles-and-rbac.md)
 * [Permissions hook](04-permissions-hook.md)
 * [Registration hardening](05-registration-hardening.md)
+* [SSO über Authentik (OIDC)](06-sso-oidc.md)

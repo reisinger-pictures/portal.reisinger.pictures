@@ -46,6 +46,15 @@ section count. The `glossary-term-count` ratchet counts exactly these rows.
 | Umsatzsteuer (Vorsteuer = Eingangsseite) | Steuer auf Umsätze mit eigener USt-Voranmeldung, Vorsteuer ist die abziehbare Eingangsseite (KZ 057). | EA-USt | USt-Kürzel im Fließtext, MwSt/VAT im OCR — UI-Kanon zu entscheiden (§6) | `backend/app/Ea/Domain/VatReturnService.php:133`; `frontend/src/ui/management/ea/EaVatPanel.tsx:120` |
 | Einnahme / Ausgabe | Gerichtete Journalströme (`direction income/expense`), keine Eingang/Ausgang-Begriffe. | EA-Journal | Wareneingang (Lager), Aufwand (im EA nicht als Feld) | `backend/database/migrations/V061__create_eur_bookkeeping_schema.php:59-60`; `frontend/src/ui/management/ea/EaOverviewPanel.tsx:78-79` |
 | Belegnummer vs. Rechnungsnummer | **zu entscheiden:** Systemnummer einer EA-Buchung (`receipt_no`), interne ANG-Nummer eines Guts (`invoice_no`), Lieferanten-Nummer (`supplier_invoice_no`) und abgedruckte OCR-Nummer (`external_receipt_no`) brauchen je ein eigenes deutsches Wort. | EA-Nummern | gegenseitig (alle vier Nummernkreise) | `features/ea/06-api-contracts.md:89,232-240,464-466,1052-1063` |
+| SSO | Einmalige Anmeldung an einem zentralen Identity-Provider, die für mehrere Anwendungen gilt. | Authentik/Portal-Login | Passwort-Login, Magic Link | `features/auth/06-sso-oidc.md` |
+| OIDC | OpenID Connect: Identitätsschicht auf OAuth 2.0, die ein signiertes ID-Token liefert. | SSO | SAML, OAuth ohne Identitätsschicht | `backend/app/Services/Auth/OidcService.php` |
+| Authentik | Zentraler Identity-Provider der Familie unter `auth.reisinger.pictures`. | SSO | Portal, Edge-Proxy | `features/auth/06-sso-oidc.md` |
+| ID-Token | Signiertes OIDC-JWT mit den Identitätsclaims (`iss`, `sub`, `aud`, `nonce`, `exp`). | OIDC | Access-Token, Portal-Session (`rp_jwt`) | `backend/app/Services/Auth/OidcService.php` |
+| PKCE | Proof Key for Code Exchange: Verifier und Challenge binden den Authorization Code an den Client. | OIDC | State, Nonce | `backend/app/Services/Auth/OidcService.php` |
+| Nonce | Einmalwert im ID-Token, der einen Token-Replay verhindert. | OIDC | State, CSRF-Token | `backend/app/Services/Auth/OidcService.php` |
+| State | Einmalwert, der den Callback an die im selben Browser gestartete Login-Transaktion bindet. | OIDC | Nonce, Session | `backend/app/Services/Auth/OidcService.php` |
+| JWKS | JSON Web Key Set mit den öffentlichen Signaturschlüsseln des IdP. | OIDC | Client-Secret | `backend/app/Services/Auth/OidcService.php` |
+| Externe Identität | Verknüpfung eines lokalen Accounts mit dem Paar `(issuer, subject)` eines IdP in `external_identities`. | Portal-Auth | E-Mail-Adresse, Rolle | `backend/database/migrations/V109__create_external_identities.php` |
 
 ## Maintenance
 

@@ -166,4 +166,28 @@ return [
         // property of the photographer.
         'upload_path' => env('FTP_UPLOAD_PATH'),
     ],
+
+    /*
+     * OIDC / SSO via Authentik (issues #478/#479).
+     *
+     * `enabled` is the deployment-wide master switch and the brand feature
+     * `features.sso_oidc` is the per-brand switch; a login is offered only
+     * when both are on. Secrets come exclusively from the environment and
+     * are never committed. `issuer` has to be the exact issuer of the
+     * Authentik application (no trailing slash guessing).
+     */
+    'oidc' => [
+        'enabled' => (bool) env('OIDC_ENABLED', false),
+        'issuer' => env('OIDC_ISSUER'),
+        'client_id' => env('OIDC_CLIENT_ID'),
+        'client_secret' => env('OIDC_CLIENT_SECRET'),
+        'redirect_uri' => env('OIDC_REDIRECT_URI'),
+        'scopes' => env('OIDC_SCOPES', 'openid profile email'),
+        // Seconds; both the discovery/JWKS fetch and the token exchange.
+        'timeout' => max(1, (int) env('OIDC_HTTP_TIMEOUT', 10)),
+        // Lifetime of one login transaction (state/nonce/PKCE) in seconds.
+        'transaction_ttl' => max(60, (int) env('OIDC_TRANSACTION_TTL', 600)),
+        // Clock skew tolerated when checking exp/iat/nbf.
+        'leeway' => max(0, (int) env('OIDC_CLOCK_LEEWAY', 60)),
+    ],
 ];
