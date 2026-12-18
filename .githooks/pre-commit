@@ -11,22 +11,3 @@ fi
 if [ -n "$RATCHET_BIN" ]; then
   "$RATCHET_BIN" check --tier fast -q || exit 1
 fi
-# CodeGraph index sync — attempt a best-effort refresh before committing.
-# Fails open: never blocks git. `codegraph sync -q` is documented "for git hooks".
-set -u
-repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-
-# The directory guard is intentionally best-effort: its presence does not
-# prove that a CodeGraph index is initialized. If it is absent, skip silently.
-[ -d "$repo_root/.codegraph" ] || exit 0
-
-if command -v codegraph >/dev/null 2>&1; then
-  if codegraph sync -q "$repo_root" >/dev/null 2>&1; then
-    echo "codegraph: index synced"
-  else
-    echo "codegraph: warning - sync failed (index may be stale); run 'codegraph sync' manually" >&2
-  fi
-else
-  echo "codegraph: not found on PATH - skipping index sync" >&2
-fi
-exit 0
