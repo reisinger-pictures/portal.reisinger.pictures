@@ -184,19 +184,22 @@ export default function Sidebar(props: SidebarProps) {
             </div>
 
             <div className="mt-auto border-t border-base-300 bg-base-200 shrink-0">
-                <div className="p-3 text-center">
-                    <div className="flex flex-col gap-1">
+                {/* One wrapping row instead of two stacked groups: the legal
+                    links are reference material, not navigation, and four
+                    44px rows pushed the actual account action off-screen on
+                    short viewports. min-h-11 keeps every link a full touch
+                    target. */}
+                <div className="px-3 py-1 text-center">
+                    <nav aria-label={t`Rechtliches`} className="flex flex-wrap items-center justify-center gap-x-3">
                         {impressumUrl && (
-                            <a href={impressumUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center gap-1 px-2">
+                            <a href={impressumUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-bold opacity-50 hover:opacity-100 transition-opacity inline-flex min-h-11 items-center justify-center gap-1 px-1">
                                 <span className="iconify mdi--open-in-new" aria-hidden="true"></span> <Trans>Impressum</Trans>
                             </a>
                         )}
-                        <Link to="/privacy" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center gap-1 px-2"><Trans>Datenschutz</Trans></Link>
-                    </div>
-                    <div className="mt-2 flex flex-col gap-1">
-                        <Link to="/widerruf" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center px-2"><Trans>Widerrufsbelehrung</Trans></Link>
-                        <Link to="/license-terms" className="text-sm font-bold opacity-50 hover:opacity-100 transition-opacity flex min-h-11 items-center justify-center px-2"><Trans>AGB & Lizenzbedingungen</Trans></Link>
-                    </div>
+                        <Link to="/privacy" className="text-xs font-bold opacity-50 hover:opacity-100 transition-opacity inline-flex min-h-11 items-center justify-center px-1"><Trans>Datenschutz</Trans></Link>
+                        <Link to="/widerruf" className="text-xs font-bold opacity-50 hover:opacity-100 transition-opacity inline-flex min-h-11 items-center justify-center px-1"><Trans>Widerrufsbelehrung</Trans></Link>
+                        <Link to="/license-terms" className="text-xs font-bold opacity-50 hover:opacity-100 transition-opacity inline-flex min-h-11 items-center justify-center px-1"><Trans>AGB & Lizenzbedingungen</Trans></Link>
+                    </nav>
                 </div>
                 {user && (
                     <div className="p-4 pt-0">

@@ -15854,6 +15854,10 @@ msgstr "Rechtliche Einordnung"
 msgid "Rechtliche Texte"
 msgstr "Rechtliche Texte"
 
+#: src/ui/components/Sidebar.tsx
+msgid "Rechtliches"
+msgstr "Rechtliches"
+
 #: src/ui/management/components/BillingDetailsCard.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Rechtsform"
