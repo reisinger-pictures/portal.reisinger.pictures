@@ -174,7 +174,7 @@ describe('SidebarLoginForm', () => {
         expect(screen.queryByText('Login fehlgeschlagen.')).not.toBeInTheDocument();
     });
 
-    it('shows a tappable Passwort vergessen link to the forgot-password page', () => {
+    it('shows a tappable Passwort vergessen link below the password field', () => {
         renderForm();
 
         const link = screen.getByRole('link', { name: 'Passwort vergessen?' });
@@ -182,6 +182,8 @@ describe('SidebarLoginForm', () => {
         expect(link).toBeVisible();
         // 44px tap target on mobile (min-h-11 = 2.75rem).
         expect(link).toHaveClass('min-h-11');
+        // Requested placement: under the password input, not in the label row.
+        expect(screen.getByLabelText('Passwort').compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('shows the server lockout message with the remaining minutes on a 423', async () => {
@@ -201,17 +203,24 @@ describe('SidebarLoginForm', () => {
         expect(screen.getByRole('alert')).toBeVisible();
     });
 
-    it('offers the SSO button only when the brand feature is enabled', () => {
+    it('offers only the SSO button when the effective brand feature is enabled', () => {
         vi.mocked(useBrand).mockReturnValue(brandWithFeatures({ sso_oidc: true }));
         renderForm();
 
         expect(screen.getByTestId('sso-login-button')).toHaveAttribute('href', '/api/auth/oidc/redirect');
+        // SSO-only: the password form and its recovery link are gone.
+        expect(screen.queryByLabelText('E-Mail Adresse')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Passwort')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Passwort vergessen?' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Anmelden' })).not.toBeInTheDocument();
     });
 
     it('hides the SSO button while the feature is off', () => {
         renderForm();
 
         expect(screen.queryByTestId('sso-login-button')).not.toBeInTheDocument();
+        // Rollback path: OIDC_ENABLED=false must bring the password form back.
+        expect(screen.getByLabelText('E-Mail Adresse')).toBeInTheDocument();
     });
 
     it('shows the mapped SSO error from the callback query', () => {
