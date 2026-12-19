@@ -13,9 +13,8 @@ import { setGlobalErrorCallback } from './api';
 import { t } from "@lingui/core/macro";
 import { I18nProvider } from './logic/I18nProvider';
 
-const ResetPassword = lazy(() => import('./ui/ResetPassword'));
-const ForgotPassword = lazy(() => import('./ui/ForgotPassword'));
 const ProtectedDashboard = lazy(() => import('./ui/ProtectedDashboard'));
+const ActivateAccount = lazy(() => import('./ui/ActivateAccount'));
 const CartLoginPrompt = lazy(() => import('./ui/CartLoginPrompt'));
 const GalleryView = lazy(() => import('./ui/GalleryView'));
 const InviteView = lazy(() => import('./ui/InviteView'));
@@ -137,9 +136,7 @@ export default function App() {
                 <GlobalSWRConfig>
                     <Suspense fallback={<SuspenseFallback />}>
                         <Routes>
-                            <Route path="/reset-password" element={<ResetPassword/>}/>
-                            <Route path="/passwort-vergessen" element={<ForgotPassword/>}/>
-
+                            <Route path="/aktivieren" element={<ActivateAccount/>}/>
                             <Route path="/meta/:id" element={
                                 <ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementMetaGalleryView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/galleries" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>

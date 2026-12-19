@@ -24,7 +24,7 @@ test.describe('EA booking dialogs', () => {
     test('expense and income each open their own dialog with date and receipt', { tag: ['@feature:ea-booking-dialogs'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -134,7 +134,7 @@ test.describe('EA booking dialogs', () => {
     });
 
     test('#174: 2026 behält den bisherigen Belegnummern-Vorschlag (D-122-Ausnahme)', { tag: ['@feature:ea-booking-dialogs'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         // Das Ausnahmejahr hängt am Buchungsjahr, nicht an der Systemuhr: der
         // Deep-Link pinnt 2026, damit die Erwartung 2027 nicht umkippt.
         await page.goto('/steuern?bereich=buchungen&jahr=2026');
@@ -175,7 +175,7 @@ test.describe('EA booking dialogs', () => {
         { tag: ['@feature:ea-booking-dialogs'] }, async ({ page }) => {
             const auth = new AuthHelper(page);
             const sidebar = new SidebarHelper(page);
-            await auth.login(superAdmin.email, superAdmin.password);
+            await auth.login(superAdmin.email);
             await sidebar.navigateTo('EA Rechnung');
 
             const main = page.getByRole('main');
@@ -210,7 +210,7 @@ test.describe('EA booking dialogs', () => {
             test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
             test('#303: Buchungsdialoge mit Beleg-Abschnitt sind gleich breit', { tag: ['@regression', '@feature:ea-booking-dialogs'] }, async ({ page }) => {
-                await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+                await new AuthHelper(page).login(superAdmin.email);
                 await new SidebarHelper(page).navigateTo('EA Rechnung');
 
                 const main = page.getByRole('main');

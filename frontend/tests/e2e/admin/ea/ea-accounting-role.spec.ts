@@ -25,7 +25,7 @@ test.describe('Accounting role (D-98)', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(accounting.email, accounting.password);
+        await auth.login(accounting.email);
 
         const navigation = page.getByRole('complementary');
         const eaLink = navigation.getByRole('link', { name: 'EA Rechnung', exact: true });
@@ -51,7 +51,7 @@ test.describe('Accounting role (D-98)', () => {
 
     test('/steuern ist für accounting direkt erreichbar (Route-Guard)', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(accounting.email, accounting.password);
+        await auth.login(accounting.email);
 
         // Route-guard test: the direct URL access is the subject, not SPA navigation.
         await page.goto('/steuern');
@@ -67,7 +67,7 @@ test.describe('Accounting role (D-98)', () => {
     test('liest die EAR-Einstellungen, kann sie aber nicht ändern (#168)', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(accounting.email, accounting.password);
+        await auth.login(accounting.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -99,7 +99,7 @@ test.describe('Accounting role (D-98)', () => {
 
     test('wird von reinen Admin-Routen auf das Portal umgeleitet', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(accounting.email, accounting.password);
+        await auth.login(accounting.email);
 
         // Route-guard test (D-98): the admin URL must not mount its view.
         await page.goto('/admin-orders');

@@ -2,11 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Enums\AutoJoinPolicy;
 use App\Enums\Brand;
 use App\Enums\UserRole;
 use App\Models\Org;
-use App\Models\OrgInvite;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -89,100 +87,55 @@ class OrgIsolationTest extends TestCase
     {
         $org = Org::create(['name' => 'B2B Corp', 'domain' => 'B2B-Corp.COM', 'invoice_frequency' => 'monthly', 'brand' => Brand::B2B]);
 
-        // Auto-join is deferred: register should NOT attach org_id
-        $res = $this->postJson('/api/auth/register', [
-            'name' => 'John Doe',
+        // A passwordless account, as SSO provisioning creates it.
+        $user = User::factory()->create([
             'email' => 'john.doe@b2b-corp.com',
+            'brand' => Brand::B2B,
+            'password' => null,
         ]);
+        $this->assertNull($user->org_id, 'User should NOT be joined to org before e-mail ownership is proven');
 
-        $res->assertStatus(200);
-
-        $user = User::where('email', 'john.doe@b2b-corp.com')->first();
-        $this->assertNotNull($user);
-        $this->assertNull($user->org_id, 'User should NOT be joined to org before password reset');
-
-        // Simulate password reset (proves email ownership) → triggers deferred auto-join
-        // Replace the existing token (created during register) with a known one
         $rawToken = 'test-auto-join-token';
-        DB::table('password_reset_tokens')->where('email', 'john.doe@b2b-corp.com')->delete();
         DB::table('password_reset_tokens')->insert([
             'email' => 'john.doe@b2b-corp.com',
             'token' => Hash::make($rawToken),
             'created_at' => now(),
         ]);
 
-        $resetRes = $this->postJson('/api/auth/reset-password', [
+        // The activation link proves e-mail ownership and triggers the deferred auto-join.
+        $this->postJson('/api/auth/activate', [
             'email' => 'john.doe@b2b-corp.com',
             'token' => $rawToken,
-            'password' => 'newPassword123',
-        ]);
-        $resetRes->assertStatus(200);
+        ])->assertStatus(200);
 
         $user->refresh();
 
-        // Prüfen, ob der User nach Passwort-Reset an die Org gebunden wurde
         $this->assertEquals($org->id, $user->org_id);
-
-        // Prüfen, ob er die Client-Rolle bekommen hat
         $this->assertTrue($user->roles->contains('name', UserRole::CLIENT->value));
-    }
-
-    public function test_registration_domain_lookup_is_case_insensitive_for_pending_invites(): void
-    {
-        $org = Org::create([
-            'name' => 'Invite Corp',
-            'domain' => 'B2B-Invite.COM',
-            'invoice_frequency' => 'monthly',
-            'brand' => Brand::B2B,
-            'auto_join_policy' => AutoJoinPolicy::REQUIRES_INVITE,
-        ]);
-        OrgInvite::create([
-            'email' => 'case.joiner@b2b-invite.com',
-            'org_id' => $org->id,
-            'token' => 'case-insensitive-domain-invite',
-            'expires_at' => now()->addDay(),
-        ]);
-
-        $this->postJson('/api/auth/register', [
-            'name' => 'Case Joiner',
-            'email' => 'case.joiner@b2b-invite.com',
-        ])->assertOk();
-
-        $user = User::query()->matchingEmail('case.joiner@b2b-invite.com')->firstOrFail();
-        $this->assertSame($org->id, $user->org_id);
-        $this->assertDatabaseMissing('org_invites', ['token' => 'case-insensitive-domain-invite']);
     }
 
     public function test_deferred_auto_join_with_subdomain_email()
     {
         $org = Org::create(['name' => 'Subdomain Corp', 'domain' => 'sub.b2b-corp.com', 'invoice_frequency' => 'monthly', 'brand' => Brand::B2B]);
 
-        // Register with subdomain email (multi-level domain)
-        $res = $this->postJson('/api/auth/register', [
-            'name' => 'Jane Doe',
+        $user = User::factory()->create([
             'email' => 'jane.doe@sub.b2b-corp.com',
+            'brand' => Brand::B2B,
+            'password' => null,
         ]);
-        $res->assertStatus(200);
+        $this->assertNull($user->org_id, 'Should not be joined before e-mail ownership is proven');
 
-        $user = User::where('email', 'jane.doe@sub.b2b-corp.com')->first();
-        $this->assertNotNull($user);
-        $this->assertNull($user->org_id, 'Should not be joined before password reset');
-
-        // Simulate password reset
         $rawToken = 'test-subdomain-token';
-        DB::table('password_reset_tokens')->where('email', 'jane.doe@sub.b2b-corp.com')->delete();
         DB::table('password_reset_tokens')->insert([
             'email' => 'jane.doe@sub.b2b-corp.com',
             'token' => Hash::make($rawToken),
             'created_at' => now(),
         ]);
 
-        $resetRes = $this->postJson('/api/auth/reset-password', [
+        $this->postJson('/api/auth/activate', [
             'email' => 'jane.doe@sub.b2b-corp.com',
             'token' => $rawToken,
-            'password' => 'newPassword456',
-        ]);
-        $resetRes->assertStatus(200);
+        ])->assertStatus(200);
 
         $user->refresh();
         $this->assertEquals($org->id, $user->org_id);

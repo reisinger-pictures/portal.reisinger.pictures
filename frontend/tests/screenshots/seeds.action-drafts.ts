@@ -15,7 +15,6 @@ function uniqueId(): string {
 
 /** Admin login of the harness, same defaults as E2ESessionHelper and the spec. */
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@example.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'admin';
 
 let actionDraftCache: Record<string, unknown> | null = null;
 
@@ -29,7 +28,7 @@ export async function seedActionDraftUi(request: APIRequestContext): Promise<Rec
     if (actionDraftCache) return actionDraftCache;
 
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const suffix = uniqueId();
 
     const response = await request.post('/api/management/action-drafts', {

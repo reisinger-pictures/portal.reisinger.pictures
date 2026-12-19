@@ -25,7 +25,7 @@ test.describe('Reise mit Ist-Kosten (EUE-081)', () => {
             const auth = new AuthHelper(page);
             const sidebar = new SidebarHelper(page);
 
-            await auth.login(admin.email, admin.password);
+            await auth.login(admin.email);
             await sidebar.navigateTo('EA Rechnung');
 
             const main = page.getByRole('main');

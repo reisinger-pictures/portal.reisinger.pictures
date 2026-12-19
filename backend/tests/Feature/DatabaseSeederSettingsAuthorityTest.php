@@ -91,7 +91,6 @@ class DatabaseSeederSettingsAuthorityTest extends TestCase
 
         Http::fake();
         Config::set('admin.email', 'seed-admin@example.test');
-        Config::set('admin.password', 'seed-password-for-tests');
     }
 
     /**

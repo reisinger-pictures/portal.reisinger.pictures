@@ -36,7 +36,7 @@ test.describe('EAR Stundenbuch — Datum folgt dem Monat (#257)', () => {
 
     test('wechselt 12 → 9 → 12 ohne Reload und übernimmt den Monat in das Datum',
         { tag: ['@regression', '@feature:ea-hours'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             await new SidebarHelper(page).navigateTo('EA Rechnung');
             await page.getByRole('tab', { name: 'Monat', exact: true }).click();
 

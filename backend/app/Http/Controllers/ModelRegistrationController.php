@@ -641,7 +641,7 @@ class ModelRegistrationController extends Controller
 
     /**
      * Optional passwordless portal account (client role + activation mail),
-     * mirroring AuthController::register().
+     * the same activation-mail path as an admin-created user.
      *
      * @param  array<string, mixed>  $answers
      * @param  array<int, \Closure>  $deferredMails
@@ -671,11 +671,11 @@ class ModelRegistrationController extends Controller
 
             if ($token !== null) {
                 $link = BrandRegistry::frontendUrl(Brand::tryFrom($brand))
-                    .'/reset-password?token='.$token.'&email='.urlencode($user->email);
+                    .'/aktivieren?token='.$token.'&email='.urlencode($user->email);
 
                 $activationMail = new ActivateAccountMail(
                     $user->name,
-                    'Für dich wurde ein Portal-Konto angelegt. Klicke hier, um ein Passwort zu vergeben:',
+                    'Für dich wurde ein Portal-Konto angelegt. Klicke hier, um deinen Account zu aktivieren:',
                     $link,
                     'Account aktivieren',
                     'Dein Portal-Konto',

@@ -49,7 +49,7 @@ test('Demo-Video: Linz-Vorgaben, zwei Uploads, korrekter Autor und Metadaten-Wie
     try {
         // Recording starts with the session already authenticated — no white
         // boot/login screen in the video.
-        recording = await record(browser, testInfo, photographer.email, photographer.password);
+        recording = await record(browser, testInfo, photographer.email);
         const page = recording.page;
         await beat(page);
 

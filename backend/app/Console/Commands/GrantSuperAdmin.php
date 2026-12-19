@@ -12,10 +12,11 @@ use Illuminate\Support\Facades\Log;
  * Explicit, audited grant of the local `super_admin` role (issue #479, option b).
  *
  * Super-Admin is a local DB role: no IdP group or claim can create it
- * (ADR-003, D-78). This command only promotes an *existing* account, is
+ * (D-78). This command only promotes an *existing* account, is
  * idempotent, and leaves a log line behind. It is the deliberate counterpart
  * to the automatic bootstrap in `admin:update`, not a replacement for it:
- * the break-glass password login stays available (option a).
+ * there is no break-glass password login under SSO (owner decision
+ * 2026-12-18), so an IdP outage is a server-side recovery, not a login.
  */
 class GrantSuperAdmin extends Command
 {

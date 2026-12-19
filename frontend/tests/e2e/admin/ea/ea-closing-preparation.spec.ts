@@ -49,7 +49,7 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', {lock: ['
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

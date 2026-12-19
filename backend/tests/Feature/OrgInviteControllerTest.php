@@ -215,7 +215,6 @@ class OrgInviteControllerTest extends TestCase
         $this->postJson('/api/org-invites/redeem', [
             'token' => 'redeem-token-456',
             'name' => 'Redeemed User',
-            'password' => 'password123',
             'accept_privacy' => true,
         ])->assertStatus(200);
 
@@ -241,7 +240,6 @@ class OrgInviteControllerTest extends TestCase
         $this->postJson('/api/org-invites/redeem', [
             'token' => 'expired-redeem',
             'name' => 'Too Late',
-            'password' => 'password123',
             'accept_privacy' => true,
         ])->assertStatus(404);
     }

@@ -27,7 +27,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
         const kanban = new KanbanHelper(page);
-        await auth.login(user.email, user.password);
+        await auth.login(user.email);
         await sidebar.navigateTo('Bildbearbeitung');
         await expect(page).toHaveURL(/\/boards\?tab=production/);
         await expect(page.locator('main .kanban-grid')).toBeVisible({ timeout: 15000 });
@@ -67,7 +67,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
     test('R3: Photographer, der /boards ohne Tab-Parameter direkt aufruft, landet auf dem Bildbearbeitungs-Board (kein Dead-End)', { tag: ['@feature:board', '@regression'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const kanban = new KanbanHelper(page);
-        await auth.login(photographer.email, photographer.password);
+        await auth.login(photographer.email);
         await page.goto('/boards');
         await expect(page).toHaveURL(/\/boards\?tab=production$/);
         await expect(page.locator('main .kanban-grid')).toBeVisible({ timeout: 15000 });
@@ -83,7 +83,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
 
         // Job per API anlegen: Super-Admin besitzt keinen Katalog → Flag muss false bleiben
         // (Display-Convenience, keine Server-Secrecy), der Rohwert bleibt im Payload erhalten.
-        const adminCookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const adminCookie = await helper.loginAs(superAdmin.email);
         const createRes = await request.post('/api/management/workflow/photo-jobs', {
             data: { title, lightroom_catalog: catalogName },
             headers: { 'Accept': 'application/json', 'Cookie': adminCookie, ...browserAuthHeaders(adminCookie)},
@@ -94,7 +94,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
         const kanban = new KanbanHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('Bildbearbeitung');
         await expect(page).toHaveURL(/\/boards\?tab=production/);
         await expect(page.locator('main .kanban-grid')).toBeVisible({ timeout: 15000 });
@@ -128,7 +128,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
 
     test('Photographer kann Bildzahlen und Zuweisung im Auftrag explizit leeren', { tag: ['@regression', '@feature:kanban'] }, async ({ page, request }) => {
         const title = `Clear Auftrag ${Math.random().toString(36).substring(2, 8)}`;
-        const cookie = await helper.loginAs(photographer.email, photographer.password);
+        const cookie = await helper.loginAs(photographer.email);
         const createResponse = await request.post('/api/management/workflow/photo-jobs', {
             data: {
                 title,

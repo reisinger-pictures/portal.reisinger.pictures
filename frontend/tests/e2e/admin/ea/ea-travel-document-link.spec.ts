@@ -33,7 +33,7 @@ test.describe('Reisekosten: geprüften Beleg verknüpfen (#305)', () => {
     }
 
     async function openBookings(page: Page) {
-        await new AuthHelper(page).login(admin.email, admin.password);
+        await new AuthHelper(page).login(admin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'Buchungen' })).toBeVisible();

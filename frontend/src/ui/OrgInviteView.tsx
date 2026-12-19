@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
-import PasswordInput from './components/PasswordInput';
 import { useSWRConfig } from 'swr';
 import { useNavigate, useParams } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
@@ -31,7 +30,6 @@ export default function OrgInviteView() {
     const [confirmed, setConfirmed] = useState(false);
 
     const [name, setName] = useState('');
-    const [password, setPassword] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     // OR-01: a logged-in join switches the account's organization (the server
     // replaces org-scoped roles with the destination default), so it needs an
@@ -42,8 +40,6 @@ export default function OrgInviteView() {
     // confirmation keeps its generic warning text.
     const [resolvedCurrentOrg, setResolvedCurrentOrg] = useState<{ orgId: string; name: string } | null>(null);
     const [acceptPrivacy, setAcceptPrivacy] = useState(false);
-    // Monotonic signal: every join attempt hides the revealed password.
-    const [submitCount, setSubmitCount] = useState(0);
 
     useEffect(() => {
         if (!token) return;
@@ -154,11 +150,10 @@ export default function OrgInviteView() {
     const handleJoin = async () => {
         setError('');
         setIsSubmitting(true);
-        setSubmitCount(count => count + 1);
         try {
             await apiMutate('/api/org-invites/redeem', 'POST', {
                 token, accept_privacy: true,
-                ...(user ? {} : { name, password })
+                ...(user ? {} : { name })
             });
             await mutate(() => true, undefined, { revalidate: true });
             navigate('/', { replace: true });
@@ -237,11 +232,6 @@ export default function OrgInviteView() {
                                 <div className="form-control">
                                     <label className="label"><span className="label-text font-bold"><Trans>Dein Name</Trans></span></label>
                                     <input type="text" required value={name} onChange={e => setName(e.target.value)} className="input input-bordered" placeholder={t`z.B. Maria Muster`} autoFocus />
-                                </div>
-                                <div className="form-control pt-2">
-                                    <label className="label"><span className="label-text font-bold"><Trans>Passwort festlegen</Trans></span></label>
-                                    <PasswordInput required minLength={8} value={password} resetKey={submitCount} onChange={e => setPassword(e.target.value)} />
-                                    <span className="label-text-alt opacity-70 mt-1">{t`Mindestens 8 Zeichen`}</span>
                                 </div>
                                 <div className="form-control mt-4 mb-2">
                                     <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">

@@ -25,7 +25,7 @@ test.describe('EA Fullpage-Drop (#308)', () => {
     });
 
     async function openEa(page: Page) {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         return page.getByRole('main');
     }

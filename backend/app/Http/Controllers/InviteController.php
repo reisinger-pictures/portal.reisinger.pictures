@@ -184,7 +184,7 @@ class InviteController extends Controller
         if ($guestEmail) {
             $realUser = User::query()->matchingEmail($guestEmail)->first();
             if ($realUser) {
-                return response()->json(['error' => 'Diese E-Mail ist bereits mit einem Passwort registriert. Bitte logge dich regulär ein.'], 403);
+                return response()->json(['error' => 'Diese E-Mail gehört bereits zu einem Konto. Bitte melde dich über SSO an.'], 403);
             }
         }
 

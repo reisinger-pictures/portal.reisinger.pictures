@@ -34,7 +34,7 @@ test.describe('Coupon Checkout Re-validation', () => {
         const upload = new UploadHelper(page);
         const galleryHelper = new GalleryHelper(page, helper);
 
-        await auth.login(photogUser.email, photogUser.password, 'http://localhost:4321/');
+        await auth.login(photogUser.email, 'http://localhost:4321/');
 
         const galleryName = `Coupon Chk ${suffix}`;
         const galleryId = await galleryHelper.createAndOpenDeliveryGallery(galleryName, 'Öffentlich (Für alle sichtbar)');
@@ -91,7 +91,7 @@ test.describe('Coupon Checkout Re-validation', () => {
         const {galleryName} = await setupGalleryWithPhoto(page);
 
         const auth = new AuthHelper(page);
-        await auth.login(buyerUser.email, buyerUser.password, 'http://localhost:4321/');
+        await auth.login(buyerUser.email, 'http://localhost:4321/');
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateToClientGalleries();
 
@@ -120,7 +120,7 @@ test.describe('Coupon Checkout Re-validation', () => {
         );
 
         const auth = new AuthHelper(page);
-        await auth.login(buyerUser.email, buyerUser.password, 'http://localhost:4321/');
+        await auth.login(buyerUser.email, 'http://localhost:4321/');
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateToClientGalleries();
 
@@ -177,7 +177,7 @@ test.describe('Coupon Checkout Re-validation', () => {
         await createCouponFixture(code, 'fixed', 1000);
 
         const auth = new AuthHelper(page);
-        await auth.login(buyerUser.email, buyerUser.password, 'http://localhost:4321/');
+        await auth.login(buyerUser.email, 'http://localhost:4321/');
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateToClientGalleries();
 

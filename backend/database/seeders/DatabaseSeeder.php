@@ -16,7 +16,6 @@ use App\Services\VolumePresetService;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -78,17 +77,17 @@ class DatabaseSeeder extends Seeder
     {
 
         $adminEmail = config('admin.email');
-        $adminPassword = config('admin.password');
 
-        if (! is_string($adminEmail) || trim($adminEmail) === '' || ! is_string($adminPassword) || trim($adminPassword) === '') {
-            throw new \RuntimeException('ADMIN_EMAIL und ADMIN_PASSWORD müssen für das Seeding gesetzt sein.');
+        if (! is_string($adminEmail) || trim($adminEmail) === '') {
+            throw new \RuntimeException('ADMIN_EMAIL muss für das Seeding gesetzt sein.');
         }
 
         // Admin-User seeden, um Race-Conditions in parallelen E2E-Tests zu vermeiden.
-        // Die Passwort-Rotation übernimmt anschließend der explizite admin:update-Schritt.
+        // Kein Passwort: der Web-Login läuft ausschließlich über SSO. Die
+        // Rollen-Synchronisation übernimmt anschließend der explizite admin:update-Schritt.
         $adminUser = User::firstOrCreate(
             ['email' => $adminEmail],
-            ['name' => 'Florian Reisinger', 'password' => Hash::make($adminPassword)]
+            ['name' => 'Florian Reisinger']
         );
 
         $roles = array_map(

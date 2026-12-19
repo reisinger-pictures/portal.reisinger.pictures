@@ -115,8 +115,6 @@ describe('Sidebar', () => {
             user: undefined,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -267,8 +265,6 @@ describe('Sidebar', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -350,8 +346,6 @@ describe('Sidebar', () => {
                 user: mockUser,
                 isLoading: false,
                 isError: undefined,
-                login: vi.fn(),
-                register: vi.fn(),
                 logout: vi.fn(),
                 mutate: vi.fn(),
             });
@@ -555,8 +549,6 @@ describe('Marketing admin navigation', () => {
             user: { ...mockUser, is_admin: true },
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

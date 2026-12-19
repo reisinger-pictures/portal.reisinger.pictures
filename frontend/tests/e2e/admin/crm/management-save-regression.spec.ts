@@ -19,7 +19,7 @@ test.describe('Management save error handling', () => {
     test('CRM keeps entered customer data open when the real save request is rejected', {tag: ['@regression', '@feature:admin:management']}, async ({page}) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await sidebar.navigateTo('Kunden (CRM)');
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', {name: 'Kunden (CRM)'})).toBeVisible();
@@ -53,7 +53,7 @@ test.describe('Management save error handling', () => {
     test('Customer modal exposes labeled, uniquely identified combobox keyboard behavior', { tag: ['@regression', '@feature:admin:management'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await sidebar.navigateTo('Kunden (CRM)');
 
         const main = page.getByRole('main');

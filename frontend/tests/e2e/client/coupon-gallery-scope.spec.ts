@@ -41,7 +41,7 @@ test.describe('Gallery-Scoped Coupons', () => {
         const galleryHelper = new GalleryHelper(page, helper);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(photogUser.email, photogUser.password, 'http://localhost:4321/');
+        await auth.login(photogUser.email, 'http://localhost:4321/');
         const galleryName = `Gallery Coupon ${Math.random().toString(36).substring(2, 10)}`;
         const galleryId = await galleryHelper.createAndOpenDeliveryGallery(galleryName, 'Öffentlich (Für alle sichtbar)');
         if (!galleryId) throw new Error('Gallery ID not available');
@@ -49,8 +49,8 @@ test.describe('Gallery-Scoped Coupons', () => {
         await upload.uploadSampleImage();
         await auth.logout('http://localhost:4321/');
 
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
         const couponCode = `GAL-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
         const createRes = await request.post('/api/management/coupons', {
@@ -64,7 +64,7 @@ test.describe('Gallery-Scoped Coupons', () => {
         if (createResJson?.coupon?.id) helper.trackCoupon(createResJson.coupon.id);
         await auth.logout('http://localhost:4321/');
 
-        await auth.login(buyerUser.email, buyerUser.password, 'http://localhost:4321/');
+        await auth.login(buyerUser.email, 'http://localhost:4321/');
         await page.locator('main').getByText(galleryName).first().click();
         await expect(page.locator('a.pswp-item img').first()).toBeVisible({ timeout: 15000 });
         await page.getByRole('button', { name: 'Bild öffnen' }).first().click();
@@ -92,7 +92,7 @@ test.describe('Gallery-Scoped Coupons', () => {
         const galleryHelper = new GalleryHelper(page, helper);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(photogUser.email, photogUser.password, 'http://localhost:4321/');
+        await auth.login(photogUser.email, 'http://localhost:4321/');
         const galleryAName = `Gallery A ${Math.random().toString(36).substring(2, 10)}`;
         const galleryAId = await galleryHelper.createAndOpenDeliveryGallery(galleryAName, 'Öffentlich (Für alle sichtbar)');
         if (!galleryAId) throw new Error('Gallery A ID not available');
@@ -106,8 +106,8 @@ test.describe('Gallery-Scoped Coupons', () => {
         await upload.uploadSampleImage();
         await auth.logout('http://localhost:4321/');
 
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
         const couponCode = `GAL-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
         const createRes2 = await request.post('/api/management/coupons', {
@@ -120,7 +120,7 @@ test.describe('Gallery-Scoped Coupons', () => {
         if (createRes2Json?.coupon?.id) helper.trackCoupon(createRes2Json.coupon.id);
         await auth.logout('http://localhost:4321/');
 
-        await auth.login(buyerUser.email, buyerUser.password, 'http://localhost:4321/');
+        await auth.login(buyerUser.email, 'http://localhost:4321/');
         await page.locator('main').getByText(galleryBName).first().click();
         await expect(page.locator('a.pswp-item img').first()).toBeVisible({ timeout: 15000 });
         await page.getByRole('button', { name: 'Bild öffnen' }).first().click();

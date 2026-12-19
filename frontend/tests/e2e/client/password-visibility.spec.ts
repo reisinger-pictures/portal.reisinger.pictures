@@ -13,8 +13,8 @@ import { SidebarHelper } from '../helpers/SidebarHelper';
 
 const uniqueName = (): string => `E2E Sichtbarkeit ${Math.random().toString(36).substring(2, 10)}`;
 
-async function openMcpPage(page: Page, email: string, password: string) {
-    await new AuthHelper(page).login(email, password);
+async function openMcpPage(page: Page, email: string) {
+    await new AuthHelper(page).login(email);
     await new SidebarHelper(page).navigateTo('MCP-Zugänge');
     return page.getByRole('main');
 }
@@ -33,7 +33,7 @@ test.describe('Password visibility toggle', () => {
     test('reveals and hides the secret, and resets on dismissal', { tag: ['@feature:password-visibility', '@smoke'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('client');
         const tokenName = uniqueName();
-        const main = await openMcpPage(page, user.email, user.password);
+        const main = await openMcpPage(page, user.email);
 
         await main.getByLabel('Name des Zugangs').fill(tokenName);
         await main.getByTestId('mcp-permission-search.read').check();

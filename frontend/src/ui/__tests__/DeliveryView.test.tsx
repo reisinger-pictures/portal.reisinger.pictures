@@ -141,8 +141,6 @@ describe('DeliveryView', () => {
             user: undefined,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -188,8 +186,6 @@ describe('DeliveryView', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -222,8 +218,6 @@ describe('DeliveryView', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -294,8 +288,6 @@ describe('DeliveryView', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

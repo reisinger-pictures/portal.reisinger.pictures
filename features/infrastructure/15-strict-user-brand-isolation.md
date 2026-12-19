@@ -31,8 +31,8 @@ Diese Isolation wird sowohl auf **Login-Ebene** (U-01) als auch auf **API/Contro
 | User `brand = null` (Super-Admin) an beliebigem Portal | **200** — immer erlaubt |
 | User `brand = 'rp'` an B2B, `brand = 'srp'` an SRP | **200** — Match |
 
-**Implementierung:** `AuthController::login()` nach erfolgreichem Password-Check, VOR
-JWT-Ausstellung.
+**Implementierung:** im Login-Pfad vor der Token-Ausstellung (heute SSO-Callback
+und Aktivierungs-Link).
 
 ### 2.2 Staff Brand-Bound (U-02) — Policy A Umkehrung
 

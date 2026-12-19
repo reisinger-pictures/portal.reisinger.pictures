@@ -75,7 +75,7 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
 
         const galleryName = `Flatrate Test ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         await sidebar.openNewGalleryModal();
         await form.fillGalleryModal({
@@ -114,7 +114,7 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
         const galleryName = await setupGalleryAndAssign(page, request, 'print');
         const auth = new AuthHelper(page);
 
-        await auth.login(clientUser.email, clientUser.password);
+        await auth.login(clientUser.email);
 
         // Verify flatrate_level is applied in the frontend
         await expect(async () => {
@@ -172,7 +172,7 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(clientUser.email, clientUser.password);
+            await auth.login(clientUser.email);
             await page.locator('main').locator('.card').filter({hasText: galleryName}).first().click();
 
             // Requirement: Sicherstellen, dass das Bild für den Kunden korrekt geladen und angezeigt wird
@@ -201,7 +201,7 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(clientUser.email, clientUser.password);
+            await auth.login(clientUser.email);
 
             // Verify flatrate_level is applied in the frontend
             await expect(async () => {
@@ -244,7 +244,7 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
         const auth = new AuthHelper(page);
 
         // Login als Fotograf
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Galerien');
         await page.locator('main').locator('a').filter({hasText: galleryName}).first().click();

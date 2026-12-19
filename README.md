@@ -39,8 +39,8 @@ beiden Docker-Run-Configs automatisch gestartet. Starte ihn bei Bedarf mit
 
 ### 2. Einmaliges Setup (beim ersten Mal oder nach Pulls)
 1. Kopiere `backend/.env.example` nach `backend/.env` und trage die benötigten
-   Werte lokal ein. **Vor `composer setup` oder dem ersten Seed müssen mindestens
-   `ADMIN_EMAIL` und ein nicht leeres `ADMIN_PASSWORD` gesetzt sein.** Generiere
+   Werte lokal ein. **Vor `composer setup` oder dem ersten Seed muss mindestens
+   `ADMIN_EMAIL` gesetzt sein.** Generiere
    außerdem `JWT_SECRET` und `FILE_ENCRYPTION_KEY` nach den Hinweisen im Template.
    Die Datei bleibt untracked; echte Secrets gehören nicht ins Repository.
    Für den lokalen Foto-Speicher aus dem Template zuerst
@@ -55,7 +55,6 @@ beiden Docker-Run-Configs automatisch gestartet. Starte ihn bei Bedarf mit
    `composer install` bricht ohne sie mit exit 2 ab. `composer setup` ist nur ein
    Automationsschritt: Es kopiert eine fehlende `.env` nicht interaktiv, erzeugt
    keine Admin-Zugangsdaten und ruft anschließend `migrate --force --seed` auf.
-   Mit leerem `ADMIN_PASSWORD` schlägt dieser Flow am Seeder fehl.
 3. Führe **`⚙️ [Setup] Backend: Init (Cache)`** aus. Diese Config führt nur
    `php artisan optimize:clear` aus; sie erstellt weder `.env` noch Keys.
 4. Generiere die lokale Anwendungskennung mit `php artisan key:generate` und das
@@ -125,10 +124,10 @@ sudo ln -s /opt/homebrew/bin/convert /usr/local/bin/convert
 Danach den PHP-Prozess neu starten, damit er die Tools findet.
 
 ### Login-Daten (Lokal)
-- **Dashboard:** Verwende die lokal gesetzten `ADMIN_EMAIL`/`ADMIN_PASSWORD` aus
-  `backend/.env`. `admin@example.com` steht nur als Beispiel im Template bzw. in
-  expliziten E2E-Fixtures; es gibt im aktuellen Runtime-Config keinen
-  Admin-Passwort-Fallback.
+- **Dashboard:** Der Web-Login läuft ausschließlich über SSO. `ADMIN_EMAIL` aus
+  `backend/.env` benennt nur den Bootstrap-Admin, den Seeder und `admin:update`
+  anlegen; `admin@example.com` steht nur als Beispiel im Template bzw. in
+  expliziten E2E-Fixtures. Es gibt kein Admin-Passwort und keinen Passwort-Login.
 - **Datenbank:** PostgreSQL 16 aus `docker-compose.local.yml` (Container `portal_local_db`, `127.0.0.1:5432`, Datenbank `portal_db`, Zugang wie in `backend/.env.example`); Einrichtung via `php artisan migrate:fresh --seed`. Lokal läuft damit dieselbe Engine wie in Produktion (D-64); eine SQLite-Datei ist als lokale Dev-Datenbank zulässig, aber nicht der abgebildete Stand. Produktion läuft seit dem Cutover auf PostgreSQL; der alte MariaDB-Container und das `db_data`-Volume wurden am 2026-11-23 nach Messung des Host-Gates entfernt (siehe D-64).
 
 ### Mollie-Webhooks (Lokal Testen)

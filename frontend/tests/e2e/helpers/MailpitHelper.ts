@@ -39,7 +39,7 @@ export class MailpitHelper {
         return match ? match[1] : null;
     }
 
-    async extractPasswordResetToken(email: string): Promise<string | null> {
+    async extractActivationToken(email: string): Promise<string | null> {
         return this.extractLinkForEmail(email, /token=([a-zA-Z0-9]+)/);
     }
 

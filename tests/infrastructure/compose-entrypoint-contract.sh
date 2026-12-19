@@ -175,7 +175,7 @@ fi
 # the uid of the website tree it writes, group webgroup.
 for needed in 'id -u | grep -qx 1002' 'id -g | grep -qx 82' 'printenv APP_ENV' \
               'printenv APP_KEY' 'printenv JWT_SECRET' 'printenv FILE_ENCRYPTION_KEY' \
-              'printenv ADMIN_EMAIL' 'printenv ADMIN_PASSWORD' 'printenv PHOTO_STORAGE_PATH' \
+              'printenv ADMIN_EMAIL' 'printenv PHOTO_STORAGE_PATH' \
               'printenv AI_SESSION_HEADER' 'printenv AI_SESSION_PREFIX' \
               'printenv FTP_EVENT_SECRET'; do
     grep -qF -- "$needed" <<<"$CMD_BLOCK" \
@@ -200,28 +200,10 @@ assert_block_contains '    user: "1002:82"' "$composer_init_service" \
 assert_block_contains '    user: "1002:82"' "$backend_service" \
     'the backend must run as 1002:82, the uid of the tree it writes (D-1, OPS-3)'
 
-# Registration hardening (D-92, issue #67). config/registration.php reads five
-# env keys; a key the backend service does not forward is invisible to the
-# container, so the fail-closed defaults are the only thing that can apply and
-# a host .env value silently does nothing. The patterns include the `:-default`
-# part, so they pin the compose defaults as well — those are the effective
-# production values while the host .env omits the key. A default change must
-# therefore be a deliberate edit of this gate.
-assert_block_contains '      - REGISTRATION_BLOCKED_DOMAINS=${REGISTRATION_BLOCKED_DOMAINS:-example.com,example.net,example.org,euploading.com}' \
-    "$backend_environment" \
-    'the registration blocklist must reach the backend container, or the host .env cannot set it'
-assert_block_contains '      - REGISTRATION_IP_LIMIT=${REGISTRATION_IP_LIMIT:-3}' \
-    "$backend_environment" \
-    'the per-IP registration budget must reach the backend container'
-assert_block_contains '      - REGISTRATION_DOMAIN_LIMIT=${REGISTRATION_DOMAIN_LIMIT:-3}' \
-    "$backend_environment" \
-    'the per-domain registration budget must reach the backend container'
-assert_block_contains '      - REGISTRATION_WINDOW_SECONDS=${REGISTRATION_WINDOW_SECONDS:-300}' \
-    "$backend_environment" \
-    'the registration counter window must reach the backend container'
-assert_block_contains '      - REGISTRATION_MX_CHECK=${REGISTRATION_MX_CHECK:-false}' \
-    "$backend_environment" \
-    'the opt-in MX check must reach the backend container and stay off by default'
+# Registration hardening (D-92, issue #67) is gone with the registration
+# endpoints: the five REGISTRATION_* keys were removed from the compose file and
+# the inventory together with config/registration.php. Nothing may readd them
+# without a code path that reads them.
 if grep -qF 'user: "1000:82"' "$COMPOSE"; then
     fail 'a service still runs as 1000:82; that non-owner identity is what made the world-writable sync modes necessary'
 fi
@@ -232,7 +214,7 @@ assert_block_contains "    user: \"${sync_tree_owner}\"" "$backend_service" \
     "the backend does not run as the tree owner sync.sh writes (${sync_tree_owner}) — that drift is the OPS-3 cause"
 
 # Every name in the inventory must still be referenced by the compose file.
-# The five REGISTRATION_* keys were listed there since 117785c8 while the
+# The five REGISTRATION_* keys were once listed there since 117785c8 while the
 # backend service forwarded none of them: the inventory said "referenced", the
 # container never saw them, and nothing compared the two. This comparison is
 # one-directional on purpose — the compose file also sets literals of its own

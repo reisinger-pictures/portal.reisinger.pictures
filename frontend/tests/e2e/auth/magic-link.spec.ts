@@ -29,7 +29,7 @@ test.describe('Gallery Invite Link Workflow', () => {
         const galleryName = `Invite Test ${uniqueId()}`;
 
         // 1. Photographer creates gallery and link
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);
         await form.fillGalleryModal({ name: galleryName, type: 'Auswahl (Ratings)' });
@@ -68,7 +68,7 @@ test.describe('Gallery Invite Link Workflow', () => {
         
         // 3. Logged-in User redeems link directly
         await auth.logout();
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await page.goto(inviteLinkAnon);
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', {name: 'Willkommen zur Fotoauswahl'})).toBeVisible();
@@ -91,7 +91,7 @@ test.describe('Gallery Invite Link Workflow', () => {
         const password = `test-pwd-${uniqueId()}`;
 
         // 1. Photographer creates gallery WITH password
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.openNewGalleryModal();
         
         await form.fillGalleryModal({ name: galleryName, type: 'Auswahl (Ratings)' });

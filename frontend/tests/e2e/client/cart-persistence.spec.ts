@@ -39,7 +39,7 @@ test.describe('Cart Persistence', () => {
         const galleryHelper = new GalleryHelper(page, helper);
         const upload = new UploadHelper(page);
 
-        await auth.login(photographerUser.email, photographerUser.password);
+        await auth.login(photographerUser.email);
         const galleryName = `Cart Persistence ${Math.random().toString(36).substring(2, 10)}`;
         const galleryId = await galleryHelper.createAndOpenDeliveryGallery(
             galleryName,
@@ -76,7 +76,7 @@ test.describe('Cart Persistence', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(testUser.email, testUser.password);
+            await auth.login(testUser.email);
             await sidebar.navigateTo('Warenkorb');
             await page.evaluate((token) => {
                 const url = new URL(window.location.href);

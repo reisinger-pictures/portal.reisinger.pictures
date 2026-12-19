@@ -34,7 +34,7 @@ test.describe('EA Belegnummer-Vorschlag (#292)', () => {
 
     test('Manuelle Rechnung zeigt einen nicht reservierten Servervorschlag, Angebote behalten ihre A-Nummer',
         { tag: ['@feature:ea-invoice-number-suggestion'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const sidebar = new SidebarHelper(page);
             await sidebar.navigateTo('Manuelle Rechnung');
             await expect(page).toHaveURL(/.*\/admin-manual-invoice/);

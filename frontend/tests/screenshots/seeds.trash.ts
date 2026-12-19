@@ -11,7 +11,6 @@ import { browserAuthHeadersFromRequest } from '../e2e/helpers/BrowserAuthHeaders
 
 /** Admin login of the harness, same defaults as E2ESessionHelper and the spec. */
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@example.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'admin';
 
 /** Short random suffix so repeated runs never collide on unique constraints. */
 function uniqueId(): string {
@@ -41,7 +40,7 @@ export async function seedTrashUi(request: APIRequestContext): Promise<Record<st
     if (trashCache) return trashCache;
 
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const headers = {
         'Accept': 'application/json',
         'Cookie': cookie,

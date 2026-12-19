@@ -32,7 +32,7 @@ test.describe('EAR Dialoge — Dirty-Check beim Verwerfen (#221)', () => {
     });
 
     async function openEa(page: Page): Promise<Locator> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         return page.getByRole('main');
     }

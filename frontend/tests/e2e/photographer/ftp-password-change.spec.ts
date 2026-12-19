@@ -45,7 +45,7 @@ test.describe('Kamera-Passwort ändern', () => {
         // The one way to learn the current camera password: the reset hands it
         // out exactly once, and this spec has to own that value before the
         // page ever sees it.
-        const cookie = await helper.loginAs(testUser.email, testUser.password);
+        const cookie = await helper.loginAs(testUser.email);
         const resetResponse = await request.post('/api/management/ftp/reset-password', {
             headers: { 'Accept': 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie)},
         });
@@ -61,7 +61,7 @@ test.describe('Kamera-Passwort ändern', () => {
         const currentPassword = resetBody.password ?? '';
         expect(currentPassword.length).toBeGreaterThan(0);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const main = page.getByRole('main');

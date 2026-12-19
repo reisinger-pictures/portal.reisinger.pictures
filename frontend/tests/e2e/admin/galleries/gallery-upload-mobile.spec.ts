@@ -28,7 +28,7 @@ test.describe('Gallery upload on mobile (GA-10)', () => {
 
     test('upload entry is a ≥44px button and uploads through the picker', { tag: ['@feature:admin:galleries', '@mobile'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `Upload Mobile ${Math.random().toString(36).substring(2, 8)}`;
@@ -66,7 +66,7 @@ test.describe('Gallery upload on mobile (GA-10)', () => {
 
     test('FTP inbox card fits the phone viewport without sideways scrolling', { tag: ['@feature:admin:ftp', '@mobile'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // The photographer lands on the dashboard, which embeds the FTP inbox.
         const main = page.getByRole('main');

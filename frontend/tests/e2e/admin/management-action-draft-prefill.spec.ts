@@ -68,10 +68,10 @@ test.describe('MCP domain prefill', () => {
         const admin = await helper.createIsolatedUser('super_admin');
         const photographer = await helper.createIsolatedUser('photographer', { brand: 'rp' });
         const buyer = await helper.createIsolatedUser('power_user', { brand: 'rp' });
-        const adminCookie = await helper.loginAs(admin.email, admin.password);
+        const adminCookie = await helper.loginAs(admin.email);
         cleanupCookie = adminCookie;
-        const photographerCookie = await helper.loginAs(photographer.email, photographer.password, { brand: 'rp' });
-        const buyerCookie = await helper.loginAs(buyer.email, buyer.password, { brand: 'rp' });
+        const photographerCookie = await helper.loginAs(photographer.email, { brand: 'rp' });
+        const buyerCookie = await helper.loginAs(buyer.email, { brand: 'rp' });
 
         // Public gallery: the buyer must be able to check out a quote for the
         // photo, so no access grant is needed for this setup fixture.
@@ -136,7 +136,7 @@ test.describe('MCP domain prefill', () => {
             rights_text: rightsText,
         });
 
-        await new AuthHelper(page).login(admin.email, admin.password);
+        await new AuthHelper(page).login(admin.email);
         await page.goto(`/admin-orders?draft=${draftId}`);
 
         const main = page.getByRole('main');
@@ -154,7 +154,7 @@ test.describe('MCP domain prefill', () => {
         // Brand-bound admin, see the first test: one brand for the draft, the
         // org fixture and the browser session.
         const admin = await helper.createIsolatedUser('admin', { brand: 'rp' });
-        const adminCookie = await helper.loginAs(admin.email, admin.password, { brand: 'rp' });
+        const adminCookie = await helper.loginAs(admin.email, { brand: 'rp' });
         cleanupCookie = adminCookie;
         const org = await createOrgFixture(request, helper, `Invoice Prefill ${suffix}`);
 
@@ -166,7 +166,7 @@ test.describe('MCP domain prefill', () => {
             body,
         });
 
-        await new AuthHelper(page).login(admin.email, admin.password);
+        await new AuthHelper(page).login(admin.email);
         await page.goto(`/orgs/${org.id}?collectiveInvoiceDraft=${draftId}`);
 
         const main = page.getByRole('main');

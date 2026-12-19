@@ -180,28 +180,6 @@ class OrgOrganizationCoreTest extends TestCase
     }
 
     // ──────────────────────────────────────────────
-    // N13: Brand-Konflikt Auto-Join (User RP, Org SRP → 403)
-    // ──────────────────────────────────────────────
-
-    public function test_brand_conflict_on_auto_join_returns_403(): void
-    {
-        $org = Org::factory()->create([
-            'domain' => 'srp-company.com',
-            'brand' => 'test-brand',
-            'auto_join_policy' => 'immediate',
-            'invoice_frequency' => 'immediate',
-        ]);
-
-        $response = $this->postJson('/api/auth/register', [
-            'name' => 'Brand Conflict User',
-            'email' => 'user@srp-company.com',
-        ]);
-
-        $response->assertStatus(403);
-        $response->assertJsonPath('error', 'Registrierung für diese Domain ist auf diesem Portal nicht möglich.');
-    }
-
-    // ──────────────────────────────────────────────
     // N14: Invite-Redeem für eingeloggten User → org_id gesetzt
     // ──────────────────────────────────────────────
 

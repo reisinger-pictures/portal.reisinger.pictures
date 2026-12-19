@@ -24,32 +24,21 @@ class ApiMutationSecurityTest extends TestCase
         Mail::fake();
     }
 
-    public function test_login_rejects_a_cross_origin_json_request(): void
+    public function test_a_public_mutation_rejects_a_cross_origin_json_request(): void
     {
-        $user = User::factory()->create([
-            'brand' => Brand::B2B,
-            'password' => bcrypt('correct-password'),
-        ]);
-
+        // `/api/auth/refresh` is a surviving public POST, so it exercises the
+        // same global mutation boundary the removed password login did.
         $this->withHeader('Origin', 'https://attacker.example')
-            ->postJson('/api/auth/login', [
-                'email' => $user->email,
-                'password' => 'correct-password',
-            ])
+            ->postJson('/api/auth/refresh')
             ->assertForbidden();
     }
 
-    public function test_login_rejects_a_cross_origin_form_submission(): void
+    public function test_a_public_mutation_rejects_a_cross_origin_form_submission(): void
     {
-        $user = User::factory()->create([
-            'brand' => Brand::B2B,
-            'password' => bcrypt('correct-password'),
-        ]);
-
         $this->call(
             'POST',
-            '/api/auth/login',
-            ['email' => $user->email, 'password' => 'correct-password'],
+            '/api/auth/refresh',
+            [],
             [],
             [],
             [
@@ -57,7 +46,7 @@ class ApiMutationSecurityTest extends TestCase
                 'HTTP_ORIGIN' => 'https://attacker.example',
                 'HTTP_REFERER' => 'https://attacker.example/login',
             ],
-            http_build_query(['email' => $user->email, 'password' => 'correct-password']),
+            '',
         )->assertStatus(415);
     }
 

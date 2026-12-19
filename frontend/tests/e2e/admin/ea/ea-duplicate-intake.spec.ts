@@ -26,7 +26,7 @@ test.describe('EAR Duplikat-Vorschau (#403)', {lock: 'ea-month-2026-04'}, () => 
     });
 
     async function openBookings(page: Page): Promise<Locator> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'Buchungen' })).toBeVisible();

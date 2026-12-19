@@ -14,7 +14,7 @@
 # 18 Fehlschläge mit `net::ERR_CONNECTION_REFUSED` — 18 Specs, die nicht defekt
 # waren, sondern keinen Server fanden. Ein zweiter Durchlauf mit laufendem
 # Server, aber weiterhin falschem PHP, ergab 44 Fehlschläge mit
-# "Admin login response did not contain an auth cookie", weil /api/auth/login
+# "Admin login response did not contain an auth cookie", weil der Login
 # HTTP 200 mit einer HTML-Fehlerseite antwortete. Zwei Umgebungswellen, beide
 # als Codefehler gemeldet, eine Ursache.
 #

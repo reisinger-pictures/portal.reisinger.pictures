@@ -154,7 +154,7 @@ test.describe('FTP upload event imports into the target gallery', () => {
         // 1. The real photographer creates the gallery through the real modal.
         //    `GalleryHelper` reloads and opens it, so the browser now sits on the
         //    gallery page and stays there for the rest of the test.
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         const galleryId = await galleryHelper.createAndOpenDeliveryGallery(`FTP Import ${unique}`);
         if (!galleryId) throw new Error('Die Galerie wurde ohne id angelegt; der Ziel-Setter braucht sie.');
 

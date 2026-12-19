@@ -25,7 +25,7 @@ test.describe('EAR Anlagenverzeichnis — Suche und Sortierung (AN-01)', () => {
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

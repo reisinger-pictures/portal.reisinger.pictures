@@ -10,7 +10,6 @@ import { browserAuthHeadersFromRequest } from '../e2e/helpers/BrowserAuthHeaders
 import { E2ESessionHelper } from '../e2e/helpers/E2ESessionHelper';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@example.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'admin';
 
 type SeededConsumer = {
     contractId: string;
@@ -27,7 +26,7 @@ export async function seedConsumerContractSign(request: APIRequestContext): Prom
     if (consumerCache) return consumerCache;
 
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const headers = {
         Accept: 'application/json',
         Cookie: cookie,

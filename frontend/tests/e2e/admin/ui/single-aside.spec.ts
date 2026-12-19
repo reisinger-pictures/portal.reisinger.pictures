@@ -20,7 +20,7 @@ test.describe('B7: Doppelte Sidebar Regression', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await sidebar.navigateTo('Auswertungen');
 
         await expect(page.locator('aside')).toHaveCount(1);

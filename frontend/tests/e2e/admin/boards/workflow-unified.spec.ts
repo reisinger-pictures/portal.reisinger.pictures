@@ -65,7 +65,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
     test('Handoff setzt den Foto-Track am selben Item und liefert keine Kundendaten', { tag: ['@feature:workflow', '@regression'] }, async ({ request }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const cookie = await helper.loginAs(superAdmin.email);
         const clientName = `WF1 Handoff ${Math.random().toString(36).substring(2, 8)}`;
         const id = await createProject(request, cookie, clientName);
 
@@ -100,7 +100,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
     test('Reverse-Handoff hängt den Projekt-Track am selben Fotoauftrag an', { tag: ['@feature:workflow'] }, async ({ page, request }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const cookie = await helper.loginAs(superAdmin.email);
         const title = `WF1 Reverse ${Math.random().toString(36).substring(2, 8)}`;
         const created = await request.post(workflowPhotoJobs, {
             data: { title },
@@ -150,7 +150,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('Bildbearbeitung');
         await expect(page.locator('main .kanban-grid')).toBeVisible({ timeout: 15000 });
 
@@ -166,7 +166,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
     test('Cross-Track: storniert und abgebrochen räumen den jeweils anderen Track', { tag: ['@feature:workflow', '@regression'] }, async ({ request }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const cookie = await helper.loginAs(superAdmin.email);
 
         // Projekt-Seite: `storniert` beendet auch den Foto-Track desselben Items.
         const cancelledId = await createProject(request, cookie, `WF1 Storno ${Math.random().toString(36).substring(2, 8)}`);
@@ -194,7 +194,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
     test('Projekt-Dialog zeigt die Chronik der Statuswechsel', { tag: ['@feature:workflow', '@regression'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const clientName = `WF1 Chronik ${Math.random().toString(36).substring(2, 8)}`;
         const id = await createProject(request, cookie, clientName);
         const move = await request.patch(`${workflowProjects}/${id}/move`, {
@@ -205,7 +205,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await sidebar.navigateTo('Projekte');
         await expect(page.locator('main h1')).toContainText('Projekte');
 
@@ -223,7 +223,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
     test('Foto-Dialog zeigt die Chronik ohne Kundendaten', { tag: ['@feature:workflow', '@regression'] }, async ({ page, request }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const cookie = await helper.loginAs(superAdmin.email);
         const title = `WF1 Foto Chronik ${Math.random().toString(36).substring(2, 8)}`;
         const created = await request.post(workflowPhotoJobs, {
             data: { title },
@@ -243,7 +243,7 @@ test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('Bildbearbeitung');
         await expect(page.locator('main .kanban-grid')).toBeVisible({ timeout: 15000 });
 

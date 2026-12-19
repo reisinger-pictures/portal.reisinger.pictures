@@ -31,7 +31,7 @@ test.describe('PhotoSwipe in Selection Gallery', () => {
         const galleryName = `Selection Lightbox ${Math.random().toString(36).substring(2, 10)}`;
 
         // 1. Setup by Photographer
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);
         await form.fillGalleryModal({ name: galleryName, type: 'Auswahl (Ratings)' });

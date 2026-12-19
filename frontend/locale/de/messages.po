@@ -1070,6 +1070,10 @@ msgstr "Abweichung geprüft — Buchung trotzdem speichern"
 msgid "Abweichung zum Entwurf"
 msgstr "Abweichung zum Entwurf"
 
+#: src/ui/ActivateAccount.tsx
+msgid "Account aktivieren"
+msgstr "Account aktivieren"
+
 #: src/ui/OrgInviteView.tsx
 msgid "Account aktivieren & Beitreten"
 msgstr "Account aktivieren & Beitreten"
@@ -5077,8 +5081,8 @@ msgid "Das Muster-Widerrufsformular ist nicht vorgeschrieben. Du kannst den Wide
 msgstr "Das Muster-Widerrufsformular ist nicht vorgeschrieben. Du kannst den Widerruf auch formlos erklären – jede eindeutige Erklärung gegenüber dem Anbieter genügt."
 
 #: src/ui/ResetPassword.tsx
-msgid "Das Passwort muss mindestens 8 Zeichen lang sein."
-msgstr "Das Passwort muss mindestens 8 Zeichen lang sein."
+#~ msgid "Das Passwort muss mindestens 8 Zeichen lang sein."
+#~ msgstr "Das Passwort muss mindestens 8 Zeichen lang sein."
 
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Das PDF der internen Ausgabe konnte nicht heruntergeladen werden."
@@ -5105,8 +5109,12 @@ msgid "Das signierte Jahres-PDF wird heruntergeladen …"
 msgstr "Das signierte Jahres-PDF wird heruntergeladen …"
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
-msgstr "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+#~ msgid "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+#~ msgstr "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um deinen Account zu aktivieren."
+msgstr "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um deinen Account zu aktivieren."
 
 #: src/ui/management/ea/EaHoursPanel.tsx
 msgid "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
@@ -5554,6 +5562,10 @@ msgstr "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekann
 msgid "Der angegebene Vertrag wurde nicht gefunden."
 msgstr "Der angegebene Vertrag wurde nicht gefunden."
 
+#: src/ui/ActivateAccount.tsx
+msgid "Der Anmelde-Link ist ungültig oder abgelaufen."
+msgstr "Der Anmelde-Link ist ungültig oder abgelaufen."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs."
 msgstr "Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs."
@@ -5954,6 +5966,10 @@ msgstr "Der Link enthält keine gültige Vertrags- oder Entwurfskennung."
 msgid "Der Link ist gültig bis"
 msgstr "Der Link ist gültig bis"
 
+#: src/ui/ActivateAccount.tsx
+msgid "Der Link ist möglicherweise abgelaufen. Bitte fordere eine neue E-Mail an oder melde dich über SSO an."
+msgstr "Der Link ist möglicherweise abgelaufen. Bitte fordere eine neue E-Mail an oder melde dich über SSO an."
+
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
 msgstr "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
@@ -6031,12 +6047,20 @@ msgid "Der neue Anteil gilt für alle {memberCount} Anlagegüter der Gruppe."
 msgstr "Der neue Anteil gilt für alle {memberCount} Anlagegüter der Gruppe."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
-msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
-msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
+#~ msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
+#~ msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
 
 #: src/ui/management/components/CreateUserModal.tsx
-msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
-msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
+#~ msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
+#~ msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren, und wird automatisch dieser Organisation zugewiesen."
+msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren, und wird automatisch dieser Organisation zugewiesen."
+
+#: src/ui/management/components/CreateUserModal.tsx
+msgid "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren."
+msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren."
 
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Der österreichische Gesetzgeber stellt ein Muster-Widerrufsformular bereit (Anhang I B zum Fern- und Auswärtsgeschäfte-Gesetz, FAGG). Sie können den Widerruf formlos erklären – etwa per E-Mail an den auf dem Portal angegebenen Kontakt. Das Muster-Widerrufsformular verlangt lediglich die Angabe des Vertrags, die Mitteilung über Ihren Entschluss zum Widerruf sowie Ihren Namen und Ihre Anschrift. Zur Wahrung der Widerrufsfrist genügt die rechtzeitige Absendung der Erklärung."
@@ -6286,6 +6310,10 @@ msgstr "Die Anlagegüter konnten nicht geladen werden."
 #: src/ui/components/SidebarLoginForm.tsx
 msgid "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
 msgstr "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die Anmeldung ist derzeit nicht verfügbar."
+msgstr "Die Anmeldung ist derzeit nicht verfügbar."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 #~ msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -6804,8 +6832,8 @@ msgid "Die Organisations-ID findest du in der Organisationsübersicht."
 msgstr "Die Organisations-ID findest du in der Organisationsübersicht."
 
 #: src/ui/ResetPassword.tsx
-msgid "Die Passwörter stimmen nicht überein."
-msgstr "Die Passwörter stimmen nicht überein."
+#~ msgid "Die Passwörter stimmen nicht überein."
+#~ msgstr "Die Passwörter stimmen nicht überein."
 
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Die Pauschalen je Reiseland werden im Modul „Reisen“ angewendet."
@@ -7240,6 +7268,10 @@ msgstr "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL an
 msgid "Dieselbe Datei (identischer Inhalt)"
 msgstr "Dieselbe Datei (identischer Inhalt)"
 
+#: src/ui/ActivateAccount.tsx
+msgid "Diesem Link fehlt der Anmelde-Token. Bitte fordere eine neue E-Mail an."
+msgstr "Diesem Link fehlt der Anmelde-Token. Bitte fordere eine neue E-Mail an."
+
 #: src/ui/ContractJoinView.tsx
 msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
 msgstr "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
@@ -7552,8 +7584,6 @@ msgstr "E-Mail"
 msgid "E-Mail (wird angedruckt)"
 msgstr "E-Mail (wird angedruckt)"
 
-#: src/ui/components/SidebarLoginForm.tsx
-#: src/ui/ForgotPassword.tsx
 #: src/ui/management/components/CreateUserModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
@@ -7867,8 +7897,8 @@ msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsa
 #~ msgstr "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
 
 #: src/ui/ResetPassword.tsx
-msgid "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
-msgstr "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
+#~ msgid "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
+#~ msgstr "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern\" unter der gemeinsamen Belegnummer hochgeladen."
@@ -7937,6 +7967,10 @@ msgstr "Eine Person"
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
 #~ msgstr "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
+
+#: src/ui/ActivateAccount.tsx
+msgid "Einen Moment, dein Link wird geprüft …"
+msgstr "Einen Moment, dein Link wird geprüft …"
 
 #: src/ui/components/useDirtyClose.ts
 #~ msgid "Eingaben verwerfen?"
@@ -8546,8 +8580,8 @@ msgid "Erfolgreich generiert!"
 msgstr "Erfolgreich generiert!"
 
 #: src/logic/useAuth.ts
-msgid "Erfolgreich registriert"
-msgstr "Erfolgreich registriert"
+#~ msgid "Erfolgreich registriert"
+#~ msgstr "Erfolgreich registriert"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
@@ -9168,8 +9202,8 @@ msgid "Fehler beim Setzen des Hauptbilds."
 msgstr "Fehler beim Setzen des Hauptbilds."
 
 #: src/ui/ResetPassword.tsx
-msgid "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
-msgstr "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
+#~ msgid "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
+#~ msgstr "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Fehler beim Setzen des Standards"
@@ -9401,8 +9435,8 @@ msgid "Fordere die Zugangsdaten an: im Dashboard unter<0> FTP Inbox → Kamera-K
 msgstr "Fordere die Zugangsdaten an: im Dashboard unter<0> FTP Inbox → Kamera-Konto</0> auf<1> „Kamera-Zugang einrichten\"</1> klicken. Es sind {resetLimitPerHour} Anforderungen pro Stunde möglich."
 
 #: src/ui/ResetPassword.tsx
-msgid "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
-msgstr "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
+#~ msgid "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
+#~ msgstr "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
 
 #: src/ui/WithdrawalFormView.tsx
 msgid "Fordere über das Formular einen neuen Bestätigungslink per E-Mail an."
@@ -9677,8 +9711,12 @@ msgid "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird e
 msgstr "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird erst mit der Abschlussvorbereitung vergeben. Eine Korrektur ist erst möglich, wenn die Ursprungsbuchung eine Nummer trägt."
 
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
-msgstr "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
+#~ msgid "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
+#~ msgstr "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte wende dich an den Support, damit SSO verknüpft wird."
+msgstr "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte wende dich an den Support, damit SSO verknüpft wird."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
@@ -10255,8 +10293,8 @@ msgstr "Gewinn (€)"
 #~ msgstr "Gewinn-Differenz"
 
 #: src/ui/ForgotPassword.tsx
-msgid "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
-msgstr "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
+#~ msgid "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
+#~ msgstr "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
 
 #: src/ui/WithdrawalLookupView.tsx
 msgid "Gib deine Vertragsnummer und die E-Mail-Adresse an, die du beim Vertrag verwendet hast. Wir senden dir einen Bestätigungslink zu."
@@ -12381,8 +12419,8 @@ msgid "Link wurde kopiert."
 msgstr "Link wurde kopiert."
 
 #: src/ui/ForgotPassword.tsx
-msgid "Link zum Zurücksetzen senden"
-msgstr "Link zum Zurücksetzen senden"
+#~ msgid "Link zum Zurücksetzen senden"
+#~ msgstr "Link zum Zurücksetzen senden"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Link-Adresse"
@@ -12430,8 +12468,8 @@ msgstr "Lizenzierungsmodus"
 
 #: src/logic/useAuth.ts
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Login fehlgeschlagen."
-msgstr "Login fehlgeschlagen."
+#~ msgid "Login fehlgeschlagen."
+#~ msgstr "Login fehlgeschlagen."
 
 #: src/ui/components/GuestLayout.tsx
 #: src/ui/components/MobileBrandLink.tsx
@@ -12893,8 +12931,8 @@ msgstr "Mindestens 5 Zeichen, höchstens 1000; der Wechsel ist einmalig und daue
 #~ msgstr "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
 
 #: src/ui/OrgInviteView.tsx
-msgid "Mindestens 8 Zeichen"
-msgstr "Mindestens 8 Zeichen"
+#~ msgid "Mindestens 8 Zeichen"
+#~ msgstr "Mindestens 8 Zeichen"
 
 #: src/logic/modelRegistration.ts
 msgid "Mindestens eine Person muss erfasst werden."
@@ -13300,8 +13338,12 @@ msgid "Nach dem Absenden prüft das Studio deine Angaben und meldet sich bei dir
 msgstr "Nach dem Absenden prüft das Studio deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto anlegen lässt, kommen die Zugangsdaten per E-Mail."
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
-msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
+msgid "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um das Konto zu aktivieren."
+msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um das Konto zu aktivieren."
+
+#: src/ui/ModelRegistrationView.tsx
+#~ msgid "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
+#~ msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
@@ -13639,8 +13681,8 @@ msgid "Neuen Kunden anlegen"
 msgstr "Neuen Kunden anlegen"
 
 #: src/ui/ResetPassword.tsx
-msgid "Neuen Link anfordern"
-msgstr "Neuen Link anfordern"
+#~ msgid "Neuen Link anfordern"
+#~ msgstr "Neuen Link anfordern"
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Neuen Link generieren"
@@ -13748,8 +13790,8 @@ msgid "Neues Kamera-Passwort"
 msgstr "Neues Kamera-Passwort"
 
 #: src/ui/ResetPassword.tsx
-msgid "Neues Passwort"
-msgstr "Neues Passwort"
+#~ msgid "Neues Passwort"
+#~ msgstr "Neues Passwort"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Neues Preset"
@@ -14861,7 +14903,6 @@ msgid "Passiver Bereich (Firewall)"
 msgstr "Passiver Bereich (Firewall)"
 
 #: src/ui/components/GalleryModal.tsx
-#: src/ui/components/SidebarLoginForm.tsx
 msgid "Passwort"
 msgstr "Passwort"
 
@@ -14874,16 +14915,16 @@ msgid "Passwort anzeigen"
 msgstr "Passwort anzeigen"
 
 #: src/ui/ResetPassword.tsx
-msgid "Passwort bestätigen"
-msgstr "Passwort bestätigen"
+#~ msgid "Passwort bestätigen"
+#~ msgstr "Passwort bestätigen"
 
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Passwort erforderlich"
-msgstr "Passwort erforderlich"
+#~ msgid "Passwort erforderlich"
+#~ msgstr "Passwort erforderlich"
 
 #: src/ui/OrgInviteView.tsx
-msgid "Passwort festlegen"
-msgstr "Passwort festlegen"
+#~ msgid "Passwort festlegen"
+#~ msgstr "Passwort festlegen"
 
 #: src/ui/management/components/ShowOncePassword.tsx
 msgid "Passwort kopieren"
@@ -14898,34 +14939,33 @@ msgid "Passwort nicht mehr bekannt?"
 msgstr "Passwort nicht mehr bekannt?"
 
 #: src/ui/ResetPassword.tsx
-msgid "Passwort speichern & Anmelden"
-msgstr "Passwort speichern & Anmelden"
+#~ msgid "Passwort speichern & Anmelden"
+#~ msgstr "Passwort speichern & Anmelden"
 
 #: src/ui/components/PasswordInput.tsx
 msgid "Passwort verbergen"
 msgstr "Passwort verbergen"
 
 #: src/ui/ForgotPassword.tsx
-msgid "Passwort vergessen"
-msgstr "Passwort vergessen"
+#~ msgid "Passwort vergessen"
+#~ msgstr "Passwort vergessen"
 
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Passwort vergessen?"
-msgstr "Passwort vergessen?"
+#~ msgid "Passwort vergessen?"
+#~ msgstr "Passwort vergessen?"
 
 #: src/ui/ResetPassword.tsx
 #~ msgid "Passwort vergessen? Neuen Link anfordern"
 #~ msgstr "Passwort vergessen? Neuen Link anfordern"
 
 #: src/ui/management/ManagementFtpInbox.tsx
-#: src/ui/ResetPassword.tsx
 msgid "Passwort zurücksetzen"
 msgstr "Passwort zurücksetzen"
 
 #: src/logic/useAuth.ts
 #: src/ui/ForgotPassword.tsx
-msgid "Passwort-Reset konnte nicht angefordert werden."
-msgstr "Passwort-Reset konnte nicht angefordert werden."
+#~ msgid "Passwort-Reset konnte nicht angefordert werden."
+#~ msgstr "Passwort-Reset konnte nicht angefordert werden."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Pauschalen und Arbeitszimmer"
@@ -15888,8 +15928,8 @@ msgid "Registrierung erfolgreich. Bitte bestätige deine E-Mail."
 msgstr "Registrierung erfolgreich. Bitte bestätige deine E-Mail."
 
 #: src/logic/useAuth.ts
-msgid "Registrierung fehlgeschlagen"
-msgstr "Registrierung fehlgeschlagen"
+#~ msgid "Registrierung fehlgeschlagen"
+#~ msgstr "Registrierung fehlgeschlagen"
 
 #: src/ui/management/ea/EaAusfuellhilfePanel.tsx
 msgid "Reihenfolge"
@@ -16318,8 +16358,8 @@ msgid "Server:"
 msgstr "Server:"
 
 #: src/ui/ResetPassword.tsx
-msgid "Session konnte nicht zurückgesetzt werden."
-msgstr "Session konnte nicht zurückgesetzt werden."
+#~ msgid "Session konnte nicht zurückgesetzt werden."
+#~ msgstr "Session konnte nicht zurückgesetzt werden."
 
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 #~ msgid "Setup-Fee"
@@ -16338,8 +16378,8 @@ msgid "Setzen"
 msgstr "Setzen"
 
 #: src/ui/ResetPassword.tsx
-msgid "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
-msgstr "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
+#~ msgid "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
+#~ msgstr "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "SFTP (empfohlen) oder FTPS"
@@ -17877,8 +17917,6 @@ msgstr "Ungültige Datei."
 msgid "Ungültige E-Mail"
 msgstr "Ungültige E-Mail"
 
-#: src/ui/components/SidebarLoginForm.tsx
-#: src/ui/ForgotPassword.tsx
 #: src/ui/management/components/CreateUserModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Ungültige E-Mail-Adresse"
@@ -17892,9 +17930,13 @@ msgstr "Ungültige IBAN (AT/DE)"
 msgid "Ungültige Preisstrategie."
 msgstr "Ungültige Preisstrategie."
 
+#: src/ui/ActivateAccount.tsx
+msgid "Ungültiger Anmelde-Link"
+msgstr "Ungültiger Anmelde-Link"
+
 #: src/ui/ResetPassword.tsx
-msgid "Ungültiger Link. Token oder E-Mail fehlen."
-msgstr "Ungültiger Link. Token oder E-Mail fehlen."
+#~ msgid "Ungültiger Link. Token oder E-Mail fehlen."
+#~ msgstr "Ungültiger Link. Token oder E-Mail fehlen."
 
 #: src/ui/ModelRegistrationView.tsx
 msgid "Ungültiger Wert."
@@ -18875,8 +18917,8 @@ msgid "Wenn die Prüfung fehlschlägt, korrigiere das Foto (vollständig im Bild
 msgstr "Wenn die Prüfung fehlschlägt, korrigiere das Foto (vollständig im Bild, gerade, ohne Blendung) oder wähle eine andere Datei und versuche es erneut. Wenn es weiterhin nicht klappt, wende dich an das Studio."
 
 #: src/logic/useAuth.ts
-msgid "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
-msgstr "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
+#~ msgid "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
+#~ msgstr "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
 
 #: src/ui/Privacy.tsx
 msgid "Wenn Sie Bilder aus unseren Galerien herunterladen, dokumentieren wir diesen Vorgang in einer internen Datenbank (Audit-Log), um den Zugriff auf unsere urheberrechtlich geschützten Werke nachvollziehen zu können. Dabei speichern wir Ihren Namen (sofern angegeben) und den Zeitpunkt des Downloads."
@@ -19660,8 +19702,8 @@ msgstr "Zum Inhalt springen"
 
 #: src/ui/ForgotPassword.tsx
 #: src/ui/ResetPassword.tsx
-msgid "Zum Login"
-msgstr "Zum Login"
+#~ msgid "Zum Login"
+#~ msgstr "Zum Login"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Zum Stammzertifikat"
@@ -19684,6 +19726,7 @@ msgstr "Zuordnung aufheben"
 msgid "Zuordnung und Steuer"
 msgstr "Zuordnung und Steuer"
 
+#: src/ui/ActivateAccount.tsx
 #: src/ui/client/ClientDashboard.tsx
 msgid "Zur Anmeldung"
 msgstr "Zur Anmeldung"
@@ -19692,6 +19735,7 @@ msgstr "Zur Anmeldung"
 msgid "Zur fachlichen Aktion"
 msgstr "Zur fachlichen Aktion"
 
+#: src/ui/ActivateAccount.tsx
 #: src/ui/CartLoginPrompt.tsx
 #: src/ui/components/ErrorBoundary.tsx
 #: src/ui/components/PublicPageLayout.tsx

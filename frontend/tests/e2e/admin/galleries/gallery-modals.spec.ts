@@ -23,7 +23,7 @@ test.describe('Gallery & Group Modals Roundtrip', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Galerien & Ordner');
         const newGalleryButton = page.getByRole('button', { name: 'Neue Galerie' });
         await newGalleryButton.focus();
@@ -59,7 +59,7 @@ test.describe('Gallery & Group Modals Roundtrip', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Galerien & Ordner');
         const main = page.locator('main');
         await main.getByRole('button', { name: 'Neue Galerie' }).click();
@@ -84,7 +84,7 @@ test.describe('Gallery & Group Modals Roundtrip', () => {
         const modal = new ModalHelper(page);
         const form = new FormHelper(page, modal);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Galerien');
 
         const uniqueName = `Group Flags ${Math.random().toString(36).substring(2, 8)}`;
@@ -156,7 +156,7 @@ test.describe('Gallery & Group Modals Roundtrip', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Galerien & Ordner');
 
         const main = page.locator('main');
@@ -235,7 +235,7 @@ test.describe('Gallery & Group Modals Roundtrip', () => {
         helper.trackGroup(groupId);
 
         const auth = new AuthHelper(page);
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         // This route is intentionally opened directly: the management tree has no
         // public link to the aggregate view, and the regression needs that route's
         // own resource/modal wiring.
@@ -275,7 +275,7 @@ test.describe('Gallery & Group Modals Roundtrip', () => {
         const modal = new ModalHelper(page);
         const form = new FormHelper(page, modal);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Galerien');
 
         const uniqueName = `Gallery Flags ${Math.random().toString(36).substring(2, 8)}`;

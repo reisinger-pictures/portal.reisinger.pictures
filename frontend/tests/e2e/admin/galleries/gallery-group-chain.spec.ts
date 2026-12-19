@@ -60,7 +60,7 @@ test.describe('The group chain of the management path', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(photographer.email, photographer.password);
+        await auth.login(photographer.email);
         await sidebar.navigateTo('Galerien & Ordner');
 
         const main = page.getByRole('main');
@@ -123,7 +123,7 @@ test.describe('The group chain of the management path', () => {
         // photographer. (The tree offers no link to the gallery any more, so
         // the access cannot be shown by a click — the endpoint is the contract
         // the button and the download would have used.)
-        const cookie = await helper.loginAs(photographer.email, photographer.password);
+        const cookie = await helper.loginAs(photographer.email);
         const galleryResponse = await request.get(`/api/galleries/${gallery.slug}`, {
             headers: { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie)},
         });

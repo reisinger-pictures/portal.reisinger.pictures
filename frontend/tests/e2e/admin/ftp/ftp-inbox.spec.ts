@@ -86,7 +86,7 @@ test.describe('G1: FTP Inbox Feature', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const main = page.locator('main');
@@ -143,7 +143,7 @@ test.describe('G1: FTP Inbox Feature', () => {
         });
 
         const statusRead = page.waitForResponse(isFtpStatusRead);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         const statusResponse = await statusRead;
         expect(statusResponse.ok()).toBe(true);
 
@@ -165,7 +165,7 @@ test.describe('G1: FTP Inbox Feature', () => {
         const testUser = await helper.createIsolatedUser('client');
         const auth = new AuthHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await expect(page.locator('main').first()).toBeVisible({ timeout: 10000 });
 
         await expect(page.locator('h2:has-text("FTP Inbox")')).toHaveCount(0);
@@ -179,7 +179,7 @@ test.describe('G1: FTP Inbox Feature', () => {
         const modal = new ModalHelper(page);
         const galleryName = `FTP Target ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);
@@ -287,7 +287,7 @@ test.describe('G1: FTP Inbox Feature', () => {
         });
 
         const firstStatusRead = page.waitForResponse(isFtpStatusRead);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         const firstStatusResponse = await firstStatusRead;
         expect(firstStatusResponse.ok()).toBe(true);
 

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\AutoJoinPolicy;
 use App\Enums\UserRole;
 use App\Models\ExternalIdentity;
+use App\Models\Org;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BrandRegistry;
@@ -142,6 +144,18 @@ class OidcAuthTest extends TestCase
         $this->assertNotNull($response->getCookie('rp_jwt', false));
         $this->assertNotNull($response->getCookie('rp_jwt_refresh', false));
 
+        // D-75/D-76: both credentials are httpOnly, SameSite=Lax cookies and
+        // the refresh cookie outlives the access cookie.
+        $accessCookie = $response->getCookie('rp_jwt', false);
+        $refreshCookie = $response->getCookie('rp_jwt_refresh', false);
+        $this->assertTrue($accessCookie->isHttpOnly());
+        $this->assertTrue($refreshCookie->isHttpOnly());
+        $this->assertSame('lax', strtolower((string) $refreshCookie->getSameSite()));
+        $this->assertGreaterThan(
+            $accessCookie->getExpiresTime(),
+            $refreshCookie->getExpiresTime()
+        );
+
         $user = User::query()->matchingEmail('sso@example.com')->first();
         $this->assertNotNull($user);
         $this->assertNull($user->password, 'SSO accounts start passwordless like registrations');
@@ -210,6 +224,17 @@ class OidcAuthTest extends TestCase
         $this->assertNull($response->getCookie('rp_jwt', false));
     }
 
+    public function test_refused_foreign_brand_link_persists_no_identity(): void
+    {
+        $foreign = User::factory()->create(['brand' => 'other']);
+        $this->actingAs($foreign, 'api');
+
+        $response = $this->completeCallback($this->startFlow());
+
+        $this->assertStringContainsString('sso_error=brand_mismatch', (string) $response->headers->get('Location'));
+        $this->assertSame(0, ExternalIdentity::query()->count());
+    }
+
     public function test_unverified_email_does_not_create_an_account(): void
     {
         $this->tokenOverrides = ['email_verified' => false];
@@ -219,6 +244,23 @@ class OidcAuthTest extends TestCase
         $this->assertStringContainsString('sso_error=email_unverified', (string) $response->headers->get('Location'));
         $this->assertSame(0, User::query()->count());
         $this->assertSame(0, ExternalIdentity::query()->count());
+    }
+
+    public function test_verified_identity_applies_the_deferred_domain_auto_join(): void
+    {
+        $org = Org::create([
+            'name' => 'Domain Corp',
+            'domain' => 'example.com',
+            'invoice_frequency' => 'monthly',
+            'brand' => BrandRegistry::currentId(),
+            'auto_join_policy' => AutoJoinPolicy::IMMEDIATE,
+        ]);
+
+        $this->completeCallback($this->startFlow())->assertRedirect();
+
+        $user = User::query()->where('email', 'sso@example.com')->firstOrFail();
+        $this->assertSame($org->id, $user->org_id);
+        $this->assertTrue($user->roles->contains('name', UserRole::CLIENT->value));
     }
 
     public function test_missing_state_or_code_is_rejected(): void
@@ -333,52 +375,6 @@ class OidcAuthTest extends TestCase
         $this->assertFalse($new->roles()->where('name', UserRole::SUPER_ADMIN->value)->exists());
     }
 
-    public function test_an_unlinked_super_admin_can_still_log_in_with_the_password_to_link(): void
-    {
-        $role = Role::query()->firstOrCreate(['name' => UserRole::SUPER_ADMIN->value]);
-        $admin = User::factory()->create(['brand' => null]);
-        $admin->roles()->attach($role->getKey());
-
-        $this->postJson('/api/auth/login', ['email' => $admin->email, 'password' => 'password'])
-            ->assertOk();
-    }
-
-    public function test_a_linked_super_admin_is_sent_to_sso_instead_of_the_password_login(): void
-    {
-        $role = Role::query()->firstOrCreate(['name' => UserRole::SUPER_ADMIN->value]);
-        $admin = User::factory()->create(['brand' => null]);
-        $admin->roles()->attach($role->getKey());
-        ExternalIdentity::query()->create([
-            'user_id' => $admin->getKey(),
-            'issuer' => self::ISSUER,
-            'subject' => 'authentik-user-1',
-            'linked_at' => now(),
-        ]);
-
-        $this->postJson('/api/auth/login', ['email' => $admin->email, 'password' => 'password'])
-            ->assertStatus(403)
-            ->assertJson(['error' => 'Dieser Admin-Account ist mit SSO verknüpft. Bitte melde dich über SSO an.']);
-    }
-
-    public function test_a_linked_non_admin_keeps_the_password_login(): void
-    {
-        $client = User::factory()->create();
-        ExternalIdentity::query()->create([
-            'user_id' => $client->getKey(),
-            'issuer' => self::ISSUER,
-            'subject' => 'customer-sub',
-            'linked_at' => now(),
-        ]);
-
-        $this->postJson('/api/auth/login', ['email' => $client->email, 'password' => 'password'])
-            ->assertOk();
-    }
-
-    // ----------------------------------------------------------------- helpers
-
-    /**
-     * @return array{state: string, transaction: string, location: string, query: array<string, string>}
-     */
     private function startFlow(): array
     {
         $response = $this->get('/api/auth/oidc/redirect');

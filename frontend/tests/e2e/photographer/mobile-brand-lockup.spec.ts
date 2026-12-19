@@ -33,7 +33,7 @@ test.describe('Mobile Brand-Lockup im Dashboard-Header', () => {
         helper = new E2ESessionHelper(request);
         const photogUser = await helper.createIsolatedUser('photographer');
         const auth = new AuthHelper(page);
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         // Landmark-scoped: the dashboard header holds the lockup; the sidebar
         // carries a second logo/name pair that must not satisfy this locator.

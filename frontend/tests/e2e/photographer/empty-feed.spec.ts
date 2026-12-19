@@ -11,7 +11,7 @@ test.describe('Photographer Empty Feed (G11)', () => {
         helper = new E2ESessionHelper(request);
         photogUser = await helper.createIsolatedUser('photographer');
         const auth = new AuthHelper(page);
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
     });
 
     test.afterEach(async () => {

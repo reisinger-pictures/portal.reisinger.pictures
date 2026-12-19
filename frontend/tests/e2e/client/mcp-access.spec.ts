@@ -43,8 +43,8 @@ const catalogToolCount = (catalog: McpCatalogResponse, ids: readonly string[]): 
     return names.size;
 };
 
-async function openMcpPage(page: Page, email: string, password: string) {
-    await new AuthHelper(page).login(email, password);
+async function openMcpPage(page: Page, email: string) {
+    await new AuthHelper(page).login(email);
     await new SidebarHelper(page).navigateTo('MCP-Zugänge');
     return page.getByRole('main');
 }
@@ -79,7 +79,7 @@ test.describe('MCP access self-service', () => {
     test('create with one permission, reveal and copy the URL again, revoke', { tag: ['@feature:mcp'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('client');
         const tokenName = uniqueName();
-        const main = await openMcpPage(page, user.email, user.password);
+        const main = await openMcpPage(page, user.email);
         await expect(main.getByRole('heading', { name: 'MCP-Zugänge', level: 1 })).toBeVisible();
 
         await main.getByLabel('Name des Zugangs').fill(tokenName);
@@ -132,7 +132,7 @@ test.describe('MCP access self-service', () => {
     test('edit an existing token and see the new scopes in the list', { tag: ['@feature:mcp'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('client');
         const tokenName = uniqueName();
-        const main = await openMcpPage(page, user.email, user.password);
+        const main = await openMcpPage(page, user.email);
 
         await main.getByLabel('Name des Zugangs').fill(tokenName);
         await main.getByTestId('mcp-permission-search.read').check();
@@ -159,7 +159,7 @@ test.describe('MCP access self-service', () => {
     test('add an IP range and show it in the token list', { tag: ['@feature:mcp'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('client');
         const tokenName = uniqueName();
-        const main = await openMcpPage(page, user.email, user.password);
+        const main = await openMcpPage(page, user.email);
 
         await main.getByLabel('Name des Zugangs').fill(tokenName);
         await main.getByTestId('mcp-ip-input').fill('203.0.113.0/24');
@@ -177,7 +177,7 @@ test.describe('MCP access self-service', () => {
 
     test('super admin sees the usage evaluation without raw IPs', { tag: ['@feature:mcp'] }, async ({ page }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        await new AuthHelper(page).login(admin.email, admin.password);
+        await new AuthHelper(page).login(admin.email);
         await new SidebarHelper(page).navigateTo('MCP-Nutzung');
 
         const main = page.getByRole('main');
@@ -193,7 +193,7 @@ test.describe('MCP access self-service', () => {
     test('all/group checks, mixed state and counters work in create and edit', { tag: ['@feature:mcp', '@smoke'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('client');
         const tokenName = uniqueName();
-        const main = await openMcpPage(page, user.email, user.password);
+        const main = await openMcpPage(page, user.email);
         const catalog = await readCatalog(page);
         const allIds = [...new Set(catalog.permissions.map(permission => permission.id))];
         const allTools = catalogToolCount(catalog, allIds);

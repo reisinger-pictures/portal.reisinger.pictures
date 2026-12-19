@@ -135,8 +135,8 @@ class ActivationTokenServiceTest extends TestCase
 
     public function test_takeover_happens_exactly_at_the_lifetime_boundary(): void
     {
-        // The claim uses `created_at <= now - lifetime`; `resetPassword()`
-        // uses a strict `<`. Pinning the claim's side of that documented
+        // The claim uses `created_at <= now - lifetime`; the activation
+        // endpoint uses a strict `<`. Pinning the claim's side of that documented
         // one-second difference — see the docblock on lifetimeMinutes().
         $this->insertToken(Carbon::now()->subMinutes(60));
 

@@ -11,10 +11,7 @@ const CSRF_HEADER_NAME = 'X-XSRF-TOKEN';
  */
 const AUTH_ENDPOINTS_WITHOUT_REFRESH = new Set([
     '/api/auth/refresh',
-    '/api/auth/login',
-    '/api/auth/register',
     '/api/auth/logout',
-    '/api/auth/reset-password',
 ]);
 
 /**

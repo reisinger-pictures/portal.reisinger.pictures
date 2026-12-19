@@ -14,6 +14,7 @@ use App\Http\Controllers\ContractWithdrawalManagementController;
 use App\Http\Controllers\CouponAdminController;
 use App\Http\Controllers\CouponCheckoutController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\E2ETestAuthController;
 use App\Http\Controllers\Ea\EaAnalyticsController;
 use App\Http\Controllers\Ea\EaAssetController;
 use App\Http\Controllers\Ea\EaAssetGroupController;
@@ -104,11 +105,18 @@ use Illuminate\Support\Facades\Route;
 // file, leaving the named limiter undefined at runtime. The two AI POST routes
 // below reference `throttle:ai-generate`.
 $throttleLimit = config('app.throttle_auth', 5);
+// Magic activation link: consumes the one-time token from the activation mail
+// and opens a session. The former password endpoints (login, register,
+// forgot-password, reset-password) are gone - SSO is the only login.
 Route::middleware("throttle:$throttleLimit,1")->group(function () {
-    Route::post('/auth/login', [AuthController::class, 'login'])->name('api.auth.login');
-    Route::post('/auth/register', [AuthController::class, 'register'])->name('api.auth.register');
-    Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->name('api.auth.reset-password');
-    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->name('api.auth.forgot-password');
+    Route::post('/auth/activate', [AuthController::class, 'activate'])->name('api.auth.activate');
+});
+// SSO/OIDC (issues #478/#479): public login endpoints. Both are GET
+// navigations (the callback comes from the IdP), so they are outside the
+// mutation CSRF boundary; state/nonce/PKCE are validated server-side instead.
+Route::middleware('throttle:api')->group(function () {
+    Route::get('/auth/oidc/redirect', [OidcController::class, 'redirect'])->name('api.auth.oidc.redirect');
+    Route::get('/auth/oidc/callback', [OidcController::class, 'callback'])->name('api.auth.oidc.callback');
 });
 // SSO/OIDC (issues #478/#479): public login endpoints. Both are GET
 // navigations (the callback comes from the IdP), so they are outside the
@@ -149,6 +157,11 @@ Route::get('/settings/calculator-terms', [SettingsController::class, 'getCalcula
     ->name('api.settings.calculator-terms');
 
 if (app()->environment('local', 'testing')) {
+    // E2E only: opens a real session for a fixture user. The password login
+    // no longer exists, so browser tests cannot log in through the product UI.
+    Route::post('/test/login', [E2ETestAuthController::class, 'login'])
+        ->name('api.test.login');
+
     // E2E only: produces a real, self-signed PAdES signature over a portal
     // document so the signed-upload flow can be exercised end to end. No
     // equivalent route is registered in production.

@@ -40,7 +40,7 @@ test.describe('Hosted checkout return', () => {
     test('asks for the order reference when the return URL carries none', {
         tag: ['@regression', '@feature:client:checkout'],
     }, async ({page}) => {
-        await new AuthHelper(page).login(buyer.email, buyer.password);
+        await new AuthHelper(page).login(buyer.email);
         await page.goto('/checkout/return');
 
         const main = page.getByRole('main');
@@ -52,7 +52,7 @@ test.describe('Hosted checkout return', () => {
     test('reports an unknown order as unreadable instead of paid', {
         tag: ['@regression', '@feature:client:checkout'],
     }, async ({page}) => {
-        await new AuthHelper(page).login(buyer.email, buyer.password);
+        await new AuthHelper(page).login(buyer.email);
         await page.goto(`/checkout/return?order_id=${crypto.randomUUID()}`);
 
         const main = page.getByRole('main');
@@ -88,7 +88,7 @@ test.describe('Hosted checkout return', () => {
         const stranger = await helper.createIsolatedUser('power_user');
         const auth = new AuthHelper(page);
         await auth.logout();
-        await auth.login(stranger.email, stranger.password);
+        await auth.login(stranger.email);
         await page.goto(`/checkout/return?order_id=${orderId}`);
 
         // The endpoint answers 404 for an order the viewer does not own, so the

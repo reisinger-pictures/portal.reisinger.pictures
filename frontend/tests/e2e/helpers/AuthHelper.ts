@@ -1,14 +1,41 @@
 import { Page, expect } from '@playwright/test';
-import { NetworkHelper } from './NetworkHelper';
 
 export class AuthHelper {
-    private network: NetworkHelper;
-
     constructor(private page: Page) {
-        this.network = new NetworkHelper(page);
     }
 
-    async login(email = 'admin@example.com', password = 'admin', loginUrl?: string) {
+    async login(email = 'admin@example.com', loginUrl?: string) {
+        // The password login no longer exists. Browser tests open a real
+        // session through the E2E-only endpoint (registered for local/testing
+        // only) and then load the app with that cookie in the context.
+        //
+        // Re-use an existing session for the SAME account instead of posting
+        // again: `page.request` shares the browser cookie jar, and the E2E
+        // login route is a cookie-authenticated mutation, so a second POST
+        // would be rejected by the CSRF guard. A different account clears the
+        // old cookies first, exactly like a real logout.
+        // Both auth cookies are set together; check both so a surviving
+        // refresh cookie alone still counts as an existing session (the
+        // backend CSRF guard does the same).
+        const hasSession = (await this.page.context().cookies())
+            .some((cookie) => cookie.name === 'rp_jwt' || cookie.name === 'rp_jwt_refresh');
+        let reuseSession = false;
+        if (hasSession) {
+            const me = await this.page.request.get('/api/auth/me', { headers: { Accept: 'application/json' } });
+            if (me.ok()) {
+                const body = await me.json() as { email?: string };
+                reuseSession = body.email === email;
+            }
+            if (!reuseSession) await this.page.context().clearCookies();
+        }
+
+        if (!reuseSession) {
+            const response = await this.page.request.post('/api/test/login', { data: { email } });
+            if (!response.ok()) {
+                throw new Error(`E2E login failed for ${email}: ${await response.text()}`);
+            }
+        }
+
         await this.page.goto(loginUrl ?? '/');
 
         // "The boot is finished", asserted as the ABSENCE of both loaders.
@@ -44,52 +71,6 @@ export class AuthHelper {
         await expect(this.page.getByTestId('app-loader-fallback')).toHaveCount(0, { timeout: 15000 });
         await expect(this.page.getByTestId('app-loader')).toHaveCount(0, { timeout: 15000 });
         await expect(this.page.getByRole('main').first()).toBeVisible({ timeout: 15000 });
-
-        const sidebar = this.page.getByRole('complementary');
-        const emailInput = sidebar.getByRole('textbox', { name: 'E-Mail Adresse' }).first();
-        const passwordInput = sidebar.getByLabel('Passwort', { exact: true }).first();
-
-        if (await emailInput.isVisible()) {
-            // Drawer state is read from `aria-expanded` on the trigger — the
-            // contract all three headers set, and the one SidebarHelper
-            // already uses. It is deliberately NOT read from a `fixed inset-0`
-            // scrim: no such element exists in this app. `DashboardLayout`
-            // renders the drawer as `fixed inset-y-0 left-0` with no overlay
-            // behind it, so `div.fixed.inset-0` matched nothing and the
-            // `toBeVisible()` on it was unsatisfiable by construction — it
-            // could only ever be skipped, never passed. Which of the two
-            // happened depended purely on whether the trigger happened to be
-            // visible when the check ran, which is why this surfaced as a
-            // load-dependent flake rather than a hard failure. Same reasoning
-            // as SidebarHelper.navigateTo().
-            const menuBtn = this.page.getByRole('button', { name: 'Menü öffnen' }).first();
-            if (await menuBtn.isVisible()) {
-                await expect(async () => {
-                    if (await menuBtn.isVisible() && (await menuBtn.getAttribute('aria-expanded')) !== 'true') {
-                        await menuBtn.click();
-                    }
-                    await expect(menuBtn).toHaveAttribute('aria-expanded', 'true', { timeout: 2000 });
-                }).toPass({ timeout: 10000 });
-            }
-
-            await emailInput.fill(email);
-            await passwordInput.fill(password);
-
-            const loginPromise = this.network.waitForLogin();
-            const mePromise = this.network.waitForMe();
-
-            await sidebar.getByRole('button', { name: 'Anmelden', exact: true }).first().scrollIntoViewIfNeeded();
-            await this.page.keyboard.press('Enter');
-            await loginPromise;
-            await mePromise;
-
-            await expect(emailInput).toBeHidden({ timeout: 15000 });
-        }
-        // No drawer dismissal is needed: a successful login swaps
-        // ProtectedDashboard for ManagementDashboard/ClientDashboard, each of
-        // which owns a fresh `isSidebarOpen = useState(false)`, so the drawer
-        // unmounts closed. When the form was absent the drawer was never
-        // opened. SidebarHelper.navigateTo() re-opens it on demand.
     }
 
     async logout(logoutUrl?: string) {
@@ -125,7 +106,7 @@ export class AuthHelper {
         // an unrelated spinner structurally impossible.
         await expect(this.page.getByTestId('app-loader').first()).toBeHidden({ timeout: 5000 });
 
-        // The guest login form is the signal that actually means "logged out".
+        // The guest login area is the signal that actually means "logged out".
         // `Sidebar` renders `SidebarLoginForm` only when `!user`, and the
         // authenticated-only "Abmelden" button only when `user`, so this pair is
         // a complete statement about the session rather than a proxy for it.
@@ -136,7 +117,7 @@ export class AuthHelper {
         // 480px viewport). Playwright counts off-screen-but-rendered as
         // visible, so `toBeVisible` would pass for the wrong reason.
         const sidebar = this.page.getByRole('complementary');
-        await expect(sidebar.getByRole('textbox', { name: 'E-Mail Adresse' }).first())
+        await expect(sidebar.getByRole('heading', { name: 'Anmelden' }))
             .toBeAttached({ timeout: 5000 });
         await expect(sidebar.getByRole('button', { name: 'Abmelden' })).toHaveCount(0);
     }

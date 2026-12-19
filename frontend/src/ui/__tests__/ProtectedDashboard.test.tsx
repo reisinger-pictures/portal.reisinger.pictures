@@ -75,8 +75,6 @@ describe('ProtectedDashboard', () => {
             user: undefined,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -104,8 +102,6 @@ describe('ProtectedDashboard', () => {
             user: undefined,
             isLoading: true,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -127,8 +123,6 @@ describe('ProtectedDashboard', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -159,8 +153,6 @@ describe('ProtectedDashboard', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -200,8 +192,6 @@ describe('ProtectedDashboard', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -221,8 +211,6 @@ describe('ProtectedDashboard', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -247,8 +235,6 @@ describe('ProtectedDashboard', () => {
             user: mockUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

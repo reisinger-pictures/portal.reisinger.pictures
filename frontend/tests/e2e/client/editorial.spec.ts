@@ -31,7 +31,7 @@ test.describe('Editorial Only UI & Checkout Constraints', () => {
 
         const galleryName = `Editorial Test ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Galerien');
@@ -70,7 +70,7 @@ test.describe('Editorial Only UI & Checkout Constraints', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(clientUser.email, clientUser.password);
+            await auth.login(clientUser.email);
             await page.locator('main').getByText(galleryName).first().click();
 
             const image = page.locator('a.pswp-item img').first();

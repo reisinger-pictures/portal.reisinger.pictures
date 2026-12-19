@@ -77,7 +77,7 @@ async function createGalleryAsUser(
     user: ReferenceUser,
     definition: { name: string; slug: string; type: 'delivery' | 'selection'; isPublic: boolean },
 ): Promise<ReferenceGallery> {
-    const cookie = await helper.loginAs(user.email, user.password);
+    const cookie = await helper.loginAs(user.email);
     const response = await request.post('/api/management/galleries', {
         data: {
             name: definition.name,
@@ -157,7 +157,7 @@ export async function createReferenceGalleryGroup(
     helper: E2ESessionHelper,
     user: ReferenceUser,
 ): Promise<{ id: string; name: string }> {
-    const cookie = await helper.loginAs(user.email, user.password);
+    const cookie = await helper.loginAs(user.email);
     const response = await request.post('/api/management/gallery-groups', {
         data: { name: REFERENCE_GALLERY_GROUP.name, is_public: REFERENCE_GALLERY_GROUP.isPublic },
         headers: { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie)},

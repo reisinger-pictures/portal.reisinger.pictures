@@ -23,7 +23,7 @@ test.describe('Digital Contracts Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Navigate to Verträge
         await sidebar.navigateTo('Verträge');
@@ -74,7 +74,7 @@ test.describe('Digital Contracts Workflow', () => {
     test('Two clients join and sign a contract via API, then admin closes it', { tag: ['@feature:admin:contracts'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Create contract via API
         const createRes = await request.post('/api/management/contracts', {
@@ -340,7 +340,7 @@ test.describe('Digital Contracts Workflow', () => {
 
     test('Admin edits active contract, signer is blocked from signing stale version', { tag: ['@feature:admin:contracts'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Create contract via API
         const createRes = await request.post('/api/management/contracts', {
@@ -415,7 +415,7 @@ test.describe('Digital Contracts Workflow', () => {
 
     test('Admin creates template, client joins and signs, instance is auto-closed', { tag: ['@feature:admin:contracts'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const createRes = await request.post('/api/management/contracts', {
             data: {
@@ -479,7 +479,7 @@ test.describe('Digital Contracts Workflow', () => {
 
     test('Template with expired link returns 410', { tag: ['@feature:admin:contracts'] }, async ({ request, page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const createRes = await request.post('/api/management/contracts', {
             data: {
@@ -533,7 +533,7 @@ test.describe('Digital Contracts Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Navigate to Verträge — the contract form (with the Tiptap editor) renders by default.
         await sidebar.navigateTo('Verträge');
@@ -554,7 +554,7 @@ test.describe('Digital Contracts Workflow', () => {
 
     test('Multiple clients signing same template creates multiple instances', { tag: ['@feature:admin:contracts'] }, async ({ request, page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const createRes = await request.post('/api/management/contracts', {
             data: {

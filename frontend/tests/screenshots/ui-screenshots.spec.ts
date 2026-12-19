@@ -16,8 +16,8 @@
 // dev server on the port can never be silently screenshotted.
 //
 // Navigation: guest pages load by direct URL (initial-load exception). Admin
-// pages log in through the real sidebar login form and then load the route by
-// URL — the app derives the admin view from the path and the sidebar is
+// pages open a session through the E2E-only session helper and then load the
+// route by URL — the app derives the admin view from the path and the sidebar is
 // off-canvas on mobile, so header-driven clicks are unreliable there. This is
 // the dedicated screenshot harness, not the functional E2E suite.
 
@@ -26,11 +26,11 @@ import type { Page } from '@playwright/test';
 import path from 'node:path';
 import process from 'node:process';
 import { APP_TITLE, SCREENSHOT_OUTPUT_DIR } from './harness';
+import { AuthHelper } from '../e2e/helpers/AuthHelper';
 import { routes } from './ui-review.config';
 import type { UiReviewNavStep, UiReviewRoute, UiReviewState, UiReviewViewport } from './ui-review.config';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@example.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'admin';
 
 const out = (state: UiReviewState, viewport: UiReviewViewport, file: string) =>
     // page.screenshot resolves relative paths against process.cwd(), not the
@@ -116,64 +116,20 @@ async function captureSections(
 }
 
 /**
- * UI login using the sidebar login form (header menu button → mobile drawer →
- * E-Mail/Passwort inputs → Enter). A plain admin lands on "/".
+ * Session bootstrap for the harness. The sidebar password form is gone, so
+ * this uses the same E2E-only session helper as the functional suite
+ * (registered for local/testing only).
  */
 async function loginAdminViaUi(page: Page): Promise<void> {
-    await loginViaUi(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+    await loginViaUi(page, ADMIN_EMAIL);
 }
 
 /**
- * UI login through the sidebar login form, with explicit credentials. The
- * photographer dashboard needs a photographer, and the admin account has no
- * camera account — so the harness cannot reuse the admin login for it.
+ * Opens a session for an explicit account. The photographer dashboard needs
+ * a photographer, and the admin account has no camera account.
  */
-async function loginViaUi(page: Page, email: string, password: string): Promise<void> {
-    await page.goto('/');
-
-    await expect(page.getByTestId('app-loader').first()).toBeHidden({ timeout: 10000 });
-    await expect(page.locator('main').first()).toBeVisible({ timeout: 10000 });
-
-    // The trigger is located semantically, not by its icon: `aria-expanded` on it is
-    // the drawer-state signal both the open gate and the dismissal assert on. The
-    // previous visual selector (`header button` filtered by an inner `svg`) could not
-    // carry that contract — the drawer trigger renders an iconify span.
-    const menuBtn = page.getByRole('button', { name: 'Menü öffnen' }).first();
-    const emailInput = page.locator('input[placeholder="E-Mail Adresse"]').first();
-
-    if (await menuBtn.isVisible()) {
-        await expect(async () => {
-            if (await menuBtn.isVisible() && (await menuBtn.getAttribute('aria-expanded')) !== 'true') {
-                await menuBtn.click();
-            }
-            await expect(menuBtn).toHaveAttribute('aria-expanded', 'true', { timeout: 2000 });
-        }).toPass({ timeout: 10000 });
-    }
-
-    if (await emailInput.isVisible()) {
-        await emailInput.fill(email);
-        await page.fill('input[placeholder="Passwort"]', password);
-        await page.getByRole('button', { name: 'Anmelden' }).first().scrollIntoViewIfNeeded();
-        await page.keyboard.press('Enter');
-        await expect(emailInput).toBeHidden({ timeout: 15000 });
-    }
-
-    // Dismiss via the drawer's own close button and assert the state transition.
-    // A backdrop scrim used to cover this, but below `md` the drawer is `w-full`
-    // (viewport-wide) and from `md` up the scrim was `md:hidden`, so it had no
-    // exposed surface at any viewport width and was not a reliable click target.
-    if (await menuBtn.isVisible() && (await menuBtn.getAttribute('aria-expanded')) === 'true') {
-        const closeBtn = page.getByRole('button', { name: 'Menü schließen', exact: true }).first();
-        await expect(async () => {
-            if ((await menuBtn.getAttribute('aria-expanded')) === 'true') {
-                await closeBtn.click();
-            }
-            await expect(menuBtn).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 });
-        }).toPass({ timeout: 10000 });
-    }
-
-    await expect(page).toHaveURL(/\/(admin.*)?$/);
-    await waitForAppSettled(page);
+async function loginViaUi(page: Page, email: string): Promise<void> {
+    await new AuthHelper(page).login(email);
 }
 
 /** Apply one manifest nav step (deterministic post-load UI interaction). */
@@ -266,7 +222,7 @@ for (const route of routes) {
                 if (route.auth === 'admin') {
                     await loginAdminViaUi(page);
                 } else if (route.auth === 'photographer') {
-                    await loginViaUi(page, String(seed.email ?? ''), String(seed.password ?? ''));
+                    await loginViaUi(page, String(seed.email ?? ''));
                 }
 
                 // Initial load: the guest initial-load / deep-link exception.

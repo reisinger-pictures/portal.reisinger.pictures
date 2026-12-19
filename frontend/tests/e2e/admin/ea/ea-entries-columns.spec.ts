@@ -50,7 +50,7 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'},
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

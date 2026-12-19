@@ -43,7 +43,7 @@ async function createGalleryFixtures(
     const upload = new UploadHelper(page);
     const fixtures: GalleryFixture[] = [];
 
-    await auth.login(photographer.email, photographer.password);
+    await auth.login(photographer.email);
     for (const definition of definitions) {
         const id = await galleries.createAndOpenDeliveryGallery(
             definition.name,
@@ -138,7 +138,7 @@ test.describe('Cart pricing and coupon integration', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(buyer.email, buyer.password);
+        await auth.login(buyer.email);
         await sidebar.navigateToClientGalleries();
         for (const [index, fixture] of fixtures.entries()) {
             await addFirstPhotoToCart(
@@ -181,7 +181,7 @@ test.describe('Cart pricing and coupon integration', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(buyer.email, buyer.password);
+        await auth.login(buyer.email);
         await sidebar.navigateToClientGalleries();
 
         // Fill the cart from the other volume gallery first.
@@ -259,7 +259,7 @@ test.describe('Cart pricing and coupon integration', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(buyer.email, buyer.password);
+        await auth.login(buyer.email);
         await sidebar.navigateToClientGalleries();
         await addFirstPhotoToCart(page, fixtures[0].name);
         await openCart(page, sidebar);
@@ -357,7 +357,7 @@ test.describe('Cart pricing and coupon integration', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(buyer.email, buyer.password);
+        await auth.login(buyer.email);
         await sidebar.navigateTo('Warenkorb');
         await page.evaluate((token) => {
             const url = new URL(window.location.href);

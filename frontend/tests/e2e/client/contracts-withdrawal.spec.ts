@@ -70,7 +70,7 @@ test.describe('Consumer withdrawal', () => {
 
     test('consumer signs without any early-performance declaration', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const signPath = await createSignLink(request, helper, cookie);
 
         let signPayload: unknown = null;
@@ -122,7 +122,7 @@ test.describe('Consumer withdrawal', () => {
 
     test('both declarations toggle independently and travel in the sign payload', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const signPath = await createSignLink(request, helper, cookie);
 
         let signPayload: unknown = null;

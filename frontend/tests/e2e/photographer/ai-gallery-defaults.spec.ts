@@ -35,7 +35,7 @@ test.describe('AI Gallery Defaults — Generate & Preview', () => {
 
     test('AT-03-E4: opens defaults modal and shows metadata form', { tag: ['@feature:photographer:ai'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `AI Defaults ${Math.random().toString(36).substring(2, 8)}`;
@@ -50,7 +50,7 @@ test.describe('AI Gallery Defaults — Generate & Preview', () => {
 
     test('AT-03-E5: opens the nested AI suggestion modal from the metadata defaults', { tag: ['@feature:photographer:ai'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `AI Defaults ${Math.random().toString(36).substring(2, 8)}`;

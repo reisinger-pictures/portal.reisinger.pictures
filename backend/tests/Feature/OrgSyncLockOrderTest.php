@@ -35,10 +35,10 @@ use Tests\TestCase;
  * destination org lock adds after that read — such a member is not in the lock
  * set and is therefore not detached by that sync. The trade-off and its bound
  * are recorded in `features/security/2026-10-18-review-closure.md`;
- * `UserController::store()` (org-admin user creation) and
- * `AuthController::register()` change a membership without taking the org row
- * lock. `OrgInviteController::redeem()` and the deferred
- * `AuthController::resetPassword()` auto-join are not in that group: both take
+ * `UserController::store()` (org-admin user creation) changes a membership
+ * without taking the org row lock. `OrgInviteController::redeem()` and the
+ * deferred auto-join (`DeferredAutoJoin`, used by activation and SSO) are not
+ * in that group: both take
  * the destination org row lock before the user row, the same org → user order
  * as this sync, so they serialise with it. `OrgController::destroy()` also is
  * not one of them: since it locks the org row first (D-40 follow-up), it takes

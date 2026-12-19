@@ -42,7 +42,6 @@ interface RegisteredModel {
  */
 type PhotographerCredentials = {
     email: string;
-    password: string;
 };
 
 /**
@@ -74,7 +73,6 @@ type SeededGalleryGroup = {
 
 /** Admin login of the harness, same defaults as E2ESessionHelper and the spec. */
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@example.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'admin';
 
 let openInviteCache: OpenInvite | null = null;
 let inviteListCache: Record<string, unknown> | null = null;
@@ -256,7 +254,7 @@ async function createGallerySeed(
     definition: { name: string; slug: string; type: 'delivery' | 'selection'; isPublic: boolean; label: string },
 ): Promise<SeededGallery> {
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
 
     const response = await request.post('/api/management/galleries', {
         data: {
@@ -339,7 +337,7 @@ export async function seedGalleryWithPhoto(request: APIRequestContext): Promise<
 
     const gallery = await seedGallery(request);
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const sample = readFileSync(path.resolve(process.cwd(), '../backend/tests/Fixtures/sample.jpg'));
 
     const response = await request.post('/api/management/upload', {
@@ -500,7 +498,7 @@ export async function seedGalleryGroup(request: APIRequestContext): Promise<Seed
     if (galleryGroupCache) return galleryGroupCache;
 
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
 
     const response = await request.post('/api/management/gallery-groups', {
         data: {
@@ -543,7 +541,7 @@ export async function seedEaBookkeeping(request: APIRequestContext): Promise<See
     const invoiceNumber = 'UI-INV';
 
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const headers = {'Accept': 'application/json', 'Cookie': cookie, ...await browserAuthHeadersFromRequest(request)};
     const post = async (path: string, data: Record<string, unknown>): Promise<void> => {
         const response = await request.post(path, {data, headers});
@@ -653,7 +651,7 @@ export async function seedEaAssetDocumentPreview(request: APIRequestContext): Pr
 
     const ea = await seedEaBookkeeping(request);
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const headers = {'Accept': 'application/json', 'Cookie': cookie, ...await browserAuthHeadersFromRequest(request)};
     const response = await request.post(`/api/management/ea/assets/${ea.privateAssetId}/documents`, {
         data: {document_id: ea.receiptDocumentId},
@@ -679,7 +677,7 @@ export async function seedEaIntakePdf(request: APIRequestContext): Promise<Recor
 
     await seedEaBookkeeping(request);
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const headers = {
         'Accept': 'application/pdf',
         'Cookie': cookie,
@@ -733,7 +731,7 @@ export async function seedWorkflowBoards(request: APIRequestContext): Promise<Se
     const photoJobName = 'UIReview Workflow Auftrag';
 
     const helper = new E2ESessionHelper(request);
-    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const cookie = await helper.loginAs(ADMIN_EMAIL);
     const headers = {
         'Accept': 'application/json',
         'Cookie': cookie,

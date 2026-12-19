@@ -22,7 +22,7 @@ test.describe('Contract identity upload gate', () => {
 
     test('Flag on: upload step unlocks signing only after verification', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `Ausweis-${suffix}`;
@@ -145,7 +145,7 @@ test.describe('Contract identity upload gate', () => {
     // (the server is the audit boundary); the checkbox UI is real.
     test('Consumer contract: signing works without any declaration', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `Verbraucher-${suffix}`;

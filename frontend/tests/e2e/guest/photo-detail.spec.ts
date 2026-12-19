@@ -24,7 +24,7 @@ test.describe('Guest Photo Detail (G4)', () => {
         const sidebar = new SidebarHelper(page);
         const modal = new ModalHelper(page);
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         const galleryName = `Public Gallery ${Math.random().toString(36).substring(2, 10)}`;
         await sidebar.openNewGalleryModal();

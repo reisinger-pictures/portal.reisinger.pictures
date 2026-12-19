@@ -44,7 +44,7 @@ test.describe('Mobile cart sticky total and touch targets', () => {
         const galleryHelper = new GalleryHelper(page, helper);
         const upload = new UploadHelper(page);
 
-        await auth.login(photographerUser.email, photographerUser.password);
+        await auth.login(photographerUser.email);
         const galleryName = `Cart Mobile ${Math.random().toString(36).substring(2, 10)}`;
         const galleryId = await galleryHelper.createAndOpenDeliveryGallery(
             galleryName,
@@ -80,7 +80,7 @@ test.describe('Mobile cart sticky total and touch targets', () => {
     const openCartWithToken = async (page: Page, quoteToken: string) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Warenkorb');
         await page.evaluate((token) => {
             const url = new URL(window.location.href);

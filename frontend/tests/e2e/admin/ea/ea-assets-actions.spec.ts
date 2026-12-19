@@ -42,7 +42,7 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', {lock: ['ea
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

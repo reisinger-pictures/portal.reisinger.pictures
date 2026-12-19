@@ -20,7 +20,7 @@ test.describe('System Info Page (G10)', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('Einstellungen');
 
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();

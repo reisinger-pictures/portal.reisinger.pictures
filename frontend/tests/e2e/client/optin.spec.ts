@@ -23,7 +23,7 @@ test.describe('Client Notifications Opt-In', () => {
 
     test('Cart navigation is exposed as a keyboard-operable link', { tag: ['@feature:client:optin', '@regression', '@mobile'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const menuButton = page.getByRole('button', { name: 'Menü öffnen' });
         await expect(page.locator('#dashboard-sidebar')).toHaveCount(1);
@@ -46,7 +46,7 @@ test.describe('Client Notifications Opt-In', () => {
     test('Notification preferences are discoverable from the account navigation', { tag: ['@feature:client:notifications', '@regression'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.navigateTo('Benachrichtigungen');
         await expect(page).toHaveURL(/\/notifications$/);
@@ -59,8 +59,8 @@ test.describe('Client Notifications Opt-In', () => {
         const modal = new ModalHelper(page);
         const galleryName = 'OptIn Test ' + Math.random().toString(36).substring(2, 10);
 
-        await auth.login(testUser.email, testUser.password); 
-        
+        await auth.login(testUser.email);
+
         // Eigene Galerie erstellen für Isolierung
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);
@@ -73,22 +73,22 @@ test.describe('Client Notifications Opt-In', () => {
         await expect(galleryLink).toBeVisible();
         await galleryLink.click();
         await expect(page.locator(`h1:has-text("${galleryName}")`)).toBeVisible();
-        
+
         // Kundenansicht simulieren
         await page.locator('button[role="tab"]').filter({ hasText: 'Kundenansicht' }).click();
-        
+
         // Toggle finden und klicken
         const toggle = page.locator('main input[type="checkbox"]').first();
         await expect(toggle).toBeVisible();
-        
+
         const isCheckedInitial = await toggle.isChecked();
-        
+
         // Auf API warten
         const network = new NetworkHelper(page);
         const optInResponse = network.waitForOptIn();
         await toggle.click();
         await optInResponse;
-        
+
         // Neuladen um Persistenz zu verifizieren
         await page.reload();
         const toggleAfterReload = page.locator('main input[type="checkbox"]').first();

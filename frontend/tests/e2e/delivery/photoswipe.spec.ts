@@ -36,7 +36,7 @@ test.describe('PhotoSwipe & Lightbox UI', () => {
     });
 
     test('Lightbox opens and displays custom IPTC captions', { tag: ['@feature:delivery:ui'] }, async ({page}) => {
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);

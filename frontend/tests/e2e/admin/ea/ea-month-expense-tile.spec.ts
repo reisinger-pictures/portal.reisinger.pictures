@@ -72,7 +72,7 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
     }
 
     test('zeigt den Journalbetrag der Prüfung in der Kachel', { tag: ['@regression', '@feature:ea-month'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
 
         const entry = await page.request.post('/api/management/ea/entries', {

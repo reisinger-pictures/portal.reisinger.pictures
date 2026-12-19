@@ -9,7 +9,7 @@ Module rules for `backend/`; root [`AGENTS.md`](../AGENTS.md) applies too. Comma
 ## Database Setup Policy (STRICT)
 - After EVERY migration MUST seed (`php artisan db:seed`/`--seed`); `migrate` alone leaves login/auth dead. **Cutover exception:** MariaDB→PostgreSQL — never seed empty target; populate only via `portal:db-copy` from seeded source (`deployment/migrate-to-postgres.sh`, CI cutover).
 - `DatabaseSeeder` is **authoritative** for its declared keys (`upsert` on `(key, brand)` → overwrites production): before `db:seed`/`app:seed-if-fresh` verify differences ([settings](../features/infrastructure/28-settings-key-meaning.md)) — by command, not reading: `php artisan ops:check-seeded-settings` (host: `./scripts/check-seeded-settings.sh`, root) diffs `DatabaseSeeder::AUTHORITATIVE_SETTINGS` itself; exit 1 = difference, seed decision stays human.
-- `ADMIN_EMAIL` + non-empty `ADMIN_PASSWORD` MUST be set before `composer setup` (copies missing `.env` unasked, ends `migrate --force --seed`). DB is PostgreSQL via `DB_CONNECTION`/`DB_*` (local + `backend/.env.ci` CI); no SQLite canonical.
+- `ADMIN_EMAIL` + `composer setup` (copies missing `.env` unasked, ends `migrate --force --seed`). DB is PostgreSQL via `DB_CONNECTION`/`DB_*` (local + `backend/.env.ci` CI); no SQLite canonical.
 - `app:seed-if-fresh` only when `users` empty; entrypoint `migrate --force && app:seed-if-fresh && admin:update`; deliberate prod seed = manual `db:seed --force` only after check above (contract `backend/tests/Feature/SeedIfFreshCommandTest.php`). Seeder stays network-free, loads no E2E locations; never `app:import-locations` in standard seed/startup.
 
 ## Migration Policy (STRICT)

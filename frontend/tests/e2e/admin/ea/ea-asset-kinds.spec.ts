@@ -27,7 +27,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', {lock: ['ea-month-2026-12']}
     });
 
     test('Grund und Boden wird ohne Nutzungsdauer, Kategorie und Plan angelegt', { tag: ['@feature:ea-asset-kinds'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
@@ -77,7 +77,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', {lock: ['ea-month-2026-12']}
     });
 
     test('Gebäude wählt 2,5 % oder 1,5 % und legt den Satzplan an', { tag: ['@feature:ea-asset-kinds'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
@@ -155,7 +155,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', {lock: ['ea-month-2026-12']}
     // #210: Die AfA-Kategorie kommt aus der gepinnten Art-Liste, nicht aus
     // einem Freitextfeld; der Katalogvorschlag wird vorbelegt.
     test('AfA-Kategorie ist eine alphabetisch sortierte Katalog-Auswahl', { tag: ['@feature:ea-asset-kinds'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
@@ -190,7 +190,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', {lock: ['ea-month-2026-12']}
     // weder beim Anlegen noch wird sie vom Kunden geliefert, sondern erst in
     // der Abschlussvorbereitung. Die Karte sagt vorher „noch keine Belegnummer".
     test('Belegnummer entsteht erst bei der Abschlussvorbereitung, nicht beim Anlegen', { tag: ['@feature:ea-assets', '@regression'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();

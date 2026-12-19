@@ -22,7 +22,7 @@ test.describe('Model-Filter & Deeplink', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
 
@@ -74,7 +74,7 @@ test.describe('Model-Filter & Deeplink', () => {
         const modelId = list[0]?.id;
         if (!modelId) throw new Error('Registered model not found in management list');
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         // Direct URL access with query param — the documented purpose of `?model=`.
         await page.goto(`/admin-models?model=${modelId}`);
 

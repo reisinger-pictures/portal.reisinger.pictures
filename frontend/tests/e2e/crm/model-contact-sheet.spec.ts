@@ -24,7 +24,7 @@ test.describe('Model Contact Sheet Export', () => {
         // Fixture via the sanctioned API helper: one public + one internal photo.
         const model = await helper.createRegisteredModel({ photoCount: 2 });
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
@@ -90,7 +90,7 @@ test.describe('Model Contact Sheet Export', () => {
         await helper.createRegisteredModel({ photoCount: 1, namePrefix: prefix });
         await helper.createRegisteredModel({ photoCount: 1, namePrefix: prefix });
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(prefix);
@@ -130,7 +130,7 @@ test.describe('Model Contact Sheet Export', () => {
         const prefix = `E2Eshare${Math.random().toString(36).substring(2, 8)}`;
         await helper.createRegisteredModel({ photoCount: 1, namePrefix: prefix });
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(prefix);
@@ -199,7 +199,7 @@ test.describe('Model Contact Sheet Export', () => {
         const first = await helper.createRegisteredModel({ photoCount: 1, namePrefix: prefix });
         const second = await helper.createRegisteredModel({ photoCount: 1, namePrefix: prefix });
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(prefix);

@@ -25,6 +25,14 @@ status: active
   - If a logged-in user redeems a link, their token is reissued with the appended transient gallery/invite claims. The gallery is **not** saved to `user_galleries`, keeping their dashboard clean.
 - **Database Schema Clash:** The `ratings` table keeps `user_id` nullable, and `guest_id` (UUID/string) associates ratings with the transient guest identity. V038 adds the nullable `actor_key` (`user:<id>` or `guest:<id>`) plus a portable per-photo uniqueness index; ownerless legacy rows remain nullable and are not assigned a guessed identity.
 
+## 4. Activation Magic Link (Account Login)
+
+- Admin-created accounts, org members and accounts from a CRM model registration receive an activation mail whose link points to the frontend route `/aktivieren?token=<token>&email=<address>`.
+- The link opens a session without any password: the page posts `{email, token}` to `POST /api/auth/activate`, which validates the one-time token from `password_reset_tokens` (same expiry as before, `auth.passwords.users.expire`, default 60 minutes), rejects reserved null-brand or foreign-brand accounts, consumes the token and issues the normal `rp_jwt`/`rp_jwt_refresh` cookies.
+- Proving ownership of the address through this link also applies the deferred organisation auto-join (immediate policy) exactly like an SSO login would.
+- `ActivationTokenService::issue()` claims the token slot: a still valid token is never overwritten, so an earlier mail stays the working link and no second mail is sent for the same address.
+- There is no password form anywhere in this flow; the former `/reset-password` page and `POST /api/auth/reset-password` endpoint are gone with the password login.
+
 ## Related
 - [Roles & Access Management](../auth/01-roles-and-access.md) � role-based access model that magic links complement
 - [Roles & Access Management (Single Org)](../auth/03-roles-and-rbac.md) � enterprise RBAC alignment with transient access

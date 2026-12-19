@@ -59,7 +59,7 @@ test.describe('Super Admin Mollie-Verbindungstest', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
 
         const main = page.getByRole('main');
@@ -110,7 +110,7 @@ test.describe('Super Admin Mollie-Verbindungstest', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Einstellungen');
 
         const main = page.getByRole('main');

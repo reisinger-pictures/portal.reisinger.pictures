@@ -35,7 +35,7 @@ test.describe('EAR Belege — Upload mit OCR (#183)', () => {
     });
 
     async function openBelege(page: Page): Promise<Locator> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();

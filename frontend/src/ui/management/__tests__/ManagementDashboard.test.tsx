@@ -103,8 +103,6 @@ function authState(aiIsUnconfigured: boolean) {
         user: { ...baseUser, ai_is_unconfigured: aiIsUnconfigured },
         isLoading: false,
         isError: undefined,
-        login: vi.fn(),
-        register: vi.fn(),
         logout: vi.fn(),
         mutate: vi.fn(),
     };

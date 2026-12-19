@@ -32,7 +32,7 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
         const auth = new AuthHelper(page);
         const galleryHelper = new GalleryHelper(page, helper);
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         await galleryHelper.createAndOpenDeliveryGallery(galleryNameB);
 
         const upload = new UploadHelper(page);
@@ -61,7 +61,7 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
         const galleryHelper = new GalleryHelper(page, helper);
 
         // === PHASE 1: PHOTOGRAPHER PREPARES GALLERY & LINK ===
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         await galleryHelper.createAndOpenDeliveryGallery(galleryNameA);
 
         await page.getByRole('button', { name: 'Vorgaben...' }).click();
@@ -112,7 +112,7 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
 
         // === PHASE 3: PHOTOGRAPHER RESTORES ===
         await auth.logout();
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         await sidebar.navigateTo('Galerien');
         await page.locator('main').locator('a').filter({ hasText: galleryNameA }).first().click();
 
@@ -140,7 +140,7 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
         const sidebar = new SidebarHelper(page);
         const modal = new ModalHelper(page);
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         await sidebar.openNewGalleryModal();
         await modal.fillInputByLabel('Name der Galerie', galleryNameK);
@@ -176,20 +176,20 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
     test('Flow L: Invalid magic link does not destroy active user session', { tag: ['@feature:photographer:photos'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
 
-        await auth.login(clientUser.email, clientUser.password);
+        await auth.login(clientUser.email);
 
         await page.goto('/invite/this-is-a-totally-invalid-token-that-does-not-exist');
 
         await expect(page.locator('text=Dieser Einladungslink ist ungültig oder abgelaufen.')).toBeVisible();
 
-        await auth.login(clientUser.email, clientUser.password);
+        await auth.login(clientUser.email);
         await expect(page.locator('h1:has-text("Willkommen zurück")')).toBeVisible();
     });
 
     test('Flow M: Admin cannot see management buttons or delete photos', { tag: ['@feature:photographer:photos'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
 
         const galleryLink = page.locator('ul.menu').getByText('Galerien');
         await expect(galleryLink).toBeHidden();

@@ -45,7 +45,7 @@ Required fields MUST carry HTML `required` (star appended by CSS `.form-control:
 ### Lingui / i18n — no module-scope `t`
 `t` macro only inside function/render body; module scope **strictly forbidden** (e.g. `z.object({...t\`...\`...})` at top level). Shell-component schemas (statically reachable from `App`/`PageLayout`/`DashboardLayout`) use a factory called in the component:
 ```tsx
-const createLoginSchema = () => z.object({ email: z.string().email(t`...`), password: z.string().min(1, t`...`) });
-type LoginFormValues = z.infer<ReturnType<typeof createLoginSchema>>; // in component: const loginSchema = createLoginSchema();
+const createProfileSchema = () => z.object({ email: z.string().email(t`...`), displayName: z.string().min(1, t`...`) });
+type ProfileFormValues = z.infer<ReturnType<typeof createProfileSchema>>; // in component: const profileSchema = createProfileSchema();
 ```
 Verify: `pnpm build` + `pnpm preview` (:4173), no Lingui page error in console.

@@ -21,15 +21,14 @@ class DatabaseSeederHardeningTest extends TestCase
         parent::setUp();
 
         Config::set('admin.email', 'seed-admin@example.test');
-        Config::set('admin.password', 'seed-password-for-tests');
     }
 
-    public function test_seeder_fails_closed_without_an_admin_password(): void
+    public function test_seeder_fails_closed_without_an_admin_email(): void
     {
-        Config::set('admin.password');
+        Config::set('admin.email');
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('ADMIN_EMAIL und ADMIN_PASSWORD müssen für das Seeding gesetzt sein.');
+        $this->expectExceptionMessage('ADMIN_EMAIL muss für das Seeding gesetzt sein.');
 
         (new DatabaseSeeder)->run();
     }

@@ -76,7 +76,7 @@ test.describe('EA Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)', () => 
     });
 
     test('zeigt die drei Werte in der Monatskarte auf jedem Tab', { tag: ['@feature:ea-month-cards', '@mobile'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const monthRail = page.getByRole('complementary', { name: 'Monate' });

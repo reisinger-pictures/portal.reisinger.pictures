@@ -28,11 +28,11 @@ test.describe('Photographer Team Access Workflow', () => {
 
         const galleryName = `Open Team Gallery ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(photogA.email, photogA.password);
+        await auth.login(photogA.email);
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
         await auth.logout();
 
-        await auth.login(photogB.email, photogB.password);
+        await auth.login(photogB.email);
         await sidebar.navigateTo('Galerien');
         
         const galLink = page.locator('main').getByText(galleryName, { exact: true }).first();
@@ -50,13 +50,13 @@ test.describe('Photographer Team Access Workflow', () => {
 
         const galleryName = `Restricted Team Gallery ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(photogA.email, photogA.password);
+        await auth.login(photogA.email);
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
         await galleryHelper.setPhotographerTeamAccess('Restriktiv');
         const galleryUrl = page.url();
         await auth.logout();
 
-        await auth.login(photogB.email, photogB.password);
+        await auth.login(photogB.email);
         await sidebar.navigateTo('Galerien');
         
         await expect(page.locator('main').getByText(galleryName)).toBeHidden();

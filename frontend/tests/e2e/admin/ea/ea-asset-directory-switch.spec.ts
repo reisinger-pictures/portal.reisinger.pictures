@@ -29,7 +29,7 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-m
     const year = 2026;
 
     async function login(page: Page) {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

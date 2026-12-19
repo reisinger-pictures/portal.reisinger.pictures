@@ -95,7 +95,7 @@ test.describe('Kamera einrichten: Anleitung und Zugangsdaten', () => {
         const sidebar = new SidebarHelper(page);
 
         await stubStatus(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const main = page.getByRole('main');
@@ -158,7 +158,7 @@ test.describe('Kamera einrichten: Anleitung und Zugangsdaten', () => {
             headers: {'Content-Disposition': 'attachment; filename="ROOT.PEM"'},
             body: '-----BEGIN CERTIFICATE-----\npublic certificate\n-----END CERTIFICATE-----\n',
         }));
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const main = page.getByRole('main');
@@ -181,7 +181,7 @@ test.describe('Kamera einrichten: Anleitung und Zugangsdaten', () => {
         const sidebar = new SidebarHelper(page);
 
         await stubStatus(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const main = page.getByRole('main');
@@ -239,7 +239,7 @@ test.describe('Kamera einrichten: Anleitung und Zugangsdaten', () => {
             })),
         }));
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const cameraSection = page.getByRole('main').locator('.card').filter({ hasText: 'Kamera-Verbindung' });
@@ -280,7 +280,7 @@ test.describe('Kamera einrichten: Anleitung und Zugangsdaten', () => {
             body: JSON.stringify(statusPayload({ftp_account_status: provisioned ? 'active' : 'pending'})),
         }));
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const main = page.getByRole('main');
@@ -328,7 +328,7 @@ test.describe('Kamera einrichten: Anleitung und Zugangsdaten', () => {
         // path exactly like the one of a pending account.
         await stubStatus(page, {ftp_account_status: 'active'});
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Dashboard');
 
         const main = page.getByRole('main');

@@ -21,7 +21,7 @@ test.describe('Contract identity document switch', () => {
 
     test('Staff sets the switch in the contract form and it survives a reload', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `Ausweis-${suffix}`;
@@ -42,7 +42,7 @@ test.describe('Contract identity document switch', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await sidebar.navigateTo('Verträge');
 
         const main = page.locator('main');
@@ -81,7 +81,7 @@ test.describe('Customer identity document preview', () => {
 
     test('Staff previews and downloads a stored identity document', { tag: ['@feature:id-verification'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const customerName = `Ausweis-Kunde-${suffix}`;
@@ -134,7 +134,7 @@ test.describe('Customer identity document preview', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await sidebar.navigateTo('Kunden (CRM)');
 
         const main = page.locator('main');
@@ -160,7 +160,7 @@ test.describe('Customer identity document preview', () => {
      */
     test('Staff uploads a real identity document and confirms replacement explicitly', { tag: ['@feature:id-verification'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const customerName = `Upload-Kunde-${suffix}`;
@@ -181,7 +181,7 @@ test.describe('Customer identity document preview', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await sidebar.navigateTo('Kunden (CRM)');
 
         const main = page.locator('main');

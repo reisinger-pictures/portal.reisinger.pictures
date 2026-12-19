@@ -794,7 +794,6 @@ jobs:
       # Zuordnung spiegelt backend/.env (lokales, funktionierendes E2E-Setup).
       JWT_SECRET: 2d093d84542d70f133a1689afb5866bed31edd1b520ce8c02ea9d25559fb0834
       ADMIN_EMAIL: admin@example.com
-      ADMIN_PASSWORD: admin
       # Offizielle Cloudflare-Dummy-Keys (immer erfolgreich) fuer den
       # Risk-Triggered-Turnstile-E2E-Test. Die User-Schwelle bleibt bei 3;
       # IP-Schwelle hoch, weil alle E2E-Worker dieselbe Runner-IP nutzen.
@@ -1011,7 +1010,6 @@ jobs:
         env:
           CI: "1"
           ADMIN_EMAIL: admin@example.com
-          ADMIN_PASSWORD: admin
       - name: E2E Test-Summary
         if: always()
         run: |

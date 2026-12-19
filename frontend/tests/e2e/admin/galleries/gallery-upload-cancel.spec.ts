@@ -28,7 +28,7 @@ test.describe('Gallery web upload progress and cancel (GA-02)', () => {
     test('photographer can start gallery upload from the labelled picker button (#400)',
         { tag: ['@feature:admin:galleries', '@regression'] }, async ({ page }) => {
             const auth = new AuthHelper(page);
-            await auth.login(testUser.email, testUser.password);
+            await auth.login(testUser.email);
 
             const galleryHelper = new GalleryHelper(page, helper);
             const galleryName = `Visible Picker ${Math.random().toString(36).substring(2, 8)}`;
@@ -69,7 +69,7 @@ test.describe('Gallery web upload progress and cancel (GA-02)', () => {
         });
 
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `Upload Cancel ${Math.random().toString(36).substring(2, 8)}`;

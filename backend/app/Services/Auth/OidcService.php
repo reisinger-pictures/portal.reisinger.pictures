@@ -19,7 +19,7 @@ use OpenSSLAsymmetricKey;
  *
  * Deliberately portal-side only:
  * - no role, group or brand claim is trusted; authorization stays local
- *   (ADR-003), and the caller re-checks the linked local account's brand,
+ *   (D-78), and the caller re-checks the linked local account's brand,
  * - no e-mail address is used as a linking key,
  * - no secret or token is logged.
  */

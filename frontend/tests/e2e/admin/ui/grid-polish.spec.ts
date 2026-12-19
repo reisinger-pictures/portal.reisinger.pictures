@@ -20,7 +20,7 @@ test.describe('Grid polish (#307 / D-134)', () => {
         // Viewport geometry belongs to the Playwright projects: Desktop Chrome
         // covers the >= 40rem branch, Mobile Chrome the phone branch. Do not
         // resize the page here (eslint no-restricted-syntax).
-        await new AuthHelper(page).login(user.email, user.password);
+        await new AuthHelper(page).login(user.email);
         await new SidebarHelper(page).navigateTo('Manuelles Angebot');
 
         const main = page.locator('main');

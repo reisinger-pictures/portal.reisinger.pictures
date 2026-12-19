@@ -32,7 +32,7 @@ test.describe('Smart Assistance & Metadata Defaults Workflow', () => {
         auth = new AuthHelper(page);
         sidebar = new SidebarHelper(page);
         modal = new ModalHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
     });
 
     test('Gallery defaults behavior: Graz (auto-fill) and Linz (stay empty on ambiguity)', { tag: ['@feature:delivery:metadata'] }, async ({ page }) => {

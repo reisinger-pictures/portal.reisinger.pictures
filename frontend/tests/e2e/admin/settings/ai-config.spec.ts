@@ -23,7 +23,7 @@ test.describe('AI Configuration Page & Generate Button', () => {
     test('AI configuration page loads for super_admin', { tag: ['@feature:admin:ai'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('super_admin');
         const auth = new AuthHelper(page);
-        await auth.login(user.email, user.password);
+        await auth.login(user.email);
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Einstellungen');
@@ -39,7 +39,7 @@ test.describe('AI Configuration Page & Generate Button', () => {
     test('Photographer sees the AI generate control in a real delivery photo detail flow', { tag: ['@feature:admin:ai'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('photographer');
         const auth = new AuthHelper(page);
-        await auth.login(user.email, user.password);
+        await auth.login(user.email);
 
         const galleryName = `AI Detail ${Math.random().toString(36).substring(2, 10)}`;
         const galleryHelper = new GalleryHelper(page, helper);

@@ -30,7 +30,7 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', {lock: ['ea-month-202
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

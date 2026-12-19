@@ -33,7 +33,7 @@ test.describe('Contract list horizontal scroll on mobile', () => {
     });
 
     test('Erstellt-Spalte ist per horizontalem Scroll erreichbar', { tag: ['@regression', '@mobile'] }, async ({ page, request }) => {
-        const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const cookie = await helper.loginAs(superAdmin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `Mobil-${suffix}-Model-Fotograf`;
@@ -52,7 +52,7 @@ test.describe('Contract list horizontal scroll on mobile', () => {
         const { contract } = await createRes.json() as { contract: { id: string } };
         helper.trackContract(contract.id);
 
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('Verträge');
 
         const main = page.locator('main');

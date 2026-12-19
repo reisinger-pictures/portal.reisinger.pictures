@@ -25,7 +25,7 @@ test.describe('EAR Rechnungskorrektur', {lock: 'ea-month-2026-05'}, () => {
     test('Buchung öffnet die Rechnungskorrektur und bucht die Teilrückzahlung', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
 
         const suppliedNumber = `E2E-KORR-${Date.now()}`;
@@ -105,7 +105,7 @@ test.describe('EAR Rechnungskorrektur', {lock: 'ea-month-2026-05'}, () => {
     test('nummerlose Vorbereitungs-Buchung zeigt das Badge „Nummer folgt“ und keine Korrektur', { tag: ['@regression', '@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
 
         // RE-02 setzt eine gebuchte Vorbereitung *ohne* Nummer voraus. Der

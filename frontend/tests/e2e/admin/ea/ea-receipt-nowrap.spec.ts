@@ -69,7 +69,7 @@ test.describe('EA Belegnummern brechen nicht im Token um (#173)', {lock: 'ea-mon
     }
 
     test('hält die Belegnummer in allen vier Tabellen auf einer Zeile', { tag: ['@feature:ea', '@regression'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');

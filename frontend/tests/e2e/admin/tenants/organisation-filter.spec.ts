@@ -60,7 +60,7 @@ test.describe('G6: Gallery Tree Organisation Filter', () => {
         if (!group2Res.ok()) throw new Error(`Group 2 creation failed: ${await group2Res.text()}`);
 
         const auth = new AuthHelper(page);
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Galerien & Ordner');

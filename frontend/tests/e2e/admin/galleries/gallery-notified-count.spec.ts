@@ -66,7 +66,7 @@ test.describe('The subscriber count of a gallery', () => {
 
         const auth = new AuthHelper(page);
         const galleryHelper = new GalleryHelper(page, helper);
-        await auth.login(STUDIO_ADMIN.email, STUDIO_ADMIN.password);
+        await auth.login(STUDIO_ADMIN.email);
         await galleryHelper.openGallery(gallery.name);
 
         const main = page.getByRole('main');

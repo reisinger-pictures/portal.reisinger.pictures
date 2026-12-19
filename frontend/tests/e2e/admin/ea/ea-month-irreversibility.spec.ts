@@ -54,7 +54,7 @@ test.describe('EAR Monat — unumkehrbarer Monatszustand (#432)', () => {
     test.beforeEach(async ({page, request}) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
         await resetEaMonth(page.request, headers, YEAR, MONTH);
     });

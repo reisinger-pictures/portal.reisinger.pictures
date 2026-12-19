@@ -23,7 +23,7 @@ test.describe('Model löschen (DSGVO)', () => {
         const adminUser = await helper.createIsolatedUser('admin');
 
         // Normal admin: the model detail opens, but the DSGVO delete zone is hidden.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(model.firstName);
@@ -45,7 +45,7 @@ test.describe('Model löschen (DSGVO)', () => {
 
         // Super-admin: delete the model for good.
         const superUser = await helper.createIsolatedUser('super_admin');
-        await auth.login(superUser.email, superUser.password);
+        await auth.login(superUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(model.firstName);
@@ -70,7 +70,7 @@ test.describe('Model löschen (DSGVO)', () => {
         const model = await helper.createRegisteredModel();
         const superUser = await helper.createIsolatedUser('super_admin');
 
-        await auth.login(superUser.email, superUser.password);
+        await auth.login(superUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(model.firstName);

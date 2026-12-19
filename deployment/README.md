@@ -645,15 +645,15 @@ awk 'NR>=321 && NR<=328' deployment/docker-compose.yml \
   | grep -oE 'php artisan [a-z:-]+|/usr/local/bin/[a-z-]+' | sort -u
 ```
 
-0. **Fail-closed-Vorprüfung** — 18 `exit 1`-Guards (`docker-compose.yml:302-319`),
-   davon 13 über `printenv`: UID **1002** und GID **82** (der Baumeigentümer,
+0. **Fail-closed-Vorprüfung** — 17 `exit 1`-Guards (`docker-compose.yml:302-319`),
+   davon 12 über `printenv`: UID **1002** und GID **82** (der Baumeigentümer,
    D-1), `APP_ENV=production`, `APP_KEY`, `JWT_SECRET`, `FILE_ENCRYPTION_KEY`,
-   `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PHOTO_STORAGE_PATH` (gesetzt, absolut,
+   `ADMIN_EMAIL`, `PHOTO_STORAGE_PATH` (gesetzt, absolut,
    existierendes beschreibares Verzeichnis), `AI_SESSION_HEADER`/`AI_SESSION_PREFIX`
    (Zeichensatz), Beschreibbarkeit von `/var/www/html` und `/var/www/ftp` sowie das
    Vorhandensein von `validate-production-env` und `portal-backend-supervisor` im
    Image. Fehlt **ein** Wert, startet der Container gar nicht.
-1. `validate-production-env` — bricht ab, wenn ein Pflichtwert fehlt
+1. `validate-production-env` — bricht ab, wenn ein Pflichtwert fehlt (u. a. `OIDC_ENABLED=true` samt Issuer, Client-ID/-Secret und Redirect-URI: SSO ist der einzige Web-Login)
 2. `php artisan cache:clear` — leert den Anwendungs-Cache
 3. `php artisan optimize` — baut Config-/Route-/Event-Caches
 4. `php artisan ops:validate-production` — Betriebs-Vorprüfung
@@ -663,7 +663,7 @@ awk 'NR>=321 && NR<=328' deployment/docker-compose.yml \
 6. `php artisan app:seed-if-fresh` — **nur auf einer noch nie geseedeten
    Datenbank**, siehe unten
 7. `php artisan admin:update` — **unbedingt**: legt den Bootstrap-Admin aus
-   `ADMIN_EMAIL`/`ADMIN_PASSWORD` an bzw. rotiert sein Passwort
+   `ADMIN_EMAIL` an bzw. synchronisiert seine Rollen; ein Passwort setzt er nicht
 8. `php artisan ftp:provision-folders --fix-permissions` — legt `ftp/<slug>` für
    jeden Fotografen an und setzt das **setgid-Bit**. Ohne setgid landet ein
    Upload in der Gruppe des SFTPGo-Prozesses statt in `webgroup`, und der Import

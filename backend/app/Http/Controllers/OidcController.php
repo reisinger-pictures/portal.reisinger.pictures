@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\OidcService;
 use App\Services\AuthorizationService;
+use App\Services\DeferredAutoJoin;
 use App\Support\BrandRegistry;
 use App\Support\EmailNormalizer;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -25,7 +26,7 @@ use Symfony\Component\HttpFoundation\Cookie;
  * The OIDC exchange is server-side; the browser only ever holds the short-lived
  * transaction cookie (state binding) and, after success, the same
  * `rp_jwt`/`rp_jwt_refresh` cookies the password login issues. Roles and brand
- * stay local decisions (ADR-003): an IdP claim never grants a role.
+ * stay local decisions (D-78): an IdP claim never grants a role.
  */
 class OidcController extends Controller
 {
@@ -95,6 +96,9 @@ class OidcController extends Controller
             $claims = $this->oidc->validateIdToken($tokens['id_token'], $transaction['nonce']);
             $user = $this->resolveUser($claims);
             $this->assertLoginAllowed($user);
+            // Same deferred domain auto-join as the activation link: the
+            // verified IdP claim proves e-mail ownership.
+            $user = app(DeferredAutoJoin::class)->apply($user);
         } catch (OidcException $exception) {
             return $this->failureRedirect($exception);
         }
@@ -145,6 +149,12 @@ class OidcController extends Controller
 
         $sessionUser = Auth::guard('api')->user();
         if ($sessionUser instanceof User) {
+            // Refuse a reserved/foreign account BEFORE persisting the link:
+            // assertLoginAllowed() runs after resolveUser(), and a throw there
+            // would otherwise leave the IdP identity bound to a refused
+            // account with no rollback.
+            $this->assertLoginAllowed($sessionUser);
+
             try {
                 $this->link($sessionUser, $issuer, $subject);
             } catch (UniqueConstraintViolationException) {
