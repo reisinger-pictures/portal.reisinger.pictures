@@ -118,6 +118,13 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/auth/oidc/redirect', [OidcController::class, 'redirect'])->name('api.auth.oidc.redirect');
     Route::get('/auth/oidc/callback', [OidcController::class, 'callback'])->name('api.auth.oidc.callback');
 });
+// SSO/OIDC (issues #478/#479): public login endpoints. Both are GET
+// navigations (the callback comes from the IdP), so they are outside the
+// mutation CSRF boundary; state/nonce/PKCE are validated server-side instead.
+Route::middleware('throttle:api')->group(function () {
+    Route::get('/auth/oidc/redirect', [OidcController::class, 'redirect'])->name('api.auth.oidc.redirect');
+    Route::get('/auth/oidc/callback', [OidcController::class, 'callback'])->name('api.auth.oidc.callback');
+});
 Route::get('/ping', function () {
     return response()->json(['message' => 'API OK']);
 })->name('api.ping');
