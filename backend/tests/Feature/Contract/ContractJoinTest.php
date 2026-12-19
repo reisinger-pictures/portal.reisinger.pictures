@@ -4,12 +4,15 @@ namespace Tests\Feature\Contract;
 
 use App\Enums\Brand;
 use App\Mail\ContractClosedMail;
+use App\Mail\ContractSignatureConfirmationMail;
 use App\Models\Contract;
 use App\Models\ContractAuditLog;
 use App\Models\ContractSigner;
 use App\Services\ContractAuditService;
 use App\Services\ContractClosedMailDispatcher;
+use App\Services\ContractSignatureConfirmationDispatcher;
 use App\Support\BrandRegistry;
+use App\Support\ContractLegalClassification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -455,11 +458,16 @@ class ContractJoinTest extends TestCase
         ]);
     }
 
-    public function test_consumer_contract_sign_without_early_performance_requested_returns_422_and_stays_unsigned(): void
+    public function test_consumer_contract_sign_without_declaration_succeeds_and_records_the_absence(): void
     {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
         $contract = Contract::factory()->create([
             'status' => 'active',
             'brand' => Brand::B2B,
+            'contract_number' => '2026-1234',
+            'legal_classification' => ContractLegalClassification::CONSUMER_DISTANCE,
             'is_consumer_contract' => true,
         ]);
         $signer = ContractSigner::factory()->create([
@@ -468,36 +476,110 @@ class ContractJoinTest extends TestCase
             'status' => 'joined',
         ]);
 
-        // The read payload exposes the flag for display only (#467).
+        // The read payload exposes the contract reference, the classification
+        // and the two canonical declarations for display only (V108).
         $this->getJson('/api/contracts/sign/consumer-missing-declaration')
             ->assertOk()
+            ->assertJsonPath('contract.contract_number', '2026-1234')
             ->assertJsonPath('contract.is_consumer_contract', true)
-            ->assertJsonPath('contract.early_performance_text', ContractAuditService::EARLY_PERFORMANCE_TEXT);
+            ->assertJsonPath('contract.legal_classification', ContractLegalClassification::CONSUMER_DISTANCE)
+            ->assertJsonPath('contract.withdrawal.available', true)
+            ->assertJsonPath(
+                'contract.early_performance_text',
+                ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT,
+            );
 
+        // Neither declaration is a precondition: the withdrawal right exists
+        // regardless, so signing without them must succeed (§ 12 FAGG).
         $response = $this->postJson('/api/contracts/sign/consumer-missing-declaration', [
             'accept_contract' => true,
             'content_version' => $contract->content_version,
         ]);
 
-        $response->assertStatus(422);
-        $response->assertJsonPath('error', 'Für Verbraucher-Verträge ist die gesonderte Erklärung zum vorzeitigen Leistungsbeginn erforderlich.');
+        $response->assertStatus(200);
+        $response->assertJson(['success' => true]);
         $this->assertDatabaseHas('contract_signers', [
             'id' => $signer->id,
+            'status' => 'signed',
+        ]);
+
+        $log = ContractAuditLog::query()
+            ->where('contract_id', $contract->id)
+            ->where('action', 'signed')
+            ->sole();
+        $this->assertFalse($log->details['early_performance']['requested']);
+        $this->assertFalse($log->details['early_performance']['acknowledged']);
+        // A declaration that was not given stores no declaration text.
+        $this->assertArrayNotHasKey('request_text', $log->details['early_performance']);
+        $this->assertArrayNotHasKey('acknowledgement_text', $log->details['early_performance']);
+        $this->assertArrayNotHasKey('text', $log->details['early_performance']);
+
+        Mail::assertQueued(ContractSignatureConfirmationMail::class, function (ContractSignatureConfirmationMail $mail) use ($signer): bool {
+            $this->assertSame($signer->id, $mail->signer->id);
+            $built = $mail->build();
+            $body = $built->viewData['customBody'];
+            $this->assertStringContainsString('Verlangen zum vorzeitigen Leistungsbeginn: Nein', $body);
+            $this->assertStringContainsString('Kenntnisnahme vom Erlöschen des Rücktrittsrechts: Nein', $body);
+            $this->assertStringNotContainsString(ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT, $body);
+            $this->assertStringNotContainsString(ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT, $body);
+
+            return true;
+        });
+    }
+
+    public function test_consumer_without_withdrawal_right_still_gets_a_durable_confirmation(): void
+    {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'legal_classification' => ContractLegalClassification::CONSUMER_NO_WITHDRAWAL,
+            'is_consumer_contract' => true,
+            'withdrawal_exclusion_basis' => ContractLegalClassification::EXCLUSION_LEISURE_FIXED_DATE,
+        ]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'personal_token' => 'consumer-no-withdrawal',
             'status' => 'joined',
-            'signed_at' => null,
         ]);
-        $this->assertDatabaseMissing('contract_audit_logs', [
-            'contract_signer_id' => $signer->id,
-            'action' => 'signed',
-        ]);
+
+        $this->getJson('/api/contracts/sign/consumer-no-withdrawal')
+            ->assertOk()
+            ->assertJsonPath('contract.contract_number', $contract->getKey())
+            ->assertJsonPath('contract.is_consumer_contract', true)
+            ->assertJsonPath('contract.legal_classification', ContractLegalClassification::CONSUMER_NO_WITHDRAWAL)
+            ->assertJsonPath('contract.withdrawal.available', false)
+            ->assertJsonMissingPath('contract.early_performance');
+
+        $this->postJson('/api/contracts/sign/consumer-no-withdrawal', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ])->assertOk();
+
+        Mail::assertQueued(ContractSignatureConfirmationMail::class, function (ContractSignatureConfirmationMail $mail) use ($signer): bool {
+            $this->assertSame($signer->id, $mail->signer->id);
+            $body = $mail->build()->viewData['customBody'];
+            $this->assertStringContainsString('im Anhang erhalten Sie Ihren Vertrag.', $body);
+            $this->assertStringContainsString('Bitte bewahren Sie dieses Dokument sorgfältig auf.', $body);
+            $this->assertStringNotContainsString('Rücktrittsinformationen', $body);
+            $this->assertStringNotContainsString('vorzeitigen Leistungsbeginn', $body);
+            $this->assertStringNotContainsString('Rücktrittsfrist', $body);
+
+            return true;
+        });
     }
 
     public function test_consumer_contract_sign_with_early_performance_requested_stores_audit_details(): void
     {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
         $contract = Contract::factory()->create([
             'status' => 'active',
             'brand' => Brand::B2B,
-            'is_consumer_contract' => true,
+            'legal_classification' => ContractLegalClassification::CONSUMER_DISTANCE,
         ]);
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
@@ -509,6 +591,7 @@ class ContractJoinTest extends TestCase
             'accept_contract' => true,
             'content_version' => $contract->content_version,
             'early_performance_requested' => true,
+            'early_performance_acknowledged' => true,
         ]);
 
         $response->assertStatus(200);
@@ -523,11 +606,124 @@ class ContractJoinTest extends TestCase
             ->where('action', 'signed')
             ->sole();
         $this->assertTrue($log->details['early_performance']['requested']);
+        $this->assertTrue($log->details['early_performance']['acknowledged']);
         $this->assertSame(
-            'Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist mit der vereinbarten Leistung beginnt. Ich nehme zur Kenntnis, dass mein gesetzliches Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt. Zwingende gesetzliche Rechte bleiben unberührt.',
-            $log->details['early_performance']['text'],
+            'Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf der gesetzlichen Rücktrittsfrist mit der vereinbarten Leistung beginnt.',
+            $log->details['early_performance']['request_text'],
+        );
+        $this->assertSame(
+            'Ich nehme zur Kenntnis, dass mein gesetzliches Rücktrittsrecht bei vollständiger Erbringung der vereinbarten Leistung unter den gesetzlichen Voraussetzungen erlischt.',
+            $log->details['early_performance']['acknowledgement_text'],
         );
         $this->assertNotEmpty($log->details['early_performance']['at']);
+
+        Mail::assertQueued(ContractSignatureConfirmationMail::class, function (ContractSignatureConfirmationMail $mail): bool {
+            $body = $mail->build()->viewData['customBody'];
+            $this->assertStringContainsString('Verlangen zum vorzeitigen Leistungsbeginn: Ja', $body);
+            $this->assertStringContainsString('Kenntnisnahme vom Erlöschen des Rücktrittsrechts: Ja', $body);
+            $this->assertStringContainsString(ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT, $body);
+            $this->assertStringContainsString(ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT, $body);
+
+            return true;
+        });
+    }
+
+    public function test_request_without_acknowledgement_does_not_authorize_early_start(): void
+    {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'legal_classification' => ContractLegalClassification::CONSUMER_DISTANCE,
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'personal_token' => 'consumer-request-only',
+            'status' => 'joined',
+        ]);
+
+        $this->postJson('/api/contracts/sign/consumer-request-only', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+            'early_performance_requested' => true,
+            'early_performance_acknowledged' => false,
+        ])->assertOk();
+
+        $log = ContractAuditLog::query()
+            ->where('contract_id', $contract->id)
+            ->where('action', 'signed')
+            ->sole();
+
+        $this->assertTrue($log->details['early_performance']['requested']);
+        $this->assertFalse($log->details['early_performance']['acknowledged']);
+        $this->assertArrayHasKey('request_text', $log->details['early_performance']);
+        $this->assertArrayNotHasKey('acknowledgement_text', $log->details['early_performance']);
+
+        // The confirmation reports the actual independent declarations. The
+        // request alone still cannot authorize a service start.
+        Mail::assertQueued(ContractSignatureConfirmationMail::class, function (ContractSignatureConfirmationMail $mail): bool {
+            $body = $mail->build()->viewData['customBody'];
+            $this->assertStringContainsString('Verlangen zum vorzeitigen Leistungsbeginn: Ja', $body);
+            $this->assertStringContainsString('Kenntnisnahme vom Erlöschen des Rücktrittsrechts: Nein', $body);
+            $this->assertStringNotContainsString(ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT, $body);
+
+            return true;
+        });
+    }
+
+    public function test_signature_confirmation_queue_failure_rolls_back_signature_and_can_be_retried(): void
+    {
+        $this->useIsolatedDatabaseQueue();
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'legal_classification' => ContractLegalClassification::CONSUMER_DISTANCE,
+        ]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'personal_token' => 'consumer-queue-failure',
+            'status' => 'joined',
+        ]);
+        $dispatcher = new class extends ContractSignatureConfirmationDispatcher
+        {
+            public bool $fail = true;
+
+            protected function queueSigner(Contract $contract, ContractSigner $signer): void
+            {
+                if ($this->fail) {
+                    throw new RuntimeException('simulated confirmation queue failure');
+                }
+
+                parent::queueSigner($contract, $signer);
+            }
+        };
+        $this->app->instance(ContractSignatureConfirmationDispatcher::class, $dispatcher);
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->postJson('/api/contracts/sign/consumer-queue-failure', [
+                'accept_contract' => true,
+                'content_version' => $contract->content_version,
+            ]);
+            $this->fail('Expected queue failure to abort signature transaction.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('simulated confirmation queue failure', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('contract_signers', ['id' => $signer->id, 'status' => 'joined']);
+        $this->assertDatabaseMissing('contract_audit_logs', [
+            'contract_signer_id' => $signer->id,
+            'action' => 'signed',
+        ]);
+        $dispatcher->fail = false;
+        $this->postJson('/api/contracts/sign/consumer-queue-failure', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ])->assertOk();
+        $this->assertDatabaseHas('contract_signers', ['id' => $signer->id, 'status' => 'signed']);
+        $this->assertSame(1, DB::table('jobs')->count());
     }
 
     public function test_non_consumer_contract_sign_without_early_performance_field_succeeds_without_audit_details(): void
@@ -545,7 +741,11 @@ class ContractJoinTest extends TestCase
 
         $this->getJson('/api/contracts/sign/non-consumer-sign')
             ->assertOk()
-            ->assertJsonPath('contract.is_consumer_contract', false);
+            ->assertJsonPath('contract.is_consumer_contract', false)
+            ->assertJsonPath('contract.legal_classification', ContractLegalClassification::BUSINESS)
+            ->assertJsonPath('contract.withdrawal.available', false)
+            ->assertJsonMissingPath('contract.early_performance')
+            ->assertJsonMissingPath('contract.early_performance_text');
 
         $response = $this->postJson('/api/contracts/sign/non-consumer-sign', [
             'accept_contract' => true,
@@ -555,11 +755,13 @@ class ContractJoinTest extends TestCase
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
 
+        // No withdrawal right, no declaration block: the audit log keeps the
+        // legacy shape (details = null).
         $log = ContractAuditLog::query()
             ->where('contract_id', $contract->id)
             ->where('action', 'signed')
             ->sole();
-        $this->assertEmpty($log->details['early_performance'] ?? null);
+        $this->assertNull($log->details);
     }
 
     public function test_template_join_copies_the_consumer_flag_to_the_instance(): void

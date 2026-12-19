@@ -44,7 +44,7 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
 
     test('hält Titel und Inhalt im ersten Viewport', { tag: ['@feature:ea', '@mobile'] }, async ({ page }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         // Der Titel belegte drei Zeilen. Gemessen wird die gerenderte Höhe gegen
@@ -68,7 +68,7 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
 
     test('macht jeden Tab über die sichtbare Scroll-Affordanz erreichbar', { tag: ['@feature:ea', '@mobile'] }, async ({ page }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const tablist = page.getByRole('tablist');
@@ -150,7 +150,7 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
 
     test('startet die Monatsliste eingeklappt und öffnet sie auf Wunsch', { tag: ['@feature:ea', '@mobile'] }, async ({ page }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const monthRail = page.getByRole('complementary', { name: 'Monate' });
@@ -176,7 +176,7 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
 
     test('zeigt Wareneingänge und gespeicherte Reisen als schmale Karten', { tag: ['@feature:ea', '@mobile'] }, async ({ page }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');

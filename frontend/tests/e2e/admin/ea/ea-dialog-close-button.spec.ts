@@ -66,7 +66,7 @@ test.describe('EA-Dialoge: Schließen-Aktion oben rechts (#468, ersetzt #293)', 
 
             test('Ausgabe- und Anlagegut-Dialog halten die Schließen-Aktion oben rechts',
                 { tag: ['@feature:ea-dialog-close-button', '@regression', '@mobile'] }, async ({ page }) => {
-                    await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+                    await new AuthHelper(page).login(superAdmin.email);
                     await new SidebarHelper(page).navigateTo('EA Rechnung');
                     const main = page.getByRole('main');
 

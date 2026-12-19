@@ -105,8 +105,7 @@ export default function SearchView() {
                             after signing in instead of looking broken. */}
                         {!user && (
                             <p className="opacity-70">
-                                <Trans>Private Galerien werden erst nach der Anmeldung angezeigt. Bitte melden Sie sich über das Menü an, um Ihre Galerien zu sehen.</Trans>{' '}
-                                <Link to="/" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Zur Anmeldung</Trans></Link>
+                                <Trans>Private Galerien werden erst nach der Anmeldung angezeigt. Bitte melden Sie sich über das Menü an, um Ihre Galerien zu sehen.</Trans>
                             </p>
                         )}
                     </div>

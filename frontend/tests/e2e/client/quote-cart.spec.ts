@@ -38,7 +38,7 @@ test.describe('Custom Quotes Full Workflow', () => {
         const sidebar = new SidebarHelper(page);
 
         // --- 1. SETUP: Fotograf erstellt Galerie & Bild ---
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         const galleryName = `Quote Test ${Math.random().toString(36).substring(2, 10)}`;
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
         await upload.uploadSampleImage();
@@ -73,7 +73,7 @@ test.describe('Custom Quotes Full Workflow', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(clientUser.email, clientUser.password);
+            await auth.login(clientUser.email);
             await page.locator('main').getByText(galleryName).first().click();
             await page.getByRole('button', { name: 'Bild öffnen' }).first().click();
         
@@ -105,7 +105,7 @@ test.describe('Custom Quotes Full Workflow', () => {
         await auth.logout();
 
         // --- 3. ADMIN: Kalkuliert & sendet Mail ---
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         
         await sidebar.navigateTo('Shop-Bestellungen');
         await expect(page).toHaveURL(/\/admin-orders/, { timeout: 15000 });
@@ -133,7 +133,7 @@ test.describe('Custom Quotes Full Workflow', () => {
         const token = await mailpit.extractLinkForEmail(clientUser.email, /quote_token=([^"]+)/);
         expect(token).toBeTruthy();
 
-        await auth.login(clientUser.email, clientUser.password);
+        await auth.login(clientUser.email);
         await sidebar.navigateTo('Warenkorb');
         await page.evaluate((t) => {
             const url = new URL(window.location.href);

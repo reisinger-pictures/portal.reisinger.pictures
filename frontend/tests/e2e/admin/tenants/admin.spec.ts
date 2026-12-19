@@ -32,7 +32,7 @@ test.describe('Admin Workflow', () => {
     });
 
     test('Admin can manage users and roles', { tag: ['@smoke', '@feature:admin', '@mobile'] }, async ({ page, request }) => {
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.navigateTo('Benutzer & Rechte');
         await expect(page.locator('h1:has-text("Benutzer & Rechte")')).toBeVisible();
@@ -67,13 +67,13 @@ test.describe('Admin Workflow', () => {
     });
 
     test('Admin can access settings', { tag: ['@smoke', '@feature:admin', '@mobile'] }, async ({ page }) => {
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
     });
 
     test('Header Live-Search dropdown appears and handles navigation', { tag: ['@smoke', '@feature:admin', '@mobile'] }, async ({ page }) => {
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Nach Login bereits auf Startseite — kein page.goto('/') nötig
         const headerSearchInput = page.locator('header input[placeholder="Suche in allen Galerien..."]');

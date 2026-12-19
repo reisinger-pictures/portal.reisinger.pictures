@@ -35,7 +35,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
     });
 
     async function login(page: Page) {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

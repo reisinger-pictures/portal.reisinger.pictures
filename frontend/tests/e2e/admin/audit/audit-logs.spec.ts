@@ -28,7 +28,7 @@ test.describe('Audit Logs (Download Logs)', () => {
         const modal = new ModalHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         const galleryName = `Audit Test ${Math.random().toString(36).substring(2, 10)}`;
 
@@ -64,7 +64,7 @@ test.describe('Audit Logs (Download Logs)', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(clientUser.email, clientUser.password);
+            await auth.login(clientUser.email);
 
             await page.locator('main').locator('.card').filter({ hasText: galleryName }).first().click();
 
@@ -96,7 +96,7 @@ test.describe('Audit Logs (Download Logs)', () => {
 
         const galleryName = await setupGalleryWithDownload(page, request);
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         await sidebar.navigateTo('Auswertungen');
         await expect(page.locator('h1:has-text("Statistiken & Audit-Logs")')).toBeVisible({ timeout: 10000 });
@@ -116,7 +116,7 @@ test.describe('Audit Logs (Download Logs)', () => {
 
         const galleryName = await setupGalleryWithDownload(page, request);
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         await sidebar.navigateTo('Auswertungen');
         await expect(page.locator('h1:has-text("Statistiken & Audit-Logs")')).toBeVisible({ timeout: 10000 });
@@ -173,7 +173,7 @@ test.describe('Audit Logs (Download Logs)', () => {
             });
         });
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         await sidebar.navigateTo('Auswertungen');
 
         await expect(page.locator('h1:has-text("Statistiken & Audit-Logs")')).toBeVisible({ timeout: 10000 });
@@ -198,7 +198,7 @@ test.describe('Audit Logs (Download Logs)', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         await sidebar.navigateTo('Auswertungen');
 
         await expect(page.locator('h1:has-text("Statistiken & Audit-Logs")')).toBeVisible({ timeout: 10000 });

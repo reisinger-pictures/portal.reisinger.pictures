@@ -25,7 +25,7 @@ test.describe('FTP login format on the profile form', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Mein Profil');
 
         const main = page.getByRole('main');
@@ -53,7 +53,7 @@ test.describe('FTP login format on the profile form', () => {
         const uniqueSuffix = Math.random().toString(36).substring(2, 8);
         const newSlug = `ftp-${uniqueSuffix}`;
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Mein Profil');
 
         const main = page.getByRole('main');

@@ -56,7 +56,7 @@ test.describe('Sidebar portal name (D-9)', () => {
         });
 
         const auth = new AuthHelper(page);
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         // Landmark-scoped: the dashboard header carries its own lockup
         // (MobileBrandLink, covered by its own spec), and this assertion is about

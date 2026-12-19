@@ -39,7 +39,7 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Einstellungen', exact: true }).click();
 
@@ -71,7 +71,7 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
             return index;
         };
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         await page.getByRole('tab', { name: 'Einstellungen', exact: true }).click();

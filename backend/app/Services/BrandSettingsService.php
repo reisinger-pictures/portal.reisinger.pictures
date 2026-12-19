@@ -38,7 +38,16 @@ class BrandSettingsService
         'from_name',
         'accounting_email',
         'features.orgs',
+        'features.sso_oidc',
         'pricing_strategy',
+    ];
+
+    /**
+     * Feature keys whose override value is a boolean, stored as '1'/'0'.
+     */
+    private const BOOLEAN_KEYS = [
+        'features.orgs',
+        'features.sso_oidc',
     ];
 
     private const KEY_PREFIX = 'brand_config.';
@@ -139,7 +148,7 @@ class BrandSettingsService
 
     private function normalizeForStorage(string $configKey, mixed $value): string
     {
-        if ($configKey === 'features.orgs') {
+        if (in_array($configKey, self::BOOLEAN_KEYS, true)) {
             return $value ? '1' : '0';
         }
 
@@ -148,7 +157,7 @@ class BrandSettingsService
 
     private function castFromStorage(string $configKey, ?string $value): mixed
     {
-        if ($configKey === 'features.orgs') {
+        if (in_array($configKey, self::BOOLEAN_KEYS, true)) {
             return $value === '1';
         }
 

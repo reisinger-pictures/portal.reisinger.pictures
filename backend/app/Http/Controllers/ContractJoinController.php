@@ -11,11 +11,16 @@ use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
 use App\Services\Contract\ContractIdentityTakeoverService;
 use App\Services\Contract\ContractIdentityVerificationService;
+use App\Services\Contract\WithdrawalInstructionService;
+use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
+use App\Services\ContractSignatureConfirmationDispatcher;
 use App\Services\ContractTemplateService;
 use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BoundFileEncryption;
+use App\Support\BrandRegistry;
+use App\Support\ContractLegalClassification;
 use App\Support\IdentityDocumentRules;
 use Carbon\CarbonInterface;
 use finfo;
@@ -27,6 +32,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -54,6 +60,9 @@ class ContractJoinController extends Controller
         ContractIdentityVerificationService $identityVerification,
         EaReceiptOcrService $identityOcr,
         ContractIdentityTakeoverService $identityTakeover,
+        private WithdrawalInstructionService $withdrawalInstruction,
+        private WithdrawalPeriodService $withdrawalPeriod,
+        private ContractSignatureConfirmationDispatcher $signatureConfirmation,
     ) {
         $this->contractTemplateService = $contractTemplateService;
         $this->contractAuditService = $contractAuditService;
@@ -231,12 +240,47 @@ class ContractJoinController extends Controller
                 $this->contractAuditService->log($lockedContract->getKey(), $lockedSigner->getKey(), 'heartbeat', request());
                 $snapshot = $this->contractCloseService->normalizedSnapshot($lockedContract);
 
+                $classification = ContractLegalClassification::resolve(
+                    $lockedContract->legal_classification,
+                    (bool) $lockedContract->is_consumer_contract,
+                );
+                $hasWithdrawalRight = ContractLegalClassification::hasWithdrawalRight($classification);
+
+                if ($hasWithdrawalRight) {
+                    // Freeze on first display and record this signer's delivery
+                    // before any signature can happen. The timestamp is the only
+                    // period source; signing itself proves nothing about delivery.
+                    $this->withdrawalInstruction->freeze($lockedContract);
+                    $deliveredAt = Contract::databaseNow();
+
+                    if ($lockedSigner->withdrawal_instruction_delivered_at === null) {
+                        $lockedSigner->forceFill([
+                            'withdrawal_instruction_delivered_at' => $deliveredAt,
+                        ])->save();
+                    }
+
+                    if ($lockedContract->withdrawal_instruction_delivered_at === null) {
+                        // First-delivery summary for management only.
+                        $lockedContract->forceFill([
+                            'withdrawal_instruction_delivered_at' => $deliveredAt,
+                        ])->save();
+                    }
+                }
+
+                $withdrawalWindow = $hasWithdrawalRight
+                    ? $this->withdrawalPeriod->window($lockedContract, $lockedSigner)
+                    : null;
+                $brandConfig = BrandRegistry::configForBrand(
+                    BrandRegistry::resolveFromContract($lockedContract)->value,
+                ) ?? BrandRegistry::configOrDefault();
+
                 return [
                     'status' => 200,
                     'error' => null,
                     'payload' => [
                         'contract' => [
                             'id' => $lockedContract->id,
+                            'contract_number' => $lockedContract->contract_number ?? $lockedContract->getKey(),
                             'terms_html' => $lockedContract->terms_html,
                             'items' => $snapshot['items'],
                             'discounts' => $snapshot['discounts'],
@@ -253,11 +297,31 @@ class ContractJoinController extends Controller
                             // above: sign() repeats the check inside its
                             // transaction and stays authoritative (#467).
                             'is_consumer_contract' => (bool) $lockedContract->is_consumer_contract,
-                            // Display text sourced from the backend (#467):
-                            // the single definition is
-                            // ContractAuditService::EARLY_PERFORMANCE_TEXT;
-                            // the sign view renders this payload string.
-                            'early_performance_text' => ContractAuditService::EARLY_PERFORMANCE_TEXT,
+                            // V108: resolved legal classification, the
+                            // withdrawal window of this signer and the frozen
+                            // instruction. Display only; the public withdrawal
+                            // endpoint repeats every check server-side.
+                            'legal_classification' => $classification,
+                            'withdrawal' => [
+                                'available' => $hasWithdrawalRight,
+                                'ends_at' => $withdrawalWindow === null ? null : $withdrawalWindow['ends_at']->toIso8601String(),
+                                'ends_at_label' => $withdrawalWindow === null ? null : $withdrawalWindow['ends_at']->format('d.m.Y'),
+                                'open' => $withdrawalWindow !== null && $withdrawalWindow['ends_at']->isFuture(),
+                                'instruction_text' => $lockedContract->withdrawal_instruction_text,
+                                'model_form_text' => $lockedContract->withdrawal_model_form_text,
+                                'function_url' => $this->withdrawalInstruction->functionUrl($brandConfig),
+                            ],
+                            ...($hasWithdrawalRight ? [
+                                // Two independent declarations (#467): the sign
+                                // view renders both and the client sends each one
+                                // separately. `early_performance_text` is kept for
+                                // one release and carries the request sentence.
+                                'early_performance' => [
+                                    ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT_KEY => ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT,
+                                    ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT_KEY => ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT,
+                                ],
+                                'early_performance_text' => ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT,
+                            ] : []),
                             // #351: a staff-chosen profile/customer document
                             // exists. UI info only — sign() repeats the OCR
                             // check and stays the authoritative gate. A bare
@@ -551,7 +615,14 @@ class ContractJoinController extends Controller
             'accept_contract' => 'required|accepted',
             'content_version' => 'required|integer',
             'early_performance_requested' => 'sometimes|boolean',
+            'early_performance_acknowledged' => 'sometimes|boolean',
         ]);
+
+        // Two independent declarations (§ 18 Abs. 1 Z 1 FAGG). Neither is
+        // inferred from the other and neither is required to sign: the
+        // withdrawal right exists regardless.
+        $earlyPerformanceRequested = $request->boolean('early_performance_requested');
+        $earlyPerformanceAcknowledged = $request->boolean('early_performance_acknowledged');
 
         // #351: a takeover happens inside the sign lock and transaction, so a
         // rejected sign creates no PII copy and a concurrent sign cannot create
@@ -561,8 +632,8 @@ class ContractJoinController extends Controller
         $committedTakeoverPath = null;
 
         try {
-            $result = Cache::lock($this->signLockKey($personalToken), 30)->block(10, function () use ($request, $personalToken, $signer, $validated, &$takenOverPaths, &$takenOverDocumentIds, &$committedTakeoverPath): array {
-                return DB::transaction(function () use ($request, $personalToken, $signer, $validated, &$takenOverPaths, &$takenOverDocumentIds, &$committedTakeoverPath): array {
+            $result = Cache::lock($this->signLockKey($personalToken), 30)->block(10, function () use ($request, $personalToken, $signer, $validated, $earlyPerformanceRequested, $earlyPerformanceAcknowledged, &$takenOverPaths, &$takenOverDocumentIds, &$committedTakeoverPath): array {
+                return DB::transaction(function () use ($request, $personalToken, $signer, $validated, $earlyPerformanceRequested, $earlyPerformanceAcknowledged, &$takenOverPaths, &$takenOverDocumentIds, &$committedTakeoverPath): array {
                     $takenOver = null;
                     $lockedContract = $this->lockContractAndTemplate($signer->contract_id);
 
@@ -657,16 +728,21 @@ class ContractJoinController extends Controller
                         ];
                     }
 
-                    // Server-authoritative gate for the separate consumer
-                    // declaration (#467, § 18 Abs. 1 Z 1 FAGG). A disabled
-                    // frontend button is UX only; this check runs inside the
-                    // signature transaction on the locked contract row.
-                    $earlyPerformanceRequested = $request->boolean('early_performance_requested');
-                    if ((bool) $lockedContract->is_consumer_contract && ! $earlyPerformanceRequested) {
-                        return [
-                            'status' => 422,
-                            'error' => 'Für Verbraucher-Verträge ist die gesonderte Erklärung zum vorzeitigen Leistungsbeginn erforderlich.',
-                        ];
+                    // Austrian FAGG (#108): the instruction must be frozen and
+                    // delivered before the signature is recorded. Signing never
+                    // requires a declaration — the withdrawal right stands.
+                    $classification = ContractLegalClassification::resolve(
+                        $lockedContract->legal_classification,
+                        (bool) $lockedContract->is_consumer_contract,
+                    );
+                    $hasWithdrawalRight = ContractLegalClassification::hasWithdrawalRight($classification);
+                    $isConsumer = ContractLegalClassification::isConsumer($classification);
+
+                    if ($hasWithdrawalRight) {
+                        // Keep the frozen text available even if a client posts
+                        // directly. Delivery is recorded by contractContent(),
+                        // never by the signature itself.
+                        $this->withdrawalInstruction->freeze($lockedContract);
                     }
 
                     $affected = ContractSigner::query()
@@ -714,15 +790,28 @@ class ContractJoinController extends Controller
                         ];
                     }
 
-                    // Consumer signatures carry the confirmed declaration as
-                    // audit evidence (#467); non-consumer signatures pass no
-                    // details and stay byte-identical to the legacy log.
-                    $signedDetails = (bool) $lockedContract->is_consumer_contract
-                        ? [ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY => [
-                            ContractAuditService::EARLY_PERFORMANCE_REQUESTED_KEY => true,
-                            ContractAuditService::EARLY_PERFORMANCE_TEXT_KEY => ContractAuditService::EARLY_PERFORMANCE_TEXT,
-                            ContractAuditService::EARLY_PERFORMANCE_AT_KEY => Contract::databaseNow()->toIso8601String(),
-                        ]]
+                    // A signature on a contract with a withdrawal right carries
+                    // the declaration block even when neither declaration was
+                    // given: the absence itself is evidence. A declaration text
+                    // is stored only for a declaration that was actually given.
+                    // The historical combined `text` key is never written for a
+                    // new signature; legacy rows keep it.
+                    $earlyPerformanceDetails = [
+                        ContractAuditService::EARLY_PERFORMANCE_REQUESTED_KEY => $earlyPerformanceRequested,
+                        ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGED_KEY => $earlyPerformanceAcknowledged,
+                        ContractAuditService::EARLY_PERFORMANCE_AT_KEY => Contract::databaseNow()->toIso8601String(),
+                    ];
+
+                    if ($earlyPerformanceRequested) {
+                        $earlyPerformanceDetails[ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT_KEY] = ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT;
+                    }
+
+                    if ($earlyPerformanceAcknowledged) {
+                        $earlyPerformanceDetails[ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT_KEY] = ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT;
+                    }
+
+                    $signedDetails = $hasWithdrawalRight
+                        ? [ContractAuditService::EARLY_PERFORMANCE_DETAILS_KEY => $earlyPerformanceDetails]
                         : null;
                     $this->contractAuditService->log($lockedContract->getKey(), $lockedSigner->getKey(), 'signed', $request, $signedDetails);
 
@@ -742,6 +831,13 @@ class ContractJoinController extends Controller
                         $lockedContract = $closeResult['contract'];
                     }
 
+                    // Every consumer contract gets its signed contract on a
+                    // durable medium, including consumer contracts without a
+                    // withdrawal right (§ 18 Abs. 1 FAGG exclusions).
+                    if ($isConsumer) {
+                        $this->signatureConfirmation->queue($lockedContract, $lockedSigner);
+                    }
+
                     $lockedContract->load('signers');
 
                     if ($takenOver !== null) {
@@ -752,6 +848,7 @@ class ContractJoinController extends Controller
                         'status' => 200,
                         'error' => null,
                         'contract' => $lockedContract,
+                        'signer' => $lockedSigner,
                     ];
                 }, 3);
             });

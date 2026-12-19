@@ -19,7 +19,8 @@ test.describe('Guest Public Gallery Access (G5)', () => {
         await expect(page.locator('main')).toBeVisible();
 
         const loginForm = page.getByRole('complementary');
-        await expect(loginForm.getByRole('textbox', { name: 'E-Mail Adresse' })).toHaveCount(1);
-        await expect(loginForm.getByLabel('Passwort', { exact: true })).toHaveCount(1);
+        // SSO is the only login: the sidebar offers the IdP entry, no password form.
+        await expect(loginForm.getByRole('heading', { name: 'Anmelden' })).toBeVisible();
+        await expect(loginForm.getByLabel('Passwort', { exact: true })).toHaveCount(0);
     });
 });

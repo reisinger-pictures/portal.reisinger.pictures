@@ -41,7 +41,7 @@ test.describe('EUE-121 Projekte-Auswertung', {lock: 'ea-month-2026-11'}, () => {
     test('Auswertungen zeigen die Projekts-Matrix mit gebuchtem Monat und Abgleich',
         { tag: ['@feature:ea-project-analytics'] },
         async ({ page, request }) => {
-            const cookie = await helper.loginAs(user.email, user.password);
+            const cookie = await helper.loginAs(user.email);
             const headers = {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
@@ -83,7 +83,7 @@ test.describe('EUE-121 Projekte-Auswertung', {lock: 'ea-month-2026-11'}, () => {
             try {
                 const expectedCents = baselineUnassignedIncome + 123456;
 
-                await new AuthHelper(page).login(user.email, user.password);
+                await new AuthHelper(page).login(user.email);
                 await new SidebarHelper(page).navigateTo('EA Rechnung');
 
                 const main = page.getByRole('main');

@@ -56,7 +56,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
     });
 
     async function login(page: Page): Promise<Record<string, string>> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

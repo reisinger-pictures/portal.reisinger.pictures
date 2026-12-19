@@ -41,7 +41,6 @@ export class NetworkHelper {
     waitForRating() { return this.waitForApi('/rate', 'POST'); }
     waitForOptIn() { return this.waitForApi('/opt-in', 'POST'); }
     waitForUsersRefetch() { return this.waitForApi('/api/management/users', 'GET'); }
-    waitForLogin() { return this.waitForApi('/api/auth/login', 'POST'); }
     waitForMe() { return this.waitForApi('/api/auth/me', 'GET'); }
     waitForGallerySave() { return this.waitForApi('/api/management/galleries', 'POST'); }
     waitForGalleryUpdate() { return this.waitForApi('/api/management/galleries', 'PUT'); }

@@ -38,7 +38,7 @@ test.describe('Product Batch Edit Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Produkte & Leistungen');
 
         const main = page.getByRole('main');
@@ -57,7 +57,7 @@ test.describe('Product Batch Edit Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
         
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Produkte & Leistungen');
         
         // Lokale Suche eingeben (gefiltert auf sichtbares Element wg. Responsive-Design).
@@ -103,7 +103,7 @@ test.describe('Product Batch Edit Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Produkte & Leistungen');
 
         // Wie oben: nur die eigenen Items sichtbar machen, sonst leert

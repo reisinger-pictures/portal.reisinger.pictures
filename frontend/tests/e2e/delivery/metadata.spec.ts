@@ -31,7 +31,7 @@ test.describe('Metadata & Detail View Workflow', () => {
 
     test.beforeEach(async ({ page }) => {
         auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
     });
 
     test('Photographer can view and edit metadata in detail view', { tag: ['@feature:delivery:metadata'] }, async ({ page }) => {

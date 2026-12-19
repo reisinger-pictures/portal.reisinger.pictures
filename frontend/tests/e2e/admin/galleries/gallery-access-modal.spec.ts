@@ -22,7 +22,7 @@ test.describe('Gallery access modal', () => {
 
     test('opens the user-access dialog from a gallery', { tag: ['@feature:admin:galleries'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `Access Modal ${Math.random().toString(36).substring(2, 8)}`;
@@ -49,7 +49,7 @@ test.describe('Gallery access modal', () => {
         const client = await helper.createIsolatedUser('client');
 
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `Access Flow ${Math.random().toString(36).substring(2, 8)}`;

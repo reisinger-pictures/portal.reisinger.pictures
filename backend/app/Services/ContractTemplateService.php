@@ -6,6 +6,9 @@ use App\Exceptions\ContractIdentityException;
 use App\Exceptions\ContractUnavailableException;
 use App\Models\Contract;
 use App\Models\ContractSigner;
+use App\Services\Contract\ContractNumberService;
+use App\Services\Contract\WithdrawalInstructionService;
+use App\Support\BrandRegistry;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -156,12 +159,24 @@ class ContractTemplateService
                         'available_roles' => $lockedTemplate->available_roles,
                         'allow_multiple_roles_per_signer' => $lockedTemplate->allow_multiple_roles_per_signer,
                         'is_consumer_contract' => (bool) $lockedTemplate->is_consumer_contract,
+                        'legal_classification' => $lockedTemplate->legal_classification,
+                        'withdrawal_exclusion_basis' => $lockedTemplate->withdrawal_exclusion_basis,
                         'brand' => $lockedTemplate->brand,
                         'join_token' => null,
                         'expires_at' => $lockedTemplate->expires_at,
                         'closes_at' => $lockedTemplate->closes_at,
                         'content_version' => 0,
                     ]);
+
+                    // The instance is a published contract of its own: freeze
+                    // the instruction now and give it a human reference for the
+                    // public withdrawal lookup.
+                    app(WithdrawalInstructionService::class)->freeze($instance);
+                    $instance->forceFill([
+                        'contract_number' => app(ContractNumberService::class)->allocate(
+                            (string) BrandRegistry::normalizeId($instance->brand),
+                        ),
+                    ])->save();
 
                     $signer = ContractSigner::create([
                         'contract_id' => $instance->getKey(),

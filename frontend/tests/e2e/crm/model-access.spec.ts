@@ -48,7 +48,7 @@ test.describe('Model-Profil-Zugang (Magic Link)', () => {
         const unique = Math.random().toString(36).substring(2, 10);
 
         // 1. Admin legt Einladung im Dialog auf der Models-Seite an und liest den Magic Link.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.getByTestId('model-invite-open').click();
@@ -67,7 +67,7 @@ test.describe('Model-Profil-Zugang (Magic Link)', () => {
         await expect(page.locator('main').getByRole('heading', { name: 'Registrierung erfolgreich' })).toBeVisible({ timeout: 20000 });
 
         // 3. Admin findet das Modell und erzeugt den Profil-Link.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(unique);

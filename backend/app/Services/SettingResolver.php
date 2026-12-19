@@ -17,19 +17,23 @@ class SettingResolver
 {
     public function get(string $key, mixed $default = null): mixed
     {
-        $brand = BrandRegistry::currentOrDefault()->value;
+        return $this->getForBrandWithFallback($key, BrandRegistry::currentOrDefault()->value, $default);
+    }
 
-        $value = Setting::where('key', $key)->where('brand', $brand)->value('value');
+    /**
+     * Read a shared setting for an explicit brand, keeping the canonical B2B
+     * fallback without consulting the ambient request brand.
+     */
+    public function getForBrandWithFallback(string $key, string $brand, mixed $default = null): mixed
+    {
+        $value = $this->getForBrand($key, $brand);
         if ($value !== null) {
             return $value;
         }
 
         // Fallback: B2B row ('rp' is the canonical/default brand for shared keys).
         if ($brand !== Brand::B2B->value) {
-            $value = Setting::where('key', $key)->where('brand', Brand::B2B->value)->value('value');
-            if ($value !== null) {
-                return $value;
-            }
+            return $this->getForBrand($key, Brand::B2B->value, $default);
         }
 
         return $default;

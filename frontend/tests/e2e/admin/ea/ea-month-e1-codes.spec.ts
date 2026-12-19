@@ -82,7 +82,7 @@ test.describe('EAR Monat — E1-Kennzahlen mit Richtung und Vorzeichen (#252)', 
 
     test('zeigt Einnahme und Ausgabe je Kennzahl mit farbigem Saldo',
         { tag: ['@regression', '@feature:ea-e1-codes'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
             const stamp = Date.now();
 

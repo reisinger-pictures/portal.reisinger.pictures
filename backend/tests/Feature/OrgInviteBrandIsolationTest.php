@@ -139,7 +139,6 @@ class OrgInviteBrandIsolationTest extends TestCase
         $this->postJson('/api/org-invites/redeem', [
             'token' => 'guest-invite',
             'name' => 'Guest User',
-            'password' => 'password123',
             'accept_privacy' => true,
         ])->assertOk();
 
@@ -159,7 +158,6 @@ class OrgInviteBrandIsolationTest extends TestCase
         $this->postJson('/api/org-invites/redeem', [
             'token' => 'existing-account-invite',
             'name' => 'Existing User',
-            'password' => 'password123',
             'accept_privacy' => true,
         ])->assertStatus(403);
 

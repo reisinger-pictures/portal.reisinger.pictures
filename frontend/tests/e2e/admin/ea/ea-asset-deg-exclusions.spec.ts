@@ -25,7 +25,7 @@ test.describe('EAR · DEG-Ausschlüsse', () => {
     test('Ausschlüsse werden abgelehnt, zulässige Merkmale angezeigt', { tag: ['@feature:ea-degression'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         // Ohne Accept: application/json rendert Laravel abort(422) eine HTML-
         // Fehlerseite; die API-Antwort muss aber der JSON-Vertrag sein.
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};

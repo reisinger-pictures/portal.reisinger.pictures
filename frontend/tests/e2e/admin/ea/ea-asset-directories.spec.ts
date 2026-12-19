@@ -38,7 +38,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
     const year = 2026;
 
     async function login(page: Page) {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         // SWR revalidiert nicht beim Fokuswechsel; alle Fixtures müssen daher
         // vor dem Mounten des Panels angelegt werden (Pattern der EUR-Specs).
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};

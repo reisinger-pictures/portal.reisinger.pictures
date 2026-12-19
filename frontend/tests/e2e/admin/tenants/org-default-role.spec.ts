@@ -38,7 +38,7 @@ test.describe('Organization default role', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(STUDIO_ADMIN.email, STUDIO_ADMIN.password);
+        await auth.login(STUDIO_ADMIN.email);
         await sidebar.navigateTo('Organisationen');
 
         const main = page.getByRole('main');
@@ -88,7 +88,7 @@ test.describe('Organization default role', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(orgAdmin.email, orgAdmin.password);
+        await auth.login(orgAdmin.email);
         await sidebar.navigateTo('Organisationen');
 
         const main = page.getByRole('main');
@@ -96,7 +96,7 @@ test.describe('Organization default role', () => {
         await expect(main.getByRole('heading', { name: org.name, exact: true })).toBeVisible();
         await expect(main.getByRole('combobox', { name: 'Standardrolle für neue Mitglieder' })).toHaveCount(0);
 
-        const orgAdminToken = await helper.loginAs(orgAdmin.email, orgAdmin.password);
+        const orgAdminToken = await helper.loginAs(orgAdmin.email);
         const rejectedUpdate = await request.put(`/api/management/orgs/${org.id}`, {
             data: {
                 name: org.name,
@@ -126,7 +126,7 @@ test.describe('Organization default role', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(orgAdmin.email, orgAdmin.password);
+        await auth.login(orgAdmin.email);
         // A pure org admin (no admin role) sees the `/users` entry as "Mein Team";
         // "Benutzer & Rechte" is the admin-only label for the same route.
         await sidebar.navigateTo('Mein Team');
@@ -154,7 +154,7 @@ test.describe('Organization default role', () => {
         await selectedOrgAdminRole.uncheck();
         await dialog.getByRole('button', { name: 'Speichern' }).click();
 
-        const orgAdminCookie = await helper.loginAs(orgAdmin.email, orgAdmin.password);
+        const orgAdminCookie = await helper.loginAs(orgAdmin.email);
         const usersResponse = await request.get('/api/management/users', {
             headers: { Accept: 'application/json', Cookie: orgAdminCookie, ...browserAuthHeaders(orgAdminCookie)},
         });

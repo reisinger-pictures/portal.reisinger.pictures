@@ -21,7 +21,7 @@ test.describe('Billing Details Save (Bankdaten)', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 
@@ -56,7 +56,7 @@ test.describe('Billing Details Save (Bankdaten)', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 

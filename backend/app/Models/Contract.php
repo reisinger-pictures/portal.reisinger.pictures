@@ -23,6 +23,13 @@ class Contract extends Model
         'available_roles', 'allow_multiple_roles_per_signer',
         'identity_document_required',
         'is_consumer_contract',
+        'legal_classification',
+        'withdrawal_exclusion_basis',
+        'contract_number',
+        'withdrawal_instruction_version',
+        'withdrawal_instruction_text',
+        'withdrawal_instruction_delivered_at',
+        'withdrawal_model_form_text',
         'identity_document_source_customer_id',
         'join_token', 'closes_at', 'content_version', 'brand',
         'resign_deadline_at', 'invoiced_at',
@@ -39,6 +46,7 @@ class Contract extends Model
         'closes_at' => 'datetime',
         'expires_at' => 'datetime',
         'resign_deadline_at' => 'datetime',
+        'withdrawal_instruction_delivered_at' => 'datetime',
         'invoiced_at' => 'datetime',
         'content_version' => 'integer',
         'brand' => AsBrand::class,
@@ -58,6 +66,11 @@ class Contract extends Model
     public function auditLogs()
     {
         return $this->hasMany(ContractAuditLog::class);
+    }
+
+    public function withdrawalRequests()
+    {
+        return $this->hasMany(ContractWithdrawalRequest::class);
     }
 
     public function template()

@@ -27,7 +27,7 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
 
     test('shows AI Batch-Edit button for photographer in delivery gallery', { tag: ['@feature:photographer:ai'] }, async ({page}) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         await galleryHelper.createAndOpenDeliveryGallery(`AI Test ${Math.random().toString(36).substring(2, 8)}`);
@@ -40,7 +40,7 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
 
     test('opens AI Batch-Edit modal when button is clicked', { tag: ['@feature:photographer:ai'] }, async ({page}) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         await galleryHelper.createAndOpenDeliveryGallery(`AI Test ${Math.random().toString(36).substring(2, 8)}`);
@@ -61,7 +61,7 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
     // the real backend, reopen and read the persisted value back.
     test('saves a manual title edit and shows it after reopening', { tag: ['@feature:photographer:ai'] }, async ({page}) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         await galleryHelper.createAndOpenDeliveryGallery(`AI Test ${Math.random().toString(36).substring(2, 8)}`);

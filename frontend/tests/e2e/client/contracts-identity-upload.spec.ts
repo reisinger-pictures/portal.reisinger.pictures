@@ -22,7 +22,7 @@ test.describe('Contract identity upload gate', () => {
 
     test('Flag on: upload step unlocks signing only after verification', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `Ausweis-${suffix}`;
@@ -132,19 +132,20 @@ test.describe('Contract identity upload gate', () => {
 
         await expect(main.getByTestId('identity-verified')).toBeVisible();
         await expect(main.getByText('✓ Name stimmt mit dem Unterzeichner überein.')).toBeVisible();
-        await main.getByRole('checkbox').check();
+        await main.locator('label').filter({ hasText: 'Ich habe den oben angezeigten Vertrag' })
+            .locator('input[type="checkbox"]').check();
         await expect(signButton).toBeEnabled();
         await signButton.click();
         await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
     });
 
-    // #467: a consumer contract (is_consumer_contract) requires the separate
-    // early-performance declaration. The sign POST itself is stubbed (the
-    // server gate is pinned by backend tests); the checkbox, the button
-    // gating and the captured payload are real UI behaviour.
-    test('Consumer contract: sign blocked until the early-performance checkbox is checked', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
+    // Austrian FAGG: a consumer contract no longer blocks signing on an
+    // early-performance declaration. Both declarations are optional and the
+    // sign POST carries their actual state. The sign POST itself is stubbed
+    // (the server is the audit boundary); the checkbox UI is real.
+    test('Consumer contract: signing works without any declaration', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `Verbraucher-${suffix}`;
@@ -156,7 +157,7 @@ test.describe('Contract identity upload gate', () => {
                 terms_html: `<p>Verbrauchervertrag ${suffix}</p>`,
                 items: [],
                 discounts: [],
-                is_consumer_contract: true,
+                legal_classification: 'consumer_distance',
             },
             headers,
         });
@@ -199,19 +200,24 @@ test.describe('Contract identity upload gate', () => {
         const earlyBlock = main.getByTestId('contract-early-performance-consent');
         await expect(earlyBlock).toBeVisible();
         await expect(earlyBlock).toContainText('Vorzeitiger Leistungsbeginn');
-        await expect(earlyBlock).toContainText('Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist');
+        await expect(earlyBlock.getByRole('checkbox')).toHaveCount(2);
+        await expect(earlyBlock.getByRole('checkbox').first()).not.toBeChecked();
+        await expect(earlyBlock.getByRole('checkbox').last()).not.toBeChecked();
         await expect(signButton).toBeDisabled();
 
-        // Accepting the contract alone does not unlock signing.
+        // Accepting the contract alone unlocks signing; no declaration needed.
         await main.locator('label').filter({ hasText: 'Ich habe den oben angezeigten Vertrag' })
             .locator('input[type="checkbox"]').check();
-        await expect(signButton).toBeDisabled();
-
-        await earlyBlock.getByRole('checkbox').check();
         await expect(signButton).toBeEnabled();
         await signButton.click();
 
         await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
-        expect(signPayload).toMatchObject({ accept_contract: true, early_performance_requested: true });
+        await expect(main.getByTestId('contract-signed-next-step'))
+            .toContainText('Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an');
+        expect(signPayload).toMatchObject({
+            accept_contract: true,
+            early_performance_requested: false,
+            early_performance_acknowledged: false,
+        });
     });
 });

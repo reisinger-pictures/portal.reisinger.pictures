@@ -24,8 +24,7 @@ test.describe('MCP contract_close prefill', () => {
 
     test('Deep link closes the prefilled contract and completes the close draft', { tag: ['@feature:mcp'] }, async ({ page, request }) => {
         const seedEmail = process.env.ADMIN_EMAIL || 'admin@example.com';
-        const seedPassword = process.env.ADMIN_PASSWORD || 'admin';
-        const seedCookie = await helper.loginAs(seedEmail, seedPassword);
+        const seedCookie = await helper.loginAs(seedEmail);
         const seedMeRes = await request.get('/api/auth/me', {
             headers: { Accept: 'application/json', Cookie: seedCookie, ...browserAuthHeaders(seedCookie) },
         });
@@ -34,10 +33,10 @@ test.describe('MCP contract_close prefill', () => {
         // The seed admin is not guaranteed to be a super admin; in that case
         // use a dedicated one so the contract routes are reachable either way.
         const admin = seedIsSuperAdmin
-            ? { email: seedEmail, password: seedPassword }
+            ? { email: seedEmail }
             : await helper.createIsolatedUser('super_admin');
 
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `E2E-Close-${suffix}`;
@@ -71,7 +70,7 @@ test.describe('MCP contract_close prefill', () => {
         const { draft } = await draftRes.json() as { draft: { id: string } };
 
         const auth = new AuthHelper(page);
-        await auth.login(admin.email, admin.password);
+        await auth.login(admin.email);
         await page.goto(`/admin-contracts?closeDraft=${draft.id}`);
         await expect(page).toHaveURL(new RegExp(`closeDraft=${draft.id}`));
 

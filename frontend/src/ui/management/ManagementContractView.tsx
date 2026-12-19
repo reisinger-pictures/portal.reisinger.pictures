@@ -24,9 +24,12 @@ import {
     contractDiscountToEditor,
     contractItemToEditor,
     normalizeManagementContract,
+    DEFAULT_LEGAL_CLASSIFICATION,
     Contract,
     ContractIdentityDocumentSource,
     BillingDetails,
+    LegalClassification,
+    WithdrawalExclusionBasis,
 } from '../../logic/useContractManagement';
 import {
     calculateEditorContractTotal,
@@ -52,6 +55,26 @@ function getEditorTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {s
     }
 }
 
+/** Display labels for the persisted FAGG classification (Lingui macro runs inside a function). */
+function legalClassificationLabel(value: LegalClassification | null | undefined): string {
+    switch (value) {
+        case 'consumer_distance':
+            return t`Fernabsatzvertrag (Verbraucher)`;
+        case 'consumer_off_premises':
+            return t`Außerhalb von Geschäftsräumen (Verbraucher)`;
+        case 'consumer_no_withdrawal':
+            return t`Verbrauchervertrag ohne Rücktrittsrecht`;
+        case 'business':
+            return t`Unternehmensvertrag (B2B)`;
+        default:
+            return t`Noch nicht geklärt`;
+    }
+}
+
+function hasWithdrawalRight(value: LegalClassification | null | undefined): boolean {
+    return value === 'consumer_distance' || value === 'consumer_off_premises' || value === 'unclear';
+}
+
 export default function ManagementContractView() {
     // The whole management view is super-admin-only; the invalidation action
     // inherits that gate. The server still authorizes admin/super-admin.
@@ -72,7 +95,8 @@ export default function ManagementContractView() {
     const [availableRoles, setAvailableRoles] = useState<string[]>([]);
     const [allowMultipleRoles, setAllowMultipleRoles] = useState(false);
     const [identityDocumentRequired, setIdentityDocumentRequired] = useState(false);
-    const [isConsumerContract, setIsConsumerContract] = useState(false);
+    const [legalClassification, setLegalClassification] = useState<LegalClassification>(DEFAULT_LEGAL_CLASSIFICATION);
+    const [withdrawalExclusionBasis, setWithdrawalExclusionBasis] = useState<WithdrawalExclusionBasis | null>(null);
     const [identityDocumentSource, setIdentityDocumentSource] = useState<ContractIdentityDocumentSource | null>(null);
     const [identitySourceQuery, setIdentitySourceQuery] = useState('');
     const [billingDetails, setBillingDetails] = useState<BillingDetails>({...emptyBilling});
@@ -91,7 +115,8 @@ export default function ManagementContractView() {
         setAvailableRoles([]);
         setAllowMultipleRoles(false);
         setIdentityDocumentRequired(false);
-        setIsConsumerContract(false);
+        setLegalClassification(DEFAULT_LEGAL_CLASSIFICATION);
+        setWithdrawalExclusionBasis(null);
         setIdentityDocumentSource(null);
         setIdentitySourceQuery('');
         setBillingDetails({...emptyBilling});
@@ -110,7 +135,10 @@ export default function ManagementContractView() {
         setAvailableRoles(normalized.available_roles || []);
         setAllowMultipleRoles(normalized.allow_multiple_roles_per_signer);
         setIdentityDocumentRequired(normalized.identity_document_required === true);
-        setIsConsumerContract(normalized.is_consumer_contract === true);
+        // Legacy rows carry no classification; "unclear" is the honest display
+        // and never silently reclassifies the contract as a consumer contract.
+        setLegalClassification(normalized.legal_classification ?? 'unclear');
+        setWithdrawalExclusionBasis(normalized.withdrawal_exclusion_basis ?? null);
         setIdentityDocumentSource(normalized.identity_document_source ?? null);
         setIdentitySourceQuery('');
         setBillingDetails(normalized.billing_details ?? {...emptyBilling});
@@ -198,7 +226,8 @@ export default function ManagementContractView() {
                 available_roles: availableRoles,
                 allow_multiple_roles_per_signer: allowMultipleRoles,
                 identity_document_required: identityDocumentRequired,
-                is_consumer_contract: isConsumerContract,
+                legal_classification: legalClassification,
+                withdrawal_exclusion_basis: legalClassification === 'consumer_no_withdrawal' ? withdrawalExclusionBasis : null,
                 identity_document_source_customer_id: identityDocumentSource?.customer_id ?? null,
                 billing_details: billingDetails,
                 closes_at: closesAt || null,
@@ -417,6 +446,20 @@ export default function ManagementContractView() {
         && !isLoadingDraft
         && contracts.find(contract => contract.id === targetContractId)?.status === 'closed';
 
+    // A consumer contract must not start its service before the withdrawal
+    // period ends unless the signer asked for early performance. The server
+    // stays authoritative; this banner makes the gap visible to staff.
+    const signersMissingEarlyPerformanceDeclaration = (editingContract?.signers ?? []).filter(signer =>
+        signer.withdrawal?.available === true
+        && signer.withdrawal.open === true
+        && (signer.early_performance_requested !== true || signer.early_performance_acknowledged !== true),
+    );
+    const missingDeclarationEndsAtLabel = signersMissingEarlyPerformanceDeclaration
+        .find(signer => signer.withdrawal?.ends_at_label)?.withdrawal?.ends_at_label ?? null;
+    const missingDeclarationEndsAtLabelDisplay = missingDeclarationEndsAtLabel ?? '—';
+    const showEarlyPerformanceWarning = hasWithdrawalRight(legalClassification)
+        && signersMissingEarlyPerformanceDeclaration.length > 0;
+
     const statusBadge = (s: Contract['status']) => {
         const map: Record<string, string> = {
             draft: 'badge-ghost',
@@ -535,6 +578,40 @@ export default function ManagementContractView() {
                         </div>
                     </div>
 
+                    {!isNew && editingContract && (
+                        <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm space-y-3"
+                             data-testid="contract-withdrawal-status">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-sm font-bold"><Trans>Rechtliche Einordnung</Trans></p>
+                                    <p className="text-sm opacity-80" data-testid="contract-legal-classification-value">
+                                        {legalClassificationLabel(legalClassification)}
+                                    </p>
+                                </div>
+                                {editingContract.contract_number && (
+                                    <div className="text-right">
+                                        <p className="text-sm font-bold"><Trans>Vertragsnummer</Trans></p>
+                                        <p className="font-mono text-sm" data-testid="contract-number">{editingContract.contract_number}</p>
+                                    </div>
+                                )}
+                            </div>
+                            {editingContract.withdrawal_instruction_incomplete === true && (
+                                <div role="alert" data-testid="withdrawal-instruction-incomplete" className="alert alert-warning">
+                                    <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
+                                    <span><Trans>Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen).</Trans></span>
+                                </div>
+                            )}
+                            {showEarlyPerformanceWarning && (
+                                <div role="alert" data-testid="early-performance-missing-warning" className="alert alert-warning">
+                                    <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
+                                    <span>
+                                        <Trans>Keine Erklärung zum vorzeitigen Leistungsbeginn. Die Leistung darf vor Ablauf der Rücktrittsfrist (bis {missingDeclarationEndsAtLabelDisplay}) nicht beginnen.</Trans>
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     {isNew && (
                         <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
                             <h2 className="font-bold text-xl mb-4"><Trans>Vertragstyp</Trans></h2>
@@ -619,15 +696,40 @@ export default function ManagementContractView() {
                             <Trans>Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller.</Trans>
                         </p>
                         <div className="mt-4 border-t border-base-300 pt-4">
-                            <label className="label cursor-pointer justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                <input type="checkbox" data-testid="consumer-contract"
-                                       checked={isConsumerContract}
-                                       onChange={e => setIsConsumerContract(e.target.checked)}
-                                       className="checkbox checkbox-primary"/>
-                                <span className="label-text font-bold"><Trans>Verbrauchervertrag (FAGG)</Trans></span>
-                            </label>
+                            <div className="form-control max-w-md">
+                                <label className="label py-1" htmlFor="contract-legal-classification">
+                                    <span className="label-text text-sm font-bold"><Trans>Rechtliche Einordnung</Trans></span>
+                                </label>
+                                <select id="contract-legal-classification"
+                                        data-testid="contract-legal-classification"
+                                        className="select select-sm select-bordered"
+                                        value={legalClassification}
+                                        onChange={e => setLegalClassification(e.target.value as LegalClassification)}>
+                                    <option value="consumer_distance"><Trans>Fernabsatzvertrag (Verbraucher)</Trans></option>
+                                    <option value="consumer_off_premises"><Trans>Außerhalb von Geschäftsräumen (Verbraucher)</Trans></option>
+                                    <option value="consumer_no_withdrawal"><Trans>Verbrauchervertrag ohne Rücktrittsrecht</Trans></option>
+                                    <option value="business"><Trans>Unternehmensvertrag (B2B)</Trans></option>
+                                    <option value="unclear"><Trans>Noch nicht geklärt</Trans></option>
+                                </select>
+                            </div>
+                            {legalClassification === 'consumer_no_withdrawal' && (
+                                <div className="form-control max-w-md mt-3">
+                                    <label className="label py-1" htmlFor="contract-withdrawal-exclusion">
+                                        <span className="label-text text-sm font-bold"><Trans>Ausnahme vom Rücktrittsrecht</Trans></span>
+                                    </label>
+                                    <select id="contract-withdrawal-exclusion"
+                                            data-testid="contract-withdrawal-exclusion"
+                                            className="select select-sm select-bordered"
+                                            value={withdrawalExclusionBasis ?? ''}
+                                            onChange={e => setWithdrawalExclusionBasis((e.target.value || null) as WithdrawalExclusionBasis | null)}>
+                                        <option value=""><Trans>Bitte auswählen</Trans></option>
+                                        <option value="sec18_1_10_leisure_fixed_date"><Trans>Freizeitbetätigung mit festem Termin (§ 18 Abs. 1 Z 10 FAGG)</Trans></option>
+                                        <option value="sec18_1_11_digital_content"><Trans>Digitale Inhalte, Ausführung begonnen (§ 18 Abs. 1 Z 11 FAGG)</Trans></option>
+                                    </select>
+                                </div>
+                            )}
                             <p className="text-xs opacity-60 mt-2">
-                                <Trans>Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert.</Trans>
+                                <Trans>Die Einordnung entscheidet, ob Unterzeichner ein Rücktrittsrecht erhalten. Ein Preis von 0 Euro oder ein Vertragstitel rechtfertigt keine Ausnahme vom Rücktrittsrecht.</Trans>
                             </p>
                         </div>
                         {identityDocumentRequired && (

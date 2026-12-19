@@ -140,13 +140,13 @@ export async function openPaidCartCheckout(
     const sidebar = new SidebarHelper(page);
     const galleryName = `Card Testing ${crypto.randomUUID().slice(0, 8)}`;
 
-    await auth.login(photographer.email, photographer.password);
+    await auth.login(photographer.email);
     const galleryHelper = new GalleryHelper(page, helper);
     await galleryHelper.createAndOpenDeliveryGallery(galleryName, 'Öffentlich (Für alle sichtbar)');
     await new UploadHelper(page).uploadSampleImage();
 
     await auth.logout();
-    await auth.login(buyer.email, buyer.password);
+    await auth.login(buyer.email);
 
     const main = page.getByRole('main');
     await main.getByText(galleryName, {exact: true}).first().click();

@@ -106,7 +106,7 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
     test('sperrt den Abschluss ohne signierte Fassung, gibt ihn nach dem Upload frei und markiert danach jede Änderung dirty',
         {tag: ['@feature:ea-month-close']}, async ({page}) => {
         // --- Setup über dieselbe Browser-Sitzung (Cookie + CSRF) -------------
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
         const receiptNo = `E2E-CLOSE-${Date.now()}`;
 

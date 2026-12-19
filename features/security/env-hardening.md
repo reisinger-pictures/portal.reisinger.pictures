@@ -24,13 +24,14 @@ zu tracken und damit das korrekte Ignore-Pattern im Root-`.gitignore`
 ### Admin-Identität (S5b, 2026-08-13)
 
 Die aktuelle Runtime-Admin-Konfiguration ist vollständig env-getrieben:
-`backend/config/admin.php` liest `ADMIN_EMAIL` und `ADMIN_PASSWORD` ohne
-Runtime-Fallback. `admin@example.com` darf nur als expliziter Wert in
+`backend/config/admin.php` liest nur `ADMIN_EMAIL` ohne Runtime-Fallback;
+`admin@example.com` darf nur als expliziter Wert in
 lokalen/CI-/E2E-Fixtures oder im `.env.example` vorkommen; es ist kein aktueller
 Produktionsdefault. Es gibt keine hartcodierte persönliche E-Mail im aktuellen
 Runtime-Code. Historische Migrations-Fixtures können einen generischen Wert
 enthalten, sind aber kein Config-Fallback für Seeder oder `admin:update`.
-Produktion setzt die reale E-Mail und das Passwort ausschließlich über die
+Ein Admin-Passwort existiert nicht mehr: der Web-Login läuft ausschließlich
+über SSO. Produktion setzt die reale E-Mail ausschließlich über die
 Host-Datei `/opt/stacks/portal-reisinger-pictures/.env`.
 
 ### Getrackte Dateien (committed)
@@ -300,7 +301,7 @@ davon unabhängig ein CI-only Fixture.
 `composer setup` ist **kein Konfigurations-Wizard**. Auf einem frischen Checkout
 kopiert das Script `.env.example` nur, wenn `.env` fehlt, generiert einen
 Application Key und führt anschließend `php artisan migrate --force --seed` aus.
-Leeres `ADMIN_PASSWORD` (wie in der Vorlage) lässt den Seeder fehlschlagen; das
+Leeres `ADMIN_EMAIL` (wie in der Vorlage fehlend) lässt den Seeder fehlschlagen; das
 Script fragt nicht nach Zugangsdaten und erzeugt keinen Signing- oder
 File-Encryption-Key. Deshalb zuerst die `.env` vollständig konfigurieren:
 
@@ -309,7 +310,6 @@ cd backend
 cp .env.example .env
 # In .env mindestens setzen:
 # ADMIN_EMAIL=<lokale Admin-Adresse>
-# ADMIN_PASSWORD=<nicht leeres lokales Passwort>
 # Danach die übrigen benötigten Signed-Link-, File-Encryption-, DB-, Mail- und Mollie-Werte.
 php artisan key:generate
 # SIGNED_LINK_SECRET ist optional; ohne Wert fallen Signed Links auf
@@ -323,7 +323,7 @@ composer setup
 ```
 
 Der Seed ist Teil des Setup-Vertrags und provisionsiert den Bootstrap-Admin
-über `ADMIN_EMAIL`/`ADMIN_PASSWORD` (siehe `backend/AGENTS.md`, „Database Setup
+über `ADMIN_EMAIL` (siehe `backend/AGENTS.md`, „Database Setup
 Policy“). `.env.ci` ist keine Ersatzkopie für diese lokale Konfiguration;
 `backend/.env.encrypted` existiert nicht im Repo (siehe „Ungetrackte Dateien“)
 und ist daher schon gar kein Setup-Ersatz.

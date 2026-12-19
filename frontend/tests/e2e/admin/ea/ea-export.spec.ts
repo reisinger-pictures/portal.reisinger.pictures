@@ -38,7 +38,7 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
     });
 
     async function openEa(page: Page): Promise<Locator> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await expect(page.getByRole('tablist')).toBeVisible({timeout: 30_000});
         return page.getByRole('main');
@@ -249,7 +249,7 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
 
     test('nach dem Signieren bietet die Monatsübersicht den Download statt des Signier-Knopfs',
         {tag: ['@feature:ea-export'], lock: ['ea-month-2026-11', 'ea-month-2026-12', 'ea-number-series-2026']}, async ({page}) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
             // Seit #404 kein Fiktivjahr: Buchungsjahr 2026, November exklusiv
             // hier (die belegte Buchung wird am Ende gelöscht; die Signatur

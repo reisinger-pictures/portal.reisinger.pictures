@@ -328,9 +328,10 @@ The **policy** is D-4: the production `.env` stays gitignored and unencrypted,
 and secrets are not rotated on a schedule. This section is the **procedure** for
 the one case that overrides the absence of a rotation schedule — a secret that
 was printed, logged, or read out in a terminal. On 2026-09-26 two values
-reached a terminal that way (`AI_API_KEY` and `ADMIN_PASSWORD`, while the
-resolved Compose file was read out). The rotation itself is the owner's action;
-this is the runbook for it.
+reached a terminal that way (`AI_API_KEY` and the former `ADMIN_PASSWORD`,
+while the resolved Compose file was read out; `ADMIN_PASSWORD` no longer
+exists since the web login became SSO-only). The rotation itself is the
+owner's action; this is the runbook for it.
 
 ### 7.1 Order
 
@@ -338,8 +339,7 @@ this is the runbook for it.
    write it directly into `/opt/stacks/portal-reisinger-pictures/.env` (for
    example via a protected editor), not into a shell command that lands in a
    history or a session transcript.
-   `openssl rand -base64 48` for a generated key; a passphrase from the owner's
-   password manager for `ADMIN_PASSWORD`.
+   `openssl rand -base64 48` for a generated key.
 2. **Recreate the backend container** so it reads the new host `.env`. Use the
    project Compose file and avoid starting dependencies:
 
@@ -350,13 +350,11 @@ this is the runbook for it.
 
    A plain restart keeps the old container environment. For a Compose-file
    change, deploy with `./deployment/deploy.sh`.
-   For `ADMIN_PASSWORD` this step **is** the rotation: the boot flow runs
-   `admin:update`, which always re-hashes the configured bootstrap password
-   onto the existing admin account (`backend/app/Console/Commands/AdminUpdate.php:33-37`).
 3. **Verify the new value is live without printing it** — a length, not the
    value: `docker exec portal_backend sh -c 'printenv AI_API_KEY | wc -c'`.
 4. **Verify the function that uses it:**
-   - the admin login with the new password (`POST /api/auth/login`),
+   - the admin login via SSO (`GET /api/auth/oidc/redirect`),
+   - an activation magic link (`POST /api/auth/activate`) if one is in flight,
    - the AI status (`GET /api/ai/status`) must answer `available`, not
      `unconfigured` (`AIService::isUnconfigured()`).
 5. **Revoke the old value at its source** — the provider's API-key console for

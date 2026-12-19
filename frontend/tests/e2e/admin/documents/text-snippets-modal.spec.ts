@@ -18,7 +18,7 @@ test.describe('Text snippet modal', () => {
     });
 
     test('opens the new-snippet dialog from the Textbausteine view', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
-        await new AuthHelper(page).login(testUser.email, testUser.password);
+        await new AuthHelper(page).login(testUser.email);
         await new SidebarHelper(page).navigateTo('Textbausteine');
 
         const createButton = page.getByRole('main').getByRole('button', { name: 'Neuer Baustein' });
@@ -41,7 +41,7 @@ test.describe('Text snippet modal', () => {
     // PR-12 regression: the previous spec only opened the dialog, so a broken
     // create, save or delete path stayed green. This is the write round trip.
     test('creates, lists and deletes a text snippet', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
-        await new AuthHelper(page).login(testUser.email, testUser.password);
+        await new AuthHelper(page).login(testUser.email);
         await new SidebarHelper(page).navigateTo('Textbausteine');
 
         const main = page.getByRole('main');
@@ -87,7 +87,7 @@ test.describe('Text snippet modal', () => {
     // PR-12: the shortcut regex used to be untested in E2E; the field shows a
     // German error instead of sending an invalid value.
     test('rejects an invalid shortcut before saving', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
-        await new AuthHelper(page).login(testUser.email, testUser.password);
+        await new AuthHelper(page).login(testUser.email);
         await new SidebarHelper(page).navigateTo('Textbausteine');
 
         await page.getByRole('main').getByRole('button', { name: 'Neuer Baustein' }).click();

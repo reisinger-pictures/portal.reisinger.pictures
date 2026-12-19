@@ -110,6 +110,27 @@ final class ContractIdentityPdfTest extends TestCase
         $this->assertSame([], $billing['identityPages']);
     }
 
+    public function test_a_recipient_scoped_confirmation_pdf_carries_no_co_signer_signature_audit_or_identity_page(): void
+    {
+        [$contract, $anna] = $this->contractWithSigner(true, true);
+        $ben = ContractSigner::factory()->signed()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Ben Model',
+            'email' => 'ben@example.com',
+        ]);
+        $this->identityDocument($contract, $ben);
+
+        $scoped = $this->pdfViewData($contract, 'anna@example.com', true);
+
+        $this->assertSame(['Anna Model'], array_column($scoped['signers']->toArray(), 'name'));
+        $this->assertSame(['Anna Model'], array_column($scoped['identityAudits'], 'name'));
+        $this->assertSame(['Anna Model'], array_column($scoped['identityImages'], 'name'));
+        $html = $this->renderedContract($contract, $scoped);
+        $this->assertStringContainsString('Anna Model', $html);
+        $this->assertStringNotContainsString('Ben Model', $html);
+        $this->assertStringNotContainsString('ben@example.com', $html);
+    }
+
     public function test_a_raster_document_is_downscaled_and_encoded_as_jpeg_without_metadata(): void
     {
         $source = imagecreatetruecolor(2400, 1200);
@@ -360,7 +381,7 @@ final class ContractIdentityPdfTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function pdfViewData(Contract $contract, ?string $recipientEmail = null): array
+    private function pdfViewData(Contract $contract, ?string $recipientEmail = null, bool $scopeSignersToRecipient = false): array
     {
         $this->mock(ManualInvoiceService::class)
             ->shouldReceive('getBankDetails')
@@ -382,7 +403,7 @@ final class ContractIdentityPdfTest extends TestCase
             }))
             ->andReturn($domPdf);
 
-        app(ContractPdfService::class)->generate($contract, $recipientEmail);
+        app(ContractPdfService::class)->generate($contract, $recipientEmail, scopeSignersToRecipient: $scopeSignersToRecipient);
 
         $this->assertIsArray($data);
 

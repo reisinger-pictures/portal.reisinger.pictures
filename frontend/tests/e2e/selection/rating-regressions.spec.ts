@@ -14,7 +14,7 @@ test.describe('Selection rating regressions', () => {
         const auth = new AuthHelper(page);
 
         try {
-            await auth.login(photographer.email, photographer.password);
+            await auth.login(photographer.email);
 
             const sidebar = new SidebarHelper(page);
             const modal = new ModalHelper(page);

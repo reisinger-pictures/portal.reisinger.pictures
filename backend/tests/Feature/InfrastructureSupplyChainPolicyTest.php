@@ -544,7 +544,7 @@ PHP;
         // Command-Substitution als `$$(...)` aus und reduziert `$$` in keiner
         // YAML-Form, der Container-Shell expandiert `$$` dann zur PID und der
         // Vergleich liefe gegen `1234{APP_ENV}`. Die Invariante ist unveraendert.
-        foreach (['APP_KEY', 'JWT_SECRET', 'FILE_ENCRYPTION_KEY', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'PHOTO_STORAGE_PATH'] as $variable) {
+        foreach (['APP_KEY', 'JWT_SECRET', 'FILE_ENCRYPTION_KEY', 'ADMIN_EMAIL', 'PHOTO_STORAGE_PATH'] as $variable) {
             $this->assertStringContainsString('printenv '.$variable.' | grep -q .', $compose);
         }
         // Zusaetzlich muss PHOTO_STORAGE_PATH absolut sein — das ist der

@@ -52,6 +52,7 @@ status: active
 - **Mobile-First Validation:** E2E tests must be explicitly executed against mobile viewports to verify touch targets and z-index issues.
 
 ## 3. Backend Tests (PHPUnit)
+- **SQLite test harness pragma:** Only the test bootstrap (`Tests\TestCase::createApplication()`) sets `PRAGMA legacy_alter_table = ON` on an explicitly selected SQLite connection, so fresh local/test migrations can rebuild `contract_signers` beside the V039 triggers while production stays on PostgreSQL. The application provider never runs SQLite PRAGMAs.
 - **Negative Testing (IDOR):** Jeder Endpunkt, der auf eine spezifische Ressource zugreift (Galerie, Foto, Download), MUSS explizit mit einem unberechtigten Nutzer getestet werden (Insecure Direct Object Reference Protection). Es muss zwingend ein 403 (Forbidden) oder 404 (Not Found) Statuscode erwartet werden.
 - **API Resources (Leak Prevention):** In PHPUnit, do not just check HTTP status codes. Always assert the JSON response structure (`assertJsonStructure` or `assertJsonMissing`) to ensure no unintended fields (e.g., `password_hash`) are leaked.
 - **Email & Link Integrity:**

@@ -192,8 +192,6 @@ describe('SelectionView rating regressions', () => {
             user: undefined,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -223,8 +221,6 @@ describe('SelectionView rating regressions', () => {
             user: authenticatedUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -246,8 +242,6 @@ describe('SelectionView rating regressions', () => {
             user: authenticatedUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -269,8 +263,6 @@ describe('SelectionView rating regressions', () => {
             user: authenticatedUser,
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

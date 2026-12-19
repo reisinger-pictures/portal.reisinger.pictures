@@ -48,7 +48,7 @@ disk, which resolves to
 on the host. That tree is inside `SRC_WEBSITES` (`/home/webadmin/websites`),
 which the nightly `/usr/local/bin/volume-backup.sh` copies to
 `pCloud:Backup/strato-v2/sites/websites` in **Task 5**. Task 5 excludes
-`vendor`, `node_modules`, `target`, `dist`, `build`, `.pnpm-store`, `.codegraph`,
+`vendor`, `node_modules`, `target`, `dist`, `build`, `.pnpm-store`,
 `.git`, `ftp/**` and `.DS_Store` — **not** `storage/app/private`, so the
 receipt folder is included. No extra named volume or bind-mount entry is
 required; the existing website-source backup is responsible for it.

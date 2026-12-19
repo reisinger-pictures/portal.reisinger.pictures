@@ -151,7 +151,6 @@ services:
       - FILE_ENCRYPTION_PREVIOUS_KEYS=${FILE_ENCRYPTION_PREVIOUS_KEYS}
       - LOG_CHANNEL=stderr
       - ADMIN_EMAIL=${ADMIN_EMAIL}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
       - ACCOUNTING_EMAIL=${ACCOUNTING_EMAIL}
       # ---
       # E-Mail-Versand (SMTP über das Zoho-Mail-Postfach, seit 2026-10-26)
@@ -189,21 +188,6 @@ services:
       - MEILISEARCH_KEY=${MEILI_MASTER_KEY}
       - GALLERY_CLEANUP_GRACE_MONTHS=${GALLERY_CLEANUP_GRACE_MONTHS}
       - AUTH_THROTTLE_LIMIT=10
-      # Registration hardening (D-92, issue #67). Until this block existed the
-      # five keys were referenced by config/registration.php but never
-      # forwarded, so only the fail-closed defaults applied and the host .env
-      # could not change them at all. The defaults below duplicate
-      # backend/config/registration.php on purpose: they are the documented
-      # contract (features/auth/05-registration-hardening.md), visible in git,
-      # and a host .env entry still wins. The `:-` form substitutes on an unset
-      # OR empty value, so an empty blocklist becomes the default list here and
-      # can never mean "block nothing"; the config-file fallback covers a run
-      # without this mapping.
-      - REGISTRATION_BLOCKED_DOMAINS=${REGISTRATION_BLOCKED_DOMAINS:-example.com,example.net,example.org,euploading.com}
-      - REGISTRATION_IP_LIMIT=${REGISTRATION_IP_LIMIT:-3}
-      - REGISTRATION_DOMAIN_LIMIT=${REGISTRATION_DOMAIN_LIMIT:-3}
-      - REGISTRATION_WINDOW_SECONDS=${REGISTRATION_WINDOW_SECONDS:-300}
-      - REGISTRATION_MX_CHECK=${REGISTRATION_MX_CHECK:-false}
       - DOWNLOAD_THROTTLE=120
       - ZIP_DOWNLOAD_THROTTLE=10
       - CHECKOUT_THROTTLE_USER_PER_HOUR=${CHECKOUT_THROTTLE_USER_PER_HOUR:-5}
@@ -267,6 +251,25 @@ services:
       # Unset-only defaults keep an explicit empty header as the opt-out.
       - AI_SESSION_HEADER=${AI_SESSION_HEADER-x-opencode-session}
       - AI_SESSION_PREFIX=${AI_SESSION_PREFIX-portal-}
+      # --- SSO / OIDC (Authentik, issues #478/#479) --------------------------
+      # OIDC_ENABLED is the deployment master switch. Production preflight
+      # requires it to be true (SSO is the only web login); the `:-false`
+      # default only serves non-production stacks. features.sso_oidc
+      # (SSO_OIDC_ENABLED) is the brand switch and on by default. Both must be
+      # on before a login is offered. OIDC_ISSUER is the exact application URL
+      # including the slug path (`.../application/o/portal/`), never just the
+      # auth host. Empty values fail closed in OidcService, so no default is
+      # invented here. Contract: features/auth/06-sso-oidc.md.
+      - OIDC_ENABLED=${OIDC_ENABLED:-false}
+      - OIDC_ISSUER=${OIDC_ISSUER:-}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-}
+      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_REDIRECT_URI=${OIDC_REDIRECT_URI:-}
+      - OIDC_SCOPES=${OIDC_SCOPES:-openid profile email}
+      - OIDC_HTTP_TIMEOUT=${OIDC_HTTP_TIMEOUT:-10}
+      - OIDC_TRANSACTION_TTL=${OIDC_TRANSACTION_TTL:-600}
+      - OIDC_CLOCK_LEEWAY=${OIDC_CLOCK_LEEWAY:-60}
+      - SSO_OIDC_ENABLED=${SSO_OIDC_ENABLED:-true}
     healthcheck:
       test:
         - CMD-SHELL
@@ -343,7 +346,6 @@ services:
       printenv JWT_SECRET | grep -q . || { echo 'FATAL: JWT_SECRET ist nicht gesetzt. Start verweigert (fail-closed)!'; exit 1; };
       printenv FILE_ENCRYPTION_KEY | grep -q . || { echo 'FATAL: FILE_ENCRYPTION_KEY ist nicht gesetzt. Start verweigert (fail-closed)!'; exit 1; };
       printenv ADMIN_EMAIL | grep -q . || { echo 'FATAL: ADMIN_EMAIL ist nicht gesetzt. Start verweigert (fail-closed)!'; exit 1; };
-      printenv ADMIN_PASSWORD | grep -q . || { echo 'FATAL: ADMIN_PASSWORD ist nicht gesetzt. Start verweigert (fail-closed)!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | grep -q . || { echo 'FATAL: PHOTO_STORAGE_PATH ist nicht gesetzt. Start verweigert (fail-closed)!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | grep -q '^/' || { echo 'FATAL: PHOTO_STORAGE_PATH muss ein absoluter Mount-Pfad sein. Start verweigert!'; exit 1; };
       printenv AI_SESSION_HEADER | grep -qE '^[A-Za-z0-9-]*$' || { echo 'FATAL: AI_SESSION_HEADER darf nur Buchstaben, Ziffern und Bindestriche enthalten. Start verweigert (fail-closed)!'; exit 1; };

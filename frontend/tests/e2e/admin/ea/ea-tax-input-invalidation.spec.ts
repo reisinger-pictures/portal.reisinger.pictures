@@ -29,7 +29,7 @@ test.describe('EAR Steuer-Eingaben invalidieren das Ergebnis (#220, #239)', () =
     });
 
     async function openEa(page: Page): Promise<Locator> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         return page.getByRole('main');
     }

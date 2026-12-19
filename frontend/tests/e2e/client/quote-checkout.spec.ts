@@ -45,7 +45,7 @@ test.describe('Quote Checkout Workflow', () => {
         const sidebar = new SidebarHelper(page);
 
         // --- 1. Fotograf erstellt Galerie + lädt Bild hoch ---
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         const galleryName = `Quote Checkout ${Math.random().toString(36).substring(2, 10)}`;
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
@@ -100,7 +100,7 @@ test.describe('Quote Checkout Workflow', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(buyerUser.email, buyerUser.password);
+            await auth.login(buyerUser.email);
             await sidebar.navigateTo('Warenkorb');
             await page.evaluate((t) => {
                 const url = new URL(window.location.href);

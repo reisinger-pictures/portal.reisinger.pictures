@@ -60,7 +60,7 @@ async function waitForSearchIndex(
     gallery: FixtureGallery,
     client: FixtureUser,
 ): Promise<void> {
-    const cookie = await helper.loginAs(client.email, client.password);
+    const cookie = await helper.loginAs(client.email);
     await expect(async () => {
         const response = await request.get(`/api/search?q=${encodeURIComponent(gallery.name)}`, {
             headers: { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie)},
@@ -127,7 +127,7 @@ test.describe('Notification subscriptions are not assignments (D-45 / D-46)', ()
         await waitForSearchIndex(request, helper, gallery, client);
 
         const auth = new AuthHelper(page);
-        await auth.login(client.email, client.password);
+        await auth.login(client.email);
         await openGalleryViaSearch(page, gallery);
 
         // The client subscribes to the gallery — through the real toggle.
@@ -170,7 +170,7 @@ test.describe('Notification subscriptions are not assignments (D-45 / D-46)', ()
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(client.email, client.password);
+        await auth.login(client.email);
         await openGalleryViaSearch(page, gallery);
 
         const toggle = galleryOptInToggle(page);
@@ -220,7 +220,7 @@ test.describe('Notification subscriptions are not assignments (D-45 / D-46)', ()
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(client.email, client.password);
+        await auth.login(client.email);
 
         // The group is listed in the preferences — the client is a member of it.
         await sidebar.navigateTo('Benachrichtigungen');
@@ -262,7 +262,7 @@ test.describe('Notification subscriptions are not assignments (D-45 / D-46)', ()
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(client.email, client.password);
+        await auth.login(client.email);
 
         await sidebar.navigateTo('Benachrichtigungen');
         const main = page.getByRole('main');

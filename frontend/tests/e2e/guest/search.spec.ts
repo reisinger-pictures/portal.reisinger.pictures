@@ -28,7 +28,7 @@ test.describe('Global Search Workflow', () => {
         const modal = new ModalHelper(page);
         const galleryName = `GlobalSearch${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(photographer.email, photographer.password);
+        await auth.login(photographer.email);
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);
         await form.fillGalleryModal({

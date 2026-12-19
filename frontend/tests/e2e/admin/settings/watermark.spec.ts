@@ -20,7 +20,7 @@ test.describe('Watermark Configuration', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
 
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
@@ -45,7 +45,7 @@ test.describe('Watermark Configuration', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
 
         const main = page.getByRole('main');
@@ -61,7 +61,7 @@ test.describe('Watermark Configuration', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
 
         const slider = page.locator('main input[type="range"]');

@@ -75,6 +75,7 @@ function ContractSignTokenView({ token }: { token: string }) {
     const [data, setData] = useState<SignContractResponse | null>(null);
     const [acceptContract, setAcceptContract] = useState(false);
     const [earlyPerformanceRequested, setEarlyPerformanceRequested] = useState(false);
+    const [earlyPerformanceAcknowledged, setEarlyPerformanceAcknowledged] = useState(false);
     const [isSigning, setIsSigning] = useState(false);
     const [signed, setSigned] = useState(false);
     const [contentVersion, setContentVersion] = useState<number | null>(null);
@@ -123,7 +124,7 @@ function ContractSignTokenView({ token }: { token: string }) {
         setIsSigning(true);
         setError('');
         try {
-            await submitSign(token, contentVersion, earlyPerformanceRequested);
+            await submitSign(token, contentVersion, earlyPerformanceRequested, earlyPerformanceAcknowledged);
             setSigned(true);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : String(err));
@@ -160,7 +161,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <p className="text-base-content/70"><Trans>Vielen Dank, {signerName}.</Trans></p>
                             <div role="status" data-testid="contract-signed-next-step">
                                 <p className="text-base-content/70 mt-2"><Trans>Deine Unterschrift ist gespeichert.</Trans></p>
-                                <p className="text-base-content/70"><Trans>Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}.</Trans></p>
+                                <p className="text-base-content/70"><Trans>Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet.</Trans></p>
                             </div>
                             <button type="button" onClick={() => navigate('/')} className="btn btn-primary mt-4 min-h-11"><Trans>Zur Startseite</Trans></button>
                         </div>
@@ -177,8 +178,11 @@ function ContractSignTokenView({ token }: { token: string }) {
     // invalidated; a co-signer must not be told to re-upload (#345).
     const identityDocumentOnFile = data?.contract.identity_document_on_file === true;
     const identityGateSatisfied = identityVerified || identityDocumentOnFile;
-    const isConsumerContract = data?.contract.is_consumer_contract === true;
-    const earlyPerformanceText = data?.contract.early_performance_text ?? '';
+    const withdrawal = data?.contract.withdrawal;
+    const earlyPerformance = data?.contract.early_performance;
+    const withdrawalNotStarted = withdrawal?.available === true
+        && (withdrawal.ends_at === null || withdrawal.ends_at_label === null);
+    const withdrawalEndsAtLabel = withdrawal?.ends_at_label ?? '—';
 
     const consentVersionLabel = contentVersion ?? '–';
 
@@ -340,6 +344,55 @@ function ContractSignTokenView({ token }: { token: string }) {
                     />
                 )}
 
+                {withdrawal && (withdrawal.available || withdrawal.instruction_text) && (
+                    <div className="card bg-base-100 shadow-xl" data-testid="contract-withdrawal">
+                        <div className="card-body">
+                            <h2 className="text-xl font-bold"><Trans>Widerruf und Rücktritt</Trans></h2>
+                            {withdrawal.available && (
+                                <div className="space-y-3" data-testid="contract-withdrawal-window">
+                                    {withdrawalNotStarted ? (
+                                        <p className="text-sm font-medium">
+                                            <Trans>Die Rücktrittsfrist beginnt mit der Unterzeichnung.</Trans>
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <p className="text-sm font-medium">
+                                                <Trans>Rücktrittsfrist bis {withdrawalEndsAtLabel}</Trans>
+                                            </p>
+                                            {!withdrawal.open && (
+                                                <p className="text-sm text-base-content/70" role="status" data-testid="contract-withdrawal-window-ended">
+                                                    <Trans>Die Rücktrittsfrist ist abgelaufen. Ein Widerruf ist über die gesetzlichen Grenzen hinaus nicht mehr möglich.</Trans>
+                                                </p>
+                                            )}
+                                        </>
+                                    )}
+                                    <a href={withdrawal.function_url ?? '/vertrag-widerrufen'}
+                                       className="btn btn-warning min-h-11 w-full sm:w-auto">
+                                        <span className="iconify mdi--undo-variant" aria-hidden="true"></span>
+                                        <Trans>Vertrag widerrufen</Trans>
+                                    </a>
+                                    <p className="text-xs text-base-content/70">
+                                        <Trans>Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben. Jede eindeutige Erklärung gegenüber dem Anbieter genügt.</Trans>
+                                    </p>
+                                </div>
+                            )}
+                            {withdrawal.instruction_text && (
+                                <details className="mt-2" data-testid="contract-withdrawal-instruction">
+                                    <summary className="cursor-pointer font-bold inline-flex min-h-11 items-center">
+                                        <Trans>Widerrufsbelehrung</Trans>
+                                    </summary>
+                                    <div className="prose prose-sm max-w-none mt-2 whitespace-pre-wrap"
+                                         data-testid="contract-withdrawal-instruction-text">{withdrawal.instruction_text}</div>
+                                    {withdrawal.model_form_text && (
+                                        <div className="prose prose-sm max-w-none mt-4 border-t border-base-300 pt-4 whitespace-pre-wrap"
+                                             data-testid="contract-withdrawal-model-form-text">{withdrawal.model_form_text}</div>
+                                    )}
+                                </details>
+                            )}
+                        </div>
+                    </div>
+                )}
+
                 <div className="card bg-base-100 shadow-xl border-2 border-primary/30">
                     <div className="card-body">
                         <h2 className="text-xl font-bold mb-4 text-primary"><Trans>Verbindliche Unterzeichnung</Trans></h2>
@@ -370,14 +423,29 @@ function ContractSignTokenView({ token }: { token: string }) {
                             </label>
                         </div>
 
-                        {isConsumerContract && (
+                        {earlyPerformance && (
                             <div className="mt-4" data-testid="contract-early-performance-consent">
                                 <h3 className="font-bold mb-1"><Trans>Vorzeitiger Leistungsbeginn</Trans></h3>
+                                <p className="text-sm text-base-content/70 mb-2">
+                                    <Trans>Die Leistung darf nur dann vor Ablauf der Rücktrittsfrist beginnen, wenn du den vorzeitigen Leistungsbeginn im ersten Kästchen ausdrücklich verlangst.</Trans>
+                                </p>
                                 <div className="form-control">
                                     <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                        <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={earlyPerformanceRequested} onChange={e => setEarlyPerformanceRequested(e.target.checked)} />
+                                        <input type="checkbox" className="checkbox checkbox-primary mt-0.5 shrink-0"
+                                               checked={earlyPerformanceRequested}
+                                               onChange={e => setEarlyPerformanceRequested(e.target.checked)} />
                                         <span className="label-text font-medium">
-                                            {earlyPerformanceText}
+                                            {earlyPerformance.request_text}
+                                        </span>
+                                    </label>
+                                </div>
+                                <div className="form-control mt-2">
+                                    <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
+                                        <input type="checkbox" className="checkbox checkbox-primary mt-0.5 shrink-0"
+                                               checked={earlyPerformanceAcknowledged}
+                                               onChange={e => setEarlyPerformanceAcknowledged(e.target.checked)} />
+                                        <span className="label-text font-medium">
+                                            {earlyPerformance.acknowledgement_text}
                                         </span>
                                     </label>
                                 </div>
@@ -392,8 +460,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <button
                                 onClick={handleSign}
                                 disabled={isSigning || !acceptContract || isStale
-                                    || (data?.contract.identity_document_required === true && !identityGateSatisfied)
-                                    || (isConsumerContract && !earlyPerformanceRequested)}
+                                    || (data?.contract.identity_document_required === true && !identityGateSatisfied)}
                                 className="btn btn-primary btn-lg min-h-11"
                             >
                                 {isSigning ? <span className="loading loading-spinner"></span> : ''}

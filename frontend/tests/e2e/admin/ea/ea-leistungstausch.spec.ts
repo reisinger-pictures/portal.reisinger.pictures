@@ -25,7 +25,7 @@ test.describe('EA Leistungstausch', () => {
     test('books one barter and shows an income and an expense row with one shared receipt', { tag: ['@feature:ea-leistungstausch'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -74,7 +74,7 @@ test.describe('EA Leistungstausch', () => {
         { tag: ['@feature:ea-leistungstausch'] }, async ({ page }) => {
             const auth = new AuthHelper(page);
             const sidebar = new SidebarHelper(page);
-            await auth.login(superAdmin.email, superAdmin.password);
+            await auth.login(superAdmin.email);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
             await sidebar.navigateTo('EA Rechnung');
 

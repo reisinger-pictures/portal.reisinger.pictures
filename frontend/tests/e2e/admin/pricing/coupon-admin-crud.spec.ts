@@ -36,8 +36,8 @@ test.describe('Coupon Admin CRUD', () => {
 
     test('Admin can create a fixed global coupon', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
 
         const couponCode = `FIXED-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
@@ -62,8 +62,8 @@ test.describe('Coupon Admin CRUD', () => {
     // stored scope plus the rendered scope label.
     test('Admin can create organisation-scoped coupon', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
 
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
 
@@ -106,8 +106,8 @@ test.describe('Coupon Admin CRUD', () => {
         test.setTimeout(120000);
 
         const auth = new AuthHelper(page);
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
         const suffix = Math.random().toString(36).substring(2, 8);
         const jsonHeaders = (cookie: string) => ({
             'Accept': 'application/json',
@@ -120,7 +120,7 @@ test.describe('Coupon Admin CRUD', () => {
         // used coupon. `used_count` is server-owned and is intentionally not
         // sent in the management-create payload.
         const photographer = await helper.createIsolatedUser('photographer', { brand: 'rp' });
-        const photographerCookie = await helper.loginAs(photographer.email, photographer.password, { brand: 'rp' });
+        const photographerCookie = await helper.loginAs(photographer.email, { brand: 'rp' });
         const galleryResponse = await request.post('/api/management/galleries', {
             data: {
                 name: `Coupon Admin Usage ${suffix}`,
@@ -160,7 +160,7 @@ test.describe('Coupon Admin CRUD', () => {
         if (!photoId) throw new Error('Coupon usage gallery was created without a photo');
 
         const buyer = await helper.createIsolatedUser('power_user', { brand: 'rp' });
-        const buyerCookie = await helper.loginAs(buyer.email, buyer.password, { brand: 'rp' });
+        const buyerCookie = await helper.loginAs(buyer.email, { brand: 'rp' });
         const couponCode = `USED-${suffix}`;
         const createResponse = await request.post('/api/management/coupons', {
             // Cents for `fixed`; this test is about the used-count guard.
@@ -252,8 +252,8 @@ test.describe('Coupon Admin CRUD', () => {
         );
 
         const auth = new AuthHelper(page);
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
         const mobileCode = `MOBILE-${Math.random().toString(36).substring(2, 8)}`;
         const mobileRes = await request.post('/api/management/coupons', {
             data: { code: mobileCode, type: 'fixed', value: 1000, scope_type: 'global', active: true },
@@ -289,8 +289,8 @@ test.describe('Coupon Admin CRUD', () => {
 
     test('Admin can toggle coupon active/inactive', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
 
         const toggleCouponCode = `TOGGLE-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
@@ -320,8 +320,8 @@ test.describe('Coupon Admin CRUD', () => {
     // editing and a re-save silently dropped the expiry.
     test('Admin can see and change the expiry date of an existing coupon', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
 
         const expiryCouponCode = `EXP-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
@@ -360,8 +360,8 @@ test.describe('Coupon Admin CRUD', () => {
     // the whole form.
     test('Admin keeps the entered coupon when the save is rejected', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
-        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+        await auth.login(srpAdmin.email, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, { brand: 'rp' });
 
         const duplicateCode = `DUP-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };

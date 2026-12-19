@@ -21,7 +21,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -72,7 +72,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         // D-10: Panel-Inhalte bleiben auf das main-Landmark gescopt. Seit
@@ -98,7 +98,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         // Der Monatsdatensatz entsteht implizit beim Abschließen
@@ -136,7 +136,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         // #155: die Zusicherung ist die Invariante, nicht eine Pixelbreite. Wie
@@ -166,7 +166,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -201,7 +201,7 @@ test.describe('EAR cockpit navigation', () => {
             const auth = new AuthHelper(page);
             const sidebar = new SidebarHelper(page);
 
-            await auth.login(superAdmin.email, superAdmin.password);
+            await auth.login(superAdmin.email);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
             await sidebar.navigateTo('EA Rechnung');
 
@@ -266,7 +266,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -280,7 +280,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -297,7 +297,7 @@ test.describe('EAR cockpit navigation', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');

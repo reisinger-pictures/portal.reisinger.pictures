@@ -224,4 +224,121 @@ describe('ManagementContractView identity document switch', () => {
         ));
         expect(mocks.confirm).not.toHaveBeenCalled();
     });
+
+    // Austrian FAGG: one classification select replaces the old consumer
+    // switch. A new contract defaults to a consumer distance contract.
+    it('defaults to a consumer distance contract and hides the exclusion select', async () => {
+        const user = userEvent.setup();
+        renderAt('/admin-contracts');
+
+        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+
+        const classification = screen.getByTestId('contract-legal-classification');
+        expect(classification).toHaveValue('consumer_distance');
+        expect(screen.queryByTestId('contract-withdrawal-exclusion')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('consumer-contract')).not.toBeInTheDocument();
+    });
+
+    it('offers the exclusion select only for a consumer contract without withdrawal right', async () => {
+        const user = userEvent.setup();
+        renderAt('/admin-contracts');
+
+        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        const classification = screen.getByTestId('contract-legal-classification');
+
+        await user.selectOptions(classification, 'consumer_off_premises');
+        expect(screen.queryByTestId('contract-withdrawal-exclusion')).not.toBeInTheDocument();
+
+        await user.selectOptions(classification, 'consumer_no_withdrawal');
+        const exclusion = screen.getByTestId('contract-withdrawal-exclusion');
+        expect(exclusion).toBeInTheDocument();
+
+        await user.selectOptions(exclusion, 'sec18_1_10_leisure_fixed_date');
+
+        // VT-01: a contract can only be saved with at least one role.
+        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
+        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
+        await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
+
+        await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(
+            expect.objectContaining({
+                legal_classification: 'consumer_no_withdrawal',
+                withdrawal_exclusion_basis: 'sec18_1_10_leisure_fixed_date',
+            }),
+        ));
+        expect(mocks.createContract).not.toHaveBeenCalledWith(
+            expect.objectContaining({is_consumer_contract: true}),
+        );
+    });
+
+    it('drops the exclusion basis when the classification is not consumer_no_withdrawal', async () => {
+        const user = userEvent.setup();
+        renderAt('/admin-contracts');
+
+        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        await user.selectOptions(screen.getByTestId('contract-legal-classification'), 'consumer_no_withdrawal');
+        await user.selectOptions(screen.getByTestId('contract-withdrawal-exclusion'), 'sec18_1_11_digital_content');
+        await user.selectOptions(screen.getByTestId('contract-legal-classification'), 'business');
+
+        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
+        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
+        await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
+
+        await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(
+            expect.objectContaining({
+                legal_classification: 'business',
+                withdrawal_exclusion_basis: null,
+            }),
+        ));
+    });
+
+    it('shows the assigned contract number and the incomplete-data warning', async () => {
+        mocks.contracts = [{
+            ...draftContract,
+            legal_classification: 'consumer_distance',
+            contract_number: 'RF-2026-0007',
+            withdrawal_instruction_incomplete: true,
+        }];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getByTestId('contract-number')).toHaveTextContent('RF-2026-0007');
+        expect(screen.getByTestId('contract-legal-classification-value')).toHaveTextContent('Fernabsatzvertrag (Verbraucher)');
+        expect(screen.getByTestId('withdrawal-instruction-incomplete'))
+            .toHaveTextContent('Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen).');
+    });
+
+    it('warns for unclear contracts when either early-performance declaration is missing', async () => {
+        mocks.contracts = [{
+            ...draftContract,
+            status: 'active',
+            legal_classification: 'unclear',
+            signers: [{
+                id: 'signer-1',
+                contract_id: CONTRACT_ID,
+                name: 'Anna Verbraucherin',
+                email: 'anna@example.test',
+                roles: ['Model'],
+                personal_token: 'token',
+                status: 'signed',
+                signed_at: '2026-01-02T00:00:00Z',
+                created_at: '2026-01-01T00:00:00Z',
+                early_performance_requested: true,
+                early_performance_acknowledged: false,
+                withdrawal: {
+                    available: true,
+                    ends_at: '2026-01-16T00:00:00Z',
+                    ends_at_label: '16.01.2026',
+                    open: true,
+                    request_status: null,
+                },
+            }],
+        }];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByTestId('early-performance-missing-warning'))
+            .toHaveTextContent('Keine Erklärung zum vorzeitigen Leistungsbeginn. Die Leistung darf vor Ablauf der Rücktrittsfrist (bis 16.01.2026) nicht beginnen.');
+    });
 });

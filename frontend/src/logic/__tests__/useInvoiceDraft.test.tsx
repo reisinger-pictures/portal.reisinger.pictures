@@ -42,8 +42,6 @@ beforeEach(() => {
         user: {id: 'draft-user'} as unknown as AuthMeUser,
         isLoading: false,
         isError: undefined,
-        login: vi.fn(),
-        register: vi.fn(),
         logout: vi.fn(),
         mutate: vi.fn(),
     });

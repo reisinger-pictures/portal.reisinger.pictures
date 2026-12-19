@@ -97,10 +97,10 @@ final class AuthTokenService
     /**
      * Revoke every token issued to a persisted user (F3).
      *
-     * Password reset calls this after the new password is saved and before
-     * the fresh pair is issued, so a stolen 7-day refresh cookie (or any
-     * other older session) cannot survive the reset. Logout and rotation
-     * keep their narrower semantics and do not call this.
+     * Activation-link login calls this after consuming the one-time token
+     * and before the fresh pair is issued, so a stolen 7-day refresh cookie
+     * (or any other older session) cannot survive the activation. Logout and
+     * rotation keep their narrower semantics and do not call this.
      *
      * @return int number of token rows deleted
      */

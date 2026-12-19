@@ -32,7 +32,7 @@ test.describe('Quote Cart Restore Workflow', () => {
         // Build the quote fixture through the approved gallery/upload flow.
         // The quote-link endpoint then signs the real photo ids; no synthetic
         // ids are used in this cart-restore test.
-        await auth.login(photographerUser.email, photographerUser.password);
+        await auth.login(photographerUser.email);
         const galleryName = `Quote Restore ${Math.random().toString(36).substring(2, 10)}`;
         const galleryId = await galleryHelper.createAndOpenDeliveryGallery(
             galleryName,
@@ -67,7 +67,7 @@ test.describe('Quote Cart Restore Workflow', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(testUser.email, testUser.password);
+            await auth.login(testUser.email);
             await sidebar.navigateTo('Warenkorb');
             await page.evaluate((token) => {
                 const url = new URL(window.location.href);

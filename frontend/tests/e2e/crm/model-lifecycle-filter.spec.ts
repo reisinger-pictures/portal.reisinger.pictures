@@ -26,7 +26,7 @@ test.describe('Model-Lifecycle-Filter (Super-Admin only)', () => {
         const sidebar = new SidebarHelper(page);
         const superUser = await helper.createIsolatedUser('super_admin');
 
-        await auth.login(superUser.email, superUser.password);
+        await auth.login(superUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
 
@@ -41,7 +41,7 @@ test.describe('Model-Lifecycle-Filter (Super-Admin only)', () => {
         const sidebar = new SidebarHelper(page);
         const adminUser = await helper.createIsolatedUser('admin');
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
 

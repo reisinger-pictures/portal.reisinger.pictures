@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { APIRequestContext, type APIResponse } from '@playwright/test';
 import { E2ECookieJar, extractCookieHeader } from './E2ECookieJar';
-import { MailpitHelper } from './MailpitHelper';
 import {browserAuthHeaders, browserAuthHeadersFromRequest} from './BrowserAuthHeaders';
 
 const e2eBrandSettings = {
@@ -189,8 +188,8 @@ export class E2ESessionHelper {
 
     private async ensureAdminLogin() {
         if (this.adminToken) return;
-        const loginRes = await this.request.post('/api/auth/login', {
-            data: { email: process.env.ADMIN_EMAIL || 'admin@example.com', password: process.env.ADMIN_PASSWORD || 'admin' },
+        const loginRes = await this.request.post('/api/test/login', {
+            data: { email: process.env.ADMIN_EMAIL || 'admin@example.com' },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(this.request) }
         });
         if (!loginRes.ok()) throw new Error('Admin login failed: ' + await loginRes.text());
@@ -331,9 +330,9 @@ export class E2ESessionHelper {
         return this.getShootingCalculatorSettings();
     }
 
-    async loginAs(email: string, password: string, _options?: { brand?: string }): Promise<string> {
-        const loginRes = await this.request.post('/api/auth/login', {
-            data: { email, password },
+    async loginAs(email: string, _options?: { brand?: string }): Promise<string> {
+        const loginRes = await this.request.post('/api/test/login', {
+            data: { email },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(this.request) },
         });
         if (!loginRes.ok()) throw new Error(`Login failed for ${email}: ${await loginRes.text()}`);
@@ -409,15 +408,13 @@ export class E2ESessionHelper {
         }
 
         const refererBrand = 'http://localhost:4321/';
-        const mailpit = new MailpitHelper(this.request);
-        const token = await mailpit.extractPasswordResetToken(email);
-        const resetRes = await this.request.post('/api/auth/reset-password', {
-            data: { email, token, password },
+        const resetRes = await this.request.post('/api/test/login', {
+            data: { email },
             headers: { ...headers, 'Referer': refererBrand },
         });
-        if (!resetRes.ok()) throw new Error(`Password reset failed for ${email}. Token: ${token}. Response: ${await resetRes.text()}`);
+        if (!resetRes.ok()) throw new Error(`Test login failed for ${email}. Response: ${await resetRes.text()}`);
         const userCookies = extractCookieHeader(resetRes);
-        if (!userCookies) throw new Error(`Password reset response for ${email} did not contain an auth cookie`);
+        if (!userCookies) throw new Error(`Test login response for ${email} did not contain an auth cookie`);
 
         if (options?.assignGalleryId && options?.wantsNotifications) {
             await this.request.post(`/api/galleries/${options.assignGalleryId}/opt-in`, {

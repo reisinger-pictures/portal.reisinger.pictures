@@ -9,9 +9,12 @@ use App\Http\Controllers\ContractDownloadController;
 use App\Http\Controllers\ContractDraftController;
 use App\Http\Controllers\ContractIdentityInvalidationController;
 use App\Http\Controllers\ContractJoinController;
+use App\Http\Controllers\ContractWithdrawalController;
+use App\Http\Controllers\ContractWithdrawalManagementController;
 use App\Http\Controllers\CouponAdminController;
 use App\Http\Controllers\CouponCheckoutController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\E2ETestAuthController;
 use App\Http\Controllers\Ea\EaAnalyticsController;
 use App\Http\Controllers\Ea\EaAssetController;
 use App\Http\Controllers\Ea\EaAssetGroupController;
@@ -67,6 +70,7 @@ use App\Http\Controllers\ModelRegistrationController;
 use App\Http\Controllers\MolliePaymentCheckController;
 use App\Http\Controllers\MollieWebhookController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OidcController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrgController;
 use App\Http\Controllers\OrgInviteController;
@@ -101,11 +105,18 @@ use Illuminate\Support\Facades\Route;
 // file, leaving the named limiter undefined at runtime. The two AI POST routes
 // below reference `throttle:ai-generate`.
 $throttleLimit = config('app.throttle_auth', 5);
+// Magic activation link: consumes the one-time token from the activation mail
+// and opens a session. The former password endpoints (login, register,
+// forgot-password, reset-password) are gone - SSO is the only login.
 Route::middleware("throttle:$throttleLimit,1")->group(function () {
-    Route::post('/auth/login', [AuthController::class, 'login'])->name('api.auth.login');
-    Route::post('/auth/register', [AuthController::class, 'register'])->name('api.auth.register');
-    Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->name('api.auth.reset-password');
-    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->name('api.auth.forgot-password');
+    Route::post('/auth/activate', [AuthController::class, 'activate'])->name('api.auth.activate');
+});
+// SSO/OIDC (issues #478/#479): public login endpoints. Both are GET
+// navigations (the callback comes from the IdP), so they are outside the
+// mutation CSRF boundary; state/nonce/PKCE are validated server-side instead.
+Route::middleware('throttle:api')->group(function () {
+    Route::get('/auth/oidc/redirect', [OidcController::class, 'redirect'])->name('api.auth.oidc.redirect');
+    Route::get('/auth/oidc/callback', [OidcController::class, 'callback'])->name('api.auth.oidc.callback');
 });
 Route::get('/ping', function () {
     return response()->json(['message' => 'API OK']);
@@ -139,6 +150,11 @@ Route::get('/settings/calculator-terms', [SettingsController::class, 'getCalcula
     ->name('api.settings.calculator-terms');
 
 if (app()->environment('local', 'testing')) {
+    // E2E only: opens a real session for a fixture user. The password login
+    // no longer exists, so browser tests cannot log in through the product UI.
+    Route::post('/test/login', [E2ETestAuthController::class, 'login'])
+        ->name('api.test.login');
+
     // E2E only: produces a real, self-signed PAdES signature over a portal
     // document so the signed-upload flow can be exercised end to end. No
     // equivalent route is registered in production.
@@ -256,6 +272,16 @@ Route::middleware(AtomicThrottleRequests::class.':contract-content')
 Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])->middleware('throttle:api')->name('api.contracts.sign.sign');
 Route::middleware('throttle:20,1')->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])->name('api.contracts.sign.identity-document');
 Route::middleware('throttle:60,1')->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
+
+// FAGG § 13a: electronic withdrawal without login. The lookup is deliberately
+// indistinguishable for hit and miss (always 202); the form endpoints are
+// authorised by the mailed credential (contract, signer, e-mail, expiry), never
+// by a session. The mailed link lands on the SPA and the SPA forwards the
+// signed query string verbatim to these endpoints.
+Route::middleware('throttle:10,1')->post('/contracts/withdraw/lookup', [ContractWithdrawalController::class, 'lookup'])->name('api.withdrawal.lookup');
+Route::middleware('throttle:10,1')->get('/contracts/withdraw/form.pdf', [ContractWithdrawalController::class, 'form'])->name('api.withdrawal.model-form');
+Route::middleware(['signed:relative', 'throttle:30,1'])->get('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'show'])->name('api.withdrawal.form.show');
+Route::middleware(['signed:relative', 'throttle:10,1'])->post('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'submit'])->name('api.withdrawal.form.submit');
 Route::middleware("throttle:$throttleLimit,1")->post('/invites/redeem', [InviteController::class, 'redeem'])->name('api.invites.redeem');
 Route::middleware("throttle:$throttleLimit,1")->post('/org-invites/redeem', [OrgInviteController::class, 'redeem'])->name('api.org-invites.redeem');
 
@@ -560,6 +586,18 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // applies the same brand-isolation guard as the other contract routes.
     Route::post('/management/contracts/{contract}/signers/{signer}/identity/invalidate', [ContractIdentityInvalidationController::class, 'invalidate'])
         ->name('api.management.contracts.signers.identity.invalidate');
+
+    // FAGG withdrawal requests: effective on receipt; these endpoints only
+    // record internal processing (status, refund in cents, resend receipt).
+    // Like the contract management routes, the UI and the server authorize
+    // super admins only.
+    Route::middleware('super_admin')->group(function () {
+        Route::get('/management/contract-withdrawals', [ContractWithdrawalManagementController::class, 'index'])->name('api.management.withdrawals.index');
+        Route::get('/management/contract-withdrawals/{id}', [ContractWithdrawalManagementController::class, 'show'])->name('api.management.withdrawals.show');
+        Route::patch('/management/contract-withdrawals/{id}', [ContractWithdrawalManagementController::class, 'update'])->name('api.management.withdrawals.update');
+        Route::post('/management/contract-withdrawals/{id}/refund', [ContractWithdrawalManagementController::class, 'refund'])->name('api.management.withdrawals.refund');
+        Route::post('/management/contract-withdrawals/{id}/resend-confirmation', [ContractWithdrawalManagementController::class, 'resendConfirmation'])->name('api.management.withdrawals.resend-confirmation');
+    });
 
     Route::middleware(['super_admin'])->group(function () {
         Route::post('/management/settings/license-use-cases', [LicenseCatalogController::class, 'storeUseCase'])->name('api.management.settings.license-use-cases.store');

@@ -36,7 +36,7 @@ test.describe('Shared workflow item name', {lock: 'board-workflow'}, () => {
 
     test('derselbe Eintrag zeigt in beiden Boards denselben Namen', { tag: ['@feature:workflow'] }, async ({ page, request }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const cookie = await helper.loginAs(superAdmin.email);
         const name = `Shared Name ${Math.random().toString(36).substring(2, 8)}`;
 
         const created = await request.post(projects, {
@@ -56,7 +56,7 @@ test.describe('Shared workflow item name', {lock: 'board-workflow'}, () => {
         expect(photo_job.id).toBe(project.id);
         expect(photo_job.name).toBe(name);
 
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         const sidebar = new SidebarHelper(page);
         const main = page.locator('main');
 

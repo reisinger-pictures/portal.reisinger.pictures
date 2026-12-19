@@ -56,15 +56,16 @@ function jsonResponse(body: unknown, status = 200): Response {
     });
 }
 
-function AuthControls() {
-    const {user, login} = useAuth();
+function AuthControls({onLogin}: {onLogin: () => void}) {
+    const {user, mutate} = useAuth();
     const navigate = useNavigate();
 
     return (
         <>
             <span data-testid="auth-identity">{user?.guest_id ?? (user ? 'registered' : 'anonymous')}</span>
             <button type="button" onClick={() => {
-                void login('photographer@example.com', 'SecurePassword123!');
+                onLogin();
+                void mutate();
             }}>login</button>
             <button type="button" onClick={() => navigate('/')}>home</button>
             <button type="button" onClick={() => navigate(`/invite/${inviteToken}`)}>invite</button>
@@ -77,10 +78,10 @@ function LocationProbe() {
     return <span data-testid="location">{location.pathname}</span>;
 }
 
-function App() {
+function App({onLogin}: {onLogin: () => void}) {
     return (
         <MemoryRouter initialEntries={[`/invite/${inviteToken}`]}>
-            <AuthControls/>
+            <AuthControls onLogin={onLogin}/>
             <LocationProbe/>
             <Routes>
                 <Route path="/invite/:token" element={<InviteView/>}/>
@@ -110,10 +111,6 @@ describe('InviteView auth transition integration', () => {
             if (url === '/api/auth/refresh') {
                 return session === 'anonymous' ? jsonResponse({error: 'invalid'}, 401) : jsonResponse({success: true});
             }
-            if (url === '/api/auth/login') {
-                session = 'registered';
-                return jsonResponse({success: true});
-            }
             if (url === '/api/auth/logout') {
                 session = 'anonymous';
                 return jsonResponse({message: 'Successfully logged out'});
@@ -139,7 +136,7 @@ describe('InviteView auth transition integration', () => {
             session = 'anonymous';
         };
 
-        renderWithProviders(<App/>);
+        renderWithProviders(<App onLogin={() => { session = 'registered'; }}/>);
 
         await waitFor(() => expect(screen.getByText('Willkommen zur Fotoauswahl')).toBeInTheDocument());
         fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), {target: {value: 'Gast Bewerter'}});

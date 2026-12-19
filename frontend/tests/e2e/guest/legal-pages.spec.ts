@@ -146,8 +146,8 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'Warenkorb' })).toBeVisible();
         await expect(main).toContainText('Für den Zugriff auf den Warenkorb müssen Sie sich anmelden.');
-        await expect(main.getByRole('textbox', { name: 'E-Mail Adresse' })).toBeVisible();
-        await expect(main.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+        await expect(main.getByRole('heading', { name: 'Anmelden' })).toBeVisible();
+        await expect(main.getByLabel('Passwort', { exact: true })).toHaveCount(0);
     });
 
     test('Mobile guests can see legal links and a login entry without the drawer', { tag: ['@feature:legal', '@mobile'] }, async ({ page }) => {
@@ -163,7 +163,7 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
         const menuButton = page.getByRole('banner').getByRole('button', { name: 'Menü öffnen' });
         await expect(menuButton).toContainText('Anmelden');
         await menuButton.click();
-        await expect(page.getByRole('complementary').getByLabel('E-Mail Adresse')).toBeVisible();
+        await expect(page.getByRole('complementary').getByRole('heading', { name: 'Anmelden' })).toBeVisible();
     });
 
     // RT-08: the skip link is the first focusable element and targets main.

@@ -40,7 +40,6 @@ class ShootingCalculatorSettingsTest extends TestCase
 
         Http::fake();
         Config::set('admin.email', 'calc-settings-admin@example.test');
-        Config::set('admin.password', 'calc-settings-password-for-tests');
 
         $this->seed(DatabaseSeeder::class);
     }

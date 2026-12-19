@@ -30,7 +30,7 @@ test.describe('Super Admin SMTP Test Mail', () => {
     });
 
     test('Super Admin can send a test email and receive it', { tag: ['@smoke', '@feature:admin'] }, async ({ page }) => {
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 
@@ -48,7 +48,7 @@ test.describe('Super Admin SMTP Test Mail', () => {
     test('Non-super-admin does not see the test mail button', { tag: ['@feature:admin'] }, async ({ page, request }) => {
         const adminHelper = new E2ESessionHelper(request);
         const adminUser = await adminHelper.createIsolatedUser('admin');
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Einstellungen');
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 

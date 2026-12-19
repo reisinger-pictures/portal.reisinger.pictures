@@ -89,7 +89,7 @@ test.describe('Risk-triggered Turnstile checkout', () => {
         const form = new FormHelper(page, new ModalHelper(page));
         const galleryName = `Turnstile Checkout ${crypto.randomUUID().slice(0, 8)}`;
 
-        await auth.login(photographer.email, photographer.password);
+        await auth.login(photographer.email);
         const galleryHelper = new GalleryHelper(page, helper);
         await galleryHelper.createAndOpenDeliveryGallery(galleryName, 'Öffentlich (Für alle sichtbar)');
         await new UploadHelper(page).uploadSampleImage();
@@ -121,7 +121,7 @@ test.describe('Risk-triggered Turnstile checkout', () => {
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
             await auth.logout();
-            await auth.login(buyer.email, buyer.password);
+            await auth.login(buyer.email);
 
             const checkoutPayload = {
                 items: [{

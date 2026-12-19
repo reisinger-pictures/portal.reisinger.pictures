@@ -20,7 +20,7 @@ test.describe('License Catalog Admin Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
         
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
         
         // Warte bis die Einstellungsseite geladen ist

@@ -32,7 +32,7 @@ test.describe('EAR-Cockpit im Tablet-Band 864 px (#167)', () => {
 
     test('lässt den Inhalt bei 864 px im ersten Viewport beginnen', { tag: ['@feature:ea-tablet-rail'] }, async ({ page }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const monthRail = page.getByRole('complementary', { name: 'Monate' });
@@ -73,7 +73,7 @@ test.describe('EAR-Cockpit im Tablet-Band 864 px (#167)', () => {
     test('zeigt Buchungen als Karten und den Dialog-Fuß im ersten Viewport (BE-12)',
         { tag: ['@feature:ea-tablet-rail', '@regression'] }, async ({ page }) => {
             const superAdmin = await helper.createIsolatedUser('super_admin');
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
             await new SidebarHelper(page).navigateTo('EA Rechnung');
 

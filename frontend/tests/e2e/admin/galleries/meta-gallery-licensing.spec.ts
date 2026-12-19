@@ -147,7 +147,7 @@ test.describe('Meta-gallery child licensing', () => {
             }
         });
 
-        await new AuthHelper(page).login(testUser.email, testUser.password);
+        await new AuthHelper(page).login(testUser.email);
         // The fixtures above are admin-created, so a photographer would see an
         // empty tree: the tree prunes every group whose galleries are outside
         // getAllowedGalleryIds(). Group membership feeds that list recursively,

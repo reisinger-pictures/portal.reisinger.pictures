@@ -10,7 +10,7 @@ test.describe('Teardown Integrity Validation', () => {
         const testUser = await helper.createIsolatedUser('client');
 
         // Als Super-Admin anmelden um die DB abzufragen
-        const loginRes = await request.post('/api/auth/login', {
+        const loginRes = await request.post('/api/test/login', {
             data: {email: 'admin@example.com', password: 'admin'},
             headers: {'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request)}
         });

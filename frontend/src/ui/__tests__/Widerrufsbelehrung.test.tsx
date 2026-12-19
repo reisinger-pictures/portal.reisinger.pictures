@@ -97,31 +97,31 @@ describe('Widerrufsbelehrung', () => {
         expect(container.textContent ?? '').not.toMatch(/\[[^\]]+\]/);
     });
 
-    // VT-17: the page promises a model form "below" — it must actually be
-    // there as a fillable/copyable block with every FAGG field, and name the
-    // concrete recipient when one is configured.
-    it('renders a fillable model withdrawal form with all fields and the concrete recipient (VT-17)', () => {
+    // VT-17 / FAGG: the model form is offered as a PDF download; using it is
+    // optional and every unambiguous declaration suffices.
+    it('offers the model form as a PDF download and keeps it optional (VT-17)', () => {
         mockContactEmail('florian@reisinger.pictures');
 
         renderWiderrufsbelehrung();
 
         const form = screen.getByTestId('widerruf-musterformular');
-        expect(form).toHaveTextContent('Muster-Widerrufsformular zum Ausfüllen');
-        expect(form).toHaveTextContent('Name:');
-        expect(form).toHaveTextContent('Anschrift:');
-        expect(form).toHaveTextContent('Vertragsgegenstand / Vertrag vom:');
-        expect(form).toHaveTextContent('Hiermit widerrufe ich den oben genannten Vertrag.');
-        expect(form).toHaveTextContent('Datum:');
-        expect(form).toHaveTextContent('Unterschrift:');
-        expect(form).toHaveTextContent('florian@reisinger.pictures');
+        expect(form).toHaveTextContent('Muster-Widerrufsformular');
+        expect(form).toHaveTextContent('nicht vorgeschrieben');
+        expect(form).toHaveTextContent('jede eindeutige Erklärung');
+        const download = screen.getByTestId('withdrawal-form-download');
+        expect(download).toHaveAttribute('href', '/api/contracts/withdraw/form.pdf');
+        expect(download).toHaveClass('min-h-11');
+        expect(download).toHaveTextContent('Muster-Widerrufsformular herunterladen (PDF)');
     });
 
-    it('renders the model form without a recipient when no sender address is configured (VT-17)', () => {
+    it('offers a prominent entry point to the electronic withdrawal', () => {
         renderWiderrufsbelehrung();
 
-        const form = screen.getByTestId('widerruf-musterformular');
-        expect(form).toHaveTextContent('Hiermit widerrufe ich den oben genannten Vertrag.');
-        expect(form.querySelector('a[href^="mailto:"]')).toBeNull();
+        const entry = screen.getByRole('link', { name: 'Vertrag widerrufen' });
+        expect(entry).toHaveAttribute('href', '/vertrag-widerrufen');
+        expect(entry).toHaveClass('min-h-11');
+        // The entry point is hidden in the print view.
+        expect(entry.closest('.print\\:hidden')).not.toBeNull();
     });
 
     it('renders no dead mailto link and no placeholder when no sender address is configured', () => {

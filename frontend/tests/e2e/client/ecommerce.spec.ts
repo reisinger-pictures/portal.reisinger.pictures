@@ -57,7 +57,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
         const galleryName = `Shop Test ${Math.random().toString(36).substring(2, 10)}`;
 
         // 1. Fotograf erstellt die Galerie und lädt Bild hoch
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         const galleryHelper = new GalleryHelper(page, helper);
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
 
@@ -66,7 +66,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
         await auth.logout();
 
         // 2. Admin teilt Flatrates und Rechte zu
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         
         // Flatrate vergeben
         await sidebar.navigateTo('Benutzer & Rechte');
@@ -89,7 +89,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(flatrateUser.email, flatrateUser.password);
+            await auth.login(flatrateUser.email);
             await page.locator('main').getByText(galleryName).first().click();
         
             // Requirement: Bild-Sichtbarkeit vor Interaktion prüfen
@@ -102,7 +102,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
             await auth.logout();
 
             // 4. Flow Q, AG, AJ: Power User Cart, Upselling und Checkout
-            await auth.login(powerUser.email, powerUser.password);
+            await auth.login(powerUser.email);
             await page.locator('main').getByText(galleryName).first().click();
         
             // Requirement: Bild-Sichtbarkeit vor Interaktion prüfen
@@ -146,7 +146,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
 
         // Flow AJ: Admin prüft Order im Dashboard
         await auth.logout();
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await page.waitForLoadState('networkidle');
         await expect(page.locator('main').first()).toBeVisible({ timeout: 15000 });
         await sidebar.navigateTo('Shop-Bestellungen');
@@ -156,7 +156,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
 
         // Flow: Client prüft die Übersichtsseite und Bankdaten
         await auth.logout();
-        await auth.login(powerUser.email, powerUser.password);
+        await auth.login(powerUser.email);
         await sidebar.navigateTo('Einkäufe & Anfragen');
         await expect(page.locator('h1:has-text("Meine Einkäufe & Lizenzen")')).toBeVisible();
         await expect(page.locator('.bg-warning\\/10').filter({ hasText: 'Zahlung ausständig (Kauf auf Rechnung)' })).toBeVisible();
@@ -167,7 +167,7 @@ test.describe('E-Commerce & Checkout Workflow', () => {
         const sidebar = new SidebarHelper(page);
         const modal = new ModalHelper(page);
         
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);
         

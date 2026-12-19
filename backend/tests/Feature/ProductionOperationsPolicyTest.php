@@ -354,6 +354,8 @@ class ProductionOperationsPolicyTest extends TestCase
             ['QUEUE_CONNECTION', 'sync'],
             ['MAIL_SCHEME', 'tls'],
             ['MAIL_REQUIRE_TLS', 'false'],
+            ['OIDC_ENABLED', 'false'],
+            ['OIDC_ISSUER', ''],
         ] as [$variable, $value]) {
             $environment = $this->validPreflightEnvironment();
             $environment[$variable] = $value;
@@ -667,6 +669,11 @@ class ProductionOperationsPolicyTest extends TestCase
             'MAIL_PASSWORD' => 'test-secret',
             'MAIL_FROM_ADDRESS' => 'noreply@example.com',
             'MAIL_FROM_NAME' => 'Portal',
+            'OIDC_ENABLED' => 'true',
+            'OIDC_ISSUER' => 'https://idp.example.com/application/o/portal/',
+            'OIDC_CLIENT_ID' => 'portal-client',
+            'OIDC_CLIENT_SECRET' => 'test-secret',
+            'OIDC_REDIRECT_URI' => 'https://portal.example.com/api/auth/oidc/callback',
         ];
     }
 

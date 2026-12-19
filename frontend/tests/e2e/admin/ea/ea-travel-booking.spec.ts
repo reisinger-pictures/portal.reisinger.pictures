@@ -35,7 +35,7 @@ test.describe('Reise speichern erzeugt Buchungen und Interne Ausgaben (D-126)', 
             const year = now.getFullYear();
             const fixtureMonth = now.getMonth() + 1;
 
-            await auth.login(admin.email, admin.password);
+            await auth.login(admin.email);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
             // #430: ohne Deep-Link wählt das Cockpit den frühesten offenen
             // Monat — im geteilten Brand wäre das der Januar, nicht der

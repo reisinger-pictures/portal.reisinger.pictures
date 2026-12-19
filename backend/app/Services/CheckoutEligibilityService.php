@@ -9,7 +9,11 @@ class CheckoutEligibilityService
 {
     public function assertImmediateCheckoutAllowed(User $user): void
     {
-        if ($user->password === null || $user->created_at === null) {
+        // Only the account age gates immediate checkout. A password is no
+        // longer evidence of activation: SSO and activation-link accounts are
+        // deliberately passwordless, and every account-creation path proves
+        // e-mail ownership (IdP claim, activation link or invite token).
+        if ($user->created_at === null) {
             throw $this->denied();
         }
 

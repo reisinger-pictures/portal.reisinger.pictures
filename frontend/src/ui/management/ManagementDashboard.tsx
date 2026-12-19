@@ -28,6 +28,7 @@ import ManagementEaView from './ManagementEaView';
 import ManagementCouponsView from './ManagementCouponsView';
 import ManagementModelsView from './ManagementModelsView';
 import ManagementContractView from './ManagementContractView';
+import ManagementWithdrawalsView from './ManagementWithdrawalsView';
 import ManagementProjectsBoard from './ManagementProjectsBoard';
 import ManagementBoardsView from './ManagementBoardsView';
 import PhotographerPayoutsView from '../photographer/PhotographerPayoutsView';
@@ -67,6 +68,7 @@ function DashboardView({
                 {currentView === 'admin-coupons' && <ManagementCouponsView/>}
                 {currentView === 'admin-models' && <ManagementModelsView/>}
                 {currentView === 'admin-contracts' && <ManagementContractView/>}
+                {currentView === 'admin-withdrawals' && <ManagementWithdrawalsView/>}
                 {currentView === 'my-payouts' && <PhotographerPayoutsView/>}
                 {currentView === 'admin-projects' && <ManagementProjectsBoard/>}
                 {currentView === 'boards' && <ManagementBoardsView/>}
@@ -87,7 +89,7 @@ export default function ManagementDashboard() {
     const pathView = location.pathname.replace('/', '');
     const currentView = pathView || 'structure';
     const {canAccessB2BFeatures, isSuperAdmin, isPhotographer} = usePermissions();
-    const isB2BView = ['admin-orders', 'admin-manual-invoice', 'admin-manual-offer', 'admin-customers', 'admin-products', 'admin-snippets', 'admin-payouts', 'steuern', 'admin-contracts', 'admin-projects', 'boards', 'admin-models'].includes(currentView);
+    const isB2BView = ['admin-orders', 'admin-manual-invoice', 'admin-manual-offer', 'admin-customers', 'admin-products', 'admin-snippets', 'admin-payouts', 'steuern', 'admin-contracts', 'admin-withdrawals', 'admin-projects', 'boards', 'admin-models'].includes(currentView);
 
     const [isSearchFocused, setIsSearchFocused] = useState(false);
     const {user, isLoading: authLoading} = useAuth();

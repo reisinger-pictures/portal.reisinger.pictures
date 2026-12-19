@@ -25,7 +25,7 @@ test.describe('EAR Umsatzsteuer folgt dem Cockpit-Monat (#254)', () => {
 
     test('Monat 9 und 12: Auswahl und Kopfzeile stimmen mit dem Cockpit überein',
         {tag: ['@regression']}, async ({page}) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             await new SidebarHelper(page).navigateTo('EA Rechnung');
             await page.getByRole('tab', {name: 'USt', exact: true}).click();
 

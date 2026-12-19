@@ -14,7 +14,6 @@ use App\Services\OrgDefaultRolePolicy;
 use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -124,7 +123,6 @@ class OrgInviteController extends Controller
             $request->validate([
                 'token' => 'required|string',
                 'name' => 'required|string|max:255',
-                'password' => 'required|string|min:8',
                 'accept_privacy' => 'required|accepted',
             ]);
         }
@@ -203,17 +201,14 @@ class OrgInviteController extends Controller
                     return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 403);
                 }
 
+                // The invite token is the credential: it opens the session
+                // below, so no password is set or needed here. Accounts stay
+                // passwordless like every SSO/activation account.
                 $user ??= User::create([
                     'name' => $request->name,
                     'email' => $invite->email,
-                    'password' => Hash::make($request->password),
                     'brand' => $inviteBrand,
                 ]);
-
-                if (empty($user->password)) {
-                    $user->password = Hash::make($request->password);
-                    $user->save();
-                }
             }
 
             $sameOrg = (string) $user->org_id === (string) $org->id;

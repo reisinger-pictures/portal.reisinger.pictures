@@ -203,6 +203,14 @@ class SettingsController extends Controller
     {
         $config = BrandRegistry::configOrDefault();
 
+        // `features.sso_oidc` is the brand switch; the deployment master
+        // switch (OIDC_ENABLED) decides whether the SSO button can work at
+        // all. Expose the effective value so the frontend never renders a
+        // button that the backend would answer with `sso_disabled`.
+        $features = $config->features;
+        $features['sso_oidc'] = $config->hasFeature('sso_oidc')
+            && (bool) config('services.oidc.enabled', false);
+
         return response()->json([
             'id' => $config->id,
             'name' => $config->name,
@@ -214,7 +222,7 @@ class SettingsController extends Controller
             // (Impressum-Pflichtangabe) und wird hier nur lesbar gemacht.
             'from_address' => $config->fromAddress,
             'logo_path' => $config->logoPath,
-            'features' => (object) $config->features,
+            'features' => (object) $features,
             'primary_color' => $config->primaryColor,
             'secondary_color' => $config->secondaryColor,
         ]);

@@ -80,8 +80,10 @@ der gepinnten OpenAPI ([D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-
   `destructiveHint` und `openWorldHint` — die Defaults (`false`/`true`/`true`)
   würden Client-Konfermierungen falsch auslösen. Alle Katalog-Tools sind
   `openWorldHint: false`; Soft-Delete-Tools tragen `destructiveHint: true`, alle
-  übrigen `destructiveHint: false`; Lese-Tools zusätzlich
-  `readOnlyHint: true`.
+  übrigen `destructiveHint: false`; `readOnlyHint: true` gilt nur für Tools
+  ohne schreibende Nebenwirkungen. `order.status` bleibt zur Kompatibilität in
+  der stabilen Permission `order.read`, erhält wegen der möglichen Persistierung
+  verifizierter Zahlungsänderungen aber `readOnlyHint: false`.
 
 ## 3. Token-Lebenszyklus
 
@@ -268,7 +270,7 @@ Belegs `ea.document.group` mit `id` aufrufen und `group_id` weglassen.
 | `user.read` | `user.list_managed` | admin+ | Lese |
 | `role.read` | `role.list` | super_admin | Lese, Rollen |
 | `user.update` | `user.update` | super_admin | Schreib, Rollen und Zuordnungen |
-| `order.read` | `order.list`, `order.get`, `order.status` | alle | Lese, eigene Bestellungen; `order.status` mit Mollie-Nachschlagung und möglicher `applyVerifiedPayment()`-Nebenwirkung |
+| `order.read` | `order.list`, `order.get`, `order.status` | alle | Eigene Bestellungen; `order.status` gleicht mit Mollie ab und kann verifizierte Zahlungs- und Bestelldaten persistieren (`readOnlyHint: false`) |
 | `order.management.read` | `order.list_managed` | admin+ | Lese, Bestellungen der eigenen Marke |
 | `order.management.update` | `order.update_status`, `order.link_workflow_project`, `order.unlink_workflow_project` | admin+ | Schreib; Statuswechsel behalten die Mollie-Prüfungen, Projektverknüpfung ohne Versand |
 | `workflow.project.read` | `workflow.project.list` | admin+ | Lese |
@@ -389,7 +391,8 @@ Galerien gedacht: `GalleryInvite` hat kein E-Mail-Feld (nur `name`), die Suche
 erfolgt also über Galerie plus Einladungs-ID bzw. Token und nicht über eine
 E-Mail-Adresse. `order.status` vermeidet `pay` bewusst im Namen (D-140
 Forbidden-Name-Guard), ist auf die eigenen Bestellungen des Aufrufers begrenzt
-und kann trotz Lese-Annotation über `applyVerifiedPayment()` schreiben.
+und trägt wegen der möglichen Persistierung verifizierter Zahlungsänderungen
+`readOnlyHint: false`.
 
 Wave 4b ergänzt Modelle (`model.list`, `model.set_primary_photo`,
 `model.access_link_create`, `model.access_link_revoke`,
@@ -448,7 +451,10 @@ Download-Protokolle.
 Ausgeschlossen bleiben weiterhin die D-140-Mensch-Aktionen: Monatsabschluss,
 `sign-all`, Zahlungen/Checkout/Payouts, Versand und Benachrichtigungs-Mails.
 Endgültige Löschungen, DSGVO-Hard-Deletes, FTP-Zugangsdaten und -Zertifikate
-sowie die Token-Verwaltung bleiben Mensch-Aktionen.
+sowie die Token-Verwaltung bleiben Mensch-Aktionen. Die Verwaltung von
+Vertragswiderrufen (`index`, `show`, `update`, `refund`,
+`resendConfirmation`) bleibt ein interner Admin-Workflow außerhalb von MCP;
+insbesondere können über MCP keine Erstattungen ausgelöst werden.
 
 Die Vollständigkeit ist maschinell geprüft:
 `backend/tests/Feature/Mcp/McpCatalogCompletenessTest.php` verlangt für jede

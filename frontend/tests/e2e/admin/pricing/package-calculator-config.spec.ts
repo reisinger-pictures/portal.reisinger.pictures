@@ -77,7 +77,7 @@ test.describe('Package Calculator Configuration (G2)', () => {
      * form is the subject of this spec; an API write would stop testing it.
      */
     const openCalculatorSettings = async (page: Page): Promise<Locator> => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('Einstellungen');
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 

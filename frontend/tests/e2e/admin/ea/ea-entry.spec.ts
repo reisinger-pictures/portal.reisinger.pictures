@@ -21,7 +21,7 @@ test.describe('EAR sub-application', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
 
         await sidebar.navigateTo('EA Rechnung');
 

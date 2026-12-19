@@ -58,7 +58,7 @@ test.describe('Manual Documents & CRM Workflow', () => {
     test('Super Admin uses CRM autocomplete, Tiptap shortcuts and generates PDF Offer', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.navigateTo('Manuelles Angebot');
         await expect(page).toHaveURL(/.*\/admin-manual-offer/);
@@ -150,7 +150,7 @@ test.describe('Manual Documents & CRM Workflow', () => {
     test('Super Admin can use the Shooting Package Calculator with 50% OG discount', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // The calculator reads brand-global pricing factors, and the portal has a
         // single brand — so every worker of the run shares one `settings` row.
@@ -248,7 +248,7 @@ test.describe('Manual Documents & CRM Workflow', () => {
     test('The Shooting Calculator checkboxes offer a 44 px tap target', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.navigateTo('Manuelles Angebot');
         await page.getByRole('button', { name: 'Paket-Kalkulator' }).click();

@@ -32,7 +32,7 @@ test.describe('EA Buchungen nach Ausgaben und Einnahmen getrennt (#181)', () => 
     });
 
     test('summiert beide Richtungen je einmal und hält alle Aktionen erreichbar', { tag: ['@feature:ea-bookings-split'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');

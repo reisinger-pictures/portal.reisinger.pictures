@@ -20,7 +20,7 @@ test.describe('Brand Admin Sidebar', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Organisationen');
 
         await expect(page.getByRole('heading', { name: 'Organisationen', exact: true })).toBeVisible({ timeout: 10000 });

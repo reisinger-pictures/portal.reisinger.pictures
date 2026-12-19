@@ -86,7 +86,7 @@ test.describe('Gallery family dialogs (landmark-scoped)', () => {
         await addReferenceRecipient(helper, gallery);
 
         try {
-            await new AuthHelper(page).login(user.email, user.password);
+            await new AuthHelper(page).login(user.email);
             await openReferenceGallery(page, gallery.slug);
 
             const main = page.getByRole('main');
@@ -114,7 +114,7 @@ test.describe('Gallery family dialogs (landmark-scoped)', () => {
         const gallery = await createReferenceSelectionGallery(request, helper, user);
 
         try {
-            await new AuthHelper(page).login(user.email, user.password);
+            await new AuthHelper(page).login(user.email);
             await openReferenceGallery(page, gallery.slug);
 
             await assertDialogRoundTrip(
@@ -133,7 +133,7 @@ test.describe('Gallery family dialogs (landmark-scoped)', () => {
         const group = await createReferenceGalleryGroup(request, helper, user);
 
         try {
-            await new AuthHelper(page).login(user.email, user.password);
+            await new AuthHelper(page).login(user.email);
             // Justified deep link, same one as `gallery-modals.spec.ts:241`
             // ("await page.goto(`/meta/${groupId}`);" there): the structure view
             // renders a group as a non-link `<summary>`, and the aggregate

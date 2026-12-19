@@ -83,7 +83,7 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
         const inviteEmail = `model-manager-${unique}@example.com`;
 
         // 1. Admin legt die Einladung im Dialog auf der Models-Seite an.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.getByTestId('model-invite-open').click();
@@ -160,7 +160,7 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
         const unique = Math.random().toString(36).substring(2, 10);
 
         // 1. Admin legt eine Einladung nur mit Label an → kopierbarer Magic Link.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.getByTestId('model-invite-open').click();
@@ -238,7 +238,7 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
         const unique = Math.random().toString(36).substring(2, 10);
 
         // 1. Admin legt eine Einladung nur mit Label an → kopierbarer Magic Link.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.getByTestId('model-invite-open').click();
@@ -306,7 +306,7 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
         const unique = Math.random().toString(36).substring(2, 10);
 
         // 1. Admin legt eine Einladung nur mit Label an → kopierbarer Magic Link.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.getByTestId('model-invite-open').click();
@@ -360,7 +360,7 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
 
         // 5. MD-11(a): nach Reload sieht der Admin die Fotos im Detail —
         //    Dateiname vorhanden, Hauptbild-Stern am zweiten Foto.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.locator('#model-filter-q').fill(unique);
@@ -391,7 +391,7 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
         const label = `WhatsApp-Kontakt ${unique}`;
 
         // 1. Admin legt die Einladung nur mit Label an (keine E-Mail).
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.getByTestId('model-invite-open').click();
@@ -436,7 +436,7 @@ test.describe('Model-Registrierung Admin-Gate', () => {
         const unique = Math.random().toString(36).substring(2, 10);
 
         // Admin: ein Sidebar-Eintrag "Models", Einladung im Dialog.
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Models');
         await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         await page.getByTestId('model-invite-open').click();
@@ -455,7 +455,7 @@ test.describe('Model-Registrierung Admin-Gate', () => {
         await auth.logout();
 
         // Photographer: kein Models-Eintrag; direkter URL-Zugriff erzeugt kein Formular.
-        await auth.login(photographer.email, photographer.password);
+        await auth.login(photographer.email);
         await expect(page.locator('aside ul.menu').getByText('Models', { exact: true })).toHaveCount(0);
         await expect(page.locator('aside ul.menu').getByText('Model-Registrierungen')).toHaveCount(0);
 

@@ -29,9 +29,9 @@ To support scalable B2B governance without cluttering the `users` table with boo
 - **GDPR Compliance:** To prevent user enumeration, inviting external users is done via a "Blind Invite". The UI always confirms the email dispatch, regardless of whether the account already exists.
 - **Opt-In:** The invited user receives a token link. Joining the platform/gallery requires a mandatory, explicit opt-in click by the user.
 
-## 4. Self-Service Registration
-- **Double Opt-In:** Users can register themselves. The system sends a verification email.
-- **Password Assignment:** The password is only assigned *after* the email has been successfully verified via the token link.
+## 4. Account Creation
+- **No self-service registration:** the registration endpoints and their UI are removed. New accounts come from SSO (verified IdP e-mail), an admin, or an organisation invite.
+- **No password assignment:** SSO, activation-link and invite flows open a session from a verified identity or one-time token; they never set a password.
 
 ## 5. Related
 - [Roles & Access Management](../auth/01-roles-and-access.md) � current boolean-flag role model that RBAC replaces

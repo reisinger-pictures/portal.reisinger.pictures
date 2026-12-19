@@ -63,7 +63,7 @@ test.describe('Organisation membership (sync and delete)', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(STUDIO_ADMIN.email, STUDIO_ADMIN.password);
+        await auth.login(STUDIO_ADMIN.email);
         await sidebar.navigateTo('Organisationen');
         await openOrgDetail(page, org.name);
 
@@ -133,7 +133,7 @@ test.describe('Organisation membership (sync and delete)', () => {
         if (!inviteToken) throw new Error(`The Org B invite email for ${member.email} did not contain a token`);
 
         const auth = new AuthHelper(page);
-        await auth.login(member.email, member.password);
+        await auth.login(member.email);
         await page.goto(`/org-invite/${inviteToken}`);
 
         const main = page.getByRole('main');
@@ -209,7 +209,7 @@ test.describe('Organisation membership (sync and delete)', () => {
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(STUDIO_ADMIN.email, STUDIO_ADMIN.password);
+        await auth.login(STUDIO_ADMIN.email);
         await sidebar.navigateTo('Organisationen');
         await openOrgDetail(page, org.name);
 

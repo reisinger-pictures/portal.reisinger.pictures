@@ -30,7 +30,6 @@ container_name="org-sync-deadlock-postgres-$suffix"
 database_name=org_sync_deadlock_probe
 database_user=org_sync_probe_user
 database_password="$(openssl rand -hex 24)"
-admin_password="$(openssl rand -hex 24)"
 temporary_directory="$(mktemp -d "${TMPDIR:-/tmp}/org-sync-deadlock-postgres.XXXXXX")"
 container_started=0
 database_volume=''
@@ -87,7 +86,7 @@ unset DB_URL
 export CACHE_STORE=database CACHE_PREFIX="org_sync_probe_$suffix" DB_CACHE_TABLE=cache DB_CACHE_LOCK_CONNECTION=pgsql
 export SESSION_DRIVER=array SCOUT_DRIVER=collection BCRYPT_ROUNDS=4 QUEUE_CONNECTION=sync MAIL_MAILER=log
 export JWT_SECRET=disposable-org-sync-postgres-probe-jwt-secret FILE_ENCRYPTION_KEY='base64:VFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFQ='
-export ADMIN_EMAIL="org-sync-probe-$suffix@example.test" ADMIN_PASSWORD="$admin_password" LOG_CHANNEL=stderr LOG_LEVEL=debug
+export ADMIN_EMAIL="org-sync-probe-$suffix@example.test" LOG_CHANNEL=stderr LOG_LEVEL=debug
 mkdir -p "$temporary_directory/bootstrap/cache" "$temporary_directory/storage/framework/cache/data" \
     "$temporary_directory/storage/framework/sessions" "$temporary_directory/storage/logs" "$temporary_directory/storage/app"
 

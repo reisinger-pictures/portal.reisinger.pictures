@@ -21,7 +21,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 
@@ -82,7 +82,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
         const photographer = await helper.createIsolatedUser('photographer');
-        await auth.login(photographer.email, photographer.password);
+        await auth.login(photographer.email);
 
         const suffix = Math.random().toString(36).substring(2, 8);
         const createGallery = async (name: string, licensingMode: 'scope_licensing' | 'volume_licensing') => {
@@ -174,7 +174,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         });
         helper.trackPreset(String(preset.id));
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Galerien');
 
         const uniqueName = `E2E Volume Gallery ${Math.random().toString(36).substring(2, 8)}`;

@@ -3,7 +3,6 @@ import { extractCookieHeader } from '../../helpers/E2ECookieJar';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
-import { MailpitHelper } from '../../helpers/MailpitHelper';
 import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
 
 test.describe('E5: Kein B2B-Label sichtbar für Org-Admin', () => {
@@ -12,7 +11,7 @@ test.describe('E5: Kein B2B-Label sichtbar für Org-Admin', () => {
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
-        const loginRes = await request.post('/api/auth/login', {
+        const loginRes = await request.post('/api/test/login', {
             data: { email: 'admin@example.com', password: 'admin' },
             headers: { 'Accept': 'application/json' }
         });
@@ -76,25 +75,21 @@ test.describe('E5: Kein B2B-Label sichtbar für Org-Admin', () => {
             throw new Error(`Failed to configure user ${email}. Status: ${updateUserRes.status()} Body: ${await updateUserRes.text()}`);
         }
 
-        const mailpit = new MailpitHelper(request);
-        const resetToken = await mailpit.extractPasswordResetToken(email);
-        if (!resetToken) throw new Error(`Password reset token not found for ${email}`);
-
-        const resetRes = await request.post('/api/auth/reset-password', {
-            data: { email, token: resetToken, password },
+        const resetRes = await request.post('/api/test/login', {
+            data: { email },
             headers: { ...headers, 'Referer': 'http://localhost:4321/' },
         });
-        if (!resetRes.ok()) throw new Error(`Password reset failed: ${await resetRes.text()}`);
+        if (!resetRes.ok()) throw new Error(`Test login failed: ${await resetRes.text()}`);
 
         return { email, password, orgName, orgId, userId };
     }
 
     test('Org-Admin sieht kein B2B-Label auf Dashboard, Organisationen und Benutzerseite', { tag: ['@feature:admin:Org', '@mobile'] }, async ({ page, request }) => {
-        const { email, password } = await createOrgAdmin(request, adminToken);
+        const { email } = await createOrgAdmin(request, adminToken);
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(email, password);
+        await auth.login(email);
 
         const pages = [
             async () => { /* Dashboard — already on it after login */ },

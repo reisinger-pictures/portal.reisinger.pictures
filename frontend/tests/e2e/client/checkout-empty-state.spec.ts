@@ -20,7 +20,7 @@ test.describe('Empty Cart — UI & Accessibility', () => {
 
     test('Empty cart renders empty-state UI with an accessible home link', { tag: ['@smoke', '@feature:client:cart'] }, async ({page}) => {
         const auth = new AuthHelper(page);
-        await auth.login(clientUser.email, clientUser.password);
+        await auth.login(clientUser.email);
 
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('Warenkorb');

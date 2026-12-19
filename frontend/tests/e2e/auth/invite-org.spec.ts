@@ -12,7 +12,7 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
-        const loginRes = await request.post('/api/auth/login', {
+        const loginRes = await request.post('/api/test/login', {
             data: { email: 'admin@example.com', password: 'admin' },
             headers: { 'Accept': 'application/json' }
         });
@@ -77,27 +77,23 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
             headers
         });
 
-        const mailpit = new MailpitHelper(request);
-        const resetToken = await mailpit.extractPasswordResetToken(email);
-        if (!resetToken) throw new Error(`Password reset token not found for ${email}`);
-
-        const resetRes = await request.post('/api/auth/reset-password', {
-            data: { email, token: resetToken, password },
+        const resetRes = await request.post('/api/test/login', {
+            data: { email },
             headers: { ...headers, 'Referer': 'http://localhost:4321/' },
         });
-        if (!resetRes.ok()) throw new Error(`Password reset failed: ${await resetRes.text()}`);
+        if (!resetRes.ok()) throw new Error(`Test login failed: ${await resetRes.text()}`);
 
         return { email, password, orgName, orgId, userId };
     }
 
     test('Org-Admin lädt User ein, der die konfigurierte Organisationsrolle erhält', { tag: ['@feature:auth:invite', '@feature:org-default-role', '@mobile'] }, async ({ page, request }) => {
-        const { email, password, orgId, orgName } = await createOrgAdmin(request, adminToken);
+        const { email, orgId, orgName } = await createOrgAdmin(request, adminToken);
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
         const mailpit = new MailpitHelper(request);
         const main = page.getByRole('main');
 
-        await auth.login(email, password);
+        await auth.login(email);
         await sidebar.navigateTo('Organisationen');
 
         const orgCard = main.getByRole('link').filter({ hasText: orgName });
@@ -125,7 +121,6 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
         await expect(main.getByRole('heading', { name: 'Account erstellen' })).toBeVisible();
 
         await main.getByPlaceholder('z.B. Maria Muster').fill('Invited Employee');
-        await main.locator('input[type="password"]').fill('SecurePass123!');
         await main.getByRole('checkbox', { name: /datenschutzerklärung/i }).check();
 
         const redeemResponsePromise = page.waitForResponse(
@@ -166,7 +161,7 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
         expect(invitedUser.roles?.map((role) => role.name)).not.toContain('photographer');
         expect(invitedUser.is_photographer).toBe(false);
 
-        const invitedLoginRes = await request.post('/api/auth/login', {
+        const invitedLoginRes = await request.post('/api/test/login', {
             data: { email: guestEmail, password: 'SecurePass123!' },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) }
         });

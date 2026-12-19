@@ -35,7 +35,7 @@ test.describe('Order Status Management (G7)', () => {
 
         const galleryName = `Order Test ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         const galleryHelper = new GalleryHelper(page, helper);
         await galleryHelper.createAndOpenDeliveryGallery(galleryName);
 
@@ -43,7 +43,7 @@ test.describe('Order Status Management (G7)', () => {
         await upload.uploadSampleImage();
         await auth.logout();
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
 
         await sidebar.navigateTo('Benutzer & Rechte');
         await page.fill('input[placeholder="Nutzer suchen (Name oder E-Mail)..."]', powerUser.email);
@@ -58,7 +58,7 @@ test.describe('Order Status Management (G7)', () => {
         // writes that mode, so this spec takes the same lock and cannot observe a
         // foreign one.
         await withGlobalSettingsLock(PRICING_STRATEGY_SETTINGS_LOCK, async () => {
-            await auth.login(powerUser.email, powerUser.password);
+            await auth.login(powerUser.email);
             await page.locator('main').getByText(galleryName).first().click();
 
             await expect(page.locator('a.pswp-item img').first()).toBeVisible({ timeout: 15000 });
@@ -85,14 +85,14 @@ test.describe('Order Status Management (G7)', () => {
         });
         await auth.logout();
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await page.waitForLoadState('networkidle');
         await expect(page.locator('main').first()).toBeVisible({ timeout: 15000 });
 
         // PB-15: das Board-Projekt entsteht vor dem Öffnen der
         // Bestellliste, damit es in deren Auswahl steht.
         const boardProjectName = `PB15 Projekt ${Math.random().toString(36).substring(2, 10)}`;
-        const cookie = await helper.loginAs(adminUser.email, adminUser.password);
+        const cookie = await helper.loginAs(adminUser.email);
         const projectResponse = await request.post('/api/management/workflow/projects', {
             data: { name: boardProjectName },
             headers: { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) },

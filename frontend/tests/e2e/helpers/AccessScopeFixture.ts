@@ -22,7 +22,6 @@ import {browserAuthHeaders} from './BrowserAuthHeaders';
 
 export type FixtureUser = {
     email: string;
-    password: string;
     id: string;
 };
 
@@ -43,7 +42,6 @@ export type FixtureOrg = {
 };
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@example.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
 
 /**
  * The studio administrator of the E2E backend.
@@ -57,7 +55,6 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
  */
 export const STUDIO_ADMIN: FixtureUser = {
     email: ADMIN_EMAIL,
-    password: ADMIN_PASSWORD,
     id: '',
 };
 
@@ -70,7 +67,7 @@ export const STUDIO_ADMIN: FixtureUser = {
  * again when it needs the token.
  */
 export async function adminCookie(helper: E2ESessionHelper): Promise<string> {
-    return helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    return helper.loginAs(ADMIN_EMAIL);
 }
 
 async function readJson<T>(response: APIResponse, context: string): Promise<T> {
@@ -125,7 +122,7 @@ export async function createDeliveryGallery(
     owner: FixtureUser,
     options: { name: string; groupId?: string; orgIds?: string[]; restricted?: boolean },
 ): Promise<FixtureGallery> {
-    const cookie = await helper.loginAs(owner.email, owner.password);
+    const cookie = await helper.loginAs(owner.email);
     const data: Record<string, unknown> = {
         name: options.name,
         type: 'delivery',
@@ -166,7 +163,7 @@ export async function createGalleryGroupFixture(
     owner: FixtureUser,
     name: string,
 ): Promise<FixtureGroup> {
-    const cookie = await helper.loginAs(owner.email, owner.password);
+    const cookie = await helper.loginAs(owner.email);
     const response = await request.post('/api/management/gallery-groups', {
         data: { name, is_public: null },
         headers: { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie)},
@@ -283,7 +280,7 @@ export async function createMemberUser(
     helper.trackUser(String(id));
     await setUserRoles(request, helper, String(id), roleNames);
 
-    return { email, password: '', id: String(id) };
+    return { email, id: String(id) };
 }
 
 /**
@@ -409,7 +406,7 @@ export async function readAuthOrgScope(
     helper: E2ESessionHelper,
     user: FixtureUser,
 ): Promise<{ org_id?: string } | null> {
-    const cookie = await helper.loginAs(user.email, user.password);
+    const cookie = await helper.loginAs(user.email);
     const response = await request.get('/api/auth/me', {
         headers: { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie)},
     });

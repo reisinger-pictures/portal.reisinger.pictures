@@ -26,7 +26,7 @@ test.describe('Photographer Core Workflow', () => {
     test.beforeEach(async ({ page }) => {
         const auth = new AuthHelper(page);
         // Login für jeden parallelen Worker/Test sicherstellen
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
     });
 
     test('Photographer can create a new delivery gallery', { tag: ['@smoke', '@feature:photographer'] }, async ({ page }) => {

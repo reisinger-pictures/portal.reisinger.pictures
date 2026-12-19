@@ -656,7 +656,7 @@ export default function ManagementOrgDetailView() {
                         <p className="text-sm opacity-70 mb-4">
                             {onlyCreateLink
                                 ? <Trans>Es wird nur ein Einladungslink erzeugt. Du kopierst ihn und teilst ihn selbst.</Trans>
-                                : <Trans>Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen.</Trans>}
+                                : <Trans>Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren, und wird automatisch dieser Organisation zugewiesen.</Trans>}
                         </p>
                         <div className="grid grid-cols-1 gap-4">
                             {inviteError !== '' && (

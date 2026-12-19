@@ -24,7 +24,7 @@ test.describe('Communication Workflow (Flows E, F)', () => {
 
     test.beforeEach(async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
     });
 
     test('Flow F: Email button is disabled without subscribers, enabled with opt-in and supports preview', { tag: ['@feature:photographer:communication'] }, async ({ page, request }) => {
@@ -49,7 +49,7 @@ test.describe('Communication Workflow (Flows E, F)', () => {
         // Login as client, toggle email opt-in ON
         const auth = new AuthHelper(page);
         await auth.logout();
-        await auth.login(clientUser.email, clientUser.password);
+        await auth.login(clientUser.email);
 
         await page.locator('main').getByText(galleryName).first().click();
         await expect(page.getByRole('heading', { name: galleryName }).first()).toBeVisible();
@@ -62,7 +62,7 @@ test.describe('Communication Workflow (Flows E, F)', () => {
 
         // Login back as photographer
         await auth.logout();
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
 
         // Navigate to gallery list
         const sidebar = new SidebarHelper(page);

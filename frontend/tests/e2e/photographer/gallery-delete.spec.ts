@@ -23,7 +23,7 @@ test.describe('G3: Gallery Deletion', () => {
         const modal = new ModalHelper(page);
         const galleryName = `Delete Test ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);
@@ -56,7 +56,7 @@ test.describe('G3: Gallery Deletion', () => {
         const modal = new ModalHelper(page);
         const galleryName = `Cancel Delete ${Math.random().toString(36).substring(2, 10)}`;
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);

@@ -59,7 +59,7 @@ test.describe('EA semantic colour tokens', () => {
 
     test('real summary text and a disabled primary action keep their measured contrast',
         {tag: ['@feature:ea-contrast']}, async ({page}) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const sidebar = new SidebarHelper(page);
             await sidebar.navigateTo('EA Rechnung');
 

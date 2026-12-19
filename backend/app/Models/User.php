@@ -49,6 +49,11 @@ class User extends Authenticatable
         return app(AuthorizationService::class)->isSuperAdmin($this);
     }
 
+    public function externalIdentities(): HasMany
+    {
+        return $this->hasMany(ExternalIdentity::class);
+    }
+
     protected $visible = [
         'id', 'name', 'email', 'brand', 'billing_name', 'billing_company', 'billing_street', 'billing_zip', 'billing_city', 'metadata_copyright', 'can_edit_metadata', 'flatrate_level',
         'current_ftp_gallery_id', 'ftp_slug',

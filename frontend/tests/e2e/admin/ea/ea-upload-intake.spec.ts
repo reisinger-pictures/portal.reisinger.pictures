@@ -26,7 +26,7 @@ test.describe('EAR Upload-Intake (#290/#296)', {lock: INTAKE_MONTH_LOCK}, () => 
     });
 
     async function openBookings(page: Page) {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         // Der Standardbereich ist „Buchungen"; der Tab-Strip liegt außerhalb

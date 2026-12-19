@@ -52,11 +52,12 @@ status: active
   Start `php artisan migrate --force && php artisan app:seed-if-fresh && php artisan admin:update || exit 1`
   aus. Ein Fehler bei Migration, Seed **oder** Admin-Provisionierung beendet den
   Compose-Start, bevor `queue:work`, Scheduler oder PHP-FPM gestartet werden.
-- **Credentials:** `ADMIN_EMAIL` und `ADMIN_PASSWORD` müssen gesetzt sein; es
-  gibt keinen Runtime-Fallback. `DatabaseSeeder` legt den Bootstrap-Admin mit
-  `firstOrCreate` an. `admin:update` legt ihn bei Bedarf an und rotiert das
-  Passwort eines bestehenden Accounts aus denselben Env-Werten; ein fehlender
-  Wert lässt das Command fehlschlagen.
+- **Credentials:** `ADMIN_EMAIL` muss gesetzt sein; es gibt keinen
+  Runtime-Fallback. `DatabaseSeeder` legt den Bootstrap-Admin mit
+  `firstOrCreate` an. `admin:update` legt ihn bei Bedarf an und synchronisiert
+  seine Rollen aus demselben Env-Wert; ein Passwort wird nie gesetzt, weil der
+  Web-Login SSO-only ist. Ein fehlender `ADMIN_EMAIL` lässt das Command
+  fehlschlagen.
 - **Bedingter Seed (Owner-Entscheidung 2026-09-28):** `app:seed-if-fresh` ruft
   denselben `DatabaseSeeder` auf, aber nur wenn die `users`-Tabelle leer ist —
   die Invariante, auf die der Start angewiesen ist (ohne Seed existiert kein
@@ -81,9 +82,9 @@ All sensitive config is read strictly via `env(...)` with **no hardcoded fallbac
 | `MOLLIE_KEY` / `MOLLIE_PAYMENT_METHODS` / `MOLLIE_WEBHOOK_URL` (`MOLLIE_PAYMENT_METHOD` is the deprecated single-value fallback) | `config/services.php` | `env(...)`, server-only, list in display order; payment creation needs the key, a non-empty allowlist and a usable HTTPS webhook URL, otherwise it fails closed. Mollie is the only payment provider (D-63); there is no Stripe config key and no Stripe credential |
 | `CHECKOUT_ENABLED` / `CHECKOUT_NEW_ACCOUNT_HOURS` | `config/checkout.php` | `env(...)` with the defaults `true` / `24`; provider-neutral checkout kill switch and minimum account age, no credential |
 | `DB_PASSWORD` | `config/database.php` | `env('DB_PASSWORD')` |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `config/admin.php` | `env(...)`, required, no fallback |
+| `ADMIN_EMAIL` | `config/admin.php` | `env(...)`, required, no fallback (identity only, no password) |
 
-- **Fail closed:** Missing `APP_KEY`/`JWT_SECRET`/`FILE_ENCRYPTION_KEY`/`ADMIN_EMAIL`/`ADMIN_PASSWORD` aborts the production start (see §9). Blank env values are treated as unset — never silently replaced.
+- **Fail closed:** Missing `APP_KEY`/`JWT_SECRET`/`FILE_ENCRYPTION_KEY`/`ADMIN_EMAIL` aborts the production start (see §9). Blank env values are treated as unset — never silently replaced.
 - **Debug mode:** `APP_DEBUG` defaults to **`false`** (`config/app.php`) and MUST stay `false` in production. Verbose error pages are a local-dev-only opt-in (`.env.example` ships `APP_DEBUG=true`); `deployment/docker-compose.yml` defaults to `${APP_DEBUG:-false}`.
 - **Production secrets are machine-local:** `backend/.env.production` (and `deployment/.env.production`) is **untracked/gitignored**. The repo contains development/CI fixtures and production key names only; real production values (DB, SMTP app password, Mollie live key, `FTP_EVENT_SECRET`) are provided through `/opt/stacks/portal-reisinger-pictures/.env` on the host. Never commit or quote secret values. The provider-neutral checkout switches `CHECKOUT_ENABLED` and `CHECKOUT_NEW_ACCOUNT_HOURS` are names in the same inventory (`deployment/production-env.keys`), not secrets: they carry a default and block nothing at start.
 
@@ -93,7 +94,7 @@ All sensitive config is read strictly via `env(...)` with **no hardcoded fallbac
   seine Gruppe (D-1, Owner-Entscheidung 2026-10-25, OPS-3).
 - **Credential-/Pfad-Guard:** Er verweigert den Start bei leerem
   `APP_KEY`, `JWT_SECRET`, `FILE_ENCRYPTION_KEY`, `ADMIN_EMAIL`,
-  `ADMIN_PASSWORD` oder `PHOTO_STORAGE_PATH`. `PHOTO_STORAGE_PATH` muss ein
+  oder `PHOTO_STORAGE_PATH`. `PHOTO_STORAGE_PATH` muss ein
   absoluter Pfad sein. `/var/www/html`, der konfigurierte Storage-Pfad und
   `/var/www/ftp` müssen als Verzeichnis existieren und für die laufende UID
   schreibbar sein. Die Prüfung erfolgt generisch ohne hartcodierte

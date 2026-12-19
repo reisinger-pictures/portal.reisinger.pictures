@@ -27,7 +27,7 @@ test.describe('Reise mit Tages-/Nachtaufteilung (#285)', () => {
 
     test('10 Tage / 6 Nächte / 4 Geschäftstage: Übersicht, Speichern, Liste',
         {tag: ['@feature:ea-travel-split', '@regression', '@mobile']}, async ({page}) => {
-            await new AuthHelper(page).login(admin.email, admin.password);
+            await new AuthHelper(page).login(admin.email);
             await new SidebarHelper(page).navigateTo('EA Rechnung');
 
             const main = page.getByRole('main');

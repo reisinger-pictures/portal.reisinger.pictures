@@ -60,7 +60,7 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
             const auth = new AuthHelper(page);
             const sidebar = new SidebarHelper(page);
 
-            await auth.login(user.email, user.password);
+            await auth.login(user.email);
             await sidebar.navigateTo('EA Rechnung');
 
             const main = page.getByRole('main');
@@ -127,7 +127,7 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
             const auth = new AuthHelper(page);
             const sidebar = new SidebarHelper(page);
 
-            await auth.login(user.email, user.password);
+            await auth.login(user.email);
             await sidebar.navigateTo('EA Rechnung');
 
             const main = page.getByRole('main');

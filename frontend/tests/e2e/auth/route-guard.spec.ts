@@ -58,7 +58,7 @@ test.describe('Route Guards & IDOR Boundaries', () => {
 
         test('Client opening an admin route directly sees client dashboard, not admin data', { tag: ['@smoke', '@feature:auth'] }, async ({page}) => {
             const auth = new AuthHelper(page);
-            await auth.login(clientUser.email, clientUser.password);
+            await auth.login(clientUser.email);
 
             // Direkte URL auf eine Admin-Route (IDOR-Versuch).
             await page.goto('/admin-orders');
@@ -74,9 +74,9 @@ test.describe('Route Guards & IDOR Boundaries', () => {
             await page.context().clearCookies();
             await page.goto('/');
 
-            const loginButton = page.getByRole('button', {name: 'Anmelden'}).first();
-            await expect(loginButton).toBeVisible({timeout: 10000});
-            await expect(loginButton).toHaveAccessibleName('Anmelden');
+            const loginHeading = page.getByRole('heading', {name: 'Anmelden'}).first();
+            await expect(loginHeading).toBeVisible({timeout: 10000});
+            await expect(loginHeading).toHaveAccessibleName('Anmelden');
         });
     });
 
@@ -86,7 +86,7 @@ test.describe('Route Guards & IDOR Boundaries', () => {
 
         try {
             const auth = new AuthHelper(page);
-            await auth.login(admin.email, admin.password);
+            await auth.login(admin.email);
 
             await page.goto('/galleries/');
             await expect(page).toHaveURL(/\/galleries$/);

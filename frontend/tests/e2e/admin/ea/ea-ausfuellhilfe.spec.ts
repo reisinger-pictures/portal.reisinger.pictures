@@ -31,7 +31,7 @@ test.describe('EAR · D-91 Ausfüllhilfe und Einkommensteuer-Eingaben', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -68,7 +68,7 @@ test.describe('EAR · D-91 Ausfüllhilfe und Einkommensteuer-Eingaben', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
@@ -115,7 +115,7 @@ test.describe('EAR · D-91 Ausfüllhilfe und Einkommensteuer-Eingaben', () => {
     });
 
     test('#178: der KZ-Badge 9215 / 9217 bleibt in seiner Pille und überlappt das Label nicht', { tag: ['@feature:ea-tax-inputs'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');

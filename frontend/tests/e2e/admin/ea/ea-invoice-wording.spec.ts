@@ -61,7 +61,7 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', {lock: ['ea-mon
 
     test('Upload ist der Rechnungseintritt; das Formular heißt „Rechnungsdetails" und nennt den Fälligkeitstext',
         { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const sidebar = new SidebarHelper(page);
             await sidebar.navigateTo('EA Rechnung');
 
@@ -98,7 +98,7 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', {lock: ['ea-mon
     // ausschließlich in der Abschlussvorbereitung.
     test('#265/#384: die R-Nummer entsteht erst in der Abschlussvorbereitung und erscheint danach in der Liste',
         { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const headers = await jsonHeaders(page);
             const year = 2026;
 
@@ -163,7 +163,7 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', {lock: ['ea-mon
 
     test('#104/#384: das Zahlungsdatum bucht die vorbereitete Rechnung und setzt „Bezahlt"; die R-Nummer folgt bei der Abschlussvorbereitung',
         { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             const headers = await jsonHeaders(page);
             const year = 2026;
 
@@ -240,7 +240,7 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', {lock: ['ea-mon
     // reservierte Nummer (`Rechnung-R-<Jahr>-….pdf`).
     test('Manuelle Rechnung generiert die PDF mit der Vorschau-Nummer aus dem Formular',
         { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             await page.goto('/admin-manual-invoice');
             const main = page.getByRole('main');
             await expect(main.getByRole('heading', { name: 'Rechnungsdetails' })).toBeVisible({ timeout: 20_000 });

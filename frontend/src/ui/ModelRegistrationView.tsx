@@ -781,7 +781,7 @@ function PersonBlock({
                         <span className="label-text"><Trans>Portal-Konto für diese Person anlegen</Trans></span>
                     </label>
                     <p className="text-xs opacity-60 mt-1">
-                        <Trans>Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen.</Trans>
+                        <Trans>Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um das Konto zu aktivieren.</Trans>
                     </p>
                 </div>
             </div>
@@ -1072,7 +1072,7 @@ export default function ModelRegistrationView() {
                                     <Trans>Registrierung abgeschlossen. Dein Einladungslink ist damit verbraucht.</Trans>
                                 </p>
                                 <p className="opacity-70 text-sm">
-                                    <Trans>Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen.</Trans>
+                                    <Trans>Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um deinen Account zu aktivieren.</Trans>
                                 </p>
                                 <p className="font-bold">
                                     {result.person_count} <Trans>Person(en) erfasst</Trans>

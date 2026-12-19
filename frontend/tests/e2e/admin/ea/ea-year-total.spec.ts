@@ -47,7 +47,7 @@ test.describe('EA Jahreskarte (#204)', {lock: ['ea-month-2026-03', 'ea-month-202
     test.afterEach(async ({ request }) => {
         if (!helper) return;
         if (createdEntryIds.length > 0) {
-            const cookie = await helper.loginAs(user.email, user.password);
+            const cookie = await helper.loginAs(user.email);
             const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
             for (const entryId of createdEntryIds) {
                 const removed = await request.delete(`/api/management/ea/entries/${entryId}`, { headers });
@@ -69,7 +69,7 @@ test.describe('EA Jahreskarte (#204)', {lock: ['ea-month-2026-03', 'ea-month-202
 
     test('zeigt die Jahreskarte mit Saldo, Einnahmen, Ausgaben und Buchungszahl',
         { tag: ['@feature:ea-year-total'] }, async ({ page }) => {
-            await new AuthHelper(page).login(user.email, user.password);
+            await new AuthHelper(page).login(user.email);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
             const stamp = Date.now();
 

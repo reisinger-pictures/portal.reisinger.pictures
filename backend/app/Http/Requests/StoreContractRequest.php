@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Services\ContractPricingService;
+use App\Support\ContractLegalClassification;
 use Illuminate\Foundation\Http\FormRequest;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 
@@ -60,8 +61,26 @@ class StoreContractRequest extends FormRequest
             'allow_multiple_roles_per_signer' => 'boolean',
             'identity_document_required' => 'boolean',
             'is_consumer_contract' => 'sometimes|boolean',
+            'legal_classification' => 'sometimes|string|in:'.implode(',', ContractLegalClassification::ALL),
+            'withdrawal_exclusion_basis' => 'nullable|string|in:'.implode(',', ContractLegalClassification::EXCLUSION_BASES),
             'identity_document_source_customer_id' => 'nullable|uuid|exists:customers,id',
             'closes_at' => 'nullable|date',
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator): void {
+            $classification = $this->input('legal_classification');
+            $basis = $this->input('withdrawal_exclusion_basis');
+            $error = ContractLegalClassification::exclusionBasisError(
+                is_string($classification) ? $classification : null,
+                is_string($basis) ? $basis : null,
+            );
+
+            if ($error !== null) {
+                $validator->errors()->add('withdrawal_exclusion_basis', $error);
+            }
+        });
     }
 }

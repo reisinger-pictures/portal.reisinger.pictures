@@ -43,7 +43,7 @@ test.describe('Coupon photo_package (Foto-Paket)', () => {
 
     test('Super-Admin creates a photo_package coupon via the UI form', { tag: ['@feature:coupon'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password, 'http://localhost:4321/');
+        await auth.login(superAdmin.email, 'http://localhost:4321/');
 
         const couponCode = `FOTO-${Math.random().toString(36).substring(2, 8)}`.toUpperCase();
 
@@ -107,7 +107,7 @@ test.describe('Coupon photo_package (Foto-Paket)', () => {
      */
     test('Re-opening a photo_package coupon shows the price that was entered', { tag: ['@feature:coupon'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password, 'http://localhost:4321/');
+        await auth.login(superAdmin.email, 'http://localhost:4321/');
 
         const couponCode = `FOTO-EDIT-${Math.random().toString(36).substring(2, 8)}`.toUpperCase();
 

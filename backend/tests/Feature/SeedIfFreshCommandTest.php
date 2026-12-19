@@ -67,7 +67,6 @@ class SeedIfFreshCommandTest extends TestCase
 
         Http::fake();
         Config::set('admin.email', 'seed-if-fresh-admin@example.test');
-        Config::set('admin.password', 'seed-if-fresh-password-for-tests');
     }
 
     /**

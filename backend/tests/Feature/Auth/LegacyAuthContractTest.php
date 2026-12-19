@@ -11,7 +11,6 @@ use App\Services\OfferTokenService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
@@ -35,64 +34,14 @@ use Tests\TestCase;
  *    offer tokens keep their signed wire format; they are brand-bound, expire,
  *    and reject tampering / wrong brands.
  *
- * Tests 1 and 3 originally pinned the removed JWT cookie payload and were
- * skipped in sanctum mode; after D-77 they assert the Sanctum cookie/guest
- * contract instead. Tests 2 and 4-7 keep their original assertions.
+ * The former login-cookie characterization now lives in OidcAuthTest, which
+ * exercises the only remaining interactive login (SSO). The tests here cover
+ * the surviving session, guest and signed-link contracts.
  */
 class LegacyAuthContractTest extends TestCase
 {
     use RefreshDatabase;
 
-    /**
-     * D-75 + D-76: login issues two httpOnly cookies and honours the documented
-     * 240-minute access / 7-day refresh windows (mirrors
-     * AuthControllerTest::test_auth_issues_separate_http_only_refresh_cookie_with_refresh_ttl).
-     */
-    public function test_login_issues_two_httponly_cookies_with_documented_windows(): void
-    {
-        // Pin the documented windows explicitly; local env files may override
-        // them, and the characterization must stay deterministic.
-        Config::set('auth.migration.access_ttl', 240);
-        Config::set('auth.migration.refresh_ttl', 10080); // 7 * 24 * 60 minutes
-
-        $user = User::factory()->create([
-            'brand' => Brand::B2B,
-            'password' => bcrypt('password123'),
-        ]);
-
-        $response = $this->postJson('/api/auth/login', [
-            'email' => $user->email,
-            'password' => 'password123',
-        ]);
-
-        $response->assertOk()
-            ->assertCookie('rp_jwt')
-            ->assertCookie('rp_jwt_refresh')
-            ->assertJsonPath('expires_in', 240 * 60);
-
-        $access = $response->getCookie('rp_jwt', false);
-        $refresh = $response->getCookie('rp_jwt_refresh', false);
-
-        $this->assertTrue($access->isHttpOnly());
-        $this->assertTrue($refresh->isHttpOnly());
-        $this->assertSame('lax', strtolower((string) $refresh->getSameSite()));
-
-        $now = time();
-        $this->assertEqualsWithDelta($now + 240 * 60, $access->getExpiresTime(), 5);
-        $this->assertEqualsWithDelta($now + 7 * 24 * 60 * 60, $refresh->getExpiresTime(), 5);
-
-        // Sanctum issues two distinct credentials; the removed JWT package
-        // reused one token for both cookies (D-75/D-76).
-        $this->assertNotSame($access->getValue(), $refresh->getValue());
-        $this->assertTrue(AuthTokenFactory::check((string) $access->getValue()));
-        $this->assertTrue(AuthTokenFactory::check((string) $refresh->getValue()));
-    }
-
-    /**
-     * D-76: `/api/auth/refresh` reads the refresh cookie, rotates the credential
-     * and blacklists the previous one (mirrors
-     * AuthControllerTest::test_refresh_rotates_and_blacklists_previous_refresh_cookie).
-     */
     public function test_refresh_uses_the_refresh_cookie_and_blacklists_the_previous_token(): void
     {
         $user = User::factory()->create(['brand' => Brand::B2B]);

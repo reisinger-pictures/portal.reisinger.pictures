@@ -51,7 +51,7 @@ test.describe('Dokument-Upload per Drag & Drop (#297)', () => {
 
     test('B2B: Angebot per Drop in die manuelle Rechnung importieren',
         { tag: ['@feature:document-drop-upload'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             await new SidebarHelper(page).navigateTo('Manuelle Rechnung');
             const main = page.getByRole('main');
             await expect(main.getByRole('heading', {name: /Manuelle Rechnung/})).toBeVisible();
@@ -101,7 +101,7 @@ test.describe('Dokument-Upload per Drag & Drop (#297)', () => {
 
     test('EA: Beleg per Drop in den Upload übernehmen und buchen',
         { tag: ['@feature:document-drop-upload'] }, async ({ page }) => {
-            await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+            await new AuthHelper(page).login(superAdmin.email);
             await new SidebarHelper(page).navigateTo('EA Rechnung');
             const main = page.getByRole('main');
             await page.getByRole('tab', {name: 'Belege', exact: true}).click();

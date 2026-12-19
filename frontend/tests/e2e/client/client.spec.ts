@@ -35,7 +35,7 @@ test.describe('Client Selection Workflow', () => {
         const galleryName = `E2E Selection ${uniqueId}`;
 
         // --- PHASE 1: FOTOGRAF BEREITET VOR ---
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         
         await sidebar.openNewGalleryModal();
         const form = new FormHelper(page, modal);

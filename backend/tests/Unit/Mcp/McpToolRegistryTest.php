@@ -101,6 +101,22 @@ final class McpToolRegistryTest extends TestCase
         }
     }
 
+    public function test_order_status_is_write_annotated_for_payment_reconciliation(): void
+    {
+        $registry = $this->registry(['isClient']);
+        $tool = $registry->resolve('order.status');
+
+        $this->assertNotNull($tool);
+        $this->assertSame('order.read', $tool['permission']);
+        $this->assertSame([
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ], $tool['annotations']);
+        $this->assertStringContainsString('gespeicherte Zahlungs- und Bestelldaten aktualisieren', $tool['description']);
+        $this->assertSame($tool['annotations'], $registry->catalogFor(new User)['order.status']['annotations']);
+    }
+
     public function test_no_handler_reaches_a_notification_or_invite_delivery_route(): void
     {
         $registry = $this->registry([

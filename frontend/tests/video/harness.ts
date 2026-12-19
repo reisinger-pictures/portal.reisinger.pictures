@@ -172,7 +172,7 @@ export interface DemoRecording {
  * app. The elapsed span is trimmed at publish time, so EVERY promo starts on
  * the loaded app — no white boot screen and no per-spec flag.
  */
-export async function record(browser: Browser, testInfo: TestInfo, email: string, password: string): Promise<DemoRecording> {
+export async function record(browser: Browser, testInfo: TestInfo, email: string): Promise<DemoRecording> {
     const rawDir = path.join(testInfo.outputDir, 'raw');
     const target = videoTarget(testInfo);
     await fs.mkdir(rawDir, { recursive: true });
@@ -187,7 +187,7 @@ export async function record(browser: Browser, testInfo: TestInfo, email: string
     try {
         const loginContext = await browser.newContext({ baseURL: BASE_URL, locale: 'de-DE', viewport: VIEWPORT });
         const loginPage = await loginContext.newPage();
-        await new AuthHelper(loginPage).login(email, password);
+        await new AuthHelper(loginPage).login(email);
         const cookies = await loginContext.cookies();
         await loginContext.close();
 

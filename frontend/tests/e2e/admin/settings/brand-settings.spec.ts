@@ -59,7 +59,7 @@ test.describe('Brand Settings (Markeneinstellungen)', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await sidebar.navigateTo('Einstellungen');
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'System-Einstellungen', exact: true })).toBeVisible();
@@ -129,7 +129,7 @@ test.describe('Brand Settings (Markeneinstellungen)', () => {
             const auth = new AuthHelper(page);
             const sidebar = new SidebarHelper(page);
 
-            await auth.login(testUser.email, testUser.password);
+            await auth.login(testUser.email);
             await sidebar.navigateTo('Einstellungen');
             const main = page.getByRole('main');
             await expect(main.getByRole('heading', { name: 'System-Einstellungen', exact: true })).toBeVisible();
@@ -171,7 +171,7 @@ test.describe('Brand Settings (Markeneinstellungen)', () => {
         const sidebar = new SidebarHelper(page);
 
         const adminUser = await helper.createIsolatedUser('admin');
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Einstellungen');
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'System-Einstellungen', exact: true })).toBeVisible();

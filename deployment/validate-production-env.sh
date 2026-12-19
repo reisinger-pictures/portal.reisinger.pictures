@@ -68,6 +68,11 @@ mail_username=${MAIL_USERNAME:-}
 mail_password=${MAIL_PASSWORD:-}
 mail_from_address=${MAIL_FROM_ADDRESS:-}
 mail_from_name=${MAIL_FROM_NAME:-}
+oidc_enabled=${OIDC_ENABLED:-}
+oidc_issuer=${OIDC_ISSUER:-}
+oidc_client_id=${OIDC_CLIENT_ID:-}
+oidc_client_secret=${OIDC_CLIENT_SECRET:-}
+oidc_redirect_uri=${OIDC_REDIRECT_URI:-}
 
 [ "$app_env" = 'production' ] || fail 'APP_ENV must be production.'
 # INFRA-5: an explicit APP_DEBUG=true in .env.production wins over the compose
@@ -114,6 +119,14 @@ has_whitespace "$mail_from_address" && fail 'MAIL_FROM_ADDRESS must not contain 
 
 sender_lower=$(printf '%s' "$mail_from_address" | tr '[:upper:]' '[:lower:]')
 [ "$sender_lower" != 'hello@example.com' ] || fail 'MAIL_FROM_ADDRESS must not use the placeholder sender address.'
+
+# SSO is the only web login. A production start without a usable OIDC
+# configuration would leave existing accounts with no way in at all.
+is_true "$oidc_enabled" || fail 'OIDC_ENABLED must be true: SSO is the only web login.'
+[ -n "$oidc_issuer" ] || fail 'OIDC_ISSUER must be non-empty.'
+[ -n "$oidc_client_id" ] || fail 'OIDC_CLIENT_ID must be non-empty.'
+[ -n "$oidc_client_secret" ] || fail 'OIDC_CLIENT_SECRET must be non-empty.'
+[ -n "$oidc_redirect_uri" ] || fail 'OIDC_REDIRECT_URI must be non-empty.'
 
 [ -x /usr/local/bin/portal-backend-supervisor ] || fail 'Supervisor binary is missing; rebuild ghcr.io/reisinger-pictures/portal-base, push GHCR, and update the pinned compose tag before starting.'
 

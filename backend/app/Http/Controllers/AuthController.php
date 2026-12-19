@@ -2,365 +2,40 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\AutoJoinPolicy;
 use App\Enums\Brand;
 use App\Exceptions\FtpCredentialException;
-use App\Mail\ActivateAccountMail;
-use App\Mail\ResetPasswordMail;
-use App\Models\Org;
-use App\Models\OrgInvite;
 use App\Models\User;
-use App\Services\ActivationTokenService;
 use App\Services\AIService;
 use App\Services\Auth\AuthTokenService;
 use App\Services\AuthorizationService;
+use App\Services\DeferredAutoJoin;
 use App\Services\FtpCredentialService;
-use App\Services\OrgDefaultRolePolicy;
-use App\Services\RegistrationGuardService;
-use App\Support\AtomicRateCounter;
 use App\Support\BrandRegistry;
 use App\Support\EmailNormalizer;
 use App\Support\FtpInboxDirectory;
 use App\Support\FtpSlug;
-use Illuminate\Cache\RateLimiter;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 class AuthController extends Controller
 {
     /**
-     * The one success payload of `register()` (AUTH-2).
-     *
-     * An address that already has an account and an address that just got one
-     * must be indistinguishable, so every branch — existing account, created
-     * account, lost insert race — answers from this constant and the body
-     * cannot drift between them.
+     * Consumes an activation link (`password_reset_tokens`) and opens a
+     * session. This is the passwordless successor of the former
+     * reset-password endpoint: the same one-time token, but no password is
+     * set or required - clicking the mailed link logs the account in.
      */
-    private const REGISTRATION_SUCCESS = [
-        'success' => true,
-        'message' => 'Registrierung erfolgreich. Bitte prüfe deine E-Mails.',
-    ];
-
-    /**
-     * The one response of `forgotPassword()`, whatever the address turns out
-     * to be: known, unknown, foreign-brand, reserved null-brand or system
-     * admin all answer identically, so the endpoint is not an account oracle.
-     */
-    private const FORGOT_PASSWORD_SUCCESS = [
-        'success' => true,
-        'message' => 'Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt.',
-    ];
-
-    public function login(Request $request)
-    {
-        $credentials = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required|string',
-        ]);
-
-        // Failure lockout: counted per (normalised e-mail, IP) in the cache —
-        // no schema change. The IP part of the key is load-bearing: an
-        // attacker on another network can only lock out his own pair, never
-        // the victim's, while a pair that exists and one that does not are
-        // counted and locked identically (no existence oracle).
-        $email = EmailNormalizer::normalize($credentials['email']);
-        $ip = (string) ($request->ip() ?? '');
-        $lockKey = 'auth:login-lockout:'.hash('sha256', $email.'|'.$ip);
-        $maxAttempts = max(1, (int) config('auth.login_lockout.max_attempts', 5));
-        $windowSeconds = max(1, (int) config('auth.login_lockout.window_seconds', 900));
-        $limiter = app(RateLimiter::class);
-
-        if ((int) $limiter->attempts($lockKey) >= $maxAttempts) {
-            $this->logLoginAttempt($email, $ip, 'locked', $maxAttempts);
-            Log::warning('auth.login_locked_out', [
-                'email_hash' => hash('sha256', $email),
-                'ip' => $ip,
-                'reason' => 'locked',
-                'attempts' => $maxAttempts,
-            ]);
-
-            return $this->loginLockoutResponse(max(1, $limiter->availableIn($lockKey)), $windowSeconds);
-        }
-
-        $user = User::query()->matchingEmail($credentials['email'])->first();
-        if ($user && $user->password && Hash::check($credentials['password'], $user->password)) {
-            // The credential itself verified, so this was not a failed guess:
-            // clear the counter even when a brand check below still refuses
-            // the login with the deliberate, distinct 403.
-            $limiter->clear($lockKey);
-
-            $authorization = app(AuthorizationService::class);
-            if ($authorization->isReservedNullBrandActor($user)) {
-                return response()->json([
-                    'error' => 'Dieser Account ist für ein anderes Portal registriert.',
-                ], 403);
-            }
-
-            // U-01: Brand-Mismatch check — cross-brand only for Super-Admin (brand=null).
-            $userBrandValue = $user->brand instanceof Brand ? $user->brand->value : $user->brand;
-            if ($user->brand !== null && $userBrandValue !== BrandRegistry::currentId()) {
-                return response()->json([
-                    'error' => 'Dieser Account ist für ein anderes Portal registriert.',
-                ], 403);
-            }
-
-            $tokens = app(AuthTokenService::class);
-
-            return $this->respondWithTokens(
-                $tokens->issue($user),
-                $tokens->issueRefresh($user),
-            );
-        }
-
-        // Count first, decide second (AtomicRateCounter, D-38): the Nth
-        // failure already answers 423 instead of 401. Attempts made while
-        // locked return above without counting, so the window fixed by the
-        // first failure is never extended by ongoing attempts.
-        $attempts = app(AtomicRateCounter::class)->count($lockKey, $windowSeconds);
-        $this->logLoginAttempt($email, $ip, 'invalid_credentials', max(0, $attempts));
-
-        if ($attempts === AtomicRateCounter::UNCOUNTABLE || $attempts >= $maxAttempts) {
-            Log::warning('auth.login_locked_out', [
-                'email_hash' => hash('sha256', $email),
-                'ip' => $ip,
-                'reason' => 'max_attempts',
-                'attempts' => $attempts,
-            ]);
-
-            $retryAfter = $limiter->availableIn($lockKey);
-
-            return $this->loginLockoutResponse($retryAfter > 0 ? $retryAfter : $windowSeconds, $windowSeconds);
-        }
-
-        return response()->json(['error' => 'Ungültige Zugangsdaten.'], 401);
-    }
-
-    private function loginLockoutResponse(int $retryAfterSeconds, int $windowSeconds): JsonResponse
-    {
-        $retryAfterSeconds = max(1, min($retryAfterSeconds, $windowSeconds));
-        $minutes = max(1, (int) ceil($retryAfterSeconds / 60));
-
-        return response()->json([
-            'error' => "Zu viele fehlgeschlagene Anmeldeversuche. Bitte in {$minutes} Minuten erneut versuchen.",
-        ], 423, ['Retry-After' => (string) $retryAfterSeconds]);
-    }
-
-    private function logLoginAttempt(string $email, string $ip, string $reason, int $attempts): void
-    {
-        // Audit trail for brute-force visibility: hashed address, IP and
-        // reason only — never the password, never the plain address.
-        Log::warning('auth.login_failed', [
-            'email_hash' => hash('sha256', $email),
-            'ip' => $ip,
-            'reason' => $reason,
-            'attempts' => $attempts,
-        ]);
-    }
-
-    public function register(Request $request, RegistrationGuardService $guard)
-    {
-        // AUTH-2: no `unique:users` rule. "422 for a taken address, 200 for a
-        // free one" is an account-existence oracle, so the endpoint answers both
-        // with the same success instead of telling the caller which case it is.
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255',
-        ]);
-        $validated['email'] = EmailNormalizer::normalize($validated['email']);
-
-        // Registration hardening (D-92): reject abusive domains, bursts and —
-        // when enabled — undeliverable domains before any account lookup or
-        // write. Every attempt, including one for an existing address, is
-        // counted here; the generic success below stays unchanged (AUTH-2).
-        $guard->guard($request, $validated['email']);
-
-        // Resolve the account before anything else. An existing address is not
-        // touched at all: no insert, no org/invite handling, no activation
-        // token, no mail.
-        //
-        // Accepted tradeoff: someone who mistypes an address that already exists
-        // is told "check your email" and receives nothing. That is deliberate —
-        // naming the collision would restore the oracle this check closes — and
-        // account recovery is the `reset-password` path, whose mail goes only to
-        // the inbox of an address nobody can take over from here.
-        if (User::query()->matchingEmail($validated['email'])->exists()) {
-            return response()->json(self::REGISTRATION_SUCCESS);
-        }
-
-        try {
-            return DB::transaction(function () use ($validated) {
-                $user = User::create([
-                    'name' => $validated['name'],
-                    'email' => $validated['email'],
-                    'password' => null, // Initial passwortlos!
-                    'brand' => BrandRegistry::currentOrDefault(),
-                ]);
-
-                $domain = explode('@', $validated['email'])[1] ?? null;
-                $org = $domain ? Org::query()->matchingDomain($domain)->first() : null;
-
-                if ($org) {
-                    // Brand check: an org without a concrete current-host brand is
-                    // legacy data and cannot be used as a registration authority.
-                    if (! BrandRegistry::resourceMatchesCurrent($org->brand)) {
-                        // Throwing a response exception is intentional: returning a
-                        // response from a transaction commits everything written so far.
-                        // The user insert above must therefore be rolled back before the
-                        // 403 reaches the client.
-                        throw new HttpResponseException(response()->json([
-                            'error' => 'Registrierung für diese Domain ist auf diesem Portal nicht möglich.',
-                        ], 403));
-                    }
-
-                    // Evaluate auto_join_policy
-                    if ($org->auto_join_policy === AutoJoinPolicy::REQUIRES_INVITE) {
-                        // No auto-join — user must be invited manually
-                        // Still attach if there's a pending invite for this email
-                        $pendingInvite = OrgInvite::query()
-                            ->whereRaw('LOWER(email) = ?', [$validated['email']])
-                            ->where('org_id', $org->id)
-                            ->where('expires_at', '>', now())
-                            ->first();
-                        if ($pendingInvite) {
-                            $defaultRole = app(OrgDefaultRolePolicy::class)->roleForNewAssignment($org);
-                            $user->org_id = $org->id;
-                            $user->save();
-                            $user->roles()->syncWithoutDetaching([$defaultRole->id]);
-                            $pendingInvite->delete();
-                        }
-                    }
-                    // DISABLED and IMMEDIATE: no auto-join at registration — deferred to password reset
-                }
-
-                // The token row is claimed, never overwritten (D-17): a still valid
-                // token stays the one the person already holds in their inbox, and
-                // no second mail goes out. `resetPassword()` resolves the account by
-                // email at click time, so the earlier link activates *this* account —
-                // which is why the response stays the same success in both cases.
-                $token = app(ActivationTokenService::class)->issue($user->email);
-
-                if ($token !== null) {
-                    $link = BrandRegistry::frontendUrl().'/reset-password?token='.$token.'&email='.urlencode($user->email);
-
-                    Mail::to($user->email)->send(
-                        new ActivateAccountMail(
-                            $user->name,
-                            'Willkommen! Um deinen Account zu aktivieren und ein sicheres Passwort zu vergeben, klicke bitte auf den folgenden Button:',
-                            $link,
-                            'Account aktivieren',
-                            'Account aktivieren'
-                        )
-                    );
-                }
-
-                return response()->json(self::REGISTRATION_SUCCESS);
-            });
-        } catch (UniqueConstraintViolationException) {
-            // Two concurrent registrations can both pass the existence check;
-            // `users.email` is unique, so the loser's insert lands here after the
-            // transaction rolled its own writes back. Answering with the same
-            // success keeps the race from becoming a 500 that discloses what the
-            // check above just hid. Only the unique violation is translated —
-            // every other database exception keeps propagating.
-            return response()->json(self::REGISTRATION_SUCCESS);
-        }
-    }
-
-    public function forgotPassword(Request $request)
-    {
-        $credentials = $request->validate([
-            'email' => 'required|email',
-        ]);
-
-        $email = EmailNormalizer::normalize($credentials['email']);
-        $ip = (string) ($request->ip() ?? '');
-        $emailHash = hash('sha256', $email);
-        $logContext = ['email_hash' => $emailHash, 'ip' => $ip];
-
-        // Stricter per-address budget on top of the route throttle, counted
-        // for every well-formed address before any account lookup, so the
-        // endpoint cannot be used to flood a mailbox. Over-budget requests
-        // answer with the same generic 200 (and no mail): the counter runs
-        // identically for addresses that exist and ones that do not, and the
-        // silent answer reveals nothing a 429 would not — while keeping every
-        // response of this endpoint byte-identical.
-        $limit = max(1, (int) config('auth.password_reset_request.max_per_window', 3));
-        $windowSeconds = max(1, (int) config('auth.password_reset_request.window_seconds', 900));
-        $counterKey = 'auth:password-reset-request:'.hash('sha256', $email.'|'.$ip);
-        $requests = app(AtomicRateCounter::class)->count($counterKey, $windowSeconds);
-
-        if ($requests === AtomicRateCounter::UNCOUNTABLE || $requests > $limit) {
-            Log::warning('auth.password_reset_requested', [...$logContext, 'outcome' => 'rate_limited']);
-
-            return response()->json(self::FORGOT_PASSWORD_SUCCESS);
-        }
-
-        // Eligibility mirrors resetPassword() exactly, so every mailed token
-        // is redeemable and no token is mailed for an account that could not
-        // use it: the system admin (config('admin.email')) stays disabled,
-        // the reserved null-brand actor and a foreign-brand account get no
-        // mail — and the same generic 200 as every other case.
-        $user = User::query()->matchingEmail($email)->first();
-        $isSystemAdmin = $email === EmailNormalizer::normalize((string) config('admin.email'));
-        $eligible = $user !== null && ! $isSystemAdmin;
-
-        if ($eligible && app(AuthorizationService::class)->isReservedNullBrandActor($user)) {
-            $eligible = false;
-        }
-
-        if ($eligible) {
-            $userBrandValue = $user->brand instanceof Brand ? $user->brand->value : $user->brand;
-            if ($user->brand !== null && $userBrandValue !== BrandRegistry::currentId()) {
-                $eligible = false;
-            }
-        }
-
-        $tokenId = null;
-        if ($eligible) {
-            // A newer request replaces (invalidates) any earlier token; the
-            // mailed token is consumed by resetPassword() on success.
-            $token = app(ActivationTokenService::class)->issueReplacement($email);
-            $link = BrandRegistry::frontendUrl().'/reset-password?token='.$token.'&email='.urlencode($user->email);
-
-            Mail::to($user->email)->send(
-                new ResetPasswordMail(
-                    $user->name,
-                    'Du hast ein neues Passwort für dein Konto angefordert. Um ein neues Passwort zu vergeben, klicke bitte auf den folgenden Button:',
-                    $link,
-                    'Passwort zurücksetzen',
-                    'Passwort zurücksetzen'
-                )
-            );
-
-            $tokenId = substr(hash('sha256', $token), 0, 16);
-        }
-
-        // Never the token itself: a truncated hash identifies the issued link.
-        $outcome = $tokenId !== null ? 'mail_sent' : 'no_eligible_account';
-        Log::info('auth.password_reset_requested', [
-            ...$logContext,
-            'outcome' => $outcome,
-            'token_id' => $tokenId,
-        ]);
-
-        return response()->json(self::FORGOT_PASSWORD_SUCCESS);
-    }
-
-    public function resetPassword(Request $request)
+    public function activate(Request $request)
     {
         $request->validate([
             'email' => 'required|email',
             'token' => 'required|string',
-            'password' => 'required|string|min:8',
         ]);
 
         $email = EmailNormalizer::normalize((string) $request->input('email'));
@@ -375,21 +50,22 @@ class AuthController extends Controller
         $expired = $record && $record->created_at
             && Carbon::parse($record->created_at)->lt(now()->subMinutes($expireMinutes));
 
-        // The system admin reset is disabled, but it must not be distinguishable
-        // from any other invalid/expired token (no account-enumeration oracle).
+        // The system admin activation is disabled, but it must not be
+        // distinguishable from any other invalid/expired token (no
+        // account-enumeration oracle).
         $isSystemAdmin = $email === EmailNormalizer::normalize((string) config('admin.email'));
 
         if ($isSystemAdmin || $expired || ! $record || ! Hash::check($request->token, $record->token)) {
-            return response()->json(['error' => 'Der Setup-Link ist ungültig oder abgelaufen.'], 400);
+            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
         }
 
         $user = User::query()->matchingEmail($email)->first();
         if (! $user) {
-            return response()->json(['error' => 'Der Link ist ungültig oder abgelaufen.'], 400);
+            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
         }
 
-        // A legacy null-brand account is not a valid password-reset identity.
-        // Reject before changing the password or consuming the reset token.
+        // A legacy null-brand account is not a valid activation identity.
+        // Reject before consuming the token.
         $authorization = app(AuthorizationService::class);
         if ($authorization->isReservedNullBrandActor($user)) {
             return response()->json([
@@ -397,7 +73,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        // U-01: Brand-Mismatch check — same as in login().
+        // U-01: Brand-Mismatch check - same as the OIDC callback.
         $userBrandValue = $user->brand instanceof Brand ? $user->brand->value : $user->brand;
         if ($user->brand !== null && $userBrandValue !== BrandRegistry::currentId()) {
             return response()->json([
@@ -405,61 +81,42 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $user->password = Hash::make($request->password);
-        $user->save();
-
-        DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$email])->delete();
-
-        // Deferred auto-join: after successful password reset (proves email ownership),
-        // re-lookup org by domain and apply immediate auto-join if configured.
-        $emailParts = explode('@', $user->email);
-        $domain = $emailParts[1] ?? null;
-        $org = $domain ? Org::query()->matchingDomain($domain)->first() : null;
-        $orgBrandMatches = $org && BrandRegistry::resourceMatchesCurrent($org->brand);
-        if ($org && $orgBrandMatches && $org->auto_join_policy === AutoJoinPolicy::IMMEDIATE && ! $user->org_id) {
-            $user = DB::transaction(function () use ($org, $user): User {
-                // Match membership-sync lock order and re-check the user under
-                // lock: another explicit join may have assigned an org after
-                // this reset request first read the account.
-                $lockedOrg = Org::query()->whereKey($org->getKey())->lockForUpdate()->first();
-                $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
-
-                if (! $lockedOrg
-                    || ! BrandRegistry::resourceMatchesCurrent($lockedOrg->brand)
-                    || $lockedOrg->auto_join_policy !== AutoJoinPolicy::IMMEDIATE
-                    || $lockedUser->org_id !== null) {
-                    return $lockedUser;
-                }
-
-                app(OrgDefaultRolePolicy::class)->assignRoleForNewAssignment($lockedUser, $lockedOrg);
-
-                // Inherit flatrate settings from org
-                if ($lockedOrg->default_flatrate_level) {
-                    $lockedUser->flatrate_level = $lockedOrg->default_flatrate_level;
-                }
-                if ($lockedOrg->can_purchase_upgrades) {
-                    $lockedUser->can_purchase_upgrades = true;
-                }
-
-                $lockedUser->org_id = $lockedOrg->id;
-                $lockedUser->save();
-
-                return $lockedUser;
-            });
+        // Consume exactly once: the DELETE is the atomic claim. Two requests
+        // holding the same token can both pass the read-time checks above, but
+        // only one deletes the row; the loser sees 0 affected rows and gets the
+        // same uniform rejection instead of a second live session pair.
+        $consumed = DB::table('password_reset_tokens')
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->where('token', $record->token)
+            ->delete();
+        if ($consumed === 0) {
+            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
         }
+
+        $user = $this->applyDeferredAutoJoin($user);
 
         $tokens = app(AuthTokenService::class);
 
-        // F3: the reset deletes only the reset-token row above, so every
-        // previously issued access/refresh pair would otherwise stay live
-        // (the refresh cookie lives 7 days). Revoke all of them first; the
-        // pair issued below is the only fresh session that survives.
+        // The activation deletes only the token row above, so every previously
+        // issued access/refresh pair would otherwise stay live (the refresh
+        // cookie lives 7 days). Revoke all of them first; the pair issued below
+        // is the only fresh session that survives.
         $tokens->revokeAll($user);
 
         return $this->respondWithTokens(
             $tokens->issue($user),
             $tokens->issueRefresh($user),
         );
+    }
+
+    /**
+     * Deferred auto-join: a verified e-mail address (activation link proves
+     * ownership) re-looks up the org by domain and applies an immediate
+     * auto-join when configured. Shared with the SSO callback.
+     */
+    private function applyDeferredAutoJoin(User $user): User
+    {
+        return app(DeferredAutoJoin::class)->apply($user);
     }
 
     public function updateProfile(Request $request)

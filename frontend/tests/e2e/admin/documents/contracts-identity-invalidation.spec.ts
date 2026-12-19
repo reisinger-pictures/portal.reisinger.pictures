@@ -31,7 +31,7 @@ test.describe('Contract identity invalidation dialog', () => {
 
     test('without a valid document the UI explains instead of offering invalidation (VT-10)', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const headers = {
             'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()),

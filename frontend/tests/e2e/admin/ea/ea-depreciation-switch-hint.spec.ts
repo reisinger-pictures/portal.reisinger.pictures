@@ -24,7 +24,7 @@ test.describe('EAR · DEG-013 Wechsel-Erinnerung', () => {
     test('Zeigt eine nicht blockierende Wechsel-Erinnerung für ein degressives Anlagegut', { tag: ['@feature:ea-degression'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
 
         // Eindeutiger Name je Lauf: Anlagegüter sind nicht löschbar, solange
         // Jahre gebucht sind, und der E2E-Brand wird zwischen Läufen geteilt.

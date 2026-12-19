@@ -6,8 +6,8 @@ import { SidebarHelper } from './SidebarHelper';
 /** Shared year for the EA asset-share specs (ea-asset-share*.spec.ts). */
 export const EA_ASSET_SHARE_YEAR = 2026;
 
-export async function login(page: Page, credentials: { email: string; password: string }) {
-    await new AuthHelper(page).login(credentials.email, credentials.password);
+export async function login(page: Page, credentials: { email: string }) {
+    await new AuthHelper(page).login(credentials.email);
     return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
 }
 

@@ -23,7 +23,7 @@ test.describe('Rating status modal', () => {
 
     test('opens the ratings & status dialog for a selection gallery', { tag: ['@feature:admin:galleries'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `Ratings Modal ${Math.random().toString(36).substring(2, 8)}`;
@@ -53,7 +53,7 @@ test.describe('Rating status modal', () => {
     // invited guest becomes visible in rating status after their first rating.
     test('shows an invited guest and their rating progress', { tag: ['@feature:admin:galleries'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const galleryHelper = new GalleryHelper(page, helper);
         const galleryName = `Ratings Data ${Math.random().toString(36).substring(2, 8)}`;
@@ -95,7 +95,7 @@ test.describe('Rating status modal', () => {
         await lightbox.getByRole('button', {name: /close/i}).click();
 
         await auth.logout();
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
         await new SidebarHelper(page).navigateTo('Galerien');
         await galleryHelper.openGallery(galleryName);
 

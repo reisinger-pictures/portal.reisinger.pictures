@@ -35,10 +35,17 @@ class ContractPdfService
      *
      * @param  string|ContractSigner|null  $recipientEmail  Recipient address (or the signer model) the identity pages are filtered to; `null` keeps the complete archive.
      * @param  string|ContractSigner|null  $recipient  Alias of $recipientEmail for callers holding the recipient as a signer model.
+     * @param  bool  $scopeSignersToRecipient  When true the signer rows are scoped to the recipient as well, not only the identity pages; the signature confirmation mail uses this so no co-signer name or e-mail reaches that recipient.
      */
-    public function generate(Contract $contract, string|ContractSigner|null $recipientEmail = null, string|ContractSigner|null $recipient = null): string
+    public function generate(Contract $contract, string|ContractSigner|null $recipientEmail = null, string|ContractSigner|null $recipient = null, bool $scopeSignersToRecipient = false): string
     {
-        $contract->loadMissing('signers.auditLogs', 'signers.identityDocuments');
+        if ($scopeSignersToRecipient) {
+            // The confirmation mail runs right after the signature update;
+            // reload instead of trusting a possibly stale in-memory relation.
+            $contract->load('signers.auditLogs', 'signers.identityDocuments');
+        } else {
+            $contract->loadMissing('signers.auditLogs', 'signers.identityDocuments');
+        }
 
         $snapshot = $this->contractPricingService->normalizeSnapshot(
             $contract->items,
@@ -68,7 +75,15 @@ class ContractPdfService
         $offerMarker = "%OFFER_JWT:{$offerPayload}%";
 
         $signers = $contract->signers->where('status', 'signed');
-        $identityPages = $this->identityPages($contract, $this->recipientFilter($recipient ?? $recipientEmail));
+        $recipientFilter = $this->recipientFilter($recipient ?? $recipientEmail);
+        if ($scopeSignersToRecipient) {
+            // Fail-closed: without a usable recipient filter no signer row is kept.
+            $signers = $signers->filter(static fn (ContractSigner $signer): bool => $recipientFilter !== null
+                && $recipientFilter !== ''
+                && EmailNormalizer::normalize((string) $signer->email) === $recipientFilter);
+        }
+        $signers = $signers->values();
+        $identityPages = $this->identityPages($contract, $recipientFilter);
         $identityAudits = array_values(array_filter(array_column($identityPages, 'audit')));
         $identityImages = array_values(array_filter(array_column($identityPages, 'image')));
         $invoiceSnapshot = $this->invoiceSnapshot($contract);

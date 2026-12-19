@@ -27,7 +27,7 @@ test.describe('Contract identity document takeover source', () => {
 
     test('source selection is saved, displayed and removable', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const headers = {
             Cookie: helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()),

@@ -25,23 +25,29 @@ abstract class TestCase extends BaseTestCase
      */
     private array $fakedDiskNames = [];
 
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+
+        // SQLite test harness only. A migration that adds a column *with* a
+        // foreign key makes the schema grammar rebuild the whole table (create
+        // temp copy, drop, rename). The `contract_signers` identity triggers
+        // from V039 reference `contracts`, so that rename fails with
+        // "error in trigger ...: no such table: main.contracts" and a fresh
+        // `migrate` stops at V103 on the local/test engine. Legacy alter-table
+        // behaviour keeps trigger bodies untouched; production is PostgreSQL.
+        if ($app['db']->connection()->getDriverName() === 'sqlite') {
+            $app['db']->connection()->statement('PRAGMA legacy_alter_table = ON');
+        }
+
+        return $app;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->isolateFakedDiskRoots();
-
-        // Registration hardening (D-92): many fixtures register several
-        // accounts from the single test-client IP, so the production budget is
-        // not the right harness default. RegistrationGuardTest overrides these
-        // values explicitly to exercise the real limits and rejections.
-        config()->set([
-            'registration.blocked_domains' => [],
-            'registration.rate_limit.per_ip' => 1000,
-            'registration.rate_limit.per_domain' => 1000,
-            'registration.rate_limit.window_seconds' => 300,
-            'registration.mx_check.enabled' => false,
-        ]);
 
         if (! app()->bound('brand.context')) {
             BrandRegistry::set(Brand::B2B);

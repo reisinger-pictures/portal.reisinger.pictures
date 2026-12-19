@@ -37,6 +37,7 @@ section count. The `glossary-term-count` ratchet counts exactly these rows.
 | Kunde (CRM) | Person/Datensatz in `customers`, von Portal-User und Rechnungsempfänger zu unterscheiden. | Portal-CRM/Verträge | Client-Rolle, API-Client | `backend/database/migrations/V006__crm_and_snippets.php:11`; `features/ecommerce/10-digital-contracts.md:90` |
 | Rechnungsempfänger | Partei im Rechnungsblock aus `billing_details`, nur bei vorhandener Adresse sichtbar. | Verträge/manuelle Rechnungen | Kunde (CRM), Auftraggeber (ungenutzt) | `features/ecommerce/05-manual-invoices.md:27`; `features/ecommerce/10-digital-contracts.md:239` |
 | Vertragsrolle | Freie, pro Vertrag definierte Rolle eines Unterzeichners (`available_roles`). | Digitale Verträge | System-Rolle (RBAC) — Qualifikationswort zu entscheiden (§6) | `features/ecommerce/10-digital-contracts.md:19` |
+| Rücktritt nach FAGG | Erklärung des Verbrauchers, einen vom FAGG erfassten Vertrag zu lösen; vom Terminabsage, Vertragsbeendigung, Widerruf einer Datenschutzeinwilligung und Widerruf von Bildrechten getrennt. | FAGG-Verträge | Terminabsage, Vertragsbeendigung, Einwilligungswiderruf, Bildrechtswiderruf | `features/ecommerce/10-digital-contracts.md` |
 | System-Rolle | Globale RBAC-Rolle (`roles`), z. B. `photographer`, `org_admin`, `accounting`. | Portal-Zugriff | Vertragsrolle | `features/auth/03-roles-and-rbac.md:10,15,25` |
 | Monat | Cockpit-Monat 1–12 eines Wirtschaftsjahres, immer wählbar. | EA | Zeitraum (Scope-Parameter), Periode (MCP/OpenAPI) | `features/ea/05-ui.md:16-20`; `frontend/src/logic/useEa.ts:603` |
 | Wirtschaftsjahr | Kalenderjahr der EA-Darstellung und Zuordnung aller Werte. | EA-UI/Docs | Buchungsjahr (API-Akzeptanz), Regeljahr (Vorjahresvergleich) — Gleichsetzung zu entscheiden (§6) | `frontend/src/ui/management/ManagementEaView.tsx:909`; `features/ea/05-ui.md:3` |
@@ -45,6 +46,15 @@ section count. The `glossary-term-count` ratchet counts exactly these rows.
 | Umsatzsteuer (Vorsteuer = Eingangsseite) | Steuer auf Umsätze mit eigener USt-Voranmeldung, Vorsteuer ist die abziehbare Eingangsseite (KZ 057). | EA-USt | USt-Kürzel im Fließtext, MwSt/VAT im OCR — UI-Kanon zu entscheiden (§6) | `backend/app/Ea/Domain/VatReturnService.php:133`; `frontend/src/ui/management/ea/EaVatPanel.tsx:120` |
 | Einnahme / Ausgabe | Gerichtete Journalströme (`direction income/expense`), keine Eingang/Ausgang-Begriffe. | EA-Journal | Wareneingang (Lager), Aufwand (im EA nicht als Feld) | `backend/database/migrations/V061__create_eur_bookkeeping_schema.php:59-60`; `frontend/src/ui/management/ea/EaOverviewPanel.tsx:78-79` |
 | Belegnummer vs. Rechnungsnummer | **zu entscheiden:** Systemnummer einer EA-Buchung (`receipt_no`), interne ANG-Nummer eines Guts (`invoice_no`), Lieferanten-Nummer (`supplier_invoice_no`) und abgedruckte OCR-Nummer (`external_receipt_no`) brauchen je ein eigenes deutsches Wort. | EA-Nummern | gegenseitig (alle vier Nummernkreise) | `features/ea/06-api-contracts.md:89,232-240,464-466,1052-1063` |
+| SSO | Einmalige Anmeldung an einem zentralen Identity-Provider, die für mehrere Anwendungen gilt. | Authentik/Portal-Login | Passwort-Login (entfernt), Magic Link | `features/auth/06-sso-oidc.md` |
+| OIDC | OpenID Connect: Identitätsschicht auf OAuth 2.0, die ein signiertes ID-Token liefert. | SSO | SAML, OAuth ohne Identitätsschicht | `backend/app/Services/Auth/OidcService.php` |
+| Authentik | Zentraler Identity-Provider der Familie unter `auth.reisinger.pictures`. | SSO | Portal, Edge-Proxy | `features/auth/06-sso-oidc.md` |
+| ID-Token | Signiertes OIDC-JWT mit den Identitätsclaims (`iss`, `sub`, `aud`, `nonce`, `exp`). | OIDC | Access-Token, Portal-Session (`rp_jwt`) | `backend/app/Services/Auth/OidcService.php` |
+| PKCE | Proof Key for Code Exchange: Verifier und Challenge binden den Authorization Code an den Client. | OIDC | State, Nonce | `backend/app/Services/Auth/OidcService.php` |
+| Nonce | Einmalwert im ID-Token, der einen Token-Replay verhindert. | OIDC | State, CSRF-Token | `backend/app/Services/Auth/OidcService.php` |
+| State | Einmalwert, der den Callback an die im selben Browser gestartete Login-Transaktion bindet. | OIDC | Nonce, Session | `backend/app/Services/Auth/OidcService.php` |
+| JWKS | JSON Web Key Set mit den öffentlichen Signaturschlüsseln des IdP. | OIDC | Client-Secret | `backend/app/Services/Auth/OidcService.php` |
+| Externe Identität | Verknüpfung eines lokalen Accounts mit dem Paar `(issuer, subject)` eines IdP in `external_identities`. | Portal-Auth | E-Mail-Adresse, Rolle | `backend/database/migrations/V109__create_external_identities.php` |
 
 ## Maintenance
 

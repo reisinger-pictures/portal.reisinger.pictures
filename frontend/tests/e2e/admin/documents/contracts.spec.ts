@@ -23,7 +23,7 @@ test.describe('Digital Contracts Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Navigate to Verträge
         await sidebar.navigateTo('Verträge');
@@ -74,7 +74,7 @@ test.describe('Digital Contracts Workflow', () => {
     test('Two clients join and sign a contract via API, then admin closes it', { tag: ['@feature:admin:contracts'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Create contract via API
         const createRes = await request.post('/api/management/contracts', {
@@ -243,7 +243,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByText('5,00 €', { exact: true })).toBeVisible();
         await expect(main.getByText('85,00 €', { exact: true })).toBeVisible();
 
-        await main.getByRole('checkbox').check();
+        await main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ }).check();
         await main.getByRole('button', { name: 'Zahlungspflichtig abschließen' }).click();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
     });
@@ -321,7 +321,7 @@ test.describe('Digital Contracts Workflow', () => {
         await page.goto(`/contracts/sign/${firstJoinData.personal_token}`);
         await expect(main.getByRole('heading', { name: 'Vertrag', exact: true })).toBeVisible({ timeout: 10000 });
         await expect(main.getByText(`First token contract ${uniqueSuffix}`)).toBeVisible();
-        await main.getByRole('checkbox').check();
+        await main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ }).check();
         await main.getByRole('button', { name: 'Verbindlich unterschreiben' }).click();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
 
@@ -334,13 +334,13 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByText('Second Signer')).toBeVisible({ timeout: 10000 });
         await expect(main.getByText(`Second token contract ${uniqueSuffix}`)).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toHaveCount(0);
-        await expect(main.getByRole('checkbox')).not.toBeChecked();
+        await expect(main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ })).not.toBeChecked();
         await expect(main.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
 
     test('Admin edits active contract, signer is blocked from signing stale version', { tag: ['@feature:admin:contracts'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Create contract via API
         const createRes = await request.post('/api/management/contracts', {
@@ -408,14 +408,14 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(page.locator('.alert.alert-warning')).toBeHidden({ timeout: 5000 });
 
         // Sign with the new version works
-        await page.getByRole('checkbox').check();
+        await page.getByRole('main').getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ }).check();
         await page.getByRole('button', { name: 'Verbindlich unterschreiben' }).click();
         await expect(page.locator('h2').filter({ hasText: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
     });
 
     test('Admin creates template, client joins and signs, instance is auto-closed', { tag: ['@feature:admin:contracts'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const createRes = await request.post('/api/management/contracts', {
             data: {
@@ -479,7 +479,7 @@ test.describe('Digital Contracts Workflow', () => {
 
     test('Template with expired link returns 410', { tag: ['@feature:admin:contracts'] }, async ({ request, page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const createRes = await request.post('/api/management/contracts', {
             data: {
@@ -533,7 +533,7 @@ test.describe('Digital Contracts Workflow', () => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         // Navigate to Verträge — the contract form (with the Tiptap editor) renders by default.
         await sidebar.navigateTo('Verträge');
@@ -554,7 +554,7 @@ test.describe('Digital Contracts Workflow', () => {
 
     test('Multiple clients signing same template creates multiple instances', { tag: ['@feature:admin:contracts'] }, async ({ request, page }) => {
         const auth = new AuthHelper(page);
-        await auth.login(testUser.email, testUser.password);
+        await auth.login(testUser.email);
 
         const createRes = await request.post('/api/management/contracts', {
             data: {

@@ -17,7 +17,7 @@ test.describe('WYSIWYG-Editor', () => {
     });
 
     test('supports headings, lists, inline marks, links and table manipulation', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
-        await new AuthHelper(page).login(user.email, user.password);
+        await new AuthHelper(page).login(user.email);
         await new SidebarHelper(page).navigateTo('Manuelles Angebot');
 
         const editor = page.locator('.ProseMirror').first();
@@ -107,7 +107,7 @@ test.describe('WYSIWYG-Editor', () => {
     });
 
     test('scrolls long editor content inside a resizable text area while toolbar stays visible', { tag: ['@feature:admin:documents'] }, async ({ page }) => {
-        await new AuthHelper(page).login(user.email, user.password);
+        await new AuthHelper(page).login(user.email);
         await new SidebarHelper(page).navigateTo('Manuelles Angebot');
 
         const editor = page.locator('.ProseMirror').first();

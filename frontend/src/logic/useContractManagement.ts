@@ -22,6 +22,37 @@ export interface BillingDetails {
     birthdate?: string;
 }
 
+/** Austrian FAGG classification of a contract (§ 18 FAGG). */
+export type LegalClassification =
+    | 'consumer_distance'
+    | 'consumer_off_premises'
+    | 'consumer_no_withdrawal'
+    | 'business'
+    | 'unclear';
+
+/** Statutory exclusion basis, only meaningful for `consumer_no_withdrawal`. */
+export type WithdrawalExclusionBasis =
+    | 'sec18_1_10_leisure_fixed_date'
+    | 'sec18_1_11_digital_content';
+
+/**
+ * A new contract is a distance consumer contract until staff decide otherwise.
+ * For legacy rows without a stored classification the server maps the old
+ * boolean flag to `consumer_distance`/`business`; `unclear` is only returned
+ * when explicitly stored (or for an unknown stored value), never as the
+ * editor default for a fresh contract.
+ */
+export const DEFAULT_LEGAL_CLASSIFICATION: LegalClassification = 'consumer_distance';
+
+/** Per-signer withdrawal window returned by the management payload. */
+export interface ContractSignerWithdrawal {
+    available: boolean;
+    ends_at: string | null;
+    ends_at_label: string | null;
+    open: boolean;
+    request_status: string | null;
+}
+
 export interface ContractSigner {
     id: string;
     contract_id: string;
@@ -37,6 +68,11 @@ export interface ContractSigner {
     identity_document_checked_at?: string | null;
     identity_document_valid?: boolean;
     identity_document_invalidated_at?: string | null;
+    /** Early-performance declaration of this signer; null when none was given. */
+    early_performance_requested?: boolean | null;
+    /** Acknowledgement declaration; null when absent in legacy audit logs. */
+    early_performance_acknowledged?: boolean | null;
+    withdrawal?: ContractSignerWithdrawal | null;
 }
 
 /** Staff-chosen takeover source for the signer's identity document (#351). */
@@ -62,8 +98,16 @@ export interface Contract {
     available_roles: string[];
     allow_multiple_roles_per_signer: boolean;
     identity_document_required?: boolean;
-    /** Consumer contract (FAGG, #467): signers must separately confirm early performance. */
-    is_consumer_contract?: boolean;
+    /** Austrian FAGG classification; legacy rows resolve on read. */
+    legal_classification?: LegalClassification | null;
+    /** Only set for `consumer_no_withdrawal`. */
+    withdrawal_exclusion_basis?: WithdrawalExclusionBasis | null;
+    /** Per-brand reference once the contract period opens. */
+    contract_number?: string | null;
+    withdrawal_instruction_version?: string | null;
+    withdrawal_instruction_delivered_at?: string | null;
+    /** True when the company data lacks a field the instruction must name. */
+    withdrawal_instruction_incomplete?: boolean;
     /** Staff-chosen profile/customer document; the signer still needs a fresh OCR check. */
     identity_document_source?: ContractIdentityDocumentSource | null;
     join_token: string | null;
@@ -142,8 +186,10 @@ export interface ContractFormData {
     allow_multiple_roles_per_signer: boolean;
     /** Always sent: a new contract starts off, the editor never derives a default. */
     identity_document_required: boolean;
-    /** Consumer contract (FAGG, #467); omitted starts off, like the DB default. */
-    is_consumer_contract?: boolean;
+    /** Austrian FAGG classification; the server derives the consumer gate from it. */
+    legal_classification: LegalClassification;
+    /** Only sent for `consumer_no_withdrawal`; null everywhere else. */
+    withdrawal_exclusion_basis: WithdrawalExclusionBasis | null;
     /** Optional staff-chosen source; the signer's own upload stays the fallback. */
     identity_document_source_customer_id: string | null;
     billing_details: BillingDetails;

@@ -27,7 +27,7 @@ test.describe('EAR Auswertungen — Link zur Jahresübersicht (#270)', {lock: ['
     });
 
     async function openAnalytics(page: Page): Promise<Locator> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', {name: 'Auswertungen', exact: true}).click();
         const main = page.getByRole('main');

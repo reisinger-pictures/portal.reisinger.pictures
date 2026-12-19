@@ -195,8 +195,6 @@ function setupDefaultMocks() {
         user: mockUser,
         isLoading: false,
         isError: undefined,
-        login: vi.fn(),
-        register: vi.fn(),
         logout: vi.fn(),
         mutate: vi.fn(),
     });
@@ -490,8 +488,6 @@ describe('ClientCartView', () => {
             user: {...mockUser},
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -559,8 +555,6 @@ describe('ClientCartView', () => {
             user: undefined,
             isLoading: true,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -1183,8 +1177,6 @@ describe('ClientCartView', () => {
             user: {...mockUser, roles: ['client']},
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -1209,8 +1201,6 @@ describe('ClientCartView', () => {
             user: {...mockUser, roles: ['client']},
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -1280,8 +1270,6 @@ describe('ClientCartView', () => {
             user: {...mockUser, id: 'u2', name: 'Second User'},
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });
@@ -1354,8 +1342,6 @@ describe('ClientCartView', () => {
             user: {...mockUser, roles: ['client']},
             isLoading: false,
             isError: undefined,
-            login: vi.fn(),
-            register: vi.fn(),
             logout: vi.fn(),
             mutate: vi.fn(),
         });

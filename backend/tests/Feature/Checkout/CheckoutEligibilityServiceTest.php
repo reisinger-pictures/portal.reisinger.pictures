@@ -23,15 +23,17 @@ class CheckoutEligibilityServiceTest extends TestCase
         $this->assertDenied($user);
     }
 
-    public function test_passwordless_account_cannot_start_an_online_checkout(): void
+    public function test_passwordless_account_can_start_an_online_checkout_after_the_age_gate(): void
     {
+        config(['checkout.new_account_hours' => 24]);
         $user = User::factory()->create([
             'password' => null,
-            'created_at' => now()->subDay(),
+            'created_at' => now()->subHours(25),
         ]);
 
-        $this->assertDenied($user);
-        $this->assertDatabaseCount('orders', 0);
+        app(CheckoutEligibilityService::class)->assertImmediateCheckoutAllowed($user);
+
+        $this->addToAssertionCount(1);
     }
 
     public function test_recent_unprivileged_account_is_denied_before_minimum_age(): void

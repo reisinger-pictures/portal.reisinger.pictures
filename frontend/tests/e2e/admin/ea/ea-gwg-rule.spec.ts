@@ -31,7 +31,7 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
     const hint = '• Unter GWG-Grenze (1.000,00 €) - evtl. sofort im A-Blatt erfassen';
 
     async function login(page: Page): Promise<Record<string, string>> {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new AuthHelper(page).login(superAdmin.email);
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 

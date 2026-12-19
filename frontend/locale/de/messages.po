@@ -944,8 +944,13 @@ msgstr "abgeschlossen"
 
 #: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Abgeschlossen"
 msgstr "Abgeschlossen"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Abgeschlossen am"
+msgstr "Abgeschlossen am"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Abgleich"
@@ -1064,6 +1069,10 @@ msgstr "Abweichung geprüft — Buchung trotzdem speichern"
 #: src/ui/management/ea/ocrAnalysis.ts
 msgid "Abweichung zum Entwurf"
 msgstr "Abweichung zum Entwurf"
+
+#: src/ui/ActivateAccount.tsx
+msgid "Account aktivieren"
+msgstr "Account aktivieren"
 
 #: src/ui/OrgInviteView.tsx
 msgid "Account aktivieren & Beitreten"
@@ -1192,6 +1201,7 @@ msgstr "Aktion"
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementTrashView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Aktionen"
 msgstr "Aktionen"
 
@@ -1379,6 +1389,7 @@ msgstr "Aktuelles Marken-Logo"
 
 #: src/ui/client/components/SelectionFilterBar.tsx
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Alle"
 msgstr "Alle"
 
@@ -1610,8 +1621,8 @@ msgid "An alle Abonnent:innen dieser Galerie senden? Betreff: ‚{mailSubject}�
 msgstr "An alle Abonnent:innen dieser Galerie senden? Betreff: ‚{mailSubject}‘. Diese E-Mail kann nicht zurückgenommen werden."
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "An den Betreiber dieses Portals"
-msgstr "An den Betreiber dieses Portals"
+#~ msgid "An den Betreiber dieses Portals"
+#~ msgstr "An den Betreiber dieses Portals"
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -1666,6 +1677,10 @@ msgstr "Anforderungen des Kunden:"
 msgid "Anfrage"
 msgstr "Anfrage"
 
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Anfrage erhalten"
+msgstr "Anfrage erhalten"
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Angaben aus dem Entwurf:"
 msgstr "Angaben aus dem Entwurf:"
@@ -1677,6 +1692,14 @@ msgstr "Angaben der fachlichen Aktion als JSON-Objekt. Es wird nur der Entwurf g
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Angaben für die Buchhaltung (EAR)"
 msgstr "Angaben für die Buchhaltung (EAR)"
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Angaben für die Widerrufsbelehrung unvollständig (Telefonnummer fehlt in den Unternehmensdaten)."
+#~ msgstr "Angaben für die Widerrufsbelehrung unvollständig (Telefonnummer fehlt in den Unternehmensdaten)."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen)."
+msgstr "Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen)."
 
 #: src/logic/useActionDrafts.ts
 #: src/ui/components/WorkflowEventHistory.tsx
@@ -1950,8 +1973,8 @@ msgid "Anschrift"
 msgstr "Anschrift"
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Anschrift:"
-msgstr "Anschrift:"
+#~ msgid "Anschrift:"
+#~ msgstr "Anschrift:"
 
 #: src/ui/client/ClientDashboard.tsx
 msgid "Ansehen"
@@ -2361,6 +2384,10 @@ msgstr "Ausgeschiedene Güter erhalten keine Belege."
 #~ msgid "Ausgewählt: {selectedFileName}"
 #~ msgstr "Ausgewählt: {selectedFileName}"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ausnahme vom Rücktrittsrecht"
+msgstr "Ausnahme vom Rücktrittsrecht"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ausnahme: {exceptionLabel}"
 msgstr "Ausnahme: {exceptionLabel}"
@@ -2388,6 +2415,10 @@ msgstr "Ausscheidungsdatum (Stichtag)"
 #: src/logic/modelRegistration.ts
 msgid "Aussehen & Maße"
 msgstr "Aussehen & Maße"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Außerhalb von Geschäftsräumen (Verbraucher)"
+msgstr "Außerhalb von Geschäftsräumen (Verbraucher)"
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Ausständig / Angebot"
@@ -3348,6 +3379,22 @@ msgstr "Bestätigen"
 #~ msgid "Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar."
 #~ msgstr "Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar."
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Bestätigung erneut senden"
+msgstr "Bestätigung erneut senden"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Bestätigung gesendet"
+msgstr "Bestätigung gesendet"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Bestätigung wurde erneut gesendet."
+msgstr "Bestätigung wurde erneut gesendet."
+
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Bestätigungslink anfordern"
+msgstr "Bestätigungslink anfordern"
+
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Beste Übereinstimmung"
 msgstr "Beste Übereinstimmung"
@@ -3924,8 +3971,13 @@ msgid "Bitte ausfüllen: {missingText}."
 msgstr "Bitte ausfüllen: {missingText}."
 
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
+#: src/ui/management/ManagementContractView.tsx
 msgid "Bitte auswählen"
 msgstr "Bitte auswählen"
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Bitte bestätige deinen Widerruf."
+msgstr "Bitte bestätige deinen Widerruf."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Bitte bestätige den Verzicht auf das Widerrufsrecht."
@@ -4163,6 +4215,7 @@ msgstr "Bitte einen Betrag in Euro angeben, z. B. 1.234,56"
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
 #: src/ui/management/ea/EaVatPanel.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Bitte einen Betrag in Euro angeben, z. B. 1.234,56."
 msgstr "Bitte einen Betrag in Euro angeben, z. B. 1.234,56."
 
@@ -4312,17 +4365,39 @@ msgstr "Bitte geben Sie einen gültigen Wert ein (mindestens 0)."
 #~ msgid "Bitte geben Sie Tag, Beschreibung und einen Betrag größer als null an."
 #~ msgstr "Bitte geben Sie Tag, Beschreibung und einen Betrag größer als null an."
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Bitte gib das Datum der Rückerstattung an."
+msgstr "Bitte gib das Datum der Rückerstattung an."
+
 #: src/ui/ContractJoinView.tsx
 msgid "Bitte gib deine Daten an und wähle deine Rolle."
 msgstr "Bitte gib deine Daten an und wähle deine Rolle."
+
+#: src/ui/WithdrawalFormView.tsx
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Bitte gib deine E-Mail-Adresse ein."
+msgstr "Bitte gib deine E-Mail-Adresse ein."
+
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Bitte gib deine Vertragsnummer ein."
+msgstr "Bitte gib deine Vertragsnummer ein."
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Bitte gib deinen Namen ein."
+msgstr "Bitte gib deinen Namen ein."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Bitte gib den Rückerstattungsbetrag an."
+msgstr "Bitte gib den Rückerstattungsbetrag an."
 
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Bitte gib ein gültiges JSON-Objekt ein."
 msgstr "Bitte gib ein gültiges JSON-Objekt ein."
 
-#: src/ui/management/ManagementMailDraftsView.tsx
-#~ msgid "Bitte gib eine gültige E-Mail-Adresse ein."
-#~ msgstr "Bitte gib eine gültige E-Mail-Adresse ein."
+#: src/ui/WithdrawalFormView.tsx
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Bitte gib eine gültige E-Mail-Adresse ein."
+msgstr "Bitte gib eine gültige E-Mail-Adresse ein."
 
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Bitte gib eine Zusammenfassung ein."
@@ -5001,9 +5076,13 @@ msgstr "Das Logo wird als Marken-Asset unter <0>{svgUrl}</0> bereitgestellt."
 msgid "Das Monats-ZIP wird vorbereitet …"
 msgstr "Das Monats-ZIP wird vorbereitet …"
 
+#: src/ui/Widerrufsbelehrung.tsx
+msgid "Das Muster-Widerrufsformular ist nicht vorgeschrieben. Du kannst den Widerruf auch formlos erklären – jede eindeutige Erklärung gegenüber dem Anbieter genügt."
+msgstr "Das Muster-Widerrufsformular ist nicht vorgeschrieben. Du kannst den Widerruf auch formlos erklären – jede eindeutige Erklärung gegenüber dem Anbieter genügt."
+
 #: src/ui/ResetPassword.tsx
-msgid "Das Passwort muss mindestens 8 Zeichen lang sein."
-msgstr "Das Passwort muss mindestens 8 Zeichen lang sein."
+#~ msgid "Das Passwort muss mindestens 8 Zeichen lang sein."
+#~ msgstr "Das Passwort muss mindestens 8 Zeichen lang sein."
 
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Das PDF der internen Ausgabe konnte nicht heruntergeladen werden."
@@ -5030,8 +5109,12 @@ msgid "Das signierte Jahres-PDF wird heruntergeladen …"
 msgstr "Das signierte Jahres-PDF wird heruntergeladen …"
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
-msgstr "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+#~ msgid "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+#~ msgstr "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um deinen Account zu aktivieren."
+msgstr "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um deinen Account zu aktivieren."
 
 #: src/ui/management/ea/EaHoursPanel.tsx
 msgid "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
@@ -5207,6 +5290,10 @@ msgstr "Datum (Vorschlag)"
 msgid "Datum / Zeit"
 msgstr "Datum / Zeit"
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Datum der Rückerstattung"
+msgstr "Datum der Rückerstattung"
+
 #: src/ui/management/ea/EaEntryDialog.tsx
 #~ msgid "Datum, Art und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 #~ msgstr "Datum, Art und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
@@ -5224,8 +5311,8 @@ msgid "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und B
 msgstr "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Datum:"
-msgstr "Datum:"
+#~ msgid "Datum:"
+#~ msgstr "Datum:"
 
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Datum: {documentDate}"
@@ -5375,6 +5462,10 @@ msgstr "Deine Bestellungen können über die Organisation abgerechnet werden"
 msgid "Deine E-Mail"
 msgstr "Deine E-Mail"
 
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Deine E-Mail-Adresse ist beim Identity-Provider nicht verifiziert."
+msgstr "Deine E-Mail-Adresse ist beim Identity-Provider nicht verifiziert."
+
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 msgid "Deine Lightroom-Kataloge"
 msgstr "Deine Lightroom-Kataloge"
@@ -5398,6 +5489,10 @@ msgstr "Deine Rolle"
 #: src/ui/ContractSignView.tsx
 msgid "Deine Unterschrift ist gespeichert."
 msgstr "Deine Unterschrift ist gespeichert."
+
+#: src/ui/ContractSignView.tsx
+msgid "Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet."
+msgstr "Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet."
 
 #: src/ui/MyModelsView.tsx
 msgid "Deinen persönlichen Profil-Link erhältst du vom Studio beziehungsweise von der einladenden Person. Über diesen Link kannst du dein Profil pflegen; hier siehst du nur die mit deinem Konto verknüpften Profile in der Übersicht."
@@ -5466,6 +5561,10 @@ msgstr "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekann
 #: src/ui/management/ManagementContractView.tsx
 msgid "Der angegebene Vertrag wurde nicht gefunden."
 msgstr "Der angegebene Vertrag wurde nicht gefunden."
+
+#: src/ui/ActivateAccount.tsx
+msgid "Der Anmelde-Link ist ungültig oder abgelaufen."
+msgstr "Der Anmelde-Link ist ungültig oder abgelaufen."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Anschaffungswert des bestehenden Guts bleibt unverändert — dieser Betrag ist nur der Teilbetrag des Belegs."
@@ -5602,6 +5701,14 @@ msgstr "Der Beleg wurde in {count} Positionen aufgeteilt."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Belegbetrag ist vollständig aufgeteilt."
 msgstr "Der Belegbetrag ist vollständig aufgeteilt."
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Der Bestätigungslink ist abgelaufen oder ungültig. Fordere einen neuen Link an."
+msgstr "Der Bestätigungslink ist abgelaufen oder ungültig. Fordere einen neuen Link an."
+
+#: src/ui/WithdrawalFormView.tsx
+#~ msgid "Der Bestätigungslink ist abgelaufen oder wurde bereits verwendet. Fordere einen neuen Link an."
+#~ msgstr "Der Bestätigungslink ist abgelaufen oder wurde bereits verwendet. Fordere einen neuen Link an."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Der Betrag gilt für Einnahme und Ausgabe."
@@ -5859,6 +5966,10 @@ msgstr "Der Link enthält keine gültige Vertrags- oder Entwurfskennung."
 msgid "Der Link ist gültig bis"
 msgstr "Der Link ist gültig bis"
 
+#: src/ui/ActivateAccount.tsx
+msgid "Der Link ist möglicherweise abgelaufen. Bitte fordere eine neue E-Mail an oder melde dich über SSO an."
+msgstr "Der Link ist möglicherweise abgelaufen. Bitte fordere eine neue E-Mail an oder melde dich über SSO an."
+
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
 msgstr "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
@@ -5936,12 +6047,20 @@ msgid "Der neue Anteil gilt für alle {memberCount} Anlagegüter der Gruppe."
 msgstr "Der neue Anteil gilt für alle {memberCount} Anlagegüter der Gruppe."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
-msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
-msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
+#~ msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
+#~ msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
 
 #: src/ui/management/components/CreateUserModal.tsx
-msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
-msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
+#~ msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
+#~ msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen."
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren, und wird automatisch dieser Organisation zugewiesen."
+msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren, und wird automatisch dieser Organisation zugewiesen."
+
+#: src/ui/management/components/CreateUserModal.tsx
+msgid "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren."
+msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um seinen Account zu aktivieren."
 
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Der österreichische Gesetzgeber stellt ein Muster-Widerrufsformular bereit (Anhang I B zum Fern- und Auswärtsgeschäfte-Gesetz, FAGG). Sie können den Widerruf formlos erklären – etwa per E-Mail an den auf dem Portal angegebenen Kontakt. Das Muster-Widerrufsformular verlangt lediglich die Angabe des Vertrags, die Mitteilung über Ihren Entschluss zum Widerruf sowie Ihren Namen und Ihre Anschrift. Zur Wahrung der Widerrufsfrist genügt die rechtzeitige Absendung der Erklärung."
@@ -6088,6 +6207,14 @@ msgstr "Der Wechsel zur linearen AfA konnte nicht vollzogen werden. Gebuchte Jah
 msgid "Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich."
 msgstr "Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich."
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Der Widerruf ist mit dem Eingang wirksam. Die Bearbeitung ändert die Wirksamkeit nicht."
+msgstr "Der Widerruf ist mit dem Eingang wirksam. Die Bearbeitung ändert die Wirksamkeit nicht."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Der Widerruf konnte nicht geladen werden."
+msgstr "Der Widerruf konnte nicht geladen werden."
+
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Der Zahlungsstatus konnte nicht geladen werden"
 msgstr "Der Zahlungsstatus konnte nicht geladen werden"
@@ -6164,13 +6291,29 @@ msgstr "Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverände
 #~ msgid "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
 #~ msgstr "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Die Aktion konnte nicht ausgeführt werden."
+msgstr "Die Aktion konnte nicht ausgeführt werden."
+
 #: src/ui/management/components/ProductBatchTable.tsx
 msgid "Die Änderungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut."
 msgstr "Die Änderungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut."
 
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Die Anfrage konnte nicht gesendet werden."
+msgstr "Die Anfrage konnte nicht gesendet werden."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die Anlagegüter konnten nicht geladen werden."
 msgstr "Die Anlagegüter konnten nicht geladen werden."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
+msgstr "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die Anmeldung ist derzeit nicht verfügbar."
+msgstr "Die Anmeldung ist derzeit nicht verfügbar."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 #~ msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -6482,6 +6625,10 @@ msgstr "Die eingegebene Begründung geht verloren. Soll der Verzeichniswechsel w
 msgid "Die Einkommensteuer konnte nicht berechnet werden. Prüfen Sie den Gewinn und versuchen Sie es erneut."
 msgstr "Die Einkommensteuer konnte nicht berechnet werden. Prüfen Sie den Gewinn und versuchen Sie es erneut."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Die Einordnung entscheidet, ob Unterzeichner ein Rücktrittsrecht erhalten. Ein Preis von 0 Euro oder ein Vertragstitel rechtfertigt keine Ausnahme vom Rücktrittsrecht."
+msgstr "Die Einordnung entscheidet, ob Unterzeichner ein Rücktrittsrecht erhalten. Ein Preis von 0 Euro oder ein Vertragstitel rechtfertigt keine Ausnahme vom Rücktrittsrecht."
+
 #: src/ui/Impressum.tsx
 #~ msgid "Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit, die Sie unter"
 #~ msgstr "Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit, die Sie unter"
@@ -6594,6 +6741,10 @@ msgstr "Die Kontaktdaten finden Sie im"
 msgid "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Ursprungsdatum sind vorbelegt. Erfasst werden Rückzahlungsdatum, Rückzahlungsbetrag und Grund."
 msgstr "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Ursprungsdatum sind vorbelegt. Erfasst werden Rückzahlungsdatum, Rückzahlungsbetrag und Grund."
 
+#: src/ui/ContractSignView.tsx
+msgid "Die Leistung darf nur dann vor Ablauf der Rücktrittsfrist beginnen, wenn du den vorzeitigen Leistungsbeginn im ersten Kästchen ausdrücklich verlangst."
+msgstr "Die Leistung darf nur dann vor Ablauf der Rücktrittsfrist beginnen, wenn du den vorzeitigen Leistungsbeginn im ersten Kästchen ausdrücklich verlangst."
+
 #: src/ui/LicenseTerms.tsx
 msgid "Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich in elektronischer Form. Unmittelbar nach Abschluss der Zahlung werden die bestellten Dateien für den Download freigeschaltet (sofortiger Download). Der Kunde erhält über sein Konto oder per E-Mail Zugriff auf die Download-Bereiche. Mangels körperlicher Übertragung sind die Regelungen über Versand und Gefahrübergang nicht anwendbar."
 msgstr "Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich in elektronischer Form. Unmittelbar nach Abschluss der Zahlung werden die bestellten Dateien für den Download freigeschaltet (sofortiger Download). Der Kunde erhält über sein Konto oder per E-Mail Zugriff auf die Download-Bereiche. Mangels körperlicher Übertragung sind die Regelungen über Versand und Gefahrübergang nicht anwendbar."
@@ -6681,8 +6832,8 @@ msgid "Die Organisations-ID findest du in der Organisationsübersicht."
 msgstr "Die Organisations-ID findest du in der Organisationsübersicht."
 
 #: src/ui/ResetPassword.tsx
-msgid "Die Passwörter stimmen nicht überein."
-msgstr "Die Passwörter stimmen nicht überein."
+#~ msgid "Die Passwörter stimmen nicht überein."
+#~ msgstr "Die Passwörter stimmen nicht überein."
 
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Die Pauschalen je Reiseland werden im Modul „Reisen“ angewendet."
@@ -6778,6 +6929,14 @@ msgstr "Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern
 msgid "Die Rollen wurden inzwischen geändert. Der Dialog wurde geschlossen – bitte erneut öffnen und die Rechte erneut speichern."
 msgstr "Die Rollen wurden inzwischen geändert. Der Dialog wurde geschlossen – bitte erneut öffnen und die Rechte erneut speichern."
 
+#: src/ui/ContractSignView.tsx
+msgid "Die Rücktrittsfrist beginnt mit der Unterzeichnung."
+msgstr "Die Rücktrittsfrist beginnt mit der Unterzeichnung."
+
+#: src/ui/ContractSignView.tsx
+msgid "Die Rücktrittsfrist ist abgelaufen. Ein Widerruf ist über die gesetzlichen Grenzen hinaus nicht mehr möglich."
+msgstr "Die Rücktrittsfrist ist abgelaufen. Ein Widerruf ist über die gesetzlichen Grenzen hinaus nicht mehr möglich."
+
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Die Sammelsignatur konnte nicht erfasst werden. Prüfen Sie den Anbieter und versuchen Sie es erneut."
 msgstr "Die Sammelsignatur konnte nicht erfasst werden. Prüfen Sie den Anbieter und versuchen Sie es erneut."
@@ -6862,6 +7021,14 @@ msgstr "Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden."
 msgid "Die signierte PDF wird hochgeladen …"
 msgstr "Die signierte PDF wird hochgeladen …"
 
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen."
+msgstr "Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Die SSO-Anmeldung ist derzeit nicht verfügbar."
+msgstr "Die SSO-Anmeldung ist derzeit nicht verfügbar."
+
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Die Startsaldi konnten nicht gespeichert werden."
 msgstr "Die Startsaldi konnten nicht gespeichert werden."
@@ -6899,6 +7066,14 @@ msgstr "Die Telefonnummer ist zu lang."
 #: src/ui/McpAccessView.tsx
 msgid "Die URL enthält das Secret. Dieser Abruf wurde protokolliert ({revealCount} Aufrufe insgesamt)."
 msgstr "Die URL enthält das Secret. Dieser Abruf wurde protokolliert ({revealCount} Aufrufe insgesamt)."
+
+#: src/ui/ContractSignView.tsx
+msgid "Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben. Jede eindeutige Erklärung gegenüber dem Anbieter genügt."
+msgstr "Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben. Jede eindeutige Erklärung gegenüber dem Anbieter genügt."
+
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben. Jede eindeutige Erklärung genügt."
+msgstr "Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben. Jede eindeutige Erklärung genügt."
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Die vollständige Buchhaltungs-UI entsteht in Folgetickets. Die Parität ist über die gepinnte Fixture der Clean-Room-Basis abgesichert."
@@ -6959,6 +7134,10 @@ msgstr "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeic
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Die Werte für die Kamera"
 msgstr "Die Werte für die Kamera"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Die Widerrufe konnten nicht geladen werden."
+msgstr "Die Widerrufe konnten nicht geladen werden."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Die Zahlung ist noch nicht als bezahlt bestätigt. Warenkorb und Checkout-Wiederherstellung bleiben erhalten."
@@ -7089,9 +7268,17 @@ msgstr "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL an
 msgid "Dieselbe Datei (identischer Inhalt)"
 msgstr "Dieselbe Datei (identischer Inhalt)"
 
+#: src/ui/ActivateAccount.tsx
+msgid "Diesem Link fehlt der Anmelde-Token. Bitte fordere eine neue E-Mail an."
+msgstr "Diesem Link fehlt der Anmelde-Token. Bitte fordere eine neue E-Mail an."
+
 #: src/ui/ContractJoinView.tsx
 msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
 msgstr "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Dieser Account ist für ein anderes Portal registriert."
+msgstr "Dieser Account ist für ein anderes Portal registriert."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Dieser Anteil liegt außerhalb der Nutzungseinlagen (0–50 %). Um das Verzeichnis zu wechseln, setzen Sie zuerst auf 50 % und wechseln Sie dann das Verzeichnis."
@@ -7191,6 +7378,10 @@ msgstr "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte lade die Seite n
 msgid "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten anwendet."
 msgstr "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten anwendet."
 
+#: src/ui/WithdrawalFormView.tsx
+msgid "Dieser Widerrufslink ist unvollständig oder abgelaufen."
+msgstr "Dieser Widerrufslink ist unvollständig oder abgelaufen."
+
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Dieses Dateiformat wird nicht unterstützt. Bitte lade ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch."
 msgstr "Dieses Dateiformat wird nicht unterstützt. Bitte lade ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch."
@@ -7218,6 +7409,10 @@ msgstr "Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 msgid "Differenz"
 msgstr "Differenz"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Digitale Inhalte, Ausführung begonnen (§ 18 Abs. 1 Z 11 FAGG)"
+msgstr "Digitale Inhalte, Ausführung begonnen (§ 18 Abs. 1 Z 11 FAGG)"
 
 #: src/logic/modelRegistration.ts
 msgid "Divers"
@@ -7352,6 +7547,10 @@ msgstr "Du hast noch keine eigenen Galerien oder Bilder."
 msgid "Du kannst jetzt unterschreiben."
 msgstr "Du kannst jetzt unterschreiben."
 
+#: src/ui/WithdrawalFormView.tsx
+msgid "Du musst keinen Grund angeben. Es entstehen dir keine Kosten durch den Widerruf."
+msgstr "Du musst keinen Grund angeben. Es entstehen dir keine Kosten durch den Widerruf."
+
 #: src/ui/management/ManagementUserView.tsx
 msgid "Du verwaltest nur Nutzer deiner Organisation."
 msgstr "Du verwaltest nur Nutzer deiner Organisation."
@@ -7385,8 +7584,6 @@ msgstr "E-Mail"
 msgid "E-Mail (wird angedruckt)"
 msgstr "E-Mail (wird angedruckt)"
 
-#: src/ui/components/SidebarLoginForm.tsx
-#: src/ui/ForgotPassword.tsx
 #: src/ui/management/components/CreateUserModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
@@ -7420,6 +7617,11 @@ msgstr "E-Mail Updates"
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "E-Mail wurde an den Kunden gesendet"
 #~ msgstr "E-Mail wurde an den Kunden gesendet"
+
+#: src/ui/WithdrawalFormView.tsx
+#: src/ui/WithdrawalLookupView.tsx
+msgid "E-Mail-Adresse"
+msgstr "E-Mail-Adresse"
 
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "E-Mail-Entwurf bearbeiten"
@@ -7695,8 +7897,8 @@ msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsa
 #~ msgstr "Ein neues Passwort kannst du nur über den persönlichen Link aus deiner E-Mail setzen. Ohne einen solchen Link kannst du hier kein neues Passwort vergeben."
 
 #: src/ui/ResetPassword.tsx
-msgid "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
-msgstr "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
+#~ msgid "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
+#~ msgstr "Ein neues Passwort können Sie nur über den persönlichen Link aus Ihrer E-Mail setzen. Ohne einen solchen Link können Sie hier kein neues Passwort vergeben."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern\" unter der gemeinsamen Belegnummer hochgeladen."
@@ -7766,9 +7968,21 @@ msgstr "Eine Person"
 #~ msgid "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
 #~ msgstr "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
 
+#: src/ui/ActivateAccount.tsx
+msgid "Einen Moment, dein Link wird geprüft …"
+msgstr "Einen Moment, dein Link wird geprüft …"
+
 #: src/ui/components/useDirtyClose.ts
 #~ msgid "Eingaben verwerfen?"
 #~ msgstr "Eingaben verwerfen?"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Eingegangen"
+msgstr "Eingegangen"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Eingegangen am"
+msgstr "Eingegangen am"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Eingeladen"
@@ -8366,8 +8580,8 @@ msgid "Erfolgreich generiert!"
 msgstr "Erfolgreich generiert!"
 
 #: src/logic/useAuth.ts
-msgid "Erfolgreich registriert"
-msgstr "Erfolgreich registriert"
+#~ msgid "Erfolgreich registriert"
+#~ msgstr "Erfolgreich registriert"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
@@ -8433,6 +8647,10 @@ msgstr "Erkannter Zeitraum"
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "erklären."
 msgstr "erklären."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Erklärung des Verbrauchers"
+msgstr "Erklärung des Verbrauchers"
 
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Erklärungen"
@@ -8619,6 +8837,10 @@ msgstr "Es gelten die zum Zeitpunkt der Bestellung auf dem Portal ausgewiesenen 
 #: src/ui/LicenseTerms.tsx
 msgid "Es gilt österreichisches Recht unter Ausschluss des UN-Kaufrechts. Sollte eine Bestimmung dieser Bedingungen unwirksam sein, bleibt die Wirksamkeit der übrigen Bestimmungen unberührt. Gerichtsstand ist, soweit gesetzlich zulässig, der Sitz des Fotografen."
 msgstr "Es gilt österreichisches Recht unter Ausschluss des UN-Kaufrechts. Sollte eine Bestimmung dieser Bedingungen unwirksam sein, bleibt die Wirksamkeit der übrigen Bestimmungen unberührt. Gerichtsstand ist, soweit gesetzlich zulässig, der Sitz des Fotografen."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Es liegen keine Widerrufe für den gewählten Status vor."
+msgstr "Es liegen keine Widerrufe für den gewählten Status vor."
 
 #: src/ui/management/components/RatingStatusModal.tsx
 msgid "Es sind aktuell keine Personen für diese Galerie freigeschaltet.<0/>Erstelle einen Einladungslink oder weise Nutzer zu, um Gästen Zugriff zu gewähren."
@@ -8980,8 +9202,8 @@ msgid "Fehler beim Setzen des Hauptbilds."
 msgstr "Fehler beim Setzen des Hauptbilds."
 
 #: src/ui/ResetPassword.tsx
-msgid "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
-msgstr "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
+#~ msgid "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
+#~ msgstr "Fehler beim Setzen des Passworts. Evtl. ist der Link abgelaufen."
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Fehler beim Setzen des Standards"
@@ -9100,6 +9322,10 @@ msgstr "fehlt"
 msgid "Feiertage"
 msgstr "Feiertage"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Fernabsatzvertrag (Verbraucher)"
+msgstr "Fernabsatzvertrag (Verbraucher)"
+
 #: src/ui/McpAccessView.tsx
 msgid "Fertig"
 msgstr "Fertig"
@@ -9209,8 +9435,12 @@ msgid "Fordere die Zugangsdaten an: im Dashboard unter<0> FTP Inbox → Kamera-K
 msgstr "Fordere die Zugangsdaten an: im Dashboard unter<0> FTP Inbox → Kamera-Konto</0> auf<1> „Kamera-Zugang einrichten\"</1> klicken. Es sind {resetLimitPerHour} Anforderungen pro Stunde möglich."
 
 #: src/ui/ResetPassword.tsx
-msgid "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
-msgstr "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
+#~ msgid "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
+#~ msgstr "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Fordere über das Formular einen neuen Bestätigungslink per E-Mail an."
+msgstr "Fordere über das Formular einen neuen Bestätigungslink per E-Mail an."
 
 #: src/ui/client/DeliveryView.tsx
 #~ msgid "Format"
@@ -9350,6 +9580,10 @@ msgstr "Freigegeben"
 msgid "Freitext..."
 msgstr "Freitext..."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Freizeitbetätigung mit festem Termin (§ 18 Abs. 1 Z 10 FAGG)"
+msgstr "Freizeitbetätigung mit festem Termin (§ 18 Abs. 1 Z 10 FAGG)"
+
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
 msgid "Frist neu starten"
 msgstr "Frist neu starten"
@@ -9475,6 +9709,14 @@ msgstr "Für diese Buchung ist kein Beleg hinterlegt."
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird erst mit der Abschlussvorbereitung vergeben. Eine Korrektur ist erst möglich, wenn die Ursprungsbuchung eine Nummer trägt."
 msgstr "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird erst mit der Abschlussvorbereitung vergeben. Eine Korrektur ist erst möglich, wenn die Ursprungsbuchung eine Nummer trägt."
+
+#: src/ui/components/SidebarLoginForm.tsx
+#~ msgid "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
+#~ msgstr "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich mit Passwort an und verknüpfe SSO danach in deinem Profil."
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte wende dich an den Support, damit SSO verknüpft wird."
+msgstr "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte wende dich an den Support, damit SSO verknüpft wird."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
@@ -10051,8 +10293,12 @@ msgstr "Gewinn (€)"
 #~ msgstr "Gewinn-Differenz"
 
 #: src/ui/ForgotPassword.tsx
-msgid "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
-msgstr "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
+#~ msgid "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
+#~ msgstr "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
+
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Gib deine Vertragsnummer und die E-Mail-Adresse an, die du beim Vertrag verwendet hast. Wir senden dir einen Bestätigungslink zu."
+msgstr "Gib deine Vertragsnummer und die E-Mail-Adresse an, die du beim Vertrag verwendet hast. Wir senden dir einen Bestätigungslink zu."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Gleiche Belegnummer, gleicher Betrag und Datum innerhalb von 3 Tagen"
@@ -10358,8 +10604,8 @@ msgid "Hier werden die ursprünglichen Metadaten gespeichert, <0>bevor</0> ein K
 msgstr "Hier werden die ursprünglichen Metadaten gespeichert, <0>bevor</0> ein Kunde eine Änderung vorgenommen hat."
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Hiermit widerrufe ich den oben genannten Vertrag."
-msgstr "Hiermit widerrufe ich den oben genannten Vertrag."
+#~ msgid "Hiermit widerrufe ich den oben genannten Vertrag."
+#~ msgstr "Hiermit widerrufe ich den oben genannten Vertrag."
 
 #: src/ui/management/ea/EaHelpPopover.tsx
 msgid "Hilfe zu Kennzahl {kz}"
@@ -10499,6 +10745,10 @@ msgstr "Ich habe die <0>Datenschutzerklärung</0> gelesen und akzeptiert."
 #~ msgid "Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist mit der vereinbarten Leistung beginnt. Ich nehme zur Kenntnis, dass mein gesetzliches Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt. Zwingende gesetzliche Rechte bleiben unberührt."
 #~ msgstr "Ich verlange ausdrücklich, dass der Fotograf bereits vor Ablauf einer gegebenenfalls bestehenden gesetzlichen Rücktrittsfrist mit der vereinbarten Leistung beginnt. Ich nehme zur Kenntnis, dass mein gesetzliches Rücktrittsrecht bei vollständiger Leistungserbringung unter den gesetzlich vorgesehenen Voraussetzungen erlischt. Zwingende gesetzliche Rechte bleiben unberührt."
 
+#: src/ui/WithdrawalFormView.tsx
+msgid "Ich widerrufe diesen Vertrag hiermit verbindlich."
+msgstr "Ich widerrufe diesen Vertrag hiermit verbindlich."
+
 #: src/logic/mollieMethods.ts
 msgid "iDEAL"
 msgstr "iDEAL"
@@ -10534,6 +10784,10 @@ msgstr "Ignoriert"
 #: src/ui/ContractSignView.tsx
 #~ msgid "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
 #~ msgstr "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Ihr Widerruf ist eingegangen. Sie erhalten unverzüglich eine Bestätigung per E-Mail."
+msgstr "Ihr Widerruf ist eingegangen. Sie erhalten unverzüglich eine Bestätigung per E-Mail."
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Ihre Buchhaltung für {portalName}"
@@ -10693,9 +10947,14 @@ msgstr "In Projekt übernehmen"
 msgid "In Projekt übernommen"
 msgstr "In Projekt übernommen"
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "In Prüfung"
 msgstr "In Prüfung"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "In Prüfung setzen"
+msgstr "In Prüfung setzen"
 
 #: src/ui/components/GalleryModal.tsx
 msgid "In welchem Ordner soll die Galerie liegen?"
@@ -10798,6 +11057,10 @@ msgstr "Interne Ausgabe gespeichert. Sie können jetzt den Beleg herunterladen."
 msgid "Interne Ausgabe speichern"
 msgstr "Interne Ausgabe speichern"
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Interne Notiz"
+msgstr "Interne Notiz"
+
 #: src/ui/components/McpIpAllowlistEditor.tsx
 msgid "IP-Adresse oder CIDR-Block"
 msgstr "IP-Adresse oder CIDR-Block"
@@ -10819,8 +11082,8 @@ msgid "ISO"
 msgstr "ISO"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert."
-msgstr "Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert."
+#~ msgid "Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert."
+#~ msgstr "Ist das Häkchen gesetzt, muss der Unterzeichner bei der Unterschrift gesondert per Checkbox den vorzeitigen Leistungsbeginn verlangen (§ 18 Abs. 1 Z 1 FAGG). Die Erklärung wird im Prüfprotokoll der unterschriebenen Vertragskopie gespeichert."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Ist-Fahrtkosten: {actualDriveLabel} Cent."
@@ -11238,6 +11501,7 @@ msgstr "Keine Belege zugeordnet."
 
 #: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementManualInvoiceView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Keine Berechtigung."
 msgstr "Keine Berechtigung."
 
@@ -11301,6 +11565,10 @@ msgstr "Keine Einträge gefunden."
 #: src/ui/management/components/ManagementGalleryActions.tsx
 msgid "Keine Empfänger mit Opt-In vorhanden"
 msgstr "Keine Empfänger mit Opt-In vorhanden"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Keine Erklärung zum vorzeitigen Leistungsbeginn. Die Leistung darf vor Ablauf der Rücktrittsfrist (bis {missingDeclarationEndsAtLabelDisplay}) nicht beginnen."
+msgstr "Keine Erklärung zum vorzeitigen Leistungsbeginn. Die Leistung darf vor Ablauf der Rücktrittsfrist (bis {missingDeclarationEndsAtLabelDisplay}) nicht beginnen."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 #: src/ui/management/ManagementOrgsView.tsx
@@ -11487,6 +11755,10 @@ msgstr "Keine weiteren Fotos übernommen — maximal {MAX_PHOTOS_PER_PERSON} pro
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Keine weiteren Versicherungen für diesen Filter hinterlegt."
 msgstr "Keine weiteren Versicherungen für diesen Filter hinterlegt."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Keine Widerrufe"
+msgstr "Keine Widerrufe"
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/client/ClientOrdersView.tsx
@@ -11675,8 +11947,8 @@ msgstr "Konto aktiv"
 #~ msgstr "Konto einrichten"
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt."
-msgstr "Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt."
+#~ msgid "Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt."
+#~ msgstr "Kopiere diese Vorlage in eine E-Mail, fülle die Felder aus und sende sie an den oben angegebenen Kontakt."
 
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
@@ -12131,6 +12403,14 @@ msgstr "Link kopieren"
 msgid "Link kopiert."
 msgstr "Link kopiert."
 
+#: src/ui/WithdrawalFormView.tsx
+msgid "Link nicht mehr gültig"
+msgstr "Link nicht mehr gültig"
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Link ungültig"
+msgstr "Link ungültig"
+
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -12139,8 +12419,8 @@ msgid "Link wurde kopiert."
 msgstr "Link wurde kopiert."
 
 #: src/ui/ForgotPassword.tsx
-msgid "Link zum Zurücksetzen senden"
-msgstr "Link zum Zurücksetzen senden"
+#~ msgid "Link zum Zurücksetzen senden"
+#~ msgstr "Link zum Zurücksetzen senden"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Link-Adresse"
@@ -12188,8 +12468,8 @@ msgstr "Lizenzierungsmodus"
 
 #: src/logic/useAuth.ts
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Login fehlgeschlagen."
-msgstr "Login fehlgeschlagen."
+#~ msgid "Login fehlgeschlagen."
+#~ msgstr "Login fehlgeschlagen."
 
 #: src/ui/components/GuestLayout.tsx
 #: src/ui/components/MobileBrandLink.tsx
@@ -12428,6 +12708,7 @@ msgstr "Mehr erfahren"
 #: src/ui/client/SelectionView.tsx
 #: src/ui/management/ManagementGalleryView.tsx
 #: src/ui/management/ManagementMetaGalleryView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Mehr laden"
 msgstr "Mehr laden"
 
@@ -12650,8 +12931,8 @@ msgstr "Mindestens 5 Zeichen, höchstens 1000; der Wechsel ist einmalig und daue
 #~ msgstr "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
 
 #: src/ui/OrgInviteView.tsx
-msgid "Mindestens 8 Zeichen"
-msgstr "Mindestens 8 Zeichen"
+#~ msgid "Mindestens 8 Zeichen"
+#~ msgstr "Mindestens 8 Zeichen"
 
 #: src/logic/modelRegistration.ts
 msgid "Mindestens eine Person muss erfasst werden."
@@ -12744,6 +13025,10 @@ msgstr "Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die kein
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Mit Kamera fotografieren"
 msgstr "Mit Kamera fotografieren"
+
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "Mit SSO anmelden"
+msgstr "Mit SSO anmelden"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Mitfahrer"
@@ -13029,8 +13314,12 @@ msgid "Muster-Widerrufsformular"
 msgstr "Muster-Widerrufsformular"
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Muster-Widerrufsformular zum Ausfüllen"
-msgstr "Muster-Widerrufsformular zum Ausfüllen"
+msgid "Muster-Widerrufsformular herunterladen (PDF)"
+msgstr "Muster-Widerrufsformular herunterladen (PDF)"
+
+#: src/ui/Widerrufsbelehrung.tsx
+#~ msgid "Muster-Widerrufsformular zum Ausfüllen"
+#~ msgstr "Muster-Widerrufsformular zum Ausfüllen"
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Musterstraße 1"
@@ -13049,8 +13338,12 @@ msgid "Nach dem Absenden prüft das Studio deine Angaben und meldet sich bei dir
 msgstr "Nach dem Absenden prüft das Studio deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto anlegen lässt, kommen die Zugangsdaten per E-Mail."
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
-msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
+msgid "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um das Konto zu aktivieren."
+msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um das Konto zu aktivieren."
+
+#: src/ui/ModelRegistrationView.tsx
+#~ msgid "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
+#~ msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
@@ -13144,6 +13437,7 @@ msgstr "Nachweis öffnen"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 #: src/ui/management/ManagementContractView.tsx
+#: src/ui/WithdrawalFormView.tsx
 msgid "Name"
 msgstr "Name"
 
@@ -13236,7 +13530,6 @@ msgid "Name, Lieferant, Beleg- oder Rechnungsnummer"
 msgstr "Name, Lieferant, Beleg- oder Rechnungsnummer"
 
 #: src/ui/ContractSignView.tsx
-#: src/ui/Widerrufsbelehrung.tsx
 msgid "Name:"
 msgstr "Name:"
 
@@ -13366,6 +13659,10 @@ msgstr "Neuen Auftrag anlegen"
 msgid "Neuen Beleg hochladen"
 msgstr "Neuen Beleg hochladen"
 
+#: src/ui/WithdrawalFormView.tsx
+msgid "Neuen Bestätigungslink anfordern"
+msgstr "Neuen Bestätigungslink anfordern"
+
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Neuen E-Mail-Entwurf erstellen"
 #~ msgstr "Neuen E-Mail-Entwurf erstellen"
@@ -13384,8 +13681,8 @@ msgid "Neuen Kunden anlegen"
 msgstr "Neuen Kunden anlegen"
 
 #: src/ui/ResetPassword.tsx
-msgid "Neuen Link anfordern"
-msgstr "Neuen Link anfordern"
+#~ msgid "Neuen Link anfordern"
+#~ msgstr "Neuen Link anfordern"
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Neuen Link generieren"
@@ -13493,8 +13790,8 @@ msgid "Neues Kamera-Passwort"
 msgstr "Neues Kamera-Passwort"
 
 #: src/ui/ResetPassword.tsx
-msgid "Neues Passwort"
-msgstr "Neues Passwort"
+#~ msgid "Neues Passwort"
+#~ msgstr "Neues Passwort"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Neues Preset"
@@ -13793,6 +14090,10 @@ msgstr "Noch möglich"
 #: src/logic/useActionDrafts.ts
 msgid "Noch nicht ausgeführt"
 msgstr "Noch nicht ausgeführt"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Noch nicht geklärt"
+msgstr "Noch nicht geklärt"
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 #: src/ui/McpAccessView.tsx
@@ -14602,7 +14903,6 @@ msgid "Passiver Bereich (Firewall)"
 msgstr "Passiver Bereich (Firewall)"
 
 #: src/ui/components/GalleryModal.tsx
-#: src/ui/components/SidebarLoginForm.tsx
 msgid "Passwort"
 msgstr "Passwort"
 
@@ -14615,16 +14915,16 @@ msgid "Passwort anzeigen"
 msgstr "Passwort anzeigen"
 
 #: src/ui/ResetPassword.tsx
-msgid "Passwort bestätigen"
-msgstr "Passwort bestätigen"
+#~ msgid "Passwort bestätigen"
+#~ msgstr "Passwort bestätigen"
 
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Passwort erforderlich"
-msgstr "Passwort erforderlich"
+#~ msgid "Passwort erforderlich"
+#~ msgstr "Passwort erforderlich"
 
 #: src/ui/OrgInviteView.tsx
-msgid "Passwort festlegen"
-msgstr "Passwort festlegen"
+#~ msgid "Passwort festlegen"
+#~ msgstr "Passwort festlegen"
 
 #: src/ui/management/components/ShowOncePassword.tsx
 msgid "Passwort kopieren"
@@ -14639,34 +14939,33 @@ msgid "Passwort nicht mehr bekannt?"
 msgstr "Passwort nicht mehr bekannt?"
 
 #: src/ui/ResetPassword.tsx
-msgid "Passwort speichern & Anmelden"
-msgstr "Passwort speichern & Anmelden"
+#~ msgid "Passwort speichern & Anmelden"
+#~ msgstr "Passwort speichern & Anmelden"
 
 #: src/ui/components/PasswordInput.tsx
 msgid "Passwort verbergen"
 msgstr "Passwort verbergen"
 
 #: src/ui/ForgotPassword.tsx
-msgid "Passwort vergessen"
-msgstr "Passwort vergessen"
+#~ msgid "Passwort vergessen"
+#~ msgstr "Passwort vergessen"
 
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Passwort vergessen?"
-msgstr "Passwort vergessen?"
+#~ msgid "Passwort vergessen?"
+#~ msgstr "Passwort vergessen?"
 
 #: src/ui/ResetPassword.tsx
 #~ msgid "Passwort vergessen? Neuen Link anfordern"
 #~ msgstr "Passwort vergessen? Neuen Link anfordern"
 
 #: src/ui/management/ManagementFtpInbox.tsx
-#: src/ui/ResetPassword.tsx
 msgid "Passwort zurücksetzen"
 msgstr "Passwort zurücksetzen"
 
 #: src/logic/useAuth.ts
 #: src/ui/ForgotPassword.tsx
-msgid "Passwort-Reset konnte nicht angefordert werden."
-msgstr "Passwort-Reset konnte nicht angefordert werden."
+#~ msgid "Passwort-Reset konnte nicht angefordert werden."
+#~ msgstr "Passwort-Reset konnte nicht angefordert werden."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Pauschalen und Arbeitszimmer"
@@ -15324,6 +15623,14 @@ msgstr "Prozentual (%)"
 msgid "Prozentualer Rabatt in % (max. 100)"
 msgstr "Prozentualer Rabatt in % (max. 100)"
 
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Prüfe auch den Spam-Ordner, falls keine E-Mail ankommt. Der Link ist zeitlich begrenzt gültig."
+msgstr "Prüfe auch den Spam-Ordner, falls keine E-Mail ankommt. Der Link ist zeitlich begrenzt gültig."
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Prüfe deine Angaben und bestätige den Widerruf. Mit dem Absenden wird der Widerruf wirksam."
+msgstr "Prüfe deine Angaben und bestätige den Widerruf. Mit dem Absenden wird der Widerruf wirksam."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Prüfe deinen FTP-Ordner-Slug im Profil — er ist der Benutzername der Kamera. Eine Änderung ist per Definition ein Reset: alter Account weg, neuer Account, neues Passwort."
 msgstr "Prüfe deinen FTP-Ordner-Slug im Profil — er ist der Benutzername der Kamera. Eine Änderung ist per Definition ein Reset: alter Account weg, neuer Account, neues Passwort."
@@ -15579,9 +15886,17 @@ msgstr "Rechnungsvorbereitung"
 msgid "Rechte (Gruppen / Galerien)"
 msgstr "Rechte (Gruppen / Galerien)"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Rechtliche Einordnung"
+msgstr "Rechtliche Einordnung"
+
 #: src/ui/ContractSignView.tsx
 msgid "Rechtliche Texte"
 msgstr "Rechtliche Texte"
+
+#: src/ui/components/Sidebar.tsx
+msgid "Rechtliches"
+msgstr "Rechtliches"
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -15613,8 +15928,8 @@ msgid "Registrierung erfolgreich. Bitte bestätige deine E-Mail."
 msgstr "Registrierung erfolgreich. Bitte bestätige deine E-Mail."
 
 #: src/logic/useAuth.ts
-msgid "Registrierung fehlgeschlagen"
-msgstr "Registrierung fehlgeschlagen"
+#~ msgid "Registrierung fehlgeschlagen"
+#~ msgstr "Registrierung fehlgeschlagen"
 
 #: src/ui/management/ea/EaAusfuellhilfePanel.tsx
 msgid "Reihenfolge"
@@ -15808,9 +16123,49 @@ msgstr "Rollen suchen"
 msgid "ROOT.PEM herunterladen"
 msgstr "ROOT.PEM herunterladen"
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückabwicklung abgeschlossen."
+msgstr "Rückabwicklung abgeschlossen."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückabwicklung abschließen"
+msgstr "Rückabwicklung abschließen"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückerstattet am"
+msgstr "Rückerstattet am"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückerstattung"
+msgstr "Rückerstattung"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückerstattung erfassen"
+msgstr "Rückerstattung erfassen"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückerstattung wurde erfasst."
+msgstr "Rückerstattung wurde erfasst."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückerstattungsbetrag"
+msgstr "Rückerstattungsbetrag"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Rückerstattungsbetrag (Euro)"
+msgstr "Rückerstattungsbetrag (Euro)"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Rücknahme nach Jahresabschluss nicht möglich - nur Korrekturbeleg"
 msgstr "Rücknahme nach Jahresabschluss nicht möglich - nur Korrekturbeleg"
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Rücktrittsfrist bis"
+msgstr "Rücktrittsfrist bis"
+
+#: src/ui/ContractSignView.tsx
+msgid "Rücktrittsfrist bis {withdrawalEndsAtLabel}"
+msgstr "Rücktrittsfrist bis {withdrawalEndsAtLabel}"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Rückzahlung (€)"
@@ -15966,6 +16321,7 @@ msgstr "Seite nicht gefunden"
 
 #: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Seitlich wischen für weitere Spalten."
 msgstr "Seitlich wischen für weitere Spalten."
 
@@ -16002,8 +16358,8 @@ msgid "Server:"
 msgstr "Server:"
 
 #: src/ui/ResetPassword.tsx
-msgid "Session konnte nicht zurückgesetzt werden."
-msgstr "Session konnte nicht zurückgesetzt werden."
+#~ msgid "Session konnte nicht zurückgesetzt werden."
+#~ msgstr "Session konnte nicht zurückgesetzt werden."
 
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 #~ msgid "Setup-Fee"
@@ -16022,8 +16378,8 @@ msgid "Setzen"
 msgstr "Setzen"
 
 #: src/ui/ResetPassword.tsx
-msgid "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
-msgstr "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
+#~ msgid "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
+#~ msgstr "Setzen Sie ein neues Passwort für das Konto <0>{email}</0>."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "SFTP (empfohlen) oder FTPS"
@@ -16289,8 +16645,8 @@ msgstr "SMTP-Verbindungstest"
 #~ msgstr "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {0}."
 
 #: src/ui/ContractSignView.tsx
-msgid "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
-msgstr "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
+#~ msgid "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
+#~ msgstr "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
 
 #: src/ui/MyModelsView.tsx
 msgid "Sobald das Studio ein Model-Profil mit deinem Konto verknüpft, erscheint es hier. Bitte wende dich an das Studio, wenn du ein Profil erwartest."
@@ -16514,6 +16870,10 @@ msgstr "Spezifischer Bild-Kontext für {fileLabel}"
 msgid "Sport / Fitness"
 msgstr "Sport / Fitness"
 
+#: src/ui/components/SidebarLoginForm.tsx
+msgid "SSO-Anmeldung fehlgeschlagen. Bitte erneut versuchen."
+msgstr "SSO-Anmeldung fehlgeschlagen. Bitte erneut versuchen."
+
 #: src/ui/components/IptcMetadataEditor.tsx
 #: src/ui/management/components/AIBatchEditModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
@@ -16685,6 +17045,7 @@ msgstr "Statistiken & Audit-Logs"
 #: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
 #: src/ui/photographer/components/PhotoJobModal.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Status"
@@ -17556,8 +17917,6 @@ msgstr "Ungültige Datei."
 msgid "Ungültige E-Mail"
 msgstr "Ungültige E-Mail"
 
-#: src/ui/components/SidebarLoginForm.tsx
-#: src/ui/ForgotPassword.tsx
 #: src/ui/management/components/CreateUserModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Ungültige E-Mail-Adresse"
@@ -17571,9 +17930,13 @@ msgstr "Ungültige IBAN (AT/DE)"
 msgid "Ungültige Preisstrategie."
 msgstr "Ungültige Preisstrategie."
 
+#: src/ui/ActivateAccount.tsx
+msgid "Ungültiger Anmelde-Link"
+msgstr "Ungültiger Anmelde-Link"
+
 #: src/ui/ResetPassword.tsx
-msgid "Ungültiger Link. Token oder E-Mail fehlen."
-msgstr "Ungültiger Link. Token oder E-Mail fehlen."
+#~ msgid "Ungültiger Link. Token oder E-Mail fehlen."
+#~ msgstr "Ungültiger Link. Token oder E-Mail fehlen."
 
 #: src/ui/ModelRegistrationView.tsx
 msgid "Ungültiger Wert."
@@ -17606,6 +17969,10 @@ msgstr "Unternehmensdaten"
 #: src/ui/Impressum.tsx
 #~ msgid "Unternehmensgegenstand"
 #~ msgstr "Unternehmensgegenstand"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Unternehmensvertrag (B2B)"
+msgstr "Unternehmensvertrag (B2B)"
 
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Unterordner ausklappen"
@@ -17640,8 +18007,8 @@ msgid "Unterschrieben am"
 msgstr "Unterschrieben am"
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Unterschrift:"
-msgstr "Unterschrift:"
+#~ msgid "Unterschrift:"
+#~ msgstr "Unterschrift:"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Unterstrichen"
@@ -17829,6 +18196,10 @@ msgstr "Verbindungsdaten der Kamera nicht verfügbar"
 msgid "Verbindungsinformationen anzeigen"
 msgstr "Verbindungsinformationen anzeigen"
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Verbraucher"
+msgstr "Verbraucher"
+
 #: src/ui/Widerrufsbelehrung.tsx
 #~ msgid "Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht."
 #~ msgstr "Verbraucher haben bei Verträgen über digitale Inhalte und Fotoprodukte das folgende gesetzliche Widerrufsrecht."
@@ -17846,8 +18217,12 @@ msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insb
 #~ msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insbesondere die 14-tägige Widerrufsfrist sowie die Bedingungen für das vorzeitige Erlöschen des Rücktrittsrechts bei digitalen Inhalten, sind in der"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Verbrauchervertrag (FAGG)"
-msgstr "Verbrauchervertrag (FAGG)"
+#~ msgid "Verbrauchervertrag (FAGG)"
+#~ msgstr "Verbrauchervertrag (FAGG)"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Verbrauchervertrag ohne Rücktrittsrecht"
+msgstr "Verbrauchervertrag ohne Rücktrittsrecht"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #~ msgid "Vergleich berechnen"
@@ -17896,6 +18271,11 @@ msgstr "Version wiederherstellen?"
 msgid "Verstanden, ausblenden"
 msgstr "Verstanden, ausblenden"
 
+#: src/ui/WithdrawalFormView.tsx
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Versuche es erneut. Wenn es weiterhin nicht klappt, wende dich bitte direkt an den Anbieter."
+msgstr "Versuche es erneut. Wenn es weiterhin nicht klappt, wende dich bitte direkt an den Anbieter."
+
 #: src/ui/components/PublicPageLayout.tsx
 #: src/ui/ContractSignView.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -17938,6 +18318,12 @@ msgstr "Vertrag unterschrieben!"
 #~ msgid "Vertrag verbindlich abschließen"
 #~ msgstr "Vertrag verbindlich abschließen"
 
+#: src/ui/ContractSignView.tsx
+#: src/ui/Widerrufsbelehrung.tsx
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Vertrag widerrufen"
+msgstr "Vertrag widerrufen"
+
 #: src/ui/ContractJoinView.tsx
 #: src/ui/ContractSignView.tsx
 msgid "Vertrag wird geladen…"
@@ -17972,8 +18358,8 @@ msgid "Vertragsabschluss"
 msgstr "Vertragsabschluss"
 
 #: src/ui/Widerrufsbelehrung.tsx
-msgid "Vertragsgegenstand / Vertrag vom:"
-msgstr "Vertragsgegenstand / Vertrag vom:"
+#~ msgid "Vertragsgegenstand / Vertrag vom:"
+#~ msgstr "Vertragsgegenstand / Vertrag vom:"
 
 #: src/ui/LicenseTerms.tsx
 msgid "Vertragsgegenstand ist die Übertragung einfacher, nicht ausschließlicher Nutzungsrechte an fotografischen Werken (Lizenzierung) sowie die Bereitstellung der bestellten digitalen Dateien zum Download. Anzahl, Auflösung und Lizenzumfang der gelieferten Dateien ergeben sich aus der jeweiligen Bestellung und den auf dem Portal angegebenen Lizenzbedingungen."
@@ -17986,6 +18372,13 @@ msgstr "Vertragsinhalt"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertragsmanagement"
 msgstr "Vertragsmanagement"
+
+#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
+#: src/ui/WithdrawalFormView.tsx
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Vertragsnummer"
+msgstr "Vertragsnummer"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertragsperiode"
@@ -18515,13 +18908,17 @@ msgstr "Weniger"
 msgid "Wenn Cloudflare Turnstile für das Portal konfiguriert ist, kann bei einem erhöhten Risiko eine zusätzliche Sicherheitsprüfung angezeigt werden. Cloudflare ist dabei der eingesetzte Sicherheitsprozessor. Cloudflare verarbeitet technisch notwendige Geräte- und Aktivitätssignale; je nach Konfiguration können hierfür Cookies oder vergleichbare Technologien verwendet werden."
 msgstr "Wenn Cloudflare Turnstile für das Portal konfiguriert ist, kann bei einem erhöhten Risiko eine zusätzliche Sicherheitsprüfung angezeigt werden. Cloudflare ist dabei der eingesetzte Sicherheitsprozessor. Cloudflare verarbeitet technisch notwendige Geräte- und Aktivitätssignale; je nach Konfiguration können hierfür Cookies oder vergleichbare Technologien verwendet werden."
 
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Wenn die Angaben zu einem Vertrag mit Rücktrittsrecht passen, haben wir Ihnen einen Bestätigungslink per E-Mail geschickt."
+msgstr "Wenn die Angaben zu einem Vertrag mit Rücktrittsrecht passen, haben wir Ihnen einen Bestätigungslink per E-Mail geschickt."
+
 #: src/ui/ContractSignView.tsx
 msgid "Wenn die Prüfung fehlschlägt, korrigiere das Foto (vollständig im Bild, gerade, ohne Blendung) oder wähle eine andere Datei und versuche es erneut. Wenn es weiterhin nicht klappt, wende dich an das Studio."
 msgstr "Wenn die Prüfung fehlschlägt, korrigiere das Foto (vollständig im Bild, gerade, ohne Blendung) oder wähle eine andere Datei und versuche es erneut. Wenn es weiterhin nicht klappt, wende dich an das Studio."
 
 #: src/logic/useAuth.ts
-msgid "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
-msgstr "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
+#~ msgid "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
+#~ msgstr "Wenn ein Konto mit dieser Adresse existiert, haben wir dir einen Link zum Zurücksetzen geschickt."
 
 #: src/ui/Privacy.tsx
 msgid "Wenn Sie Bilder aus unseren Galerien herunterladen, dokumentieren wir diesen Vorgang in einer internen Datenbank (Audit-Log), um den Zugriff auf unsere urheberrechtlich geschützten Werke nachvollziehen zu können. Dabei speichern wir Ihren Namen (sofern angegeben) und den Zeitpunkt des Downloads."
@@ -18584,6 +18981,47 @@ msgstr "Werte für FinanzOnline"
 msgid "Wichtiger Hinweis zu Metadaten:"
 msgstr "Wichtiger Hinweis zu Metadaten:"
 
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Widerruf"
+msgstr "Widerruf"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Widerruf {reference} öffnen"
+msgstr "Widerruf {reference} öffnen"
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Widerruf bestätigen"
+msgstr "Widerruf bestätigen"
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Widerruf eingegangen"
+msgstr "Widerruf eingegangen"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Widerruf in Prüfung gesetzt."
+msgstr "Widerruf in Prüfung gesetzt."
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+#~ msgid "Widerruf öffnen"
+#~ msgstr "Widerruf öffnen"
+
+#: src/ui/ContractSignView.tsx
+msgid "Widerruf und Rücktritt"
+msgstr "Widerruf und Rücktritt"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Widerruf wird geladen…"
+msgstr "Widerruf wird geladen…"
+
+#: src/ui/components/Sidebar.tsx
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Widerrufe"
+msgstr "Widerrufe"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "Widerrufe werden geladen…"
+msgstr "Widerrufe werden geladen…"
+
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
@@ -18608,8 +19046,13 @@ msgstr "Widerrufs-, AGB- und Datenschutzinformationen finden Sie auf den folgend
 #: src/ui/PublicNotFound.tsx
 #: src/ui/SearchView.tsx
 #: src/ui/Widerrufsbelehrung.tsx
+#: src/ui/WithdrawalLookupView.tsx
 msgid "Widerrufsbelehrung"
 msgstr "Widerrufsbelehrung"
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Widerrufsformular wird geladen…"
+msgstr "Widerrufsformular wird geladen…"
 
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Widerrufsrecht"
@@ -18747,6 +19190,10 @@ msgstr "Z / A · SE / SA / K"
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "z. B. 12/345/67890"
 msgstr "z. B. 12/345/67890"
+
+#: src/ui/management/ManagementWithdrawalsView.tsx
+msgid "z. B. 149,00"
+msgstr "z. B. 149,00"
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "z. B. 742"
@@ -19255,8 +19702,8 @@ msgstr "Zum Inhalt springen"
 
 #: src/ui/ForgotPassword.tsx
 #: src/ui/ResetPassword.tsx
-msgid "Zum Login"
-msgstr "Zum Login"
+#~ msgid "Zum Login"
+#~ msgstr "Zum Login"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Zum Stammzertifikat"
@@ -19279,8 +19726,8 @@ msgstr "Zuordnung aufheben"
 msgid "Zuordnung und Steuer"
 msgstr "Zuordnung und Steuer"
 
+#: src/ui/ActivateAccount.tsx
 #: src/ui/client/ClientDashboard.tsx
-#: src/ui/SearchView.tsx
 msgid "Zur Anmeldung"
 msgstr "Zur Anmeldung"
 
@@ -19288,6 +19735,7 @@ msgstr "Zur Anmeldung"
 msgid "Zur fachlichen Aktion"
 msgstr "Zur fachlichen Aktion"
 
+#: src/ui/ActivateAccount.tsx
 #: src/ui/CartLoginPrompt.tsx
 #: src/ui/components/ErrorBoundary.tsx
 #: src/ui/components/PublicPageLayout.tsx
@@ -19297,12 +19745,17 @@ msgstr "Zur fachlichen Aktion"
 #: src/ui/Privacy.tsx
 #: src/ui/PublicNotFound.tsx
 #: src/ui/Widerrufsbelehrung.tsx
+#: src/ui/WithdrawalFormView.tsx
 msgid "Zur Startseite"
 msgstr "Zur Startseite"
 
 #: src/ui/Impressum.tsx
 msgid "Zur Startseite des Portals"
 msgstr "Zur Startseite des Portals"
+
+#: src/ui/WithdrawalLookupView.tsx
+msgid "Zur Widerrufsbelehrung"
+msgstr "Zur Widerrufsbelehrung"
 
 #. placeholder {0}: galleryCrumb.name
 #: src/ui/PhotoDetailView.tsx

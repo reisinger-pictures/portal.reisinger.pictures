@@ -33,7 +33,7 @@ test.describe('Public contract sign flow on mobile', () => {
 
     test('join, upload and sign with 44px targets; the join persists via API after reload', { tag: ['@feature:contracts', '@mobile', '@regression'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
-        const cookie = await helper.loginAs(admin.email, admin.password);
+        const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
         const roleName = `Mobil-${suffix}`;

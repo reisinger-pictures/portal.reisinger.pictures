@@ -89,7 +89,7 @@ test.describe('Payout System UI Workflow', () => {
         const flatrateBody = await flatrateResponse.text();
         expect(flatrateResponse.ok(), flatrateBody).toBeTruthy();
 
-        const photographerCookie = await helper.loginAs(photogUser.email, photogUser.password);
+        const photographerCookie = await helper.loginAs(photogUser.email);
         const galleryResponse = await request.post('/api/management/galleries', {
             headers: apiHeaders(photographerCookie),
             data: {
@@ -128,7 +128,7 @@ test.describe('Payout System UI Workflow', () => {
         expect(uploadResponse.ok(), JSON.stringify(uploadBody)).toBeTruthy();
         if (!uploadBody.photo_id) throw new Error('Payout photo upload returned no photo id');
 
-        const clientCookie = await helper.loginAs(clientUser.email, clientUser.password);
+        const clientCookie = await helper.loginAs(clientUser.email);
         const downloadResponse = await request.get(`/api/photos/${uploadBody.photo_id}/download?tier=original`, {
             headers: { Cookie: clientCookie, ...browserAuthHeaders(clientCookie) },
         });
@@ -156,7 +156,7 @@ test.describe('Payout System UI Workflow', () => {
 
         await seedPhotographerDownload(request);
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('Payouts & Abrechnung');
         await expect(main.getByRole('heading', { name: 'Abrechnungen (Payouts)' })).toBeVisible();
 
@@ -171,7 +171,7 @@ test.describe('Payout System UI Workflow', () => {
         await expect(page.locator('[aria-live="polite"]').getByText('Abrechnung erfolgreich durchgeführt!')).toBeVisible();
         await expect(main.getByText('9.876,54 €').first()).toBeVisible();
 
-        const adminCookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const adminCookie = await helper.loginAs(superAdmin.email);
         await expect.poll(
             async () => (await fetchPhotographerStatement(request, adminCookie))?.status,
             { timeout: 15000 },
@@ -204,7 +204,7 @@ test.describe('Payout System UI Workflow', () => {
         ).toBe('paid');
 
         await auth.logout();
-        await auth.login(photogUser.email, photogUser.password);
+        await auth.login(photogUser.email);
         await sidebar.navigateTo('Meine Abrechnungen');
         await expect(main.getByRole('heading', { name: 'Meine Abrechnungen' })).toBeVisible();
 
@@ -238,7 +238,7 @@ test.describe('Payout System UI Workflow', () => {
             const main = page.getByRole('main');
 
             await seedPhotographerDownload(request);
-            await auth.login(superAdmin.email, superAdmin.password);
+            await auth.login(superAdmin.email);
             await sidebar.navigateTo('Payouts & Abrechnung');
             await expect(main.getByRole('heading', { name: 'Abrechnungen (Payouts)' })).toBeVisible();
 
@@ -248,7 +248,7 @@ test.describe('Payout System UI Workflow', () => {
                 .getByRole('button', { name: 'Berechnen' }).click();
             await expect(page.locator('[aria-live="polite"]').getByText('Abrechnung erfolgreich durchgeführt!')).toBeVisible();
 
-            const adminCookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+            const adminCookie = await helper.loginAs(superAdmin.email);
             const statement = await fetchPhotographerStatement(request, adminCookie);
             if (!statement) throw new Error('No statement was created for the seeded photographer download');
 
@@ -270,7 +270,7 @@ test.describe('Payout System UI Workflow', () => {
             expect(overflow).toBeLessThanOrEqual(1);
 
             await auth.logout();
-            await auth.login(photogUser.email, photogUser.password);
+            await auth.login(photogUser.email);
             await sidebar.navigateTo('Meine Abrechnungen');
             await expect(main.getByRole('heading', { name: 'Meine Abrechnungen' })).toBeVisible();
 
@@ -288,7 +288,7 @@ test.describe('Payout System UI Workflow', () => {
         const sidebar = new SidebarHelper(page);
         const main = page.getByRole('main');
 
-        await auth.login(superAdmin.email, superAdmin.password);
+        await auth.login(superAdmin.email);
         await sidebar.navigateTo('Payouts & Abrechnung');
         await expect(main.getByRole('heading', { name: 'Abrechnungen (Payouts)' })).toBeVisible();
 

@@ -30,7 +30,7 @@ test.describe('Org Management & Invoicing Workflow', () => {
         const orgName = `Org ${Math.random().toString(36).substring(2, 10)}`;
         const guestEmail = `Org-guest-${Math.random().toString(36).substring(2, 10)}@example.com`;
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Organisationen');
 
         // OR-19: scope to <main> (D-10); only the toast stays global.
@@ -82,14 +82,13 @@ test.describe('Org Management & Invoicing Workflow', () => {
         await main.getByRole('button', { name: 'Beitreten & Fortfahren' }).click();
         await expect(main.getByRole('heading', { name: /Account erstellen/ })).toBeVisible();
         await main.getByPlaceholder('z.B. Maria Muster').fill('Org Angestellter');
-        await main.locator('.card-body').locator('input[type="password"]').fill('SecurePass123!');
         await main.getByRole('checkbox', { name: /datenschutzerklärung/i }).check();
         await main.getByRole('button', { name: 'Account aktivieren & Beitreten' }).click();
 
         await expect(main.getByRole('heading', { name: /Willkommen zurück/ })).toBeVisible({ timeout: 15000 });
         await auth.logout();
 
-        await auth.login(adminUser.email, adminUser.password);
+        await auth.login(adminUser.email);
         await sidebar.navigateTo('Organisationen');
         await main.getByRole('link').filter({ hasText: orgName }).click();
 

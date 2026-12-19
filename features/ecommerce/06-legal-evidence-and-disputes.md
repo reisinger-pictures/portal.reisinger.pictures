@@ -23,7 +23,7 @@ When a verified provider chargeback/refund status arrives, the system reacts imm
 
 ## 3. Rücktrittsrechts-Compliance (übernommener SOLL-Zustand)
 
-Der Shop verkauft ausschließlich digitale Inhalte; Kaufverträge erfordern daher eine ausdrücklich erklärte und protokollierte Zustimmung zum Widerrufsverzicht. Gesetzesquelle ist durchgängig **§ 18 Abs. 1 Z 11 FAGG** (Fern- und Auswärtsgeschäfte-Gesetz, digitale Inhalte).
+Der **digitale Download-Shop** verkauft ausschließlich digitale Inhalte; Kaufverträge dort erfordern die ausdrücklich erklärte und protokollierte Zustimmung zum Erlöschen nach **§ 18 Abs. 1 Z 11 FAGG**. Diese Shop-Regel sagt nichts über die getrennt implementierte Rücktrittsfunktion für Dienstleistungsverträge im [Vertragsmodul](10-digital-contracts.md) aus.
 
 **1. Widerrufsverzicht-Zustimmung (Checkbox):** Pflichtfeld \`withdrawal_waived\` im Checkout — eine eigene, nicht vorausgewählte Checkbox direkt über dem Kaufen-Button. Der Text nennt ausdrücklich den sofortigen Download sowie das Erlöschen des Rücktritts- bzw. Widerrufsrechts. Die Checkbox wird nur bei echten Käufen gerendert; Angebots-Requests (Quote-Requests) sind ausgenommen. Server-seitig erzwungen: \`CheckoutService\` antwortet mit HTTP 422, wenn \`! $isQuoteRequest && ! $request->boolean('withdrawal_waived')\`. Die Prüfung erfolgt vor der Token-Verarbeitung und gilt damit auch für den \`quote_token\`-Flow (Offer-Kauf).
 
@@ -35,7 +35,7 @@ Der Shop verkauft ausschließlich digitale Inhalte; Kaufverträge erfordern dahe
 
 **4. Rechtstexte:** Die AGB/Lizenzbedingungen (Frontend-Route \`/license-terms\`) enthalten die digitale-Inhalte-Klausel (§ 18 Abs. 1 Z 11 FAGG) und verweisen auf die Widerrufsbelehrung; die Frontend-Route \`/widerruf\` ist die Widerrufsbelehrung mit dem Erlöschen-Absatz.
 
-**5. Mischkorb-Entscheidung:** Der Shop verkauft ausschließlich digitale Produkte (keine physischen Waren); damit entfällt die § 13a-FAGG-Rücktrittsbutton-Pflicht für physische Artikel. Sollte künftig physischer Versand dazukommen, wird der Rücktrittsbutton für diese Artikel wieder erforderlich.
+**5. Shop-Abgrenzung:** Der digitale Download-Shop verkauft keine physischen Waren; die Aussage, dass dort kein § 13a-FAGG-Button für physische Artikel erforderlich ist, ist auf diesen Shop begrenzt. Sie hebt die separat bereitgestellte Rücktrittsfunktion für Serviceverträge nicht auf.
 
 ## Related
 - [Licensing and downloads](02-licensing-and-downloads.md) — download_logs / invoice_snapshots origin
