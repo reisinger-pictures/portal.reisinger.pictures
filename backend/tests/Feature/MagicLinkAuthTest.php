@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 class MagicLinkAuthTest extends TestCase
@@ -29,7 +30,7 @@ class MagicLinkAuthTest extends TestCase
             'accept_privacy' => true,
         ]);
 
-        $res->assertStatus(200)->assertCookie('rp_jwt');
+        $res->assertStatus(200)->assertCookie($this->sessionCookieName());
         $this->assertDatabaseMissing('users', ['email' => 'guest@example.com']);
     }
 
@@ -82,7 +83,7 @@ class MagicLinkAuthTest extends TestCase
                 'accept_privacy' => true,
             ]);
 
-        $res->assertStatus(200)->assertCookie('rp_jwt');
+        $res->assertStatus(200)->assertCookie($this->sessionCookieName());
     }
 
     // Gallery invite tokens are revocable access grants and remain redeemable.
@@ -117,11 +118,11 @@ class MagicLinkAuthTest extends TestCase
                 'accept_privacy' => true,
             ]);
         $registered->assertOk()
-            ->assertCookie('rp_jwt')
+            ->assertCookie($this->sessionCookieName())
             ->assertJsonPath('full_path', $gallery->full_path);
 
-        $accessToken = (string) $registered->getCookie('rp_jwt', false)->getValue();
-        $claims = AuthTokenFactory::claimsOf($accessToken);
+        $sessionCookie = (string) $registered->getCookie($this->sessionCookieName(), false)->getValue();
+        $claims = BrowserSessionFactory::claimsOf($sessionCookie);
         $this->assertSame((string) $user->id, (string) $claims['sub']);
         $this->assertSame([(string) $invite->id], $claims['transient_invite_ids']);
 

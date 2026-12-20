@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Enums\Brand;
+use App\Services\Auth\BrowserSessionService;
 use App\Support\BrandRegistry;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -156,12 +157,27 @@ abstract class TestCase extends BaseTestCase
      *
      * The token is minted by the middleware itself, so this helper cannot drift
      * from the signing format: a request without the cookie is rejected, and the
-     * first response of any `/api/*` call carries the signed token.
+     * first response of any `/api/*` call carries the signed token. Since #486
+     * the token is signed over the presented session hash, so a test that acts
+     * with a browser session passes that session's cookie here.
      *
      * @return array{cookie: string, headers: array<string, string>}
      */
-    protected function csrfCredentials(): array
+    protected function csrfCredentials(?string $sessionCookie = null): array
     {
+        // JSON test requests only send cookies with `withCredentials()`; the
+        // XSRF token is minted for the session cookie presented on /api/ping,
+        // so the cookie must actually travel.
+        $this->withCredentials();
+
+        if ($sessionCookie !== null) {
+            // JSON requests only carry cookies with credentials enabled, and
+            // the minted token must be bound to this session, so the ping has
+            // to see the cookie too.
+            $this->withUnencryptedCookie($this->sessionCookieName(), $sessionCookie);
+            $this->withCredentials();
+        }
+
         $token = (string) $this->getJson('/api/ping')->getCookie('XSRF-TOKEN', false)?->getValue();
         if ($token === '') {
             throw new RuntimeException('The API did not issue an XSRF-TOKEN cookie.');
@@ -176,6 +192,11 @@ abstract class TestCase extends BaseTestCase
                 'Origin' => rtrim((string) config('app.url'), '/'),
             ],
         ];
+    }
+
+    protected function sessionCookieName(): string
+    {
+        return app(BrowserSessionService::class)->cookieName();
     }
 
     /**

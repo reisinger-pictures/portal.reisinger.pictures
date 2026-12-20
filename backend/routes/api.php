@@ -312,15 +312,15 @@ Route::get('/orders/quote-decode', [QuoteController::class, 'decodeQuoteLink'])
     ->name('api.orders.quote-decode');
 Route::middleware('throttle:'.config('app.throttle_zip_download', 3).',1')->get('/galleries/{galleryId}/download-zip', [PhotoDownloadController::class, 'downloadZip'])->name('api.galleries.download-zip');
 
-// The refresh endpoint deliberately sits outside auth:api. Its dedicated
-// httpOnly refresh cookie remains valid after the short-lived access cookie
-// expires, while the protected routes below still require a live access token.
-Route::post('/auth/refresh', [AuthController::class, 'refresh'])
+// Logout is deliberately outside auth:api: it only revokes whatever session is
+// presented and answers 200 even without a valid one (idempotent). The global
+// mutation boundary still requires the CSRF token whenever a session cookie is
+// sent.
+Route::post('/auth/logout', [AuthController::class, 'logout'])
     ->middleware('throttle:api')
-    ->name('api.auth.refresh');
+    ->name('api.auth.logout');
 
 Route::middleware(['auth:api', 'throttle:api'])->group(function () {
-    Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
     Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');
     Route::get('/me/models', [ModelProfileAccessController::class, 'mine'])->name('api.me.models');
     Route::put('/auth/profile', [AuthController::class, 'updateProfile'])->name('api.auth.profile');
@@ -383,8 +383,8 @@ Route::post('/mcp/files/upload', [McpFileTransferController::class, 'upload'])
     ->name('api.mcp.files.upload');
 
 // D-139: single POST-only JSON-RPC endpoint; deliberately outside `auth:api`
-// and the management groups. `auth:mcp` resolves the opaque secret; the global
-// AuthenticateJwtCookie middleware skips this path (no cookie -> credential).
+// and the management groups. `auth:mcp` resolves the opaque secret; a browser
+// session cookie is never accepted as an MCP credential.
 // Registered after the self-service routes so a Bearer call to `/api/mcp` and
 // a secret in the path segment both reach the same controller.
 Route::post('/mcp/{secret?}', [McpController::class, 'handle'])

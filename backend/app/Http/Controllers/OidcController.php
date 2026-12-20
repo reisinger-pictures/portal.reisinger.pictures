@@ -6,7 +6,7 @@ use App\Enums\Brand;
 use App\Exceptions\OidcException;
 use App\Models\ExternalIdentity;
 use App\Models\User;
-use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\BrowserSessionService;
 use App\Services\Auth\OidcService;
 use App\Services\AuthorizationService;
 use App\Services\DeferredAutoJoin;
@@ -24,9 +24,9 @@ use Symfony\Component\HttpFoundation\Cookie;
  * SSO login through Authentik (issues #478/#479).
  *
  * The OIDC exchange is server-side; the browser only ever holds the short-lived
- * transaction cookie (state binding) and, after success, the same
- * `rp_jwt`/`rp_jwt_refresh` cookies the password login issues. Roles and brand
- * stay local decisions (D-78): an IdP claim never grants a role.
+ * transaction cookie (state binding) and, after success, one opaque
+ * `rp_session` cookie (#486). Roles and brand stay local decisions (D-78): an
+ * IdP claim never grants a role.
  */
 class OidcController extends Controller
 {
@@ -103,17 +103,17 @@ class OidcController extends Controller
             return $this->failureRedirect($exception);
         }
 
-        $authTokens = app(AuthTokenService::class);
-        $response = redirect()->away(BrandRegistry::frontendUrl().'/');
+        $sessions = app(BrowserSessionService::class);
 
-        foreach ($this->tokenCookies(
-            $authTokens->issue($user),
-            $authTokens->issueRefresh($user),
-        ) as $cookie) {
-            $response->withCookie($cookie);
-        }
+        // Login replaces whatever session this browser had before (fixation
+        // protection): the new session id is fresh and the old row is revoked.
+        $sessions->revokeFromRequest($request);
+        $session = $sessions->create($user, BrowserSessionService::AUTH_LEVEL_SSO);
 
-        return $response->withCookie($this->forgetTransactionCookie());
+        return redirect()
+            ->away(BrandRegistry::frontendUrl().'/')
+            ->withCookie($sessions->sessionCookie($session['plain']))
+            ->withCookie($this->forgetTransactionCookie());
     }
 
     /**

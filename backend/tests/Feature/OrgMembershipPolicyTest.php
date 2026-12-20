@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 class OrgMembershipPolicyTest extends TestCase
@@ -107,12 +108,10 @@ class OrgMembershipPolicyTest extends TestCase
         $member->roles()->attach($client->id);
         $invite = $this->invite($orgB, $member->email, 'browser-cookie-org-switch-token');
 
-        $jwt = AuthTokenFactory::forUser($member);
-        Auth::forgetGuards();
-        $csrf = $this->csrfCredentials();
+        $session = BrowserSessionFactory::forUser($member);
+        $csrf = $this->csrfCredentials($session['plain']);
 
-        $this->withUnencryptedCookie('rp_jwt', $jwt)
-            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+        $this->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
             ->withHeaders($csrf['headers'])
             ->withCredentials()
             ->postJson('/api/org-invites/redeem', [

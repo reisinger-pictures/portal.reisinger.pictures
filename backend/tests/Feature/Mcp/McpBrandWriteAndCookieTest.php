@@ -18,9 +18,8 @@ use App\Services\Mcp\McpBruteForceGuard;
 use App\Support\BrandRegistry;
 use App\Values\BrandConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Testing\TestResponse;
-use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 /**
@@ -208,22 +207,19 @@ final class McpBrandWriteAndCookieTest extends TestCase
     public function test_browser_cookie_works_on_self_service_routes_but_not_on_the_rpc_route(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT);
-        $jwt = AuthTokenFactory::forUser($user);
-        Auth::forgetGuards();
-        $csrf = $this->csrfCredentials();
+        $session = BrowserSessionFactory::forUser($user);
+        $csrf = $this->csrfCredentials($session['plain']);
 
-        $browser = $this->withUnencryptedCookie('rp_jwt', $jwt)
-            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+        $browser = $this->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
             ->withHeaders($csrf['headers'])
             ->withCredentials();
 
         $browser->getJson('/api/mcp/tokens')->assertOk()->assertJsonPath('tokens', []);
         $browser->getJson('/api/mcp/catalog')->assertOk()->assertJsonStructure(['permissions']);
 
-        // No path secret and no Bearer: the cookie is not an MCP credential.
-        $this->withUnencryptedCookie('rp_jwt', $jwt)
-            ->withCredentials()
-            ->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])
+        // No path secret and no Bearer: the browser session is not an MCP
+        // credential, even with a valid CSRF token.
+        $browser->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])
             ->assertUnauthorized();
     }
 }

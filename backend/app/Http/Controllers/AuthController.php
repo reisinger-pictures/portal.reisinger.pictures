@@ -7,6 +7,7 @@ use App\Exceptions\FtpCredentialException;
 use App\Models\User;
 use App\Services\AIService;
 use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\BrowserSessionService;
 use App\Services\AuthorizationService;
 use App\Services\DeferredAutoJoin;
 use App\Services\FtpCredentialService;
@@ -95,17 +96,15 @@ class AuthController extends Controller
 
         $user = $this->applyDeferredAutoJoin($user);
 
-        $tokens = app(AuthTokenService::class);
+        $sessions = app(BrowserSessionService::class);
 
-        // The activation deletes only the token row above, so every previously
-        // issued access/refresh pair would otherwise stay live (the refresh
-        // cookie lives 7 days). Revoke all of them first; the pair issued below
-        // is the only fresh session that survives.
-        $tokens->revokeAll($user);
+        // Activation consumes a one-time token, so every previously issued
+        // browser session of the account is revoked first; the session issued
+        // below is the only fresh one that survives.
+        $sessions->revokeAll($user);
 
-        return $this->respondWithTokens(
-            $tokens->issue($user),
-            $tokens->issueRefresh($user),
+        return $this->respondWithBrowserSession(
+            $sessions->create($user, BrowserSessionService::AUTH_LEVEL_ACTIVATION),
         );
     }
 
@@ -340,51 +339,21 @@ class AuthController extends Controller
         ]);
     }
 
-    public function refresh(Request $request)
+    public function logout(Request $request)
     {
-        $refreshCookieName = (string) config('auth.migration.cookie_refresh', 'rp_jwt_refresh');
-        $refreshToken = $request->cookie($refreshCookieName);
-
-        if (! is_string($refreshToken) || $refreshToken === '') {
-            return response()->json(['error' => 'Token konnte nicht aktualisiert werden.'], 401);
+        // Revoke the presented bearer credential too, if any: the browser path
+        // is the session below, but a machine client may call logout as well.
+        $bearer = $request->bearerToken();
+        if (is_string($bearer) && $bearer !== '') {
+            app(AuthTokenService::class)->revoke($bearer);
         }
 
-        $tokens = app(AuthTokenService::class);
+        $sessions = app(BrowserSessionService::class);
+        $sessions->revokeFromRequest($request);
 
-        try {
-            // The refresh credential is resolved through the same guard trust
-            // checks as a request (blacklist, live invites, reserved null-brand
-            // actor), then atomically rotated into a new pair. rotateRefresh()
-            // preserves the transient claims of the consumed token — dropping
-            // them would log guests out and strip invite grants.
-            $accessToken = $request->cookie((string) config('auth.migration.cookie_access', 'rp_jwt'));
-            $pair = $tokens->rotateRefresh(
-                $refreshToken,
-                is_string($accessToken) ? $accessToken : null,
-            );
-            if ($pair === null) {
-                return response()->json(['error' => 'Token konnte nicht aktualisiert werden.'], 401);
-            }
-
-            return $this->respondWithTokens($pair['access'], $pair['refresh']);
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'Token konnte nicht aktualisiert werden.'], 401);
-        }
-    }
-
-    public function logout()
-    {
-        $tokens = app(AuthTokenService::class);
-        // Revoke every credential actually presented (bearer or cookie) before
-        // the browser forgets the cookies, mirroring the guard's bearer-first
-        // extraction.
-        $tokens->revokeFromRequest();
-
-        $accessCookie = cookie()->forget((string) config('auth.migration.cookie_access', 'rp_jwt'), '/');
-        $refreshCookie = cookie()->forget((string) config('auth.migration.cookie_refresh', 'rp_jwt_refresh'), '/');
-
+        // Idempotent: without a session this still answers 200 and only clears
+        // the (possibly absent) cookie.
         return response()->json(['message' => 'Successfully logged out'])
-            ->withCookie($accessCookie)
-            ->withCookie($refreshCookie);
+            ->withCookie($sessions->forgetSessionCookie());
     }
 }

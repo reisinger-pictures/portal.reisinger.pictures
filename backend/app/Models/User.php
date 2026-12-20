@@ -20,9 +20,9 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     // HasApiTokens adds the token relation/createToken API used by
-    // AuthTokenService. No route uses `auth:sanctum` directly — the `api`
-    // guard keeps its name and uses the custom `sanctum_transient` driver
-    // (Portal #9, D-74/D-75).
+    // AuthTokenService for machine clients. No route uses `auth:sanctum`
+    // directly — the `api` guard keeps its name and uses the custom
+    // `portal_auth` driver (#486, D-74/D-75).
     use HasApiTokens, HasFactory, HasUuids, Notifiable;
 
     public $guest_id = null;

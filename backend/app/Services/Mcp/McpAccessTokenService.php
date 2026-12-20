@@ -6,6 +6,7 @@ namespace App\Services\Mcp;
 
 use App\Models\McpAccessToken;
 use App\Models\User;
+use App\Services\Auth\BrowserSessionService;
 use App\Services\AuthorizationService;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\Builder;
@@ -284,9 +285,9 @@ final class McpAccessTokenService
     }
 
     /**
-     * A browser cookie must never become an MCP credential. The global
-     * AuthenticateJwtCookie middleware skips /api/mcp paths; this is the second
-     * line of defence for reused/inner requests.
+     * A browser cookie must never become an MCP credential. The `auth:mcp`
+     * guard resolves only the URL secret or a Bearer header; this is the
+     * second line of defence for reused/inner requests.
      */
     public function credentialAllowed(Request $request): bool
     {
@@ -294,6 +295,6 @@ final class McpAccessTokenService
             return true;
         }
 
-        return ! $request->hasCookie((string) config('auth.migration.cookie_access', 'rp_jwt'));
+        return ! $request->hasCookie(app(BrowserSessionService::class)->cookieName());
     }
 }

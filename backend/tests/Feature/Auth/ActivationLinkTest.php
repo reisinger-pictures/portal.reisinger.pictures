@@ -60,8 +60,7 @@ class ActivationLinkTest extends TestCase
         ]);
 
         $response->assertOk()
-            ->assertCookie('rp_jwt')
-            ->assertCookie('rp_jwt_refresh');
+            ->assertCookie($this->sessionCookieName());
 
         $this->assertNull($user->fresh()->password, 'Activation never sets a password');
         $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);

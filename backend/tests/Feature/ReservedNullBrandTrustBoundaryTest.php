@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 /**
@@ -71,19 +72,14 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
         $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
     }
 
-    public function test_null_brand_non_super_admin_refresh_cookie_is_denied(): void
+    public function test_null_brand_non_super_admin_browser_session_is_denied(): void
     {
         $user = User::factory()->create(['brand' => null]);
         $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
-        $token = AuthTokenFactory::forUser($user);
+        $session = BrowserSessionFactory::forUser($user);
 
-        $csrf = $this->csrfCredentials();
-
-        $this->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
-            ->withUnencryptedCookie('rp_jwt_refresh', $token)
-            ->withHeaders($csrf['headers'])
-            ->withCredentials()
-            ->postJson('/api/auth/refresh')
+        $this->withUnencryptedCookie($this->sessionCookieName(), $session['plain'])
+            ->getJson('/api/auth/me')
             ->assertUnauthorized();
     }
 
@@ -175,10 +171,11 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
             'accept_privacy' => true,
         ])->assertOk();
 
-        $token = (string) $redeem->getCookie('rp_jwt', false)->getValue();
-        $this->assertNotSame('', $token);
+        $sessionCookie = (string) $redeem->getCookie($this->sessionCookieName(), false)->getValue();
+        $this->assertNotSame('', $sessionCookie);
 
-        $this->withHeaders(['Authorization' => 'Bearer '.$token])
+        $this->withUnencryptedCookie($this->sessionCookieName(), $sessionCookie)
+            ->withCredentials()
             ->getJson('/api/galleries/'.$gallery->slug)
             ->assertOk();
     }

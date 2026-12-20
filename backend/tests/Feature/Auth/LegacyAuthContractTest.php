@@ -12,7 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
-use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 /**
@@ -25,11 +25,9 @@ use Tests\TestCase;
  *
  *  - D-73 (guest identity): an anonymous invite redeem resolves to a DB-less
  *    user with a `guest_id`; no `users` row is created.
- *  - D-75 (two httpOnly cookies, no PHP session): login sets `rp_jwt` and
- *    `rp_jwt_refresh`; a cookie-authenticated mutation without a valid CSRF
- *    double-submit token answers 403 (not 419).
- *  - D-76 (refresh shim / windows): 240-minute access window, 7-day refresh
- *    window; `/api/auth/refresh` rotates and consumes the previous token.
+ *  - D-75 (one httpOnly session cookie, no PHP session): a browser login sets
+ *    the opaque `rp_session` cookie (#486); a cookie-authenticated mutation
+ *    without a valid CSRF double-submit token answers 403 (not 419).
  *  - D-77 (signed links moved to HMAC): the D-48 7-day shared links and 14-day
  *    offer tokens keep their signed wire format; they are brand-bound, expire,
  *    and reject tampering / wrong brands.
@@ -42,45 +40,9 @@ class LegacyAuthContractTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_refresh_uses_the_refresh_cookie_and_blacklists_the_previous_token(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $token = AuthTokenFactory::forUser($user);
-
-        $first = $this->withValidCsrf()
-            ->withUnencryptedCookie('rp_jwt_refresh', $token)
-            ->withCredentials()
-            ->postJson('/api/auth/refresh');
-
-        $first->assertOk()->assertCookie('rp_jwt')->assertCookie('rp_jwt_refresh');
-        $rotated = (string) $first->getCookie('rp_jwt_refresh', false)->getValue();
-        $this->assertNotSame($token, $rotated);
-        $this->assertTrue(AuthTokenFactory::check($rotated));
-
-        // Replaying the consumed refresh credential is rejected (blacklist).
-        $replay = $this->withValidCsrf()
-            ->withUnencryptedCookie('rp_jwt_refresh', $token)
-            ->withCredentials()
-            ->postJson('/api/auth/refresh');
-        $replay->assertStatus(401)
-            ->assertJsonPath('error', 'Token konnte nicht aktualisiert werden.');
-
-        // The previous token is also no longer accepted as an access credential.
-        Auth::forgetGuards();
-        $this->withHeaders(['Authorization' => 'Bearer '.$token])
-            ->getJson('/api/auth/me')
-            ->assertStatus(401);
-
-        // No refresh cookie at all is rejected as well.
-        $this->withValidCsrf()
-            ->withCredentials()
-            ->postJson('/api/auth/refresh')
-            ->assertStatus(401);
-    }
-
     /**
-     * D-73: an anonymous invite redeem yields a token whose actor is a DB-less
-     * user with a guest_id, and creates no `users` row (mirrors
+     * D-73: an anonymous invite redeem yields a session whose actor is a
+     * DB-less user with a guest_id, and creates no `users` row (mirrors
      * TransientMagicLinkTest::test_no_user_created_for_multiple_anonymous_redeems
      * and test_me_returns_guest_data).
      */
@@ -102,25 +64,24 @@ class LegacyAuthContractTest extends TestCase
             'accept_privacy' => true,
         ]);
 
-        $first->assertOk()->assertCookie('rp_jwt');
-        $second->assertOk()->assertCookie('rp_jwt');
+        $first->assertOk()->assertCookie($this->sessionCookieName());
+        $second->assertOk()->assertCookie($this->sessionCookieName());
 
         // No users row for either anonymous redeem.
         $this->assertSame(0, User::count());
         $this->assertDatabaseMissing('users', ['email' => 'anna@example.com']);
 
-        $token = (string) $first->getCookie('rp_jwt', false)->getValue();
-        // Sanctum carries the guest identity in a structured `tp1:` ability;
-        // the factory normalises it back to the asserted claim keys (D-73).
-        $claims = AuthTokenFactory::claimsOf($token);
+        $sessionCookie = (string) $first->getCookie($this->sessionCookieName(), false)->getValue();
+        $claims = BrowserSessionFactory::claimsOf($sessionCookie);
         $guestId = (string) $claims['guest_id'];
         $this->assertNotSame('', $guestId);
         $this->assertSame('guest_'.$guestId, $claims['sub']);
         $this->assertSame('Anna Nom', $claims['guest_name']);
 
-        // The token resolves to the DB-less guest, not to a users row.
+        // The session resolves to the DB-less guest, not to a users row.
         Auth::forgetGuards();
-        $me = $this->withHeaders(['Authorization' => 'Bearer '.$token])
+        $me = $this->withUnencryptedCookie($this->sessionCookieName(), $sessionCookie)
+            ->withCredentials()
             ->getJson('/api/auth/me');
         $me->assertOk()
             ->assertJsonPath('id', $guestId)
@@ -215,22 +176,17 @@ class LegacyAuthContractTest extends TestCase
     public function test_cookie_authenticated_mutation_without_csrf_token_is_403(): void
     {
         $user = User::factory()->create(['brand' => Brand::B2B]);
-        $jwt = AuthTokenFactory::forUser($user);
-        Auth::forgetGuards();
+        $session = BrowserSessionFactory::forUser($user);
 
-        $this->withUnencryptedCookie('rp_jwt_refresh', $jwt)
+        $this->withUnencryptedCookie($this->sessionCookieName(), $session['plain'])
             ->withCredentials()
             ->withHeader('Origin', rtrim((string) config('app.url'), '/'))
-            ->postJson('/api/auth/refresh')
+            ->postJson('/api/auth/logout')
             ->assertStatus(403)
             ->assertJsonPath('error', 'CSRF token missing or invalid.');
 
         // Positive control: the same cookie with a valid double-submit token.
-        $csrf = $this->csrfCredentials();
-        Auth::forgetGuards();
-        $this->withUnencryptedCookie('rp_jwt', $jwt)
-            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
-            ->withHeaders($csrf['headers'])
+        $this->withValidCsrf($session['plain'])
             ->withCredentials()
             ->postJson('/api/auth/logout')
             ->assertOk();
@@ -254,9 +210,9 @@ class LegacyAuthContractTest extends TestCase
         return $claims;
     }
 
-    private function withValidCsrf(): static
+    private function withValidCsrf(?string $sessionCookie = null): static
     {
-        $csrf = $this->csrfCredentials();
+        $csrf = $this->csrfCredentials($sessionCookie);
 
         return $this->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
             ->withHeaders($csrf['headers']);

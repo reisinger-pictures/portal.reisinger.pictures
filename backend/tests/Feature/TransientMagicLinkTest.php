@@ -29,7 +29,7 @@ class TransientMagicLinkTest extends TestCase
             'accept_privacy' => true,
         ]);
 
-        $res->assertStatus(200)->assertCookie('rp_jwt');
+        $res->assertStatus(200)->assertCookie($this->sessionCookieName());
         $this->assertDatabaseMissing('users', ['email' => 'anna@example.com']);
     }
 
@@ -174,7 +174,7 @@ class TransientMagicLinkTest extends TestCase
         $invited = Gallery::factory()->create(['is_public' => false]);
         $user->galleries()->attach($existing->id);
 
-        GalleryInvite::create(['gallery_id' => $invited->id, 'token' => 'merge-token']);
+        $invite = GalleryInvite::create(['gallery_id' => $invited->id, 'token' => 'merge-token']);
 
         $token = AuthTokenFactory::forUser($user);
 
@@ -184,7 +184,19 @@ class TransientMagicLinkTest extends TestCase
                 'accept_privacy' => true,
             ]);
 
-        $res->assertStatus(200)->assertCookie('rp_jwt');
+        // A machine client gets no browser cookie: the merged grant is written
+        // back onto the Bearer token it already holds.
+        $res->assertStatus(200)->assertCookieMissing($this->sessionCookieName());
+
+        $claims = AuthTokenFactory::claimsOf($token);
+        $this->assertContains((string) $invite->id, $claims['transient_invite_ids']);
+        $this->assertContains($invited->id, $claims['transient_galleries']);
+
+        // The same Bearer credential is still usable and now reaches the
+        // invited gallery.
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson('/api/galleries/'.$invited->slug)
+            ->assertOk();
 
         $this->assertDatabaseHas('user_galleries', [
             'user_id' => $user->id,

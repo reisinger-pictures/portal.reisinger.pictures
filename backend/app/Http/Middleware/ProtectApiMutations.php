@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Auth\BrowserSessionService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -79,13 +80,13 @@ class ProtectApiMutations
                 return response()->json(['error' => 'Cross-origin mutation rejected.'], 403);
             }
 
-            if (! $isTrustedIngress && $this->hasJwtCookie($request) && ! $this->hasValidCsrfToken($request)) {
+            if (! $isTrustedIngress && $this->hasSessionCookie($request) && ! $this->hasValidCsrfToken($request)) {
                 return response()->json(['error' => 'CSRF token missing or invalid.'], 403);
             }
         }
 
         $response = $next($request);
-        $response->headers->setCookie($this->csrfCookie($request));
+        $response->headers->setCookie($this->csrfCookie($request, $response));
 
         return $response;
     }
@@ -151,7 +152,7 @@ class ProtectApiMutations
             // Cookie-less CLI, bearer-token, and token-link callers may omit it.
             $fetchSite = strtolower(trim((string) $request->header('Sec-Fetch-Site', '')));
 
-            return ! $this->hasJwtCookie($request)
+            return ! $this->hasSessionCookie($request)
                 && ($fetchSite === '' || $fetchSite === 'same-origin');
         }
 
@@ -210,10 +211,26 @@ class ProtectApiMutations
         return $scheme.'://'.$host.($port === null ? '' : ':'.$port);
     }
 
-    private function hasJwtCookie(Request $request): bool
+    private function hasSessionCookie(Request $request): bool
     {
-        return $request->hasCookie((string) config('auth.migration.cookie_access', 'rp_jwt'))
-            || $request->hasCookie((string) config('auth.migration.cookie_refresh', 'rp_jwt_refresh'));
+        return $request->hasCookie(app(BrowserSessionService::class)->cookieName());
+    }
+
+    /**
+     * The session hash the CSRF token is bound to.
+     *
+     * A presented `rp_session` cookie binds the token to its SHA-256 hash, so
+     * a token minted for one session cannot be replayed with another. Without
+     * a session cookie the binding is the empty string (pre-login requests,
+     * public mutations).
+     */
+    private function sessionBinding(Request $request): string
+    {
+        $cookie = $request->cookie(app(BrowserSessionService::class)->cookieName());
+
+        return is_string($cookie) && $cookie !== ''
+            ? BrowserSessionService::hashSecret($cookie)
+            : '';
     }
 
     private function hasValidCsrfToken(Request $request): bool
@@ -224,10 +241,10 @@ class ProtectApiMutations
         return is_string($cookieToken)
             && is_string($headerToken)
             && hash_equals($cookieToken, $headerToken)
-            && $this->isSignedCsrfTokenValid($cookieToken);
+            && $this->isSignedCsrfTokenValid($cookieToken, $this->sessionBinding($request));
     }
 
-    private function isSignedCsrfTokenValid(string $token): bool
+    private function isSignedCsrfTokenValid(string $token, string $binding): bool
     {
         $key = $this->csrfSigningKey();
         if ($key === null || ! preg_match('/\A([0-9]{10})\.([a-f0-9]{64})\.([a-f0-9]{64})\z/D', $token, $matches)) {
@@ -239,7 +256,7 @@ class ProtectApiMutations
             return false;
         }
 
-        $expectedSignature = hash_hmac('sha256', $matches[1].'.'.$matches[2], $key);
+        $expectedSignature = hash_hmac('sha256', $matches[1].'.'.$matches[2].'.'.$binding, $key);
 
         return hash_equals($expectedSignature, $matches[3]);
     }
@@ -260,17 +277,50 @@ class ProtectApiMutations
         return $key;
     }
 
-    private function csrfCookie(Request $request): Cookie
+    /**
+     * Issue the double-submit token for the response.
+     *
+     * The binding is the session the browser will hold after this response: the
+     * request cookie if there is one, otherwise a `rp_session` cookie the
+     * controller just set (login, activation, SSO callback). That keeps the
+     * token usable on the very next mutation instead of only after another GET.
+     */
+    private function csrfCookie(Request $request, Response $response): Cookie
     {
+        $binding = $this->sessionBinding($request);
+        if ($binding === '') {
+            $issued = $this->issuedSessionCookie($response);
+            if ($issued !== null) {
+                $binding = BrowserSessionService::hashSecret($issued);
+            }
+        }
+
         $token = $request->cookie(self::CSRF_COOKIE);
-        if (! is_string($token) || ! $this->isSignedCsrfTokenValid($token)) {
-            $token = $this->createCsrfToken();
+        if (! is_string($token) || ! $this->isSignedCsrfTokenValid($token, $binding)) {
+            $token = $this->createCsrfToken($binding);
         }
 
         return cookie(self::CSRF_COOKIE, $token ?? '', $this->csrfTtlMinutes(), '/', null, $request->isSecure(), false, false, 'Lax');
     }
 
-    private function createCsrfToken(): ?string
+    private function issuedSessionCookie(Response $response): ?string
+    {
+        $name = app(BrowserSessionService::class)->cookieName();
+
+        foreach ($response->headers->getCookies() as $cookie) {
+            if ($cookie->getName() !== $name) {
+                continue;
+            }
+
+            $value = $cookie->getValue();
+
+            return is_string($value) && $value !== '' ? $value : null;
+        }
+
+        return null;
+    }
+
+    private function createCsrfToken(string $binding): ?string
     {
         $key = $this->csrfSigningKey();
         if ($key === null) {
@@ -279,19 +329,23 @@ class ProtectApiMutations
 
         $expiresAt = (string) (time() + $this->csrfTtlMinutes() * 60);
         $nonce = bin2hex(random_bytes(32));
-        $signature = hash_hmac('sha256', $expiresAt.'.'.$nonce, $key);
+        $signature = hash_hmac('sha256', $expiresAt.'.'.$nonce.'.'.$binding, $key);
 
         return $expiresAt.'.'.$nonce.'.'.$signature;
     }
 
     /**
-     * The token must outlive every session it protects. A shorter window would
-     * reject the next mutation of a still-valid session with `403` before the
-     * client can obtain a new token, so the lifetime follows the refresh
-     * session instead of an independent timer.
+     * The token must outlive every session it protects, so its lifetime is
+     * coupled to the longest absolute browser-session window instead of an
+     * independent timer. The session-bound signature (above) is the actual
+     * authority; the expiry is only the outer bound.
      */
     private function csrfTtlMinutes(): int
     {
-        return max(1, (int) config('auth.migration.refresh_ttl', 10080));
+        return max(
+            1,
+            (int) config('auth.browser.absolute_ttl', 10080),
+            (int) config('auth.browser.admin_absolute_ttl', 720),
+        );
     }
 }

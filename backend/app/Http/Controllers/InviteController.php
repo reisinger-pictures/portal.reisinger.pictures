@@ -6,10 +6,12 @@ use App\Http\Requests\GenerateInviteRequest;
 use App\Http\Requests\RedeemInviteRequest;
 use App\Http\Requests\SendInviteEmailRequest;
 use App\Mail\GalleryInviteMail;
+use App\Models\BrowserSession;
 use App\Models\Gallery;
 use App\Models\GalleryInvite;
 use App\Models\User;
 use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\BrowserSessionService;
 use App\Services\Auth\TransientClaims;
 use App\Services\AuthorizationService;
 use App\Support\BrandRegistry;
@@ -125,17 +127,17 @@ class InviteController extends Controller
 
         if ($currentUser) {
             $tokens = app(AuthTokenService::class);
-            // Carry the current grants into a fresh credential pair after
-            // merging this invite. Claims are read from the presented token's
-            // abilities, never trusted at face value —
-            // sanitizeTransientClaims() revalidates every grant against live
-            // invite state (D-39/D-44, FINAL-6).
-            $credential = $request->bearerToken();
-            if (! is_string($credential) || $credential === '') {
-                $fromCookie = $request->cookie((string) config('auth.migration.cookie_access', 'rp_jwt'));
-                $credential = is_string($fromCookie) ? $fromCookie : null;
-            }
-            $claims = $tokens->claimsOf($credential);
+            $sessions = app(BrowserSessionService::class);
+            $browserSession = $sessions->currentSession($request);
+
+            // Claims come from the presented browser session or, for a
+            // machine client, from the bearer token's abilities. They are
+            // never trusted at face value: sanitizeTransientClaims()
+            // revalidates every grant against live invite state
+            // (D-39/D-44, FINAL-6).
+            $claims = $browserSession instanceof BrowserSession
+                ? $sessions->claims($browserSession)
+                : $tokens->claimsOf($request->bearerToken());
 
             $inviteId = (string) $invite->getKey();
             $existingInvites = $claims->transientInvites;
@@ -169,11 +171,29 @@ class InviteController extends Controller
                 transientInvites: $sanitized['transient_invites'],
             );
 
-            return $this->respondWithTokens(
-                $tokens->issue($currentUser, $merged),
-                $tokens->issueRefresh($currentUser, $merged),
-                ['full_path' => $gallery->full_path],
-            );
+            if ($browserSession instanceof BrowserSession) {
+                // A new grant is a privilege change: merge it and rotate the
+                // session id so the pre-grant id cannot be replayed.
+                $sessions->mergeClaims($browserSession, $merged);
+
+                return $this->respondWithBrowserSession(
+                    $sessions->rotate($browserSession),
+                    ['full_path' => $gallery->full_path],
+                );
+            }
+
+            // Machine client (Bearer): a browser session cookie would be
+            // useless to it. Write the merged grants back onto the presented
+            // token instead, so the same Bearer credential stays usable.
+            $bearer = $request->bearerToken();
+            if (! is_string($bearer) || $bearer === '' || ! $tokens->replaceClaims($bearer, $merged)) {
+                return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 401);
+            }
+
+            return response()->json([
+                'success' => true,
+                'full_path' => $gallery->full_path,
+            ]);
         }
 
         // Anonymous Guest
@@ -188,9 +208,8 @@ class InviteController extends Controller
             }
         }
 
-        // The guest is DB-less; the token's synthetic morph id
-        // (`guest_<uuid>`) keeps every lookup out of the users table (D-73).
-        $tokens = app(AuthTokenService::class);
+        // The guest is DB-less; the session's `guest_id` keeps every lookup
+        // out of the users table (D-73).
         $claims = new TransientClaims(
             guestId: $guestId,
             guestName: $guestName,
@@ -203,9 +222,8 @@ class InviteController extends Controller
         $guest->name = $guestName;
         $guest->guest_id = $guestId;
 
-        return $this->respondWithTokens(
-            $tokens->issue($guest, $claims),
-            $tokens->issueRefresh($guest, $claims),
+        return $this->respondWithBrowserSession(
+            app(BrowserSessionService::class)->create($guest, BrowserSessionService::AUTH_LEVEL_INVITE, $claims),
             ['full_path' => $gallery->full_path],
         );
     }

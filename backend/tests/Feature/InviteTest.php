@@ -23,7 +23,7 @@ class InviteTest extends TestCase
             'accept_privacy' => true,
         ]);
 
-        $response->assertStatus(200)->assertCookie('rp_jwt');
+        $response->assertStatus(200)->assertCookie($this->sessionCookieName());
         $this->assertDatabaseMissing('users', ['email' => 'guest@example.com']);
     }
 }

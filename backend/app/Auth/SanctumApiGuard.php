@@ -7,7 +7,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 
 /**
- * Request guard for the `sanctum_transient` driver (Portal #9, D-73/D-74).
+ * Request guard for the `portal_auth` driver (#486, Portal #9/D-73/D-74).
  *
  * Laravel's RequestGuard caches the resolved user and its `setRequest()` only
  * swaps the request object. In a long-lived process — and in the reused test

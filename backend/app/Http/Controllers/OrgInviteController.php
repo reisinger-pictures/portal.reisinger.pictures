@@ -5,10 +5,11 @@ namespace App\Http\Controllers;
 use App\Enums\Brand;
 use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
 use App\Mail\OrgInviteMail;
+use App\Models\BrowserSession;
 use App\Models\Org;
 use App\Models\OrgInvite;
 use App\Models\User;
-use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\BrowserSessionService;
 use App\Services\AuthorizationService;
 use App\Services\OrgDefaultRolePolicy;
 use App\Support\BrandRegistry;
@@ -228,18 +229,30 @@ class OrgInviteController extends Controller
             $invite->delete();
 
             if ($isAuthenticatedUser) {
-                return response()->json(['success' => true]);
+                $sessions = app(BrowserSessionService::class);
+                $session = $sessions->currentSession($request);
+                $response = response()->json(['success' => true]);
+
+                if ($session instanceof BrowserSession) {
+                    // The org switch is a privilege change: rotate the id and
+                    // hand the fresh cookie back with the success response.
+                    $response->withCookie($sessions->sessionCookie($sessions->rotate($session)['plain']));
+                }
+
+                // A Bearer client needs no new credential: org roles are live
+                // DB queries (D-78), so its existing token already reflects
+                // the new membership on the next request.
+                return $response;
             }
 
-            $tokens = app(AuthTokenService::class);
-            // The guest credential that redeemed this invite is replaced by a
-            // fresh registered-user credential; leaving it valid would keep a
-            // replayable guest session alive (D-75).
-            $tokens->revokeFromRequest();
+            $sessions = app(BrowserSessionService::class);
+            // The guest session that redeemed this invite is replaced by a
+            // fresh registered-user session; leaving it valid would keep a
+            // replayable guest session alive.
+            $sessions->revokeFromRequest($request);
 
-            return $this->respondWithTokens(
-                $tokens->issue($user),
-                $tokens->issueRefresh($user),
+            return $this->respondWithBrowserSession(
+                $sessions->create($user, BrowserSessionService::AUTH_LEVEL_ORG_INVITE),
             );
         });
     }

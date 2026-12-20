@@ -57,18 +57,4 @@ class AuthTokenServiceTest extends TestCase
         $this->assertInstanceOf(User::class, $resolved);
         $this->assertSame($user->getKey(), $resolved->getKey());
     }
-
-    public function test_refresh_rotates_the_credential_and_invalidates_the_old_one(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $service = app(AuthTokenService::class);
-
-        $access = $service->issue($user);
-        $rotated = $service->refresh($access);
-
-        $this->assertIsString($rotated);
-        $this->assertNotSame($access, $rotated);
-        $this->assertNull($service->verify($access));
-        $this->assertInstanceOf(User::class, $service->verify($rotated));
-    }
 }

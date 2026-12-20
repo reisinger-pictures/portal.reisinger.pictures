@@ -3,8 +3,8 @@
 namespace App\Providers;
 
 use App\Auth\McpOpaqueGuard;
+use App\Auth\PortalAuthGuard;
 use App\Auth\SanctumApiGuard;
-use App\Auth\SanctumTransientGuard;
 use App\Contracts\PricingStrategy;
 use App\Enums\UserRole;
 use App\Mail\Transports\GmailRestTransport;
@@ -238,11 +238,12 @@ class AppServiceProvider extends ServiceProvider
             return $isClient || $isPrivileged;
         });
 
-        // Portal #9 / D-73: custom `sanctum_transient` driver backing the `api`
-        // guard (D-74). The JWT fallback was removed with the package (D-77).
-        Auth::extend('sanctum_transient', function ($app, string $name, array $config) {
+        // #486: the `api` guard resolves a bearer Sanctum token first and the
+        // opaque browser session cookie second (PortalAuthGuard). The guard
+        // name stays `api` (D-74).
+        Auth::extend('portal_auth', function ($app, string $name, array $config) {
             $guard = new SanctumApiGuard(
-                $app->make(SanctumTransientGuard::class),
+                $app->make(PortalAuthGuard::class),
                 $app['request'],
                 $app->make('auth')->createUserProvider($config['provider'] ?? null),
             );

@@ -134,27 +134,23 @@ class OidcAuthTest extends TestCase
 
     // ---------------------------------------------------------------- callback
 
-    public function test_callback_provisions_a_pending_account_and_issues_the_normal_session_cookies(): void
+    public function test_callback_provisions_a_pending_account_and_issues_the_normal_session_cookie(): void
     {
         $flow = $this->startFlow();
 
         $response = $this->completeCallback($flow);
 
         $response->assertRedirect(rtrim((string) config('app.frontend_url'), '/').'/');
-        $this->assertNotNull($response->getCookie('rp_jwt', false));
-        $this->assertNotNull($response->getCookie('rp_jwt_refresh', false));
 
-        // D-75/D-76: both credentials are httpOnly, SameSite=Lax cookies and
-        // the refresh cookie outlives the access cookie.
-        $accessCookie = $response->getCookie('rp_jwt', false);
-        $refreshCookie = $response->getCookie('rp_jwt_refresh', false);
-        $this->assertTrue($accessCookie->isHttpOnly());
-        $this->assertTrue($refreshCookie->isHttpOnly());
-        $this->assertSame('lax', strtolower((string) $refreshCookie->getSameSite()));
-        $this->assertGreaterThan(
-            $accessCookie->getExpiresTime(),
-            $refreshCookie->getExpiresTime()
-        );
+        // #486: the browser gets exactly one opaque session cookie.
+        $sessionCookie = $response->getCookie($this->sessionCookieName(), false);
+        $this->assertNotNull($sessionCookie);
+        $this->assertTrue($sessionCookie->isHttpOnly());
+        $this->assertSame('lax', strtolower((string) $sessionCookie->getSameSite()));
+        $this->assertSame('/', $sessionCookie->getPath());
+        $this->assertNull($sessionCookie->getDomain());
+        $this->assertFalse($sessionCookie->isSecure(), 'plain-HTTP testing cannot set a Secure cookie');
+        $this->assertGreaterThan(time(), $sessionCookie->getExpiresTime());
 
         $user = User::query()->matchingEmail('sso@example.com')->first();
         $this->assertNotNull($user);
@@ -187,7 +183,7 @@ class OidcAuthTest extends TestCase
         $response = $this->completeCallback($flow);
 
         $this->assertStringContainsString('sso_error=account_exists', (string) $response->headers->get('Location'));
-        $this->assertNull($response->getCookie('rp_jwt', false));
+        $this->assertNull($response->getCookie($this->sessionCookieName(), false));
         $this->assertSame(0, ExternalIdentity::query()->count());
         $this->assertSame($existing->id, User::query()->where('email', 'sso@example.com')->firstOrFail()->id);
     }
@@ -221,7 +217,7 @@ class OidcAuthTest extends TestCase
         $response = $this->completeCallback($this->startFlow());
 
         $this->assertStringContainsString('sso_error=brand_mismatch', (string) $response->headers->get('Location'));
-        $this->assertNull($response->getCookie('rp_jwt', false));
+        $this->assertNull($response->getCookie($this->sessionCookieName(), false));
     }
 
     public function test_refused_foreign_brand_link_persists_no_identity(): void

@@ -22,13 +22,33 @@ return [
     */
     'migration' => [
         'driver' => env('AUTH_DRIVER', 'sanctum'),
-        // D-75: cookie names stay `rp_jwt` / `rp_jwt_refresh` so the frontend
-        // and already-issued credentials do not change.
-        'cookie_access' => env('AUTH_COOKIE_ACCESS', 'rp_jwt'),
-        'cookie_refresh' => env('AUTH_COOKIE_REFRESH', 'rp_jwt_refresh'),
-        // D-76: the 240-minute access / 7-day refresh windows are unchanged.
+        // Bearer/plugin tokens keep the 240-minute access window (D-76).
         'access_ttl' => (int) env('AUTH_ACCESS_TTL', 240),
-        'refresh_ttl' => (int) env('AUTH_REFRESH_TTL', 10080),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Opaque browser sessions (#486)
+    |--------------------------------------------------------------------------
+    |
+    | The browser authenticates with one httpOnly `rp_session` cookie
+    | (production `__Host-rp_session`) whose SHA-256 hash is the primary key of
+    | `browser_sessions`. Idle windows slide, absolute windows are hard caps.
+    | Customers get 12h idle / 7d absolute, admins 30min idle / 12h absolute;
+    | every value is overridable per deployment.
+    |
+    */
+    'browser' => [
+        // Null derives the name from the environment: `__Host-rp_session`
+        // outside local/testing, `rp_session` there (the prefix requires
+        // Secure, which plain-HTTP dev/test cannot satisfy).
+        'cookie' => env('AUTH_BROWSER_COOKIE'),
+        'idle_ttl' => (int) env('AUTH_BROWSER_IDLE_TTL', 720),
+        'absolute_ttl' => (int) env('AUTH_BROWSER_ABSOLUTE_TTL', 10080),
+        'admin_idle_ttl' => (int) env('AUTH_BROWSER_ADMIN_IDLE_TTL', 30),
+        'admin_absolute_ttl' => (int) env('AUTH_BROWSER_ADMIN_ABSOLUTE_TTL', 720),
+        // last_seen_at / sliding idle write interval in minutes.
+        'touch_interval' => (int) env('AUTH_BROWSER_TOUCH_INTERVAL', 5),
     ],
 
     'guards' => [
@@ -37,10 +57,11 @@ return [
             'provider' => 'users',
         ],
         'api' => [
-            // D-74: the guard NAME stays `api`; only its driver was swapped.
-            // The custom `sanctum_transient` driver is registered by
-            // AppServiceProvider and wraps SanctumTransientGuard.
-            'driver' => 'sanctum_transient',
+            // D-74: the guard NAME stays `api`; only its driver changed.
+            // #486: `portal_auth` resolves a Bearer token through the Sanctum
+            // transient trust path and otherwise an opaque browser session.
+            // It is registered by AppServiceProvider.
+            'driver' => 'portal_auth',
             'provider' => 'users',
         ],
         'mcp' => [

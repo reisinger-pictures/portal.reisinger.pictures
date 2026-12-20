@@ -126,7 +126,7 @@ final class AuthTokenFactory
      *
      * @param  array<string, mixed>  $claims
      */
-    private static function transientClaims(array $claims): TransientClaims
+    public static function transientClaims(array $claims): TransientClaims
     {
         $inviteIds = [];
         foreach (['guest_invite_id', 'transient_invite_ids'] as $key) {
@@ -149,7 +149,7 @@ final class AuthTokenFactory
     }
 
     /** @param array<string, mixed> $claims */
-    private static function guestId(array $claims): ?string
+    public static function guestId(array $claims): ?string
     {
         $claim = $claims['guest_id'] ?? null;
         if (is_string($claim) && trim($claim) !== '') {
