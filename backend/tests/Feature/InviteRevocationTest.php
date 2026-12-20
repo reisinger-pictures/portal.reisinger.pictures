@@ -207,6 +207,40 @@ class InviteRevocationTest extends TestCase
         );
     }
 
+    public function test_an_invalid_bearer_with_a_session_cookie_is_rejected_without_touching_the_session(): void
+    {
+        $cookieUser = User::factory()->create(['brand' => Brand::B2B]);
+        $gallery = Gallery::factory()->create(['is_public' => false]);
+        $invite = GalleryInvite::create(['gallery_id' => $gallery->id, 'token' => 'invalid-bearer-mixed']);
+
+        $cookieSession = BrowserSessionFactory::forUser($cookieUser);
+        $csrf = $this->csrfCredentials($cookieSession['plain']);
+        $this->resetGuardState();
+
+        // The Bearer header is the credential even though it is invalid: no
+        // fallback to the cookie, no anonymous redemption, no new cookie.
+        $this->withHeader('Authorization', 'Bearer not-a-credential')
+            ->withUnencryptedCookie($this->sessionCookieName(), $cookieSession['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ])
+            ->assertUnauthorized()
+            ->assertCookieMissing($this->sessionCookieName());
+
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($cookieSession['plain'])),
+        );
+        $this->assertSame(
+            [],
+            BrowserSessionFactory::claimsOf($cookieSession['plain'])['transient_invite_ids'],
+        );
+        $this->assertDatabaseHas('gallery_invites', ['id' => $invite->id]);
+    }
+
     public function test_direct_invite_delete_invalidates_registered_claims_without_a_cache_marker(): void
     {
         $user = User::factory()->create(['brand' => Brand::B2B]);

@@ -209,11 +209,31 @@ final class BrowserSessionService
      * before the successor is written and a delete that does not consume
      * exactly that one row aborts the attempt with null.
      *
+     * Lock order is org -> user -> session (same as membership sync): for a
+     * registered actor the user row is locked before the session row. The
+     * successor insert needs a KEY SHARE on that user row anyway, and
+     * {@see revokeAll()} takes the same user lock, so neither can miss the
+     * other's freshly written rows. Guests have no user row and lock only
+     * their session.
+     *
      * @return array{plain: string, session: BrowserSession}|null
      */
     public function rotateWithClaims(BrowserSession $session, ?TransientClaims $claims = null): ?array
     {
         return DB::transaction(function () use ($session, $claims): ?array {
+            $account = null;
+            if ($session->user_id !== null) {
+                // Lock order: user before session (org -> user -> session).
+                $account = User::query()
+                    ->whereKey($session->user_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $account instanceof User) {
+                    return null;
+                }
+            }
+
             $locked = BrowserSession::query()
                 ->whereKey($session->getKey())
                 ->lockForUpdate()
@@ -227,10 +247,9 @@ final class BrowserSessionService
                 ? $locked->abilities
                 : $this->codec->encode($this->mergedClaims($locked, $claims));
 
-            $actor = $locked->user_id !== null ? User::query()->find($locked->user_id) : null;
             $isAdmin = $locked->guest_id === null
-                && $actor instanceof User
-                && $this->authorization->isAdmin($actor);
+                && $account instanceof User
+                && $this->authorization->isAdmin($account);
             $now = now();
 
             $idle = $now->copy()->addMinutes($this->idleTtlMinutes($isAdmin));
@@ -292,6 +311,11 @@ final class BrowserSessionService
 
     /**
      * Revoke every session of a registered account.
+     *
+     * Serialized with rotation through the user row (lock order org -> user
+     * -> session). Without that lock a rotation that inserted its successor
+     * while this update was waiting could slip past the statement's READ
+     * COMMITTED snapshot and survive the revocation.
      */
     public function revokeAll(User $user): int
     {
@@ -299,10 +323,16 @@ final class BrowserSessionService
             return 0;
         }
 
-        return BrowserSession::query()
-            ->where('user_id', $user->getKey())
-            ->whereNull('revoked_at')
-            ->update(['revoked_at' => now()]);
+        return DB::transaction(function () use ($user): int {
+            // Same user lock as rotateWithClaims(): the lock order stays
+            // org -> user -> session on every path.
+            User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+
+            return BrowserSession::query()
+                ->where('user_id', $user->getKey())
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+        });
     }
 
     /**

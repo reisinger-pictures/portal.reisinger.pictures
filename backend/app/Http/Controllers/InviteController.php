@@ -110,6 +110,18 @@ class InviteController extends Controller
 
         $currentUser = Auth::guard('api')->user();
 
+        $bearer = $request->bearerToken();
+        $hasBearer = is_string($bearer) && $bearer !== '';
+
+        // An explicit Bearer header is the request's credential even when it
+        // is invalid (including a retired legacy `refresh` token); the guard
+        // never falls back to the cookie then. Reject instead of continuing
+        // into the anonymous branch, which would overwrite the browser's
+        // existing session cookie.
+        if (! $currentUser && $hasBearer) {
+            return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 401);
+        }
+
         if ($currentUser) {
             $authorization = app(AuthorizationService::class);
             if ($authorization->isReservedNullBrandActor($currentUser)) {
@@ -128,8 +140,6 @@ class InviteController extends Controller
         if ($currentUser) {
             $tokens = app(AuthTokenService::class);
             $sessions = app(BrowserSessionService::class);
-            $bearer = $request->bearerToken();
-            $hasBearer = is_string($bearer) && $bearer !== '';
 
             // Mirror the guard's credential priority exactly: a Bearer header
             // is the machine identity of this request, so the browser cookie

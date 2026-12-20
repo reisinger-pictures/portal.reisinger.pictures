@@ -115,6 +115,17 @@ class OrgInviteController extends Controller
     {
         $user = auth('api')->user();
 
+        // An explicit Bearer header is the request's credential even when it
+        // is invalid; the guard never falls back to the cookie then. Do not
+        // let such a request continue into the anonymous redemption branch,
+        // which would overwrite the browser's existing session cookie.
+        $bearer = $request->bearerToken();
+        $hasBearer = is_string($bearer) && $bearer !== '';
+
+        if (! $user && $hasBearer) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
         if ($user) {
             $request->validate([
                 'token' => 'required|string',
@@ -152,12 +163,6 @@ class OrgInviteController extends Controller
 
         $isAuthenticatedUser = $user !== null;
         $authenticatedUserId = $user?->getKey();
-
-        // Same credential priority as the guard: a Bearer header is the
-        // request's identity, so the browser cookie session must not be read,
-        // rotated or revoked on such a request.
-        $bearer = $request->bearerToken();
-        $hasBearer = is_string($bearer) && $bearer !== '';
 
         return DB::transaction(function () use ($request, $invite, $isAuthenticatedUser, $authenticatedUserId, $hasBearer) {
             // Keep the same org -> user lock order as membership sync. Accepting
@@ -241,16 +246,17 @@ class OrgInviteController extends Controller
                     $sessions = app(BrowserSessionService::class);
                     $session = $sessions->currentSession($request);
 
-                    if ($session instanceof BrowserSession) {
-                        // The org switch is a privilege change: rotate the id
-                        // and hand the fresh cookie back with the response.
-                        $rotated = $sessions->rotate($session);
-                        if ($rotated === null) {
-                            return response()->json(['error' => 'Unauthenticated'], 401);
-                        }
-
-                        $response->withCookie($sessions->sessionCookie($rotated['plain']));
+                    // The cookie is this request's credential: the privilege
+                    // change is only complete once the browser holds a rotated
+                    // session id. If the session vanished or lost its rotation
+                    // race, abort the transaction instead of committing the org
+                    // switch and invite consumption without a usable credential.
+                    $rotated = $session instanceof BrowserSession ? $sessions->rotate($session) : null;
+                    if ($rotated === null) {
+                        abort(401, 'Unauthenticated');
                     }
+
+                    $response->withCookie($sessions->sessionCookie($rotated['plain']));
                 }
 
                 // A Bearer client needs no new credential: org roles are live

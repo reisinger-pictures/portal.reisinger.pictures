@@ -12,7 +12,9 @@ use App\Models\User;
 use App\Services\Auth\BrowserSessionService;
 use App\Services\Auth\TransientClaims;
 use App\Support\BrandRegistry;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -152,6 +154,62 @@ class BrowserSessionServiceTest extends TestCase
         $this->assertNull($loser);
         $this->assertSame(1, BrowserSession::query()->count(), 'old row gone, exactly one successor');
         $this->assertNotNull($this->sessions->resolve($winner['plain']));
+    }
+
+    public function test_rotation_locks_the_user_before_the_session(): void
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+        $created = $this->sessions->create($user, BrowserSessionService::AUTH_LEVEL_SSO);
+
+        $queries = $this->collectQueries(fn () => $this->sessions->rotate($created['session']));
+        $locks = array_values(array_filter(
+            $queries,
+            static fn (string $sql): bool => str_contains($sql, 'for update'),
+        ));
+
+        $this->assertCount(2, $locks);
+        $this->assertStringContainsString('from "users"', $locks[0]);
+        $this->assertStringContainsString('from "browser_sessions"', $locks[1]);
+    }
+
+    public function test_revoke_all_takes_the_user_lock_before_the_session_update(): void
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+        $this->sessions->create($user, BrowserSessionService::AUTH_LEVEL_SSO);
+
+        $queries = $this->collectQueries(fn () => $this->sessions->revokeAll($user));
+
+        $userLock = null;
+        $sessionUpdate = null;
+        foreach ($queries as $position => $sql) {
+            if ($userLock === null && str_contains($sql, 'from "users"') && str_contains($sql, 'for update')) {
+                $userLock = $position;
+            }
+            if ($sessionUpdate === null && str_starts_with(strtolower($sql), 'update "browser_sessions"')) {
+                $sessionUpdate = $position;
+            }
+        }
+
+        $this->assertIsInt($userLock, 'revokeAll must lock the user row');
+        $this->assertIsInt($sessionUpdate, 'revokeAll must update the session rows');
+        $this->assertLessThan($sessionUpdate, $userLock);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function collectQueries(callable $callback): array
+    {
+        $collected = [];
+        DB::listen(function (QueryExecuted $query) use (&$collected): void {
+            $collected[] = $query->sql;
+        });
+
+        $callback();
+
+        DB::getEventDispatcher()->forget(QueryExecuted::class);
+
+        return $collected;
     }
 
     public function test_rotation_carries_the_transient_claims(): void

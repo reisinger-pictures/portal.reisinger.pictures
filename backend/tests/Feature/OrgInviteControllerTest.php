@@ -11,7 +11,10 @@ use App\Models\OrgInvite;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\BrowserSessionService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\AuthTokenFactory;
 use Tests\Support\BrowserSessionFactory;
@@ -267,6 +270,125 @@ class OrgInviteControllerTest extends TestCase
         $this->assertSame($org->id, $bearerUser->fresh()->org_id);
         $this->assertNotNull(
             BrowserSession::query()->find(BrowserSessionService::hashSecret($cookieSession['plain'])),
+        );
+    }
+
+    public function test_a_rejected_legacy_refresh_bearer_leaves_the_session_and_invite_untouched(): void
+    {
+        $org = Org::factory()->create();
+        $invite = OrgInvite::create([
+            'email' => 'refresh@example.com',
+            'org_id' => $org->id,
+            'token' => 'refresh-mixed',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $cookieUser = User::factory()->create(['brand' => Brand::B2B]);
+        $cookieSession = BrowserSessionFactory::forUser($cookieUser);
+        $csrf = $this->csrfCredentials($cookieSession['plain']);
+
+        // The retired refresh pipeline row is unexpired but no longer a
+        // Bearer credential; the request must not fall back to the cookie.
+        $refresh = $cookieUser->createToken('refresh', [], now()->addDays(7));
+        Auth::forgetGuards();
+
+        $this->withHeader('Authorization', 'Bearer '.$refresh->plainTextToken)
+            ->withUnencryptedCookie($this->sessionCookieName(), $cookieSession['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ])
+            ->assertUnauthorized()
+            ->assertCookieMissing($this->sessionCookieName());
+
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($cookieSession['plain'])),
+        );
+        $this->assertDatabaseHas('org_invites', ['token' => 'refresh-mixed']);
+    }
+
+    public function test_a_cookie_authenticated_redeem_without_a_resolvable_session_rolls_back(): void
+    {
+        $org = Org::factory()->create();
+        $invite = OrgInvite::create([
+            'email' => 'gone@example.com',
+            'org_id' => $org->id,
+            'token' => 'gone-session',
+            'expires_at' => now()->addDays(7),
+        ]);
+        $user = User::factory()->create(['brand' => Brand::B2B, 'org_id' => null]);
+
+        // The guard already authenticated the user, but the presented cookie
+        // no longer resolves to a live session.
+        $this->actingAs($user, 'api');
+        $staleCookie = 'stale-session-cookie';
+        $csrf = $this->csrfCredentials($staleCookie);
+
+        $this->withUnencryptedCookie($this->sessionCookieName(), $staleCookie)
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ])
+            ->assertUnauthorized();
+
+        $this->assertDatabaseHas('org_invites', ['token' => 'gone-session']);
+        $this->assertNull($user->fresh()->org_id);
+    }
+
+    public function test_a_failed_rotation_rolls_the_org_switch_and_invite_consumption_back(): void
+    {
+        $org = Org::factory()->create();
+        $invite = OrgInvite::create([
+            'email' => 'lost@example.com',
+            'org_id' => $org->id,
+            'token' => 'rotation-lost',
+            'expires_at' => now()->addDays(7),
+        ]);
+        $user = User::factory()->create(['brand' => Brand::B2B, 'org_id' => null]);
+        $session = BrowserSessionFactory::forUser($user);
+        $csrf = $this->csrfCredentials($session['plain']);
+
+        // Simulate the lost race between resolving the cookie and the locked
+        // re-read of the rotation: the row disappears right after the
+        // `FOR UPDATE` select, so the take-over delete consumes nothing.
+        $fired = false;
+        DB::listen(function (QueryExecuted $query) use (&$fired, $session): void {
+            if ($fired
+                || ! str_contains($query->sql, 'from "browser_sessions"')
+                || ! str_contains($query->sql, 'for update')) {
+                return;
+            }
+
+            $fired = true;
+            BrowserSession::query()
+                ->whereKey(BrowserSessionService::hashSecret($session['plain']))
+                ->delete();
+        });
+
+        $this->withUnencryptedCookie($this->sessionCookieName(), $session['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ])
+            ->assertUnauthorized();
+
+        DB::getEventDispatcher()->forget(QueryExecuted::class);
+
+        $this->assertTrue($fired, 'the rotation must have been the failed step');
+        $this->assertDatabaseHas('org_invites', ['token' => 'rotation-lost']);
+        $this->assertNull($user->fresh()->org_id);
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($session['plain'])),
+            'the aborted transaction restores the locked session row',
         );
     }
 

@@ -53,7 +53,7 @@ class ActivateAccountMailQueueEncryptionTest extends TestCase
 
     public function test_the_worker_decrypts_the_job_and_delivers_the_mail(): void
     {
-        $this->queueActivationMail();
+        ['url' => $url] = $this->queueActivationMail();
 
         Artisan::call('queue:work', [
             'database',
@@ -64,6 +64,12 @@ class ActivateAccountMailQueueEncryptionTest extends TestCase
         $this->assertDatabaseCount('jobs', 0);
         $this->assertDatabaseCount('failed_jobs', 0);
         $this->assertCount(1, $this->arrayTransport()->messages());
+
+        // The encrypted payload must decrypt into the real mail, not just
+        // disappear from the queue table.
+        $message = $this->arrayTransport()->messages()[0]->getOriginalMessage();
+        $this->assertInstanceOf(\Symfony\Component\Mime\Email::class, $message);
+        $this->assertStringContainsString($url, (string) $message->getHtmlBody());
     }
 
     /**
