@@ -12,7 +12,7 @@
       "value": 0
     },
     "glossary-term-count": {
-      "value": 44
+      "value": 45
     },
     "inventory-not-forwarded": {
       "value": 0
@@ -28,7 +28,7 @@
       "value": 0
     },
     "rule-file-max-lines": {
-      "value": 98,
+      "value": 54,
       "reason": "terminology glossary bullet (owner-requested Fachbegriff rule) — one deliberate line, fixed ceiling follows"
     },
     "rule-file-name": {
