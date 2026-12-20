@@ -2,23 +2,22 @@
 
 namespace Tests\Unit\Services;
 
+use App\Models\MagicLink;
 use App\Services\ActivationTokenService;
+use App\Services\MagicLinkService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 /**
- * The token claim of `password_reset_tokens` (D-17 in
- * features/infrastructure/02-email-system.md): a still
- * valid token is never replaced, so a second issuance cannot invalidate the
- * link an earlier one already handed out.
+ * The token claim of `magic_links` (V111, D-17 in
+ * features/infrastructure/02-email-system.md): a still valid token is never
+ * replaced, so a second issuance cannot invalidate the link an earlier one
+ * already handed out.
  *
  * Scope: the service contract only — the returned plaintext is the signal the
- * three callers gate their mail on (`null` → do not mail). No mail fake here
- * on purpose; the three call sites are covered by their own flow tests, and a
- * `Mail::fake()` here would assert the fake, not the claim.
+ * callers gate their mail on (`null` → do not mail). No mail fake here on
+ * purpose; the call sites are covered by their own flow tests.
  */
 class ActivationTokenServiceTest extends TestCase
 {
@@ -32,42 +31,60 @@ class ActivationTokenServiceTest extends TestCase
     {
         parent::setUp();
 
-        // Frozen clock: the claim compares `created_at` against
-        // `now - lifetime`, so the boundary cases are only reproducible with a
-        // fixed "now".
+        // Frozen clock: the claim compares `expires_at` against `now`, so the
+        // boundary cases are only reproducible with a fixed "now".
         $this->travelTo('2026-01-01 12:00:00');
 
-        $this->service = new ActivationTokenService;
+        $this->service = app(ActivationTokenService::class);
     }
 
-    private function insertToken(?Carbon $createdAt, string $plaintext = 'foreign-token'): void
+    private function claimKey(string $email = self::EMAIL, string $purpose = 'activation'): string
     {
-        DB::table('password_reset_tokens')->insert([
+        return hash('sha256', $email.'|'.$purpose);
+    }
+
+    private function insertLink(Carbon $expiresAt, string $plaintext = 'foreign-token'): MagicLink
+    {
+        return MagicLink::create([
+            'token_hash' => hash('sha256', $plaintext),
+            'claim_key' => $this->claimKey(),
+            'purpose' => 'activation',
             'email' => self::EMAIL,
-            'token' => Hash::make($plaintext),
-            'created_at' => $createdAt,
+            'brand' => 'rp',
+            'expires_at' => $expiresAt,
         ]);
     }
 
-    private function storedRow(): object
+    private function rowForToken(string $token): ?MagicLink
     {
-        return DB::table('password_reset_tokens')->where('email', self::EMAIL)->first();
+        return MagicLink::query()->where('token_hash', hash('sha256', $token))->first();
     }
 
-    public function test_first_issuance_claims_the_slot_and_the_token_verifies(): void
+    public function test_first_issuance_claims_the_slot_and_stores_only_the_hash(): void
     {
         $token = $this->service->issue(self::EMAIL);
 
         $this->assertNotNull($token);
-        $row = $this->storedRow();
-        $this->assertSame(Carbon::now()->toDateTimeString(), $row->created_at);
-        $this->assertTrue(Hash::check($token, $row->token));
+        $row = $this->rowForToken($token);
+        $this->assertNotNull($row);
+        $this->assertSame($this->claimKey(), $row->claim_key);
+        $this->assertSame('activation', $row->purpose);
+        $this->assertSame(self::EMAIL, $row->email);
+        $this->assertSame('rp', $row->brand);
+        $this->assertSame(60, $this->service->lifetimeMinutes());
+        $this->assertTrue($row->expires_at->equalTo(Carbon::now()->addMinutes(60)));
+
+        // Hash-only at rest: the plaintext never appears in any column.
+        $this->assertNotSame($token, $row->token_hash);
+        foreach ($row->getAttributes() as $value) {
+            $this->assertNotSame($token, $value);
+        }
     }
 
     public function test_second_issuance_preserves_the_live_token_and_signals_no_second_mail(): void
     {
         $first = $this->service->issue(self::EMAIL);
-        $rowAfterFirst = $this->storedRow();
+        $rowAfterFirst = $this->rowForToken((string) $first);
 
         $second = $this->service->issue(self::EMAIL);
 
@@ -76,101 +93,69 @@ class ActivationTokenServiceTest extends TestCase
         // second mail.
         $this->assertNull($second);
 
-        $rowAfterSecond = $this->storedRow();
-        $this->assertSame(
-            $rowAfterFirst->token,
-            $rowAfterSecond->token,
-            'The live token hash must survive a second issuance.',
-        );
-        $this->assertSame($rowAfterFirst->created_at, $rowAfterSecond->created_at);
-        $this->assertTrue(Hash::check((string) $first, $rowAfterSecond->token));
+        $rowAfterSecond = $this->rowForToken((string) $first);
+        $this->assertNotNull($rowAfterFirst);
+        $this->assertNotNull($rowAfterSecond);
+        $this->assertSame($rowAfterFirst->token_hash, $rowAfterSecond->token_hash, 'The live token hash must survive a second issuance.');
+        $this->assertSame($rowAfterFirst->expires_at->toDateTimeString(), $rowAfterSecond->expires_at->toDateTimeString());
     }
 
-    public function test_mixed_case_legacy_row_keeps_the_case_insensitive_slot(): void
+    public function test_token_is_untouched_one_second_before_the_expiry_boundary(): void
     {
-        DB::table('password_reset_tokens')->insert([
-            'email' => 'Model@Example.com',
-            'token' => Hash::make('legacy-token'),
-            'created_at' => Carbon::now(),
-        ]);
+        $this->insertLink(Carbon::now()->addSecond());
 
         $this->assertNull($this->service->issue(self::EMAIL));
-
-        $row = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [self::EMAIL])
-            ->first();
-        $this->assertNotNull($row);
-        $this->assertSame('Model@Example.com', $row->email);
-        $this->assertTrue(Hash::check('legacy-token', $row->token));
-        $this->assertSame(1, DB::table('password_reset_tokens')->count());
+        $this->assertNotNull($this->rowForToken('foreign-token'));
     }
 
-    public function test_expired_mixed_case_legacy_row_can_be_taken_over_in_place(): void
+    public function test_takeover_happens_exactly_at_the_expiry_boundary(): void
     {
-        DB::table('password_reset_tokens')->insert([
-            'email' => 'Model@Example.com',
-            'token' => Hash::make('expired-legacy-token'),
-            'created_at' => Carbon::now()->subMinutes(61),
-        ]);
+        $existing = $this->insertLink(Carbon::now());
 
         $token = $this->service->issue(self::EMAIL);
 
         $this->assertNotNull($token);
-        $row = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [self::EMAIL])
-            ->first();
+        $row = $this->rowForToken($token);
         $this->assertNotNull($row);
-        $this->assertSame('Model@Example.com', $row->email);
-        $this->assertTrue(Hash::check($token, $row->token));
-        $this->assertSame(1, DB::table('password_reset_tokens')->count());
-    }
-
-    public function test_token_is_untouched_one_second_before_the_lifetime_boundary(): void
-    {
-        $this->insertToken(Carbon::now()->subMinutes(59));
-
-        $this->assertNull($this->service->issue(self::EMAIL));
-        $this->assertTrue(Hash::check('foreign-token', $this->storedRow()->token));
-    }
-
-    public function test_takeover_happens_exactly_at_the_lifetime_boundary(): void
-    {
-        // The claim uses `created_at <= now - lifetime`; the activation
-        // endpoint uses a strict `<`. Pinning the claim's side of that documented
-        // one-second difference — see the docblock on lifetimeMinutes().
-        $this->insertToken(Carbon::now()->subMinutes(60));
-
-        $token = $this->service->issue(self::EMAIL);
-
-        $this->assertNotNull($token);
-        $this->assertTrue(Hash::check($token, $this->storedRow()->token));
+        // Taken over in place: same row, new token.
+        $this->assertSame($existing->id, $row->id);
     }
 
     public function test_expired_token_is_taken_over(): void
     {
-        $this->insertToken(Carbon::now()->subMinutes(61));
+        $this->insertLink(Carbon::now()->subMinutes(61));
 
         $token = $this->service->issue(self::EMAIL);
 
         $this->assertNotNull($token);
-        $row = $this->storedRow();
-        $this->assertTrue(Hash::check($token, $row->token));
-        $this->assertFalse(Hash::check('foreign-token', $row->token));
-        $this->assertSame(Carbon::now()->toDateTimeString(), $row->created_at);
+        $row = $this->rowForToken($token);
+        $this->assertNotNull($row);
+        $this->assertNull($this->rowForToken('foreign-token'));
+        $this->assertTrue($row->expires_at->equalTo(Carbon::now()->addMinutes(60)));
     }
 
-    public function test_null_created_at_is_taken_over(): void
+    public function test_consumed_row_releases_the_claim_for_the_next_issuance(): void
     {
-        // A NULL `created_at` cannot be proven fresh, so it must not make the
-        // row unclaimable forever.
-        $this->insertToken(null);
+        $first = $this->service->issue(self::EMAIL);
+        $row = $this->rowForToken((string) $first);
+        $this->assertNotNull($row);
+        $row->forceFill(['consumed_at' => Carbon::now(), 'claim_key' => null])->save();
 
-        $token = $this->service->issue(self::EMAIL);
+        $second = $this->service->issue(self::EMAIL);
 
-        $this->assertNotNull($token);
-        $row = $this->storedRow();
-        $this->assertTrue(Hash::check($token, $row->token));
-        $this->assertNotNull($row->created_at);
+        $this->assertNotNull($second);
+        $this->assertNotSame($first, $second);
+        $this->assertSame(2, MagicLink::query()->count());
+    }
+
+    public function test_purpose_is_part_of_the_claim(): void
+    {
+        $activation = $this->service->issue(self::EMAIL);
+        $login = app(MagicLinkService::class)->issue(self::EMAIL, 'login');
+
+        $this->assertNotNull($activation);
+        $this->assertNotNull($login, 'A different purpose is a different claim, not a duplicate.');
+        $this->assertSame(2, MagicLink::query()->count());
     }
 
     public function test_losing_takeover_returns_null_and_keeps_the_winning_token(): void
@@ -178,9 +163,9 @@ class ActivationTokenServiceTest extends TestCase
         // Post-race state: a concurrent caller inserted a fresh row after this
         // call's `insertOrIgnore` and before its conditional `UPDATE`, so the
         // takeover matches 0 rows. The winner's token is what survives.
-        $this->insertToken(Carbon::now(), 'winner-token');
+        $this->insertLink(Carbon::now()->addHour(), 'winner-token');
 
         $this->assertNull($this->service->issue(self::EMAIL));
-        $this->assertTrue(Hash::check('winner-token', $this->storedRow()->token));
+        $this->assertNotNull($this->rowForToken('winner-token'));
     }
 }

@@ -5,10 +5,8 @@ namespace Tests\Feature\Auth;
 use App\Enums\Brand;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
+use Tests\Support\InteractsWithMagicLinks;
 use Tests\TestCase;
 
 /**
@@ -18,109 +16,73 @@ use Tests\TestCase;
  */
 class ActivationLinkTest extends TestCase
 {
+    use InteractsWithMagicLinks;
     use RefreshDatabase;
 
-    private function insertToken(User $user, string $plain, ?Carbon $createdAt = null): void
-    {
-        DB::table('password_reset_tokens')->insert([
-            'email' => $user->email,
-            'token' => Hash::make($plain),
-            'created_at' => $createdAt ?? now(),
-        ]);
-    }
+    private const GENERIC_ERROR = 'Der Anmelde-Link ist ungültig oder abgelaufen.';
 
-    public function test_activation_without_email_or_token_returns_422(): void
+    public function test_consume_without_token_returns_a_generic_400(): void
     {
-        $this->postJson('/api/auth/activate', [])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['email', 'token']);
+        $this->postJson('/api/auth/magic/consume', [])
+            ->assertStatus(400)
+            ->assertJsonPath('error', self::GENERIC_ERROR);
     }
 
     public function test_expired_token_is_rejected_and_not_consumed(): void
     {
         $user = User::factory()->create(['password' => null, 'brand' => Brand::B2B]);
-        $this->insertToken($user, 'expired-token', now()->subMinutes((int) config('auth.passwords.users.expire', 60) + 1));
+        $token = $this->issueMagicLink($user->email);
+        $transaction = $this->magicTransaction($token);
+        $this->expireMagicLink($token);
 
-        $this->postJson('/api/auth/activate', [
-            'email' => $user->email,
-            'token' => 'expired-token',
-        ])->assertStatus(400);
+        $this->consumeMagicLink($token, $transaction)->assertStatus(400);
 
-        $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
+        $this->assertNull($this->magicLinkRow($token)->consumed_at);
     }
 
     public function test_fresh_token_opens_a_session_without_setting_a_password_and_is_consumed(): void
     {
         $user = User::factory()->create(['password' => null, 'brand' => Brand::B2B]);
-        $this->insertToken($user, 'fresh-token');
+        $token = $this->issueMagicLink($user->email);
+        $transaction = $this->magicTransaction($token);
 
-        $response = $this->postJson('/api/auth/activate', [
-            'email' => $user->email,
-            'token' => 'fresh-token',
-        ]);
-
-        $response->assertOk()
+        $this->consumeMagicLink($token, $transaction)
+            ->assertOk()
             ->assertCookie($this->sessionCookieName());
 
-        $this->assertNull($user->fresh()->password, 'Activation never sets a password');
-        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        $this->assertNull($user->fresh()->password, 'Activation never sets a password.');
+        $this->assertNotNull($this->magicLinkRow($token)->consumed_at);
 
         // One-time: the same link cannot be replayed.
-        $this->postJson('/api/auth/activate', [
-            'email' => $user->email,
-            'token' => 'fresh-token',
-        ])->assertStatus(400);
-    }
-
-    public function test_activation_accepts_a_mixed_case_legacy_token_row(): void
-    {
-        $email = 'legacy.activate@example.test';
-        $user = User::factory()->create(['email' => $email, 'password' => null, 'brand' => Brand::B2B]);
-
-        DB::table('password_reset_tokens')->insert([
-            'email' => 'Legacy.Activate@Example.test',
-            'token' => Hash::make('legacy-case-token'),
-            'created_at' => now(),
-        ]);
-
-        $this->postJson('/api/auth/activate', [
-            'email' => $email,
-            'token' => 'legacy-case-token',
-        ])->assertOk();
-
-        $this->assertSame(
-            0,
-            DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$email])->count(),
-        );
+        $this->consumeMagicLink($token, $transaction)->assertStatus(400);
     }
 
     public function test_activation_does_not_leak_the_system_admin_identity(): void
     {
         Config::set('admin.email', 'admin@example.com');
+        User::factory()->create(['email' => 'admin@example.com', 'brand' => Brand::B2B]);
 
-        $adminResponse = $this->postJson('/api/auth/activate', [
-            'email' => 'admin@example.com',
-            'token' => 'irrelevant',
-        ]);
-        $unknownResponse = $this->postJson('/api/auth/activate', [
-            'email' => 'unknown@example.com',
-            'token' => 'irrelevant',
-        ]);
+        $adminToken = $this->issueMagicLink('admin@example.com');
+        $unknownToken = $this->issueMagicLink('unknown@example.com');
 
-        $adminResponse->assertStatus(400);
+        $adminResponse = $this->consumeMagicLink($adminToken);
+        $unknownResponse = $this->consumeMagicLink($unknownToken);
+
+        $adminResponse->assertStatus(400)->assertJsonPath('error', self::GENERIC_ERROR);
+        $unknownResponse->assertStatus(400)->assertJsonPath('error', self::GENERIC_ERROR);
         $this->assertSame($unknownResponse->json('error'), $adminResponse->json('error'));
+        $this->assertNull($this->magicLinkRow($adminToken)->consumed_at);
     }
 
     public function test_activation_for_a_foreign_brand_account_is_refused_without_consuming_the_token(): void
     {
         $user = User::factory()->create(['password' => null, 'brand' => 'srp']);
-        $this->insertToken($user, 'foreign-brand-token');
+        $token = $this->issueMagicLink($user->email);
 
-        $this->postJson('/api/auth/activate', [
-            'email' => $user->email,
-            'token' => 'foreign-brand-token',
-        ])->assertForbidden();
+        $this->consumeMagicLink($token)
+            ->assertStatus(400)
+            ->assertJsonPath('error', self::GENERIC_ERROR);
 
-        $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
+        $this->assertNull($this->magicLinkRow($token)->consumed_at);
     }
 }

@@ -10,7 +10,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
-use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 class MagicLinkAuthTest extends TestCase
@@ -68,8 +67,8 @@ class MagicLinkAuthTest extends TestCase
         ]);
     }
 
-    // --- TEST 3: Einlösen durch angemeldeten User (Erzeugt neues, gemergtes Cookie) ---
-    public function test_authenticated_user_can_redeem_invite_and_receive_merged_cookie()
+    // --- TEST 3: Einlösen durch angemeldeten User (merged Claims am Bearer-Token) ---
+    public function test_authenticated_user_can_redeem_invite_and_receive_merged_claims()
     {
         $user = User::factory()->create(['brand' => Brand::B2B]);
         $gallery = Gallery::factory()->create(['type' => 'selection', 'is_public' => false]);
@@ -83,7 +82,14 @@ class MagicLinkAuthTest extends TestCase
                 'accept_privacy' => true,
             ]);
 
-        $res->assertStatus(200)->assertCookie($this->sessionCookieName());
+        // A machine client gets no browser cookie: the merged grant is written
+        // back onto the Bearer token it already holds.
+        $res->assertStatus(200)->assertCookieMissing($this->sessionCookieName());
+
+        $claims = AuthTokenFactory::claimsOf($initialToken);
+        $this->assertSame((string) $user->id, (string) $claims['sub']);
+        $this->assertContains((string) $invite->id, $claims['transient_invite_ids']);
+        $this->assertContains($gallery->id, $claims['transient_galleries']);
     }
 
     // Gallery invite tokens are revocable access grants and remain redeemable.
@@ -118,11 +124,10 @@ class MagicLinkAuthTest extends TestCase
                 'accept_privacy' => true,
             ]);
         $registered->assertOk()
-            ->assertCookie($this->sessionCookieName())
+            ->assertCookieMissing($this->sessionCookieName())
             ->assertJsonPath('full_path', $gallery->full_path);
 
-        $sessionCookie = (string) $registered->getCookie($this->sessionCookieName(), false)->getValue();
-        $claims = BrowserSessionFactory::claimsOf($sessionCookie);
+        $claims = AuthTokenFactory::claimsOf($userToken);
         $this->assertSame((string) $user->id, (string) $claims['sub']);
         $this->assertSame([(string) $invite->id], $claims['transient_invite_ids']);
 

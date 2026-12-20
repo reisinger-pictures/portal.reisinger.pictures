@@ -8,13 +8,13 @@ use App\Models\Org;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\InteractsWithMagicLinks;
 use Tests\TestCase;
 
 class OrgIsolationTest extends TestCase
 {
+    use InteractsWithMagicLinks;
     use RefreshDatabase;
 
     public function test_org_admin_cannot_update_or_delete_user_from_other_org()
@@ -95,18 +95,8 @@ class OrgIsolationTest extends TestCase
         ]);
         $this->assertNull($user->org_id, 'User should NOT be joined to org before e-mail ownership is proven');
 
-        $rawToken = 'test-auto-join-token';
-        DB::table('password_reset_tokens')->insert([
-            'email' => 'john.doe@b2b-corp.com',
-            'token' => Hash::make($rawToken),
-            'created_at' => now(),
-        ]);
-
         // The activation link proves e-mail ownership and triggers the deferred auto-join.
-        $this->postJson('/api/auth/activate', [
-            'email' => 'john.doe@b2b-corp.com',
-            'token' => $rawToken,
-        ])->assertStatus(200);
+        $this->activateUser($user);
 
         $user->refresh();
 
@@ -125,17 +115,7 @@ class OrgIsolationTest extends TestCase
         ]);
         $this->assertNull($user->org_id, 'Should not be joined before e-mail ownership is proven');
 
-        $rawToken = 'test-subdomain-token';
-        DB::table('password_reset_tokens')->insert([
-            'email' => 'jane.doe@sub.b2b-corp.com',
-            'token' => Hash::make($rawToken),
-            'created_at' => now(),
-        ]);
-
-        $this->postJson('/api/auth/activate', [
-            'email' => 'jane.doe@sub.b2b-corp.com',
-            'token' => $rawToken,
-        ])->assertStatus(200);
+        $this->activateUser($user);
 
         $user->refresh();
         $this->assertEquals($org->id, $user->org_id);

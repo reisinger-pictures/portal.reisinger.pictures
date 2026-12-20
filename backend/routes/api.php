@@ -58,6 +58,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceDownloadController;
 use App\Http\Controllers\LicenseCatalogController;
 use App\Http\Controllers\LightroomCatalogController;
+use App\Http\Controllers\MagicLinkController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\McpAccessController;
 use App\Http\Controllers\McpController;
@@ -105,11 +106,15 @@ use Illuminate\Support\Facades\Route;
 // file, leaving the named limiter undefined at runtime. The two AI POST routes
 // below reference `throttle:ai-generate`.
 $throttleLimit = config('app.throttle_auth', 5);
-// Magic activation link: consumes the one-time token from the activation mail
-// and opens a session. The former password endpoints (login, register,
-// forgot-password, reset-password) are gone - SSO is the only login.
+// Magic activation link (issue #487): the GET validates the one-time token and
+// binds it to this browser through the `rp_magic_tx` transaction cookie without
+// consuming it (mail scanners must not burn the link); the POST consumes it
+// exactly once and opens the browser session. The former password endpoints
+// (login, register, forgot-password, reset-password) are gone - SSO is the
+// only other login.
 Route::middleware("throttle:$throttleLimit,1")->group(function () {
-    Route::post('/auth/activate', [AuthController::class, 'activate'])->name('api.auth.activate');
+    Route::get('/auth/magic/validate', [MagicLinkController::class, 'validate'])->name('api.auth.magic.validate');
+    Route::post('/auth/magic/consume', [MagicLinkController::class, 'consume'])->name('api.auth.magic.consume');
 });
 // SSO/OIDC (issues #478/#479): public login endpoints. Both are GET
 // navigations (the callback comes from the IdP), so they are outside the

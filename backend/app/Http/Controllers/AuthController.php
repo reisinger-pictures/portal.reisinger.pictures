@@ -9,115 +9,18 @@ use App\Services\AIService;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\BrowserSessionService;
 use App\Services\AuthorizationService;
-use App\Services\DeferredAutoJoin;
 use App\Services\FtpCredentialService;
-use App\Support\BrandRegistry;
-use App\Support\EmailNormalizer;
 use App\Support\FtpInboxDirectory;
 use App\Support\FtpSlug;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class AuthController extends Controller
 {
-    /**
-     * Consumes an activation link (`password_reset_tokens`) and opens a
-     * session. This is the passwordless successor of the former
-     * reset-password endpoint: the same one-time token, but no password is
-     * set or required - clicking the mailed link logs the account in.
-     */
-    public function activate(Request $request)
-    {
-        $request->validate([
-            'email' => 'required|email',
-            'token' => 'required|string',
-        ]);
-
-        $email = EmailNormalizer::normalize((string) $request->input('email'));
-
-        $record = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->first();
-
-        // Token expiry: password_reset_tokens.created_at is compared against the
-        // configured broker lifetime (config('auth.passwords.users.expire')).
-        $expireMinutes = (int) config('auth.passwords.users.expire', 60);
-        $expired = $record && $record->created_at
-            && Carbon::parse($record->created_at)->lt(now()->subMinutes($expireMinutes));
-
-        // The system admin activation is disabled, but it must not be
-        // distinguishable from any other invalid/expired token (no
-        // account-enumeration oracle).
-        $isSystemAdmin = $email === EmailNormalizer::normalize((string) config('admin.email'));
-
-        if ($isSystemAdmin || $expired || ! $record || ! Hash::check($request->token, $record->token)) {
-            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
-        }
-
-        $user = User::query()->matchingEmail($email)->first();
-        if (! $user) {
-            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
-        }
-
-        // A legacy null-brand account is not a valid activation identity.
-        // Reject before consuming the token.
-        $authorization = app(AuthorizationService::class);
-        if ($authorization->isReservedNullBrandActor($user)) {
-            return response()->json([
-                'error' => 'Dieser Account ist für ein anderes Portal registriert.',
-            ], 403);
-        }
-
-        // U-01: Brand-Mismatch check - same as the OIDC callback.
-        $userBrandValue = $user->brand instanceof Brand ? $user->brand->value : $user->brand;
-        if ($user->brand !== null && $userBrandValue !== BrandRegistry::currentId()) {
-            return response()->json([
-                'error' => 'Dieser Account ist für ein anderes Portal registriert.',
-            ], 403);
-        }
-
-        // Consume exactly once: the DELETE is the atomic claim. Two requests
-        // holding the same token can both pass the read-time checks above, but
-        // only one deletes the row; the loser sees 0 affected rows and gets the
-        // same uniform rejection instead of a second live session pair.
-        $consumed = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->where('token', $record->token)
-            ->delete();
-        if ($consumed === 0) {
-            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
-        }
-
-        $user = $this->applyDeferredAutoJoin($user);
-
-        $sessions = app(BrowserSessionService::class);
-
-        // Activation consumes a one-time token, so every previously issued
-        // browser session of the account is revoked first; the session issued
-        // below is the only fresh one that survives.
-        $sessions->revokeAll($user);
-
-        return $this->respondWithBrowserSession(
-            $sessions->create($user, BrowserSessionService::AUTH_LEVEL_ACTIVATION),
-        );
-    }
-
-    /**
-     * Deferred auto-join: a verified e-mail address (activation link proves
-     * ownership) re-looks up the org by domain and applies an immediate
-     * auto-join when configured. Shared with the SSO callback.
-     */
-    private function applyDeferredAutoJoin(User $user): User
-    {
-        return app(DeferredAutoJoin::class)->apply($user);
-    }
-
     public function updateProfile(Request $request)
     {
         $user = Auth::guard('api')->user();

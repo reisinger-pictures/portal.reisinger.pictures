@@ -10,15 +10,14 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
 use Tests\Support\BrowserSessionFactory;
+use Tests\Support\InteractsWithMagicLinks;
 use Tests\TestCase;
 
 class OrgMembershipPolicyTest extends TestCase
 {
+    use InteractsWithMagicLinks;
     use RefreshDatabase;
 
     private function role(UserRole $role): Role
@@ -277,17 +276,7 @@ class OrgMembershipPolicyTest extends TestCase
             'org_id' => $orgA->id,
         ]);
         $member->roles()->attach([$client->id, $orgAdmin->id]);
-        $activationToken = Str::random(64);
-        DB::table('password_reset_tokens')->insert([
-            'email' => $member->email,
-            'token' => Hash::make($activationToken),
-            'created_at' => now(),
-        ]);
-
-        $this->postJson('/api/auth/activate', [
-            'email' => $member->email,
-            'token' => $activationToken,
-        ])->assertOk();
+        $this->activateUser($member);
 
         $this->assertSame($orgA->id, $member->fresh()->org_id);
         $this->assertSame(['client', 'org_admin'], $this->roleNames($member->fresh()));

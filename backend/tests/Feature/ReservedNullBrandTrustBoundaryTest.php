@@ -14,11 +14,10 @@ use App\Services\AuthorizationService;
 use App\Services\StatsCalculationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
 use Tests\Support\BrowserSessionFactory;
+use Tests\Support\InteractsWithMagicLinks;
 use Tests\TestCase;
 
 /**
@@ -26,6 +25,7 @@ use Tests\TestCase;
  */
 class ReservedNullBrandTrustBoundaryTest extends TestCase
 {
+    use InteractsWithMagicLinks;
     use RefreshDatabase;
 
     public function test_role_only_promotion_to_super_admin_sets_brand_null_atomically(): void
@@ -55,21 +55,11 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
             'password' => null,
         ]);
         $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
-        $activationToken = 'reserved-null-activation-token';
+        $token = $this->issueMagicLink($user->email);
 
-        DB::table('password_reset_tokens')->insert([
-            'email' => $user->email,
-            'token' => Hash::make($activationToken),
-            'created_at' => now(),
-        ]);
+        $this->consumeMagicLink($token)->assertStatus(400);
 
-        $response = $this->postJson('/api/auth/activate', [
-            'email' => $user->email,
-            'token' => $activationToken,
-        ]);
-
-        $response->assertForbidden();
-        $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
+        $this->assertNull($this->magicLinkRow($token)->consumed_at);
     }
 
     public function test_null_brand_non_super_admin_browser_session_is_denied(): void
