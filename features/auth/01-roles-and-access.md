@@ -7,10 +7,10 @@ status: active
 # Technical Concept: Roles & Access Management
 
 ## 1. Authentication Concept
-- **Opaque browser sessions and Sanctum bearer tokens, no JWT package:** The `api` guard keeps its name. An explicit `Authorization: Bearer` credential resolves through the Sanctum transient trust path (D-73/D-74) and serves the Lightroom plugin, MCP and machine clients; without one, the opaque browser session cookie resolves the caller. `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). The API uses no PHP session and there is no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
+- **Three credential classes, no JWT package:** The `api` guard keeps its name. A browser authenticates with the opaque, server-side session cookie (§8); an explicit `Authorization: Bearer` credential resolves through the Sanctum transient trust path (D-73/D-74) and is the backend contract for the Lightroom plugin and other API/machine clients; MCP does not use that Sanctum path but its own revocable opaque secret (`mcp_access_tokens`, D-139), presented in the URL or as a bearer header at `/api/mcp`. The plugin's own credential acquisition is still open (Issue [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)). `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). The API uses no PHP session and there is no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
 - **Storage & XSS Prevention:** Credentials are NEVER sent in the JSON body or stored in `localStorage`. The browser holds exactly one credential: the opaque secret in the host-only, `HttpOnly`, `SameSite=Lax` cookie `rp_session` (production `__Host-rp_session`, which additionally requires `Secure` and `Path=/`). The server stores only its SHA-256 hash. `rp_jwt`/`rp_jwt_refresh` are legacy names of the JWT era and are no longer issued to browsers; [D-75](../security/csrf-strategy.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session) is superseded by the browser session (§8).
 - **Credential precedence:** An explicit bearer token always wins. Without one, the browser session cookie decides who the caller is; a request without either is anonymous. There is no cookie-to-header promotion anymore, and no guard state is inherited across requests.
-- **No silent refresh for browsers:** The browser session slides on use (idle window) up to a hard absolute cap, so there is no access/refresh cookie pair and no `/api/auth/refresh` for the browser anymore. The Sanctum bearer window (`auth.migration.access_ttl`, 240 min) stays for API tokens; D-76 is superseded.
+- **No silent refresh for browsers:** The browser session slides on use (idle window) up to a hard absolute cap, so there is no access/refresh cookie pair and no `/api/auth/refresh` for the browser anymore. The Sanctum bearer window (`auth.migration.access_ttl`, 240 min) stays for bearer tokens of API/machine clients; D-76 is superseded.
 - **Session Lifetime:** Customers get 12 hours idle and 7 days absolute, admins 30 minutes idle and 12 hours absolute (`auth.browser.*` in `backend/config/auth.php`, overridable via `AUTH_BROWSER_*`). The idle window slides on activity and is capped by the absolute deadline; after that a re-login is required.
 
 ## 2. Role System
@@ -220,19 +220,25 @@ One credential per client class; none of them carries authority by itself.
   guest without an active invite is refused and its row revoked.
 - **API tokens (bearer).** The Lightroom plugin and machine clients keep
   Sanctum tokens in `personal_access_tokens` (`Authorization: Bearer`); MCP
-  uses its own revocable opaque credential (`mcp_access_tokens`, D-139). The
-  browser session cookie is never accepted as an MCP credential.
+  does not go through this Sanctum path but uses its own revocable opaque
+  credential (`mcp_access_tokens`, D-139). The browser session cookie is never
+  accepted as an MCP credential. The bearer path is the backend contract; how
+  the Lightroom plugin obtains its token is still open (Issue
+  [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)).
 - **SSO/OIDC.** The only interactive web login: the IdP identifies the person,
   the portal then opens the browser session. The OIDC ID token is a real JWT
   and is never the session credential ([SSO/OIDC](06-sso-oidc.md)).
-- **Magic-link exchange.** Activation and model-access links (and personal
-  magic links) are one-time entry tokens exchanged for a browser session rather
-  than sessions themselves: `GET` validates the token (and brand/account), sets
-  a short-lived `rp_magic_tx` transaction cookie and never consumes it; `POST`
-  consumes the token atomically and opens the session. At rest only a token
-  hash is stored; a replayed or already-consumed token is rejected. Gallery
-  invite links stay repeatable access grants until revoked and are not
-  one-time tokens ([Magic links](02-magic-links.md)).
+- **Magic-link exchange.** The activation link is a one-time entry token
+  exchanged for a browser session rather than a session itself: `GET` only
+  checks that the token is known, unconsumed and unexpired, binds it to the
+  browser with a short-lived `rp_magic_tx` transaction cookie and never consumes
+  it; `POST` consumes the token atomically and opens the session, and only there
+  are the brand, account and admin-address checks applied. At rest only a token
+  hash is stored; a replayed or already-consumed token is rejected. The exchange
+  is implemented for the activation flow only; model-access and personal magic
+  links are not wired to it yet. Gallery invite links stay repeatable access
+  grants until revoked and are not one-time tokens
+  ([Magic links](02-magic-links.md)).
 
 **Lifecycle.**
 

@@ -671,7 +671,7 @@ class ModelRegistrationController extends Controller
 
             if ($token !== null) {
                 $link = BrandRegistry::frontendUrl(Brand::tryFrom($brand))
-                    .'/aktivieren?token='.$token.'&email='.urlencode($user->email);
+                    .'/aktivieren?token='.$token;
 
                 $activationMail = new ActivateAccountMail(
                     $user->name,

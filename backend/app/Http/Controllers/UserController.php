@@ -131,7 +131,7 @@ class UserController extends Controller
             $token = app(ActivationTokenService::class)->issue($user->email);
 
             if ($token !== null) {
-                $link = BrandRegistry::frontendUrl().'/aktivieren?token='.$token.'&email='.urlencode($user->email);
+                $link = BrandRegistry::frontendUrl().'/aktivieren?token='.$token;
 
                 Mail::to($user->email)->send(
                     new ActivateAccountMail(

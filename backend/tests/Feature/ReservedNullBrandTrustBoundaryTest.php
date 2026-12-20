@@ -69,8 +69,13 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
         $session = BrowserSessionFactory::forUser($user);
 
         $this->withUnencryptedCookie($this->sessionCookieName(), $session['plain'])
+            ->withCredentials()
             ->getJson('/api/auth/me')
             ->assertUnauthorized();
+
+        // The reserved null-brand session is refused and its row revoked, so the
+        // cookie cannot be replayed even if the actor changes later.
+        $this->assertNotNull($session['session']->fresh()->revoked_at);
     }
 
     public function test_null_brand_non_super_admin_is_denied_at_management_and_gallery_authorization(): void
