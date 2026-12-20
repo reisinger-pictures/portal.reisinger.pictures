@@ -49,12 +49,14 @@ section count. The `glossary-term-count` ratchet counts exactly these rows.
 | SSO | Einmalige Anmeldung an einem zentralen Identity-Provider, die für mehrere Anwendungen gilt. | Authentik/Portal-Login | Passwort-Login (entfernt), Magic Link | `features/auth/06-sso-oidc.md` |
 | OIDC | OpenID Connect: Identitätsschicht auf OAuth 2.0, die ein signiertes ID-Token liefert. | SSO | SAML, OAuth ohne Identitätsschicht | `backend/app/Services/Auth/OidcService.php` |
 | Authentik | Zentraler Identity-Provider der Familie unter `auth.reisinger.pictures`. | SSO | Portal, Edge-Proxy | `features/auth/06-sso-oidc.md` |
-| ID-Token | Signiertes OIDC-JWT mit den Identitätsclaims (`iss`, `sub`, `aud`, `nonce`, `exp`). | OIDC | Access-Token, Portal-Session (`rp_jwt`) | `backend/app/Services/Auth/OidcService.php` |
+| ID-Token | Signiertes OIDC-JWT mit den Identitätsclaims (`iss`, `sub`, `aud`, `nonce`, `exp`). | OIDC | Access-Token, Browser-Session (`rp_session`) | `backend/app/Services/Auth/OidcService.php` |
 | PKCE | Proof Key for Code Exchange: Verifier und Challenge binden den Authorization Code an den Client. | OIDC | State, Nonce | `backend/app/Services/Auth/OidcService.php` |
 | Nonce | Einmalwert im ID-Token, der einen Token-Replay verhindert. | OIDC | State, CSRF-Token | `backend/app/Services/Auth/OidcService.php` |
 | State | Einmalwert, der den Callback an die im selben Browser gestartete Login-Transaktion bindet. | OIDC | Nonce, Session | `backend/app/Services/Auth/OidcService.php` |
 | JWKS | JSON Web Key Set mit den öffentlichen Signaturschlüsseln des IdP. | OIDC | Client-Secret | `backend/app/Services/Auth/OidcService.php` |
 | Externe Identität | Verknüpfung eines lokalen Accounts mit dem Paar `(issuer, subject)` eines IdP in `external_identities`. | Portal-Auth | E-Mail-Adresse, Rolle | `backend/database/migrations/V109__create_external_identities.php` |
+| Browser-Session | Serverseitige opake Browser-Sitzung: der Browser hält nur ein Zufallsgeheimnis im `rp_session`-Cookie (Produktion `__Host-rp_session`), die Datenbank nur dessen SHA-256-Hash; Rechte werden je Request neu aufgelöst. | Portal-Auth (Web) | PHP-Session, JWT, API-Token | `features/auth/01-roles-and-access.md` §8 |
+| Magic-Link-Exchange | Einmaliger Tausch eines per E-Mail verschickten Eintritts-Tokens gegen eine Browser-Session: GET validiert und setzt das `rp_magic_tx`-Transaktionscookie, POST konsumiert das Token; at rest liegt nur ein Token-Hash. | Portal-Auth (Magic Links) | OIDC-Login, Invite-Redemption (wiederholbar), JWT | `features/auth/02-magic-links.md` §5 |
 
 ## Maintenance
 

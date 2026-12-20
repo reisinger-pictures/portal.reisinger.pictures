@@ -7,11 +7,11 @@ status: active
 # Technical Concept: Roles & Access Management
 
 ## 1. Authentication Concept
-- **Sanctum tokens, no JWT package:** The `api` guard keeps its name but is backed by the custom `sanctum_transient` driver (D-73/D-74). `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). There are no PHP sessions (the `web` guard is deactivated) and no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
-- **Storage & XSS Prevention:** Tokens are NEVER sent in the JSON body or stored in `localStorage`. They travel in two secure, `HttpOnly`, `SameSite=Lax` cookies: `rp_jwt` (access) and `rp_jwt_refresh` (refresh), [D-75](../security/csrf-strategy.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session). The cookie names are unchanged from the JWT era so already-issued credentials and the frontend keep working.
-- **Cookie precedence:** A request that carries the auth cookie and no `Authorization` header is a browser session, and the cookie decides who it is. `AuthenticateJwtCookie` promotes the cookie to the header the guard resolves first, so a mutation body that carries a `token` (redeeming an organization or gallery invite) is not mistaken for anonymous. An explicit bearer token keeps precedence; a request without the cookie is untouched. `SanctumApiGuard` clears a credential-resolved user when the request changes, so a reused process cannot inherit the previous caller's identity.
-- **Silent Refresh:** The frontend Axios/Fetch layer intercepts `401 Unauthorized` errors, calls `/api/auth/refresh` to get a new cookie, and retries the original request seamlessly. The endpoint stays a shim with the same windows (D-76).
-- **Session Lifetime:** Access-Token TTL 240 min; Refresh-Fenster **7 Tage**. Die Werte liegen jetzt in `auth.migration.access_ttl` / `auth.migration.refresh_ttl` (`backend/config/auth.php`, überschreibbar über `AUTH_ACCESS_TTL` / `AUTH_REFRESH_TTL`), nicht mehr in `config/jwt.php` (entfernt). Nach 7 Tagen Inaktivität ist ein Re-Login erforderlich.
+- **Opaque browser sessions and Sanctum bearer tokens, no JWT package:** The `api` guard keeps its name. An explicit `Authorization: Bearer` credential resolves through the Sanctum transient trust path (D-73/D-74) and serves the Lightroom plugin, MCP and machine clients; without one, the opaque browser session cookie resolves the caller. `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). The API uses no PHP session and there is no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
+- **Storage & XSS Prevention:** Credentials are NEVER sent in the JSON body or stored in `localStorage`. The browser holds exactly one credential: the opaque secret in the host-only, `HttpOnly`, `SameSite=Lax` cookie `rp_session` (production `__Host-rp_session`, which additionally requires `Secure` and `Path=/`). The server stores only its SHA-256 hash. `rp_jwt`/`rp_jwt_refresh` are legacy names of the JWT era and are no longer issued to browsers; [D-75](../security/csrf-strategy.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session) is superseded by the browser session (§8).
+- **Credential precedence:** An explicit bearer token always wins. Without one, the browser session cookie decides who the caller is; a request without either is anonymous. There is no cookie-to-header promotion anymore, and no guard state is inherited across requests.
+- **No silent refresh for browsers:** The browser session slides on use (idle window) up to a hard absolute cap, so there is no access/refresh cookie pair and no `/api/auth/refresh` for the browser anymore. The Sanctum bearer window (`auth.migration.access_ttl`, 240 min) stays for API tokens; D-76 is superseded.
+- **Session Lifetime:** Customers get 12 hours idle and 7 days absolute, admins 30 minutes idle and 12 hours absolute (`auth.browser.*` in `backend/config/auth.php`, overridable via `AUTH_BROWSER_*`). The idle window slides on activity and is capped by the absolute deadline; after that a re-login is required.
 
 ## 2. Role System
 Roles are strictly separated.
@@ -22,7 +22,7 @@ Roles are strictly separated.
 - **Client (`is_client`):** Standard registered user. Has explicit access to specific galleries. 
   - In *Selection Galleries*: Can view, rate, and comment.
   - In *Delivery Galleries*: Can view, download, and edit IPTC metadata (if the gallery allows it and the user has the `can_edit_metadata` flag).
-- **Guest (Transient Access):** Unregistered or unregistered-equivalent users accessing the system via Magic Links. Their access rights are bound to structured Sanctum abilities on a DB-less user, transported by the `sanctum_transient` guard (D-73), not persistent database user records and not JWT claims. The abilities are transport only: `sanitizeTransientClaims()` / `filterGuestTransientClaims()` revalidate them against live invite state on every request (D-39/D-44).
+- **Guest (Transient Access):** Unregistered or unregistered-equivalent users accessing the system via Magic Links. Their access rights travel as transient claims on the browser session (or as structured Sanctum abilities for machine clients) and are hydrated for a DB-less user through the Sanctum transient trust path (D-73), not as persistent database user records and not as JWT claims. The claims are transport only: `sanitizeTransientClaims()` / `filterGuestTransientClaims()` revalidate them against live invite state on every request (D-39/D-44).
 - **Pending:** Users who have registered an account but have no assigned roles or gallery mappings yet.
 - **Registered users with roles and magic links:** Users who have registered an account must have access based on their role and additionally must temporarily have the permissionset of the accessed magic link.
 
@@ -141,6 +141,14 @@ other test in the repository caught) — and the measured scaling pairs
 
 ## 7. Sanctum-Token-Speicher (V066) — JWT → Sanctum migration
 
+> **Historical migration record (2026-12 note).** This section documents the
+> JWT→Sanctum migration of Portal #9. The browser cookie transport it describes
+> (D-75/D-76: two `rp_jwt` cookies) is superseded by the opaque browser session
+> (§8): browsers now hold `rp_session`, and `rp_jwt`/`rp_jwt_refresh` are legacy
+> names that are no longer issued. The Sanctum bearer path for the Lightroom
+> plugin, MCP and machine clients remains. The narrative below keeps the state
+> and the reasoning of that migration.
+
 Phase 1 of Portal #9 added this storage table as a **schema-only, additive change**.
 Phases 3/4 then flipped the `api` guard to `sanctum_transient` and removed
 `php-open-source-saver/jwt-auth` entirely
@@ -195,6 +203,53 @@ never executed, and a rollback of this additive table must not drop data written
 the migration. Reversibility here means the change adds a table without touching any
 existing state.
 
+## 8. Browser session, API tokens and magic-link exchange
+
+One credential per client class; none of them carries authority by itself.
+
+- **Browser session (opaque, server-side).** The browser holds one random
+  secret in the `rp_session` cookie (production `__Host-rp_session`). The
+  `browser_sessions` row is keyed by its SHA-256 hash and carries the actor
+  (`user_id`, or a DB-less `guest_id` for invite guests), the host brand it was
+  opened on, the auth level (`sso`, `activation`, `invite`, `org_invite`, `e2e`),
+  the transported transient claims and both deadlines. It stores no authority:
+  the account is re-read per request, roles stay live database queries (D-78)
+  and every transient claim is revalidated against live invite state
+  (D-39/D-44). A session presented on another brand's host, for a revoked or
+  expired row, for a reserved null-brand actor, for a deleted account or for a
+  guest without an active invite is refused and its row revoked.
+- **API tokens (bearer).** The Lightroom plugin and machine clients keep
+  Sanctum tokens in `personal_access_tokens` (`Authorization: Bearer`); MCP
+  uses its own revocable opaque credential (`mcp_access_tokens`, D-139). The
+  browser session cookie is never accepted as an MCP credential.
+- **SSO/OIDC.** The only interactive web login: the IdP identifies the person,
+  the portal then opens the browser session. The OIDC ID token is a real JWT
+  and is never the session credential ([SSO/OIDC](06-sso-oidc.md)).
+- **Magic-link exchange.** Activation and model-access links (and personal
+  magic links) are one-time entry tokens exchanged for a browser session rather
+  than sessions themselves: `GET` validates the token (and brand/account), sets
+  a short-lived `rp_magic_tx` transaction cookie and never consumes it; `POST`
+  consumes the token atomically and opens the session. At rest only a token
+  hash is stored; a replayed or already-consumed token is rejected. Gallery
+  invite links stay repeatable access grants until revoked and are not
+  one-time tokens ([Magic links](02-magic-links.md)).
+
+**Lifecycle.**
+
+- **Sliding idle, hard absolute:** activity extends the idle deadline at most
+  every `auth.browser.touch_interval` (5 min) and never beyond the absolute
+  deadline; expiry needs no cleanup write to be effective, the resolver refuses
+  it.
+- **Rotation:** login and privilege changes (merged invite claims) issue a new
+  secret and invalidate the old row, so a fixated or pre-grant id cannot be
+  replayed. Consuming a one-time activation link revokes every prior browser
+  session of the account first.
+- **Revocation:** logout revokes the presented session and clears the cookie
+  (idempotent); account-wide revocation is available to administrative flows;
+  a guest session loses its credential when its last invite is revoked.
+- **Brand binding:** the session belongs to the host brand that opened it; a
+  cookie leaked to another brand's host is useless there.
+
 ## Related
 - [Magic Links & Invites](../auth/02-magic-links.md) � transient access for guests overriding role model
 - [Roles & Access Management (Single Org)](../auth/03-roles-and-rbac.md) � enterprise RBAC evolution of the role system
@@ -232,6 +287,12 @@ Transient guest rights (guest id, redeemed invites, gallery grants) are **struct
 The guard name `api` stays unchanged and only the driver changes from `jwt` to Sanctum, which keeps the roughly 541 call sites untouched while `management`/`super_admin` middleware and the `Role` model behave identically. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
 
 ### D-76: Keep `/api/auth/refresh` as a shim with unchanged windows
+
+> **Superseded (2026-12) by the opaque browser session.** The browser no longer
+> uses an access/refresh cookie pair and has no `/api/auth/refresh`; its session
+> slides by idle window under a hard absolute cap (§8). The 240-minute
+> `auth.migration.access_ttl` window remains for Sanctum bearer tokens. The
+> decision below stays as history.
 
 `/api/auth/refresh` stays a compatibility shim with the unchanged 240-minute access window and seven-day refresh window; frontend refresh handling adapts to the credential format only. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
 

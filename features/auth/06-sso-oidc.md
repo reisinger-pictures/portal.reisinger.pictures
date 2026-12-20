@@ -20,6 +20,11 @@ IdP-Claim (D-78).
 Nicht-Ziele: kein Gate vor kundenöffentlichen Routen, keine Rollenverwaltung im
 IdP, kein Umbau des Invite-/Gast-Flows.
 
+SSO identifiziert die Person; die Browser-Session autorisiert den Request. Ihr
+Cookie-, TTL-, Rotations- und Revoke-Vertrag steht in
+[Roles & Access Management §8](01-roles-and-access.md). Das ID-Token ist ein
+echtes JWT, aber nie das Session-Credential.
+
 ## 2. Flags und Rollback
 
 Zwei Schalter:
@@ -37,7 +42,7 @@ Login und bleiben unverändert öffentlich. Die FTP-/SFTPGo-Anmeldung der Kamera
 ist ein davon unabhängiger Gerätekanal und wird von SSO nicht berührt.
 
 Rollback ist `features.sso_oidc=false` (Brand-Schalter): bestehende
-`rp_jwt`/`rp_jwt_refresh`-Sessions bleiben gültig, `external_identities` bleibt
+Browser-Sessions (`rp_session`) bleiben gültig, `external_identities` bleibt
 liegen (additive Migration, kein Datenverlust). `OIDC_ENABLED=false` ist in
 Produktion kein startbarer Zustand mehr: `deployment/validate-production-env.sh`
 verlangt `OIDC_ENABLED=true` samt Issuer, Client und Redirect-URI, weil SSO der
@@ -58,10 +63,11 @@ Betriebsentscheidung, kein stiller Fallback.
    Der Callback liest die Cookie, konsumiert die Transaktion **einmalig**
    (Replay ist damit ungültig), prüft `state` und Brand-Kontext, tauscht den
    Code per PKCE-Verifier gegen Tokens und validiert das ID-Token.
-3. Bei Erfolg werden dieselben zwei Cookies wie beim Aktivierungs-Magic-Link
-   ausgestellt (`rp_jwt`, `rp_jwt_refresh`) und der Browser zur Frontend-URL
-   der Brand geleitet. Bei Fehler: Redirect auf `/?sso_error=<code>` mit
-   festen Codes; IdP-Text wird nie reflektiert.
+3. Bei Erfolg wird dieselbe Browser-Session wie beim Aktivierungs-Magic-Link
+   geöffnet (`rp_session`, Produktion `__Host-rp_session`; eine bereits
+   vorhandene Session wird zuvor widerrufen) und der Browser zur
+   Frontend-URL der Brand geleitet. Bei Fehler: Redirect auf
+   `/?sso_error=<code>` mit festen Codes; IdP-Text wird nie reflektiert.
 
 ID-Token-Prüfung (lokal, fail-closed): RS256-Signatur gegen JWKS, `iss` exakt
 gegen `OIDC_ISSUER`, `aud` enthält `OIDC_CLIENT_ID` (bei mehreren Audiences
@@ -133,10 +139,11 @@ Beide liegen im öffentlichen Auth-Block und außerhalb der `auth:api`-Gruppen;
 sie sind reine GET-Navigationen und daher nicht Teil der Mutations-CSRF-Grenze
 (State/Nonce/PKCE und die Einmal-Transaktion sind die Schutzmaßnahmen).
 
-Der passwordlose Aktivierungs-Magic-Link (`POST /api/auth/activate`) ist kein
-OIDC-Endpunkt, sondern der zweite verbliebene Login-Weg; er liegt in der
+Der passwordlose Aktivierungs-Magic-Link (`GET /api/auth/magic/validate`,
+dann `POST /api/auth/magic/consume`) ist kein OIDC-Endpunkt, sondern der
+zweite verbliebene Login-Weg; der konsumierende POST liegt in der
 Mutations-CSRF-Grenze und ist in
-[Magic Links §4](02-magic-links.md) beschrieben.
+[Magic Links §4/§5](02-magic-links.md) beschrieben.
 
 ## 7. Datenmodell (V109)
 

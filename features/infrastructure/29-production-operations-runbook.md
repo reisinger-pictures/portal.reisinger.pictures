@@ -354,7 +354,8 @@ owner's action; this is the runbook for it.
    value: `docker exec portal_backend sh -c 'printenv AI_API_KEY | wc -c'`.
 4. **Verify the function that uses it:**
    - the admin login via SSO (`GET /api/auth/oidc/redirect`),
-   - an activation magic link (`POST /api/auth/activate`) if one is in flight,
+   - an activation magic link (`GET /api/auth/magic/validate` followed by
+     the confirming `POST /api/auth/magic/consume`) if one is in flight,
    - the AI status (`GET /api/ai/status`) must answer `available`, not
      `unconfigured` (`AIService::isUnconfigured()`).
 5. **Revoke the old value at its source** — the provider's API-key console for

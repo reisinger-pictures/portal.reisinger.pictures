@@ -93,7 +93,7 @@ while the dispute was open stays terminal.
    - Bank details (holder, IBAN, street) must be configured — otherwise 400.
    - `purchase-upgrades` gate and `purchase-on-invoice` gate are enforced.
    - Digital goods require `withdrawal_waived` flag (except quote-only carts).
-   - Transient guest JWTs remain valid for invite/gallery access but are **not admitted to checkout** in this release. The checkout endpoint fails closed with `403` and `guest_checkout_unsupported`; no shadow `users` row, Stripe Customer, or ownerless order is created. Guest-owned order access is reserved for rows that carry a signed `orders.guest_id`; legacy rows with both owner fields null remain inaccessible to customer actors.
+   - Transient guest credentials (browser session or Sanctum bearer token) remain valid for invite/gallery access but are **not admitted to checkout** in this release. The checkout endpoint fails closed with `403` and `guest_checkout_unsupported`; no shadow `users` row, Stripe Customer, or ownerless order is created. Guest-owned order access is reserved for rows that carry a signed `orders.guest_id`; legacy rows with both owner fields null remain inaccessible to customer actors.
 4. `CheckoutService::processCheckout()` is called with the validated request, user, and payment method.
 
 ### 2.2 Checkout Service
