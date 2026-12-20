@@ -115,10 +115,12 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
                 'token' => $orgInvite->token,
                 'accept_privacy' => true,
             ])
-            // Sanctum cannot authenticate the reserved actor, so this request
-            // reaches the anonymous redeem validation (422) instead of the
-            // controller's authenticated 403. Still a denial in both modes.
-            ->assertStatus(config('auth.migration.driver') === 'sanctum' ? 422 : 403);
+            // An explicit Bearer that cannot authenticate never falls back to
+            // the anonymous redeem path: the controller answers 401 (Sanctum
+            // rejects the reserved actor). The legacy mode reaches the
+            // controller's authenticated brand check (403). Still a denial in
+            // both modes.
+            ->assertStatus(config('auth.migration.driver') === 'sanctum' ? 401 : 403);
 
         $authorization = app(AuthorizationService::class);
         $this->assertTrue($authorization->isReservedNullBrandActor($user));
