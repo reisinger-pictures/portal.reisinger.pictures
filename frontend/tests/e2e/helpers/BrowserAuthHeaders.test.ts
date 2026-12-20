@@ -38,7 +38,7 @@ describe('browserAuthHeaders', () => {
 });
 
 describe('browserAuthHeadersFromRequest', () => {
-    it('always pings first and uses the re-signed token instead of a stale one in the jar', async () => {
+    it('pings first with a session cookie and uses the re-signed token instead of a stale one in the jar', async () => {
         const {request, get} = jarRequest({
             cookies: [
                 {name: 'rp_session', value: 'session-1'},
@@ -73,7 +73,7 @@ describe('browserAuthHeadersFromRequest', () => {
         expect(get).toHaveBeenCalledWith('/api/ping', {headers: {'Accept': 'application/json'}});
     });
 
-    it('pings even without a session cookie and reads the anonymous token', async () => {
+    it('does not ping without a session cookie: the CSRF guard does not run', async () => {
         const {request, get} = jarRequest({
             cookies: [],
             mintedCookies: [{name: 'XSRF-TOKEN', value: 'anonymous-token'}],
@@ -81,9 +81,8 @@ describe('browserAuthHeadersFromRequest', () => {
 
         await expect(browserAuthHeadersFromRequest(request)).resolves.toEqual({
             'Origin': E2E_FRONTEND_ORIGIN,
-            'X-XSRF-TOKEN': 'anonymous-token',
         });
-        expect(get).toHaveBeenCalledWith('/api/ping', {headers: {'Accept': 'application/json'}});
+        expect(get).not.toHaveBeenCalled();
     });
 
     it('sends only the origin when the ping fails, so the server fails closed', async () => {

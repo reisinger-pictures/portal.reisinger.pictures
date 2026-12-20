@@ -75,11 +75,21 @@ export async function browserAuthHeadersFromRequest(request: APIRequestContext):
  * (if needed) and set it in the same response, so token and session always come
  * from one jar state. A failed ping yields no token on purpose: the server then
  * fails closed instead of accepting a possibly stale one.
+ *
+ * Without a session cookie the mutation is not cookie-authenticated and the
+ * CSRF guard does not run, so no ping is spent and any stored token is returned
+ * as is.
  */
 async function csrfTokenFromJar(request: APIRequestContext): Promise<string | undefined> {
+    const state = await request.storageState();
+    const token = state.cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
+    const hasSession = state.cookies.some(cookie =>
+        cookie.name === 'rp_session' || cookie.name === '__Host-rp_session');
+
+    if (!hasSession) return token;
+
     const ping = await request.get('/api/ping', {headers: {'Accept': 'application/json'}});
     if (!ping.ok()) return undefined;
 
-    const state = await request.storageState();
-    return state.cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
+    return (await request.storageState()).cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
 }
