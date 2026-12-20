@@ -10,6 +10,7 @@ use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Symfony\Component\Mime\Email;
 use Tests\TestCase;
 
 /**
@@ -68,7 +69,7 @@ class ActivateAccountMailQueueEncryptionTest extends TestCase
         // The encrypted payload must decrypt into the real mail, not just
         // disappear from the queue table.
         $message = $this->arrayTransport()->messages()[0]->getOriginalMessage();
-        $this->assertInstanceOf(\Symfony\Component\Mime\Email::class, $message);
+        $this->assertInstanceOf(Email::class, $message);
         $this->assertStringContainsString($url, (string) $message->getHtmlBody());
     }
 
