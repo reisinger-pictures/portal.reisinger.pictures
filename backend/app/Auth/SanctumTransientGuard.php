@@ -60,6 +60,14 @@ final class SanctumTransientGuard
             return null;
         }
 
+        // Legacy cutover: `refresh` tokens belong to the removed refresh
+        // pipeline. Rows may still exist and be unexpired, but they must never
+        // act as a Bearer credential again. Machine/MCP PATs (named `api` or
+        // by an integration) stay valid.
+        if ($accessToken->name === 'refresh') {
+            return null;
+        }
+
         try {
             $claims = $this->codec->decode($accessToken->abilities);
         } catch (InvalidArgumentException) {

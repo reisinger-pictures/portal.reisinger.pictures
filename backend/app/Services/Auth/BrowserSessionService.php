@@ -83,15 +83,7 @@ final class BrowserSessionService
         }
 
         $session = BrowserSession::query()->find(self::hashSecret($cookie));
-        if (! $session instanceof BrowserSession || $session->revoked_at !== null) {
-            return null;
-        }
-
-        $now = now();
-        if ($session->idle_expires_at === null || $session->idle_expires_at->lte($now)) {
-            return null;
-        }
-        if ($session->absolute_expires_at === null || $session->absolute_expires_at->lte($now)) {
+        if (! $session instanceof BrowserSession || $this->isExpiredOrRevoked($session)) {
             return null;
         }
 
@@ -184,42 +176,8 @@ final class BrowserSessionService
      */
     public function mergeClaims(BrowserSession $session, TransientClaims $claims): BrowserSession
     {
-        $existing = $this->claims($session);
-
-        $merged = new TransientClaims(
-            guestId: $existing->guestId ?? $claims->guestId,
-            guestName: $existing->guestName ?? $claims->guestName,
-            transientInviteIds: array_values(array_unique([
-                ...$existing->transientInviteIds,
-                ...$claims->transientInviteIds,
-            ])),
-            transientGalleries: array_values(array_unique([
-                ...$existing->transientGalleries,
-                ...$claims->transientGalleries,
-            ])),
-            transientMetaGalleries: array_values(array_unique([
-                ...$existing->transientMetaGalleries,
-                ...$claims->transientMetaGalleries,
-            ])),
-            transientInvites: array_merge($existing->transientInvites, $claims->transientInvites),
-        );
-
-        $sanitized = $this->authorization->sanitizeTransientClaims([
-            'transient_galleries' => $merged->transientGalleries,
-            'transient_meta_galleries' => $merged->transientMetaGalleries,
-            'transient_invites' => $merged->transientInvites,
-            'transient_invite_ids' => $merged->transientInviteIds,
-        ], true);
-
         $session->forceFill([
-            'abilities' => $this->codec->encode(new TransientClaims(
-                guestId: $merged->guestId,
-                guestName: $merged->guestName,
-                transientInviteIds: $sanitized['transient_invite_ids'],
-                transientGalleries: $sanitized['transient_galleries'],
-                transientMetaGalleries: $sanitized['transient_meta_galleries'],
-                transientInvites: $sanitized['transient_invites'],
-            )),
+            'abilities' => $this->codec->encode($this->mergedClaims($session, $claims)),
         ])->save();
 
         return $session;
@@ -228,36 +186,77 @@ final class BrowserSessionService
     /**
      * Replace a session with a fresh one (new secret, new hash).
      *
-     * Used on login and privilege changes so a fixated or leaked id stops
-     * being useful. Actor, brand, auth level and claims are carried over; the
-     * absolute deadline restarts because the actor just proved the credential
-     * again by opening a new session context.
-     *
-     * @return array{plain: string, session: BrowserSession}
+     * @return array{plain: string, session: BrowserSession}|null
      */
-    public function rotate(BrowserSession $session): array
+    public function rotate(BrowserSession $session): ?array
     {
-        return DB::transaction(function () use ($session): array {
-            $plain = $this->newPlainSecret();
-            $actor = $session->user_id !== null ? User::query()->find($session->user_id) : null;
-            $isAdmin = $session->guest_id === null
+        return $this->rotateWithClaims($session);
+    }
+
+    /**
+     * Atomically merge claims into a live session and replace it with a fresh
+     * one (new secret, new hash).
+     *
+     * Used on privilege changes (invite redemption) so a fixated or leaked id
+     * stops being useful. Actor, brand, auth level and claims are carried
+     * over. The absolute deadline is carried over too: rotation only renews
+     * the idle window (clamped to that hard cap), it never extends the
+     * session's total lifetime.
+     *
+     * The old row is locked and revalidated inside the transaction, so a
+     * session revoked or expired after the request resolved it can never
+     * produce a successor. Exactly one caller wins: the old row is deleted
+     * before the successor is written and a delete that does not consume
+     * exactly that one row aborts the attempt with null.
+     *
+     * @return array{plain: string, session: BrowserSession}|null
+     */
+    public function rotateWithClaims(BrowserSession $session, ?TransientClaims $claims = null): ?array
+    {
+        return DB::transaction(function () use ($session, $claims): ?array {
+            $locked = BrowserSession::query()
+                ->whereKey($session->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if (! $locked instanceof BrowserSession || $this->isExpiredOrRevoked($locked)) {
+                return null;
+            }
+
+            $abilities = $claims === null
+                ? $locked->abilities
+                : $this->codec->encode($this->mergedClaims($locked, $claims));
+
+            $actor = $locked->user_id !== null ? User::query()->find($locked->user_id) : null;
+            $isAdmin = $locked->guest_id === null
                 && $actor instanceof User
                 && $this->authorization->isAdmin($actor);
             $now = now();
 
+            $idle = $now->copy()->addMinutes($this->idleTtlMinutes($isAdmin));
+            if ($locked->absolute_expires_at !== null && $idle->gt($locked->absolute_expires_at)) {
+                $idle = $locked->absolute_expires_at->copy();
+            }
+
+            // Consume the old row first: if this attempt lost a race, no
+            // successor may be left behind.
+            $deleted = BrowserSession::query()->whereKey($locked->getKey())->delete();
+            if ($deleted !== 1) {
+                return null;
+            }
+
+            $plain = $this->newPlainSecret();
             $rotated = BrowserSession::query()->create([
                 'id_hash' => self::hashSecret($plain),
-                'user_id' => $session->user_id,
-                'guest_id' => $session->guest_id,
-                'brand' => $session->brand,
-                'auth_level' => $session->auth_level,
-                'abilities' => $session->abilities,
+                'user_id' => $locked->user_id,
+                'guest_id' => $locked->guest_id,
+                'brand' => $locked->brand,
+                'auth_level' => $locked->auth_level,
+                'abilities' => $abilities,
                 'last_seen_at' => $now,
-                'idle_expires_at' => $now->copy()->addMinutes($this->idleTtlMinutes($isAdmin)),
-                'absolute_expires_at' => $now->copy()->addMinutes($this->absoluteTtlMinutes($isAdmin)),
+                'idle_expires_at' => $idle,
+                'absolute_expires_at' => $locked->absolute_expires_at,
             ]);
-
-            $session->delete();
 
             return ['plain' => $plain, 'session' => $rotated];
         });
@@ -448,6 +447,67 @@ final class BrowserSessionService
         $actor = User::query()->find($session->user_id);
 
         return $actor instanceof User && $this->authorization->isAdmin($actor);
+    }
+
+    /**
+     * Merge the session's stored claims with new ones and revalidate them.
+     *
+     * Pure read: persistence (or the successor row) is the caller's job, so
+     * the same merge can run inside the rotation transaction without writing
+     * to a row that may be consumed in the same transaction.
+     */
+    private function mergedClaims(BrowserSession $session, TransientClaims $claims): TransientClaims
+    {
+        $existing = $this->claims($session);
+
+        $merged = new TransientClaims(
+            guestId: $existing->guestId ?? $claims->guestId,
+            guestName: $existing->guestName ?? $claims->guestName,
+            transientInviteIds: array_values(array_unique([
+                ...$existing->transientInviteIds,
+                ...$claims->transientInviteIds,
+            ])),
+            transientGalleries: array_values(array_unique([
+                ...$existing->transientGalleries,
+                ...$claims->transientGalleries,
+            ])),
+            transientMetaGalleries: array_values(array_unique([
+                ...$existing->transientMetaGalleries,
+                ...$claims->transientMetaGalleries,
+            ])),
+            transientInvites: array_merge($existing->transientInvites, $claims->transientInvites),
+        );
+
+        $sanitized = $this->authorization->sanitizeTransientClaims([
+            'transient_galleries' => $merged->transientGalleries,
+            'transient_meta_galleries' => $merged->transientMetaGalleries,
+            'transient_invites' => $merged->transientInvites,
+            'transient_invite_ids' => $merged->transientInviteIds,
+        ], true);
+
+        return new TransientClaims(
+            guestId: $merged->guestId,
+            guestName: $merged->guestName,
+            transientInviteIds: $sanitized['transient_invite_ids'],
+            transientGalleries: $sanitized['transient_galleries'],
+            transientMetaGalleries: $sanitized['transient_meta_galleries'],
+            transientInvites: $sanitized['transient_invites'],
+        );
+    }
+
+    /**
+     * Whether a row is no longer usable as a credential: revoked, or past its
+     * idle or absolute deadline.
+     */
+    private function isExpiredOrRevoked(BrowserSession $session): bool
+    {
+        $now = now();
+
+        return $session->revoked_at !== null
+            || $session->idle_expires_at === null
+            || $session->idle_expires_at->lte($now)
+            || $session->absolute_expires_at === null
+            || $session->absolute_expires_at->lte($now);
     }
 
     private function applyClaims(User $user, TransientClaims $claims): void

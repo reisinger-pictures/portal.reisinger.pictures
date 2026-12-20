@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Enums\Brand;
 use App\Enums\UserRole;
+use App\Models\BrowserSession;
 use App\Models\Gallery;
 use App\Models\GalleryInvite;
 use App\Models\Photo;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Auth\BrowserSessionService;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -160,6 +162,49 @@ class InviteRevocationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('transient_galleries', [])
             ->assertJsonPath('transient_meta_galleries', []);
+    }
+
+    public function test_bearer_identity_wins_over_a_session_cookie_during_invite_redeem(): void
+    {
+        $bearerUser = User::factory()->create(['brand' => Brand::B2B]);
+        $cookieUser = User::factory()->create(['brand' => Brand::B2B]);
+        $gallery = Gallery::factory()->create(['is_public' => false]);
+        $invite = GalleryInvite::create(['gallery_id' => $gallery->id, 'token' => 'mixed-identity']);
+
+        $cookieSession = BrowserSessionFactory::forUser($cookieUser);
+        $bearer = AuthTokenFactory::forUser($bearerUser);
+
+        // The mutation carries the second user's session cookie (and its CSRF
+        // token), but the Bearer header is the guard's identity.
+        $csrf = $this->csrfCredentials($cookieSession['plain']);
+
+        $response = $this->asToken($bearer)
+            ->withUnencryptedCookie($this->sessionCookieName(), $cookieSession['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ]);
+
+        $response->assertOk();
+        $response->assertCookieMissing($this->sessionCookieName());
+
+        // The grant went to the Bearer user's token only.
+        $this->assertContains(
+            (string) $invite->id,
+            AuthTokenFactory::claimsOf($bearer)['transient_invite_ids'],
+        );
+
+        // The cookie user's session is untouched: same row, no merged grant.
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($cookieSession['plain'])),
+        );
+        $this->assertSame(
+            [],
+            BrowserSessionFactory::claimsOf($cookieSession['plain'])['transient_invite_ids'],
+        );
     }
 
     public function test_direct_invite_delete_invalidates_registered_claims_without_a_cache_marker(): void

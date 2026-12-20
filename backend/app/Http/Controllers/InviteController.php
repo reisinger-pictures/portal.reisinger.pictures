@@ -128,7 +128,14 @@ class InviteController extends Controller
         if ($currentUser) {
             $tokens = app(AuthTokenService::class);
             $sessions = app(BrowserSessionService::class);
-            $browserSession = $sessions->currentSession($request);
+            $bearer = $request->bearerToken();
+            $hasBearer = is_string($bearer) && $bearer !== '';
+
+            // Mirror the guard's credential priority exactly: a Bearer header
+            // is the machine identity of this request, so the browser cookie
+            // is neither read nor rotated then. Only a cookie-authenticated
+            // request resolves a browser session.
+            $browserSession = $hasBearer ? null : $sessions->currentSession($request);
 
             // Claims come from the presented browser session or, for a
             // machine client, from the bearer token's abilities. They are
@@ -137,7 +144,7 @@ class InviteController extends Controller
             // (D-39/D-44, FINAL-6).
             $claims = $browserSession instanceof BrowserSession
                 ? $sessions->claims($browserSession)
-                : $tokens->claimsOf($request->bearerToken());
+                : $tokens->claimsOf($bearer);
 
             $inviteId = (string) $invite->getKey();
             $existingInvites = $claims->transientInvites;
@@ -173,11 +180,16 @@ class InviteController extends Controller
 
             if ($browserSession instanceof BrowserSession) {
                 // A new grant is a privilege change: merge it and rotate the
-                // session id so the pre-grant id cannot be replayed.
-                $sessions->mergeClaims($browserSession, $merged);
+                // session id so the pre-grant id cannot be replayed. Merge,
+                // revalidation and rotation share one transaction, so a
+                // concurrently revoked session yields no successor.
+                $rotated = $sessions->rotateWithClaims($browserSession, $merged);
+                if ($rotated === null) {
+                    return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 401);
+                }
 
                 return $this->respondWithBrowserSession(
-                    $sessions->rotate($browserSession),
+                    $rotated,
                     ['full_path' => $gallery->full_path],
                 );
             }
@@ -185,7 +197,6 @@ class InviteController extends Controller
             // Machine client (Bearer): a browser session cookie would be
             // useless to it. Write the merged grants back onto the presented
             // token instead, so the same Bearer credential stays usable.
-            $bearer = $request->bearerToken();
             if (! is_string($bearer) || $bearer === '' || ! $tokens->replaceClaims($bearer, $merged)) {
                 return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 401);
             }

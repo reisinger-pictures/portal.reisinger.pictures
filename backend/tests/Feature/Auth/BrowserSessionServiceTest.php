@@ -107,7 +107,51 @@ class BrowserSessionServiceTest extends TestCase
         $this->assertSame($user->id, $rotated['session']->user_id);
         $this->assertSame($first['session']->brand, $rotated['session']->brand);
         $this->assertSame(BrowserSessionService::AUTH_LEVEL_SSO, $rotated['session']->auth_level);
-        $this->assertTrue($rotated['session']->absolute_expires_at->gt($oldAbsolute), 'rotation restarts the window');
+        $this->assertSame(
+            $oldAbsolute->getTimestamp(),
+            $rotated['session']->absolute_expires_at->getTimestamp(),
+            'rotation must not restart the absolute window',
+        );
+        $this->assertTrue($rotated['session']->idle_expires_at->lte($rotated['session']->absolute_expires_at));
+    }
+
+    public function test_rotation_of_a_revoked_session_issues_no_successor(): void
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+        $created = $this->sessions->create($user, BrowserSessionService::AUTH_LEVEL_SSO);
+        $this->sessions->revoke($created['session']);
+
+        $this->assertNull($this->sessions->rotate($created['session']->fresh()));
+        $this->assertSame(1, BrowserSession::query()->count(), 'only the revoked row remains');
+        $this->assertNull($this->sessions->resolve($created['plain']));
+    }
+
+    public function test_rotation_of_an_expired_session_issues_no_successor(): void
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+        $created = $this->sessions->create($user, BrowserSessionService::AUTH_LEVEL_SSO);
+        $created['session']->forceFill(['absolute_expires_at' => now()->subMinute()])->save();
+
+        $this->assertNull($this->sessions->rotate($created['session']->fresh()));
+        $this->assertSame(1, BrowserSession::query()->count(), 'no successor row is created');
+    }
+
+    public function test_two_rotations_of_the_same_session_issue_exactly_one_successor(): void
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+        $created = $this->sessions->create($user, BrowserSessionService::AUTH_LEVEL_SSO);
+
+        // Two requests that both resolved the same pre-rotation cookie.
+        $first = $created['session'];
+        $second = $created['session']->fresh();
+
+        $winner = $this->sessions->rotate($first);
+        $loser = $this->sessions->rotate($second);
+
+        $this->assertNotNull($winner);
+        $this->assertNull($loser);
+        $this->assertSame(1, BrowserSession::query()->count(), 'old row gone, exactly one successor');
+        $this->assertNotNull($this->sessions->resolve($winner['plain']));
     }
 
     public function test_rotation_carries_the_transient_claims(): void

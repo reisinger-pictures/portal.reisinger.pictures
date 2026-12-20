@@ -153,7 +153,13 @@ class OrgInviteController extends Controller
         $isAuthenticatedUser = $user !== null;
         $authenticatedUserId = $user?->getKey();
 
-        return DB::transaction(function () use ($request, $invite, $isAuthenticatedUser, $authenticatedUserId) {
+        // Same credential priority as the guard: a Bearer header is the
+        // request's identity, so the browser cookie session must not be read,
+        // rotated or revoked on such a request.
+        $bearer = $request->bearerToken();
+        $hasBearer = is_string($bearer) && $bearer !== '';
+
+        return DB::transaction(function () use ($request, $invite, $isAuthenticatedUser, $authenticatedUserId, $hasBearer) {
             // Keep the same org -> user lock order as membership sync. Accepting
             // this invite is explicit consent to switch organizations.
             $org = Org::query()->whereKey($invite->org_id)->lockForUpdate()->first();
@@ -229,14 +235,22 @@ class OrgInviteController extends Controller
             $invite->delete();
 
             if ($isAuthenticatedUser) {
-                $sessions = app(BrowserSessionService::class);
-                $session = $sessions->currentSession($request);
                 $response = response()->json(['success' => true]);
 
-                if ($session instanceof BrowserSession) {
-                    // The org switch is a privilege change: rotate the id and
-                    // hand the fresh cookie back with the success response.
-                    $response->withCookie($sessions->sessionCookie($sessions->rotate($session)['plain']));
+                if (! $hasBearer) {
+                    $sessions = app(BrowserSessionService::class);
+                    $session = $sessions->currentSession($request);
+
+                    if ($session instanceof BrowserSession) {
+                        // The org switch is a privilege change: rotate the id
+                        // and hand the fresh cookie back with the response.
+                        $rotated = $sessions->rotate($session);
+                        if ($rotated === null) {
+                            return response()->json(['error' => 'Unauthenticated'], 401);
+                        }
+
+                        $response->withCookie($sessions->sessionCookie($rotated['plain']));
+                    }
                 }
 
                 // A Bearer client needs no new credential: org roles are live
@@ -248,8 +262,11 @@ class OrgInviteController extends Controller
             $sessions = app(BrowserSessionService::class);
             // The guest session that redeemed this invite is replaced by a
             // fresh registered-user session; leaving it valid would keep a
-            // replayable guest session alive.
-            $sessions->revokeFromRequest($request);
+            // replayable guest session alive. Only when the cookie really is
+            // this request's credential.
+            if (! $hasBearer) {
+                $sessions->revokeFromRequest($request);
+            }
 
             return $this->respondWithBrowserSession(
                 $sessions->create($user, BrowserSessionService::AUTH_LEVEL_ORG_INVITE),

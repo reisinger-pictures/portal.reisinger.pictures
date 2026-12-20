@@ -6,6 +6,7 @@ use App\Enums\Brand;
 use App\Models\User;
 use App\Services\Auth\BrowserSessionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\Support\AuthTokenFactory;
 use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
@@ -77,6 +78,29 @@ class BrowserSessionAuthenticationTest extends TestCase
             ->postJson('/api/org-invites/redeem', ['token' => 'not-a-session'])
             ->assertStatus(422)
             ->assertJsonMissingPath('errors.name');
+    }
+
+    public function test_a_legacy_refresh_token_is_never_a_bearer_credential_but_a_pat_stays_valid(): void
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+
+        // A row from the removed refresh pipeline: unexpired and correctly
+        // hashed, but named `refresh` and therefore retired at the cutover.
+        $refresh = $user->createToken('refresh', [], now()->addDays(7));
+
+        $this->withHeader('Authorization', 'Bearer '.$refresh->plainTextToken)
+            ->getJson('/api/auth/me')
+            ->assertUnauthorized();
+
+        Auth::forgetGuards();
+
+        // A machine/MCP PAT keeps working.
+        $pat = AuthTokenFactory::forUser($user);
+
+        $this->withHeader('Authorization', 'Bearer '.$pat)
+            ->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('id', $user->id);
     }
 
     public function test_a_revoked_session_cookie_is_rejected(): void

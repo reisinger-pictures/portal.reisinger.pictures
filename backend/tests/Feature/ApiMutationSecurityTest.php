@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Enums\Brand;
 use App\Enums\UserRole;
 use App\Mail\OrgInviteMail;
+use App\Models\Gallery;
+use App\Models\GalleryInvite;
 use App\Models\Org;
 use App\Models\Role;
 use App\Models\User;
@@ -92,6 +94,51 @@ class ApiMutationSecurityTest extends TestCase
             ->postJson('/api/auth/logout')
             ->assertForbidden()
             ->assertJsonPath('error', 'CSRF token missing or invalid.');
+    }
+
+    public function test_the_rotated_session_response_keeps_the_next_mutation_csrf_valid(): void
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+        $gallery = Gallery::factory()->create(['password_hash' => null]);
+        $invite = GalleryInvite::create(['gallery_id' => $gallery->id, 'token' => 'rotation-csrf']);
+
+        $session = BrowserSessionFactory::forUser($user);
+        $csrf = $this->csrfCredentials($session['plain']);
+
+        // Redeeming rotates the session: the response carries a new
+        // `rp_session` cookie together with a regenerated XSRF token.
+        $redeem = $this->withUnencryptedCookie($this->sessionCookieName(), $session['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ]);
+
+        $redeem->assertOk();
+
+        $rotatedSessionCookie = $redeem->getCookie($this->sessionCookieName(), false);
+        $rotatedCsrfCookie = $redeem->getCookie('XSRF-TOKEN', false);
+        $this->assertNotNull($rotatedSessionCookie);
+        $this->assertNotNull($rotatedCsrfCookie);
+
+        $rotatedSession = (string) $rotatedSessionCookie->getValue();
+        $rotatedCsrf = (string) $rotatedCsrfCookie->getValue();
+        $this->assertNotSame($session['plain'], $rotatedSession);
+        $this->assertNotSame($csrf['cookie'], $rotatedCsrf);
+
+        // Taking the response cookies as the browser would, the very next
+        // protected mutation must not be rejected.
+        $this->withUnencryptedCookie($this->sessionCookieName(), $rotatedSession)
+            ->withUnencryptedCookie('XSRF-TOKEN', $rotatedCsrf)
+            ->withHeaders([
+                'X-XSRF-TOKEN' => $rotatedCsrf,
+                'Origin' => rtrim((string) config('app.url'), '/'),
+            ])
+            ->withCredentials()
+            ->postJson('/api/auth/logout')
+            ->assertOk();
     }
 
     public function test_a_body_less_mutation_passes_the_content_type_boundary(): void

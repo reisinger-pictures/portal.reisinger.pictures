@@ -5,13 +5,16 @@ namespace Tests\Feature;
 use App\Enums\Brand;
 use App\Enums\UserRole;
 use App\Mail\OrgInviteMail;
+use App\Models\BrowserSession;
 use App\Models\Org;
 use App\Models\OrgInvite;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Auth\BrowserSessionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 class OrgInviteControllerTest extends TestCase
@@ -225,6 +228,46 @@ class OrgInviteControllerTest extends TestCase
         $this->assertTrue($user->roles->contains($clientRole));
 
         $this->assertDatabaseMissing('org_invites', ['token' => 'redeem-token-456']);
+    }
+
+    public function test_bearer_identity_wins_over_a_session_cookie_during_org_invite_redeem(): void
+    {
+        $org = Org::factory()->create();
+        $invite = OrgInvite::create([
+            'email' => 'mixed@example.com',
+            'org_id' => $org->id,
+            'token' => 'mixed-org-identity',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $bearerUser = User::factory()->create(['brand' => Brand::B2B]);
+        $cookieUser = User::factory()->create(['brand' => Brand::B2B]);
+        $cookieSession = BrowserSessionFactory::forUser($cookieUser);
+
+        // The mutation carries the cookie user's session (and CSRF token),
+        // but the Bearer header is the guard's identity.
+        $csrf = $this->csrfCredentials($cookieSession['plain']);
+        $bearer = AuthTokenFactory::forUser($bearerUser);
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$bearer)
+            ->withUnencryptedCookie($this->sessionCookieName(), $cookieSession['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ]);
+
+        $response->assertOk();
+        $response->assertCookieMissing($this->sessionCookieName());
+
+        // The Bearer user got the membership; the cookie user's session was
+        // neither rotated nor otherwise touched.
+        $this->assertSame($org->id, $bearerUser->fresh()->org_id);
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($cookieSession['plain'])),
+        );
     }
 
     public function test_cannot_use_expired_invite(): void

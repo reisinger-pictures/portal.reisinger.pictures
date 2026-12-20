@@ -280,19 +280,22 @@ class ProtectApiMutations
     /**
      * Issue the double-submit token for the response.
      *
-     * The binding is the session the browser will hold after this response: the
-     * request cookie if there is one, otherwise a `rp_session` cookie the
-     * controller just set (login, activation, SSO callback). That keeps the
-     * token usable on the very next mutation instead of only after another GET.
+     * The binding is the session the browser will hold after this response. A
+     * `rp_session` cookie this response sets (login, activation, SSO callback,
+     * rotation) or clears (logout) therefore wins over the request cookie:
+     * otherwise a rotation would hand out a new session cookie together with a
+     * token still signed for the old one, and the next mutation would fail.
+     * Without such a cookie the presented session remains the binding. That
+     * keeps the token usable on the very next mutation instead of only after
+     * another GET.
      */
     private function csrfCookie(Request $request, Response $response): Cookie
     {
         $binding = $this->sessionBinding($request);
-        if ($binding === '') {
-            $issued = $this->issuedSessionCookie($response);
-            if ($issued !== null) {
-                $binding = BrowserSessionService::hashSecret($issued);
-            }
+
+        $issued = $this->responseSessionCookie($response);
+        if ($issued !== null) {
+            $binding = $issued === '' ? '' : BrowserSessionService::hashSecret($issued);
         }
 
         $token = $request->cookie(self::CSRF_COOKIE);
@@ -303,7 +306,11 @@ class ProtectApiMutations
         return cookie(self::CSRF_COOKIE, $token ?? '', $this->csrfTtlMinutes(), '/', null, $request->isSecure(), false, false, 'Lax');
     }
 
-    private function issuedSessionCookie(Response $response): ?string
+    /**
+     * The `rp_session` cookie this response writes: its value, `''` when the
+     * response clears the cookie, or null when it does not touch it.
+     */
+    private function responseSessionCookie(Response $response): ?string
     {
         $name = app(BrowserSessionService::class)->cookieName();
 
@@ -314,7 +321,7 @@ class ProtectApiMutations
 
             $value = $cookie->getValue();
 
-            return is_string($value) && $value !== '' ? $value : null;
+            return is_string($value) ? $value : '';
         }
 
         return null;
