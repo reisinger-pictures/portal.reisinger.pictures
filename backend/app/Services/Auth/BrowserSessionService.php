@@ -291,6 +291,28 @@ final class BrowserSessionService
     }
 
     /**
+     * Consume one live session atomically.
+     *
+     * The conditional update only matches the exact row while it is still
+     * unrevoked, so a lost race against a concurrent rotation reports false
+     * instead of silently revoking nothing and leaving the successor guest
+     * session replayable.
+     */
+    public function revokeIfLive(BrowserSession $session): bool
+    {
+        if ($session->revoked_at !== null) {
+            return false;
+        }
+
+        $revoked = BrowserSession::query()
+            ->whereKey($session->getKey())
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
+
+        return $revoked === 1;
+    }
+
+    /**
      * Revoke the session presented by the request, if any. Idempotent: a
      * missing or unknown cookie is a no-op.
      */

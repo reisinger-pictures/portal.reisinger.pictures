@@ -126,6 +126,31 @@ class OrgInviteController extends Controller
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
 
+        // A transient guest is a DB-less identity rebuilt from a gallery
+        // invite; it has no persisted account that could switch organizations.
+        // Treat it exactly like an anonymous redeemer (name + privacy consent,
+        // no actor brand check), but remember its browser session so a
+        // successful redemption can revoke it instead of leaving a replayable
+        // guest session alive.
+        $isTransientGuest = $user !== null && app(AuthorizationService::class)->isTransientGuest($user);
+
+        // A Bearer credential never redeems an org invite: the resulting
+        // credential is a browser session, which a Bearer client cannot use,
+        // and the guard's token would keep the guest identity. Same class
+        // boundary as the anonymous+Bearer 401 above; no session cookie is
+        // ever written for a Bearer request.
+        if ($hasBearer && $isTransientGuest) {
+            return response()->json([
+                'error' => 'Diese Einladung kann nur in der Browser-Sitzung eingelöst werden.',
+            ], 403);
+        }
+
+        $guestSession = null;
+        if ($isTransientGuest) {
+            $guestSession = app(BrowserSessionService::class)->currentSession($request);
+            $user = null;
+        }
+
         if ($user) {
             $request->validate([
                 'token' => 'required|string',
@@ -164,7 +189,7 @@ class OrgInviteController extends Controller
         $isAuthenticatedUser = $user !== null;
         $authenticatedUserId = $user?->getKey();
 
-        return DB::transaction(function () use ($request, $invite, $isAuthenticatedUser, $authenticatedUserId, $hasBearer) {
+        return DB::transaction(function () use ($request, $invite, $isAuthenticatedUser, $authenticatedUserId, $hasBearer, $guestSession) {
             // Keep the same org -> user lock order as membership sync. Accepting
             // this invite is explicit consent to switch organizations.
             $org = Org::query()->whereKey($invite->org_id)->lockForUpdate()->first();
@@ -271,7 +296,16 @@ class OrgInviteController extends Controller
             // replayable guest session alive. Only when the cookie really is
             // this request's credential.
             if (! $hasBearer) {
-                $sessions->revokeFromRequest($request);
+                if ($guestSession instanceof BrowserSession) {
+                    // Consume the guest session atomically: if a concurrent
+                    // request already rotated it, abort instead of committing
+                    // the invite while its successor stays replayable.
+                    if (! $sessions->revokeIfLive($guestSession)) {
+                        abort(401, 'Unauthenticated');
+                    }
+                } else {
+                    $sessions->revokeFromRequest($request);
+                }
             }
 
             return $this->respondWithBrowserSession(

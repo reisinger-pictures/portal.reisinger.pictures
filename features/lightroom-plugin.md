@@ -1,7 +1,7 @@
 # Lightroom Plugin — admin.lrplugin
 
 **Stand:** 2026-09-24
-**Version:** 1.1.1 (source hardening; no backend/frontend changes)
+**Version:** 1.1.1 (source hardening; plugin login via API token, token management in the portal profile)
 **Brand:** RP-only (portal.reisinger.pictures)
 
 ## Übersicht
@@ -58,7 +58,7 @@ admin.lrplugin/
 
 ### Long-running manager sessions
 
-Authenticated calls from the manager and its gallery, group, invite and rating dialogs use one bounded session holder. A `401` triggers at most one renewal through the existing `Api.login` protected credential-store fallback; the renewed JWT is then used for one retry. A failed or exhausted renewal is surfaced as an expired-session message and no password is retained in the session object. Uploads keep the same bound and remain idempotent through `replace=1`.
+Authenticated calls from the manager and its gallery, group, invite and rating dialogs use one bounded session holder. A `401` triggers at most one renewal: the stored API token is re-validated through `Api.login`; a `401`/`403` is terminal, transport errors stay retryable. A failed or exhausted renewal is surfaced as an expired-session message. The PAT stays in the in-memory session holder while the plugin runs; only the at-rest copy lives in the OS keychain. Uploads keep the same bound and remain idempotent through `replace=1`.
 
 ### Group hierarchy safety
 
@@ -90,11 +90,16 @@ The plugin has no Lua runtime in the repository container. Run `admin.lrplugin/t
 
 ## Authentifizierung
 
-Der frühere Passwort-Login (`POST /api/auth/login`) ist mit der SSO-Umstellung
-entfernt worden. Das Plugin kann sich derzeit nicht anmelden; die Migration auf
-einen browsertauglichen Flow (Device-Authorization-Grant oder Personal Access
-Token) ist in Issue [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)
-verfolgt.
+Das Plugin meldet sich mit einem **Personal Access Token** (Sanctum Bearer) an.
+Der Token wird im Portal unter „Mein Profil → API-Tokens“ erzeugt (#484), im
+Plugin-Dialog eingegeben und im Betriebssystem-Schlüsselbund gespeichert. Der
+frühere Passwort-Login (`POST /api/auth/login`) und die JWT-Cookies existieren
+nicht mehr; das opake Browser-Session-Cookie (`rp_session`) ist bewusst kein
+Plugin-Credential. Ein `401` bedeutet widerrufenen/abgelaufenen Token und wird
+als termineller Sitzungsfehler gemeldet. Der Einstellungsdialog bietet „Token
+entfernen": Da `LrPasswords` kein Delete kennt, wird der Keychain-Eintrag mit
+einem reservierten Marker überschrieben; die eigentliche Widerrufung des Tokens
+erfolgt im Portal unter „Mein Profil → API-Tokens".
 
 ## Backend-Endpunkte (Plugin-Nutzung)
 
@@ -122,4 +127,4 @@ verfolgt.
 | 1.0.0 | — | Initial release |
 | 1.1.0 | — | Meta-Galerien, Einladungen, Delivery, SRP |
 | 1.1.1 | 2026-07-18 | Brand-Konsolidierung (RP-only), Upload-Robustheit (replace=1, Retry, Temp-Cleanup), Rating-Status-Dialog, Pick-Flag bei Ø≥4 |
-| 1.1.1 hardening | 2026-09-24 | Failed/cancelled renditions fail closed, fresh-path-only cleanup, bounded JWT renewal, cycle-safe group choices; static regression harness |
+| 1.1.1 hardening | 2026-09-24 | Failed/cancelled renditions fail closed, fresh-path-only cleanup, bounded token renewal, cycle-safe group choices; static regression harness |

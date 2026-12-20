@@ -18,7 +18,7 @@ EXPECTED_LUA_TESTS = [
     "tests/regression.lua",
     "tests/api_session_regression.lua",
     "tests/manager_upload_regression.lua",
-    "tests/legacy_password_migration_regression.lua",
+    "tests/token_login_regression.lua",
 ]
 
 

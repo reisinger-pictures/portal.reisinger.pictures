@@ -147,13 +147,18 @@ export default function OrgInviteView() {
 
     const currentOrgName = sessionOrgName || (resolvedCurrentOrg?.orgId === currentOrgId && currentOrgId ? resolvedCurrentOrg.name : '');
     const loggedInEmail = user?.email ?? '';
+    // A guest session also carries a `user` object (`guest_id` set), but a guest
+    // is not a registered account: it must go through the same "Account
+    // erstellen" card as an anonymous redeemer, and the backend requires a name
+    // for it. Only a registered user gets the org-switch semantics.
+    const isRegisteredUser = !!user && !user.guest_id;
     const handleJoin = async () => {
         setError('');
         setIsSubmitting(true);
         try {
             await apiMutate('/api/org-invites/redeem', 'POST', {
                 token, accept_privacy: true,
-                ...(user ? {} : { name })
+                ...(isRegisteredUser ? {} : { name })
             });
             await mutate(() => true, undefined, { revalidate: true });
             navigate('/', { replace: true });
@@ -164,7 +169,7 @@ export default function OrgInviteView() {
     };
 
     const handleConfirm = () => {
-        if (user) {
+        if (isRegisteredUser) {
             // Never redeem silently for a logged-in account: the server
             // switches the organization and replaces org-scoped roles.
             setShowSwitchConfirmation(true);
@@ -186,8 +191,9 @@ export default function OrgInviteView() {
     if (loading || authLoading || resolvedToken !== token) {
         return (
             <PageLayout>
-                <div className="flex h-full items-center justify-center">
-                    <span className="loading loading-spinner loading-lg text-primary"></span>
+                <div className="flex h-full items-center justify-center" role="status">
+                    <span className="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
+                    <span className="sr-only"><Trans>Einladung wird geladen…</Trans></span>
                 </div>
             </PageLayout>
         );
@@ -213,7 +219,7 @@ export default function OrgInviteView() {
         );
     }
 
-    if (confirmed && !user) {
+    if (confirmed && !isRegisteredUser) {
         return (
             <PageLayout>
                 <div className="flex h-full items-center justify-center p-4">
@@ -242,8 +248,9 @@ export default function OrgInviteView() {
                                     </label>
                                 </div>
                                 <div className="form-control mt-6">
-                                    <button type="submit" className="btn btn-primary w-full text-lg" disabled={isSubmitting}>
-                                        {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Account aktivieren & Beitreten</Trans>}
+                                    <button type="submit" className="btn btn-primary w-full text-lg" disabled={isSubmitting} aria-busy={isSubmitting}>
+                                        <Trans>Account aktivieren & Beitreten</Trans>
+                                        {isSubmitting && <span className="loading loading-spinner" aria-hidden="true"></span>}
                                     </button>
                                 </div>
                             </form>
@@ -269,7 +276,7 @@ export default function OrgInviteView() {
                             <Trans>Du wurdest eingeladen, der Organisation <strong>{orgName}</strong> beizutreten.</Trans>
                         </p>
 
-                        {user && (
+                        {isRegisteredUser && (
                             <div className="bg-base-200 rounded-box p-3 mb-4 text-sm" data-testid="org-invite-logged-in-account">
                                 <Trans>Du bist als <strong>{loggedInEmail}</strong> angemeldet.</Trans>
                             </div>
@@ -288,7 +295,7 @@ export default function OrgInviteView() {
 
                         {error && <ErrorMessage message={error} className="mb-4" />}
 
-                        {user && showSwitchConfirmation && (
+                        {isRegisteredUser && showSwitchConfirmation && (
                             <div className="alert alert-warning mb-4" role="alert" data-testid="org-switch-confirmation">
                                 <div>
                                     <p className="font-bold mb-1"><Trans>Organisation wechseln?</Trans></p>
@@ -303,13 +310,14 @@ export default function OrgInviteView() {
                             </div>
                         )}
 
-                        {user && showSwitchConfirmation ? (
+                        {isRegisteredUser && showSwitchConfirmation ? (
                             <div className="flex gap-3">
                                 <button className="btn btn-outline flex-1" onClick={() => setShowSwitchConfirmation(false)} disabled={isSubmitting}>
                                     <Trans>Abbrechen</Trans>
                                 </button>
-                                <button className="btn btn-primary flex-1" onClick={handleJoin} disabled={isSubmitting}>
-                                    {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Organisation wechseln und beitreten</Trans>}
+                                <button className="btn btn-primary flex-1" onClick={handleJoin} disabled={isSubmitting} aria-busy={isSubmitting}>
+                                    <Trans>Organisation wechseln und beitreten</Trans>
+                                    {isSubmitting && <span className="loading loading-spinner" aria-hidden="true"></span>}
                                 </button>
                             </div>
                         ) : (
@@ -317,8 +325,9 @@ export default function OrgInviteView() {
                                 <button className="btn btn-outline flex-1" onClick={() => navigate('/', { replace: true })}>
                                     <Trans>Ablehnen</Trans>
                                 </button>
-                                <button className="btn btn-primary flex-1" onClick={handleConfirm} disabled={isSubmitting}>
-                                    {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Beitreten & Fortfahren</Trans>}
+                                <button className="btn btn-primary flex-1" onClick={handleConfirm} disabled={isSubmitting} aria-busy={isSubmitting}>
+                                    <Trans>Beitreten & Fortfahren</Trans>
+                                    {isSubmitting && <span className="loading loading-spinner" aria-hidden="true"></span>}
                                 </button>
                             </div>
                         )}

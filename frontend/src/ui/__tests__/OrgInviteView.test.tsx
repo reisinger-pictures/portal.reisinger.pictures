@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {fireEvent, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {renderWithProviders} from '../../test-setup';
 import OrgInviteView from '../OrgInviteView';
@@ -109,6 +109,24 @@ describe('OrgInviteView invite lookup', () => {
         expect(screen.getAllByText('Neue Organisation')).not.toHaveLength(0);
         expect(fetchMock.mock.calls[0][1]?.signal).toMatchObject({aborted: true});
         expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/refresh', expect.anything());
+    });
+
+    it('announces the loading state while the invitation is resolved', async () => {
+        const lookup = deferredResponse();
+        vi.stubGlobal('fetch', vi.fn(() => lookup.promise));
+
+        renderOrgInvite();
+
+        expect(screen.getByRole('status')).toHaveTextContent('Einladung wird geladen…');
+
+        lookup.resolve(new Response(JSON.stringify({
+            org_name: 'Lade-Organisation',
+            email: 'laden@example.com',
+            expires_at: null,
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Beitreten & Fortfahren' })).toBeInTheDocument());
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
     it('does not attempt centralized refresh for a public organization lookup error', async () => {
@@ -275,6 +293,87 @@ describe('OrgInviteView invite lookup', () => {
         expect(confirmation).toHaveTextContent('Neue Organisation');
         expect(fetchMock).not.toHaveBeenCalledWith('/api/management/orgs/org-alt', expect.anything());
         expect(vi.mocked(apiMutate)).not.toHaveBeenCalled();
+    });
+
+    // #491: a guest session is not a registered account. `useAuth` also returns
+    // a user object for guests (`guest_id` set), but the backend requires a
+    // `name` from them and there is no organization to switch.
+    it('treats a guest session like an anonymous redeemer, not a logged-in user', async () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: {
+                id: 'guest-1',
+                guest_id: 'guest-1',
+                name: 'Gast',
+                email: '',
+                billing_name: null,
+                billing_company: null,
+                billing_street: null,
+                billing_zip: null,
+                billing_city: null,
+                brand: null,
+                ftp_slug: null,
+                metadata_copyright: null,
+                is_cross_brand: false,
+                is_super_admin: false,
+                is_admin: false,
+                is_photographer: false,
+                is_org_admin: false,
+                is_power_user: false,
+                is_pending: false,
+                can_edit_metadata: false,
+                can_purchase_upgrades: false,
+                roles: [],
+                transient_galleries: [],
+                transient_meta_galleries: [],
+                photographer_gallery_groups: [],
+            },
+            isLoading: false,
+            isError: undefined,
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+        const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+            org_name: 'Gast-Organisation',
+            email: 'eingeladen@example.com',
+            expires_at: null,
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderOrgInvite();
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Beitreten & Fortfahren' })).toBeInTheDocument());
+        // No "Du bist als … angemeldet" badge with an empty guest e-mail.
+        expect(screen.queryByTestId('org-invite-logged-in-account')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Beitreten & Fortfahren' }));
+
+        // No org-switch confirmation; the guest gets the account-creation card.
+        expect(screen.queryByTestId('org-switch-confirmation')).not.toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: 'Account erstellen' })).toBeInTheDocument();
+
+        fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'Gast Nutzer' } });
+        fireEvent.click(screen.getByRole('checkbox'));
+        let resolveRedeem: (value: unknown) => void = () => undefined;
+        vi.mocked(apiMutate).mockImplementation(() => new Promise(resolve => {
+            resolveRedeem = resolve;
+        }) as never);
+        fireEvent.click(screen.getByRole('button', { name: 'Account aktivieren & Beitreten' }));
+
+        // The busy button keeps its accessible name and exposes the state.
+        const submit = screen.getByRole('button', { name: 'Account aktivieren & Beitreten' });
+        expect(submit).toHaveAttribute('aria-busy', 'true');
+        expect(submit).toBeDisabled();
+
+        await act(async () => {
+            resolveRedeem(undefined);
+        });
+
+        await waitFor(() => expect(vi.mocked(apiMutate)).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(apiMutate)).toHaveBeenCalledWith('/api/org-invites/redeem', 'POST', {
+            token: 'org-token',
+            accept_privacy: true,
+            name: 'Gast Nutzer',
+        });
     });
 
     it('opens the privacy policy with opener isolation', async () => {

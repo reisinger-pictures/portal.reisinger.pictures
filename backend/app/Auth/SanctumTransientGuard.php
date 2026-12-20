@@ -36,6 +36,14 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 final class SanctumTransientGuard
 {
+    /**
+     * Name of the retired refresh-pipeline credential. Rows may still exist,
+     * but this guard refuses them as Bearer credentials and the self-service
+     * token list never offers them. Defined here, on the refusing decision
+     * point, so the auth service can reference it without a reverse edge.
+     */
+    public const LEGACY_REFRESH_NAME = 'refresh';
+
     public function __construct(
         private readonly TransientClaimsCodec $codec,
         private readonly AuthorizationService $authorization,
@@ -64,7 +72,7 @@ final class SanctumTransientGuard
         // pipeline. Rows may still exist and be unexpired, but they must never
         // act as a Bearer credential again. Machine/MCP PATs (named `api` or
         // by an integration) stay valid.
-        if ($accessToken->name === 'refresh') {
+        if ($accessToken->name === self::LEGACY_REFRESH_NAME) {
             return null;
         }
 
@@ -88,7 +96,12 @@ final class SanctumTransientGuard
         // Such a token falls through to the registered branch below, where the
         // transient claims are still revalidated.
         if ($guestId !== null && $guestId !== '' && $isGuestMorph) {
-            return $this->hydrateGuest($guestId, $claims);
+            $guest = $this->hydrateGuest($guestId, $claims);
+            if ($guest !== null) {
+                $this->touchLastUsedAt($accessToken);
+            }
+
+            return $guest;
         }
 
         // A missing guest claim on a guest morph is never a credential. For a
@@ -103,7 +116,30 @@ final class SanctumTransientGuard
             return null;
         }
 
-        return $this->hydrateRegistered($tokenable, $claims);
+        $user = $this->hydrateRegistered($tokenable, $claims);
+        if ($user !== null) {
+            $this->touchLastUsedAt($accessToken);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Sanctum's own guard maintains `last_used_at`, but the portal drivers
+     * resolve tokens themselves, so the column would stay empty and the
+     * profile list could never show whether a long-lived token is in use.
+     * The write is amortized to one per window so bearer-heavy clients
+     * (uploads) stay read-mostly.
+     */
+    private function touchLastUsedAt(PersonalAccessToken $accessToken): void
+    {
+        $window = 5; // minutes
+        $lastUsed = $accessToken->last_used_at;
+        if ($lastUsed !== null && $lastUsed->gt(now()->subMinutes($window))) {
+            return;
+        }
+
+        $accessToken->forceFill(['last_used_at' => now()])->save();
     }
 
     private function credentialFromRequest(Request $request): ?string

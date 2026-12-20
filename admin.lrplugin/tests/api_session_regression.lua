@@ -38,13 +38,13 @@ end
 
 _G.LrPrefs = {
     prefsForPlugin = function()
-        return { apiUser = "photographer@example.test", useLocal = false }
+        return { useLocal = false }
     end
 }
 _G.LrTasks = { pcall = pcall, sleep = function(_) end }
 _G.LrPasswords = {
     store = function(_, _) return true end,
-    retrieve = function(_) return "protected-password" end,
+    retrieve = function(_) return "stored-token" end,
 }
 _G.LrHttp = {
     get = function(_, headers)
@@ -80,7 +80,7 @@ responses = {
     { body = '{"ok":true}', headers = { status = 200 } },
 }
 local refreshes = 0
-local session = Api.createSession("old-token", "photographer@example.test", function()
+local session = Api.createSession("old-token", function()
     refreshes = refreshes + 1
     return "new-token"
 end)
@@ -90,20 +90,17 @@ assert(refreshes == 1, "401 renewal was not bounded to one attempt")
 assert(authHeader(calls[2]) == "Bearer old-token", "first request used the wrong token")
 assert(authHeader(calls[4]) == "Bearer new-token", "retry did not use the renewed token")
 
--- The default refresh path obtains a replacement JWT from the protected
--- credential store/login endpoint when no explicit callback is supplied.
+-- The default refresh path re-validates the token from the protected
+-- credential store via GET /api/auth/me when no explicit callback is supplied.
 responses = {
     { headers = { status = 401 } },
-    { headers = {} },
+    { body = '{"is_photographer":true}', headers = { status = 200 } },
     { body = '{"ok":true}', headers = { status = 200 } },
 }
-local cookieHeaders = { status = 200 }
-table.insert(cookieHeaders, { field = "Set-Cookie", value = "rp_jwt=cookie-token; Path=/" })
-responses[2].headers = cookieHeaders
-local protectedSession = Api.createSession("old-token", "photographer@example.test")
+local protectedSession = Api.createSession("old-token")
 local protectedData, protectedStatus = Api.callWithSession(protectedSession, "/protected", "GET", nil)
 assert(protectedStatus == 200 and protectedData.ok == true, "protected-store refresh failed")
-assert(authHeader(calls[#calls]) == "Bearer cookie-token", "login cookie token was not used")
+assert(authHeader(calls[#calls]) == "Bearer stored-token", "stored token was not used for renewal")
 
 -- A second 401 marks the session terminal; no later request can loop or call
 -- the credential store again.
@@ -112,7 +109,7 @@ responses = {
     { headers = { status = 401 } },
 }
 local terminalRefreshes = 0
-local terminal = Api.createSession("old-token", "photographer@example.test", function()
+local terminal = Api.createSession("old-token", function()
     terminalRefreshes = terminalRefreshes + 1
     return "still-invalid"
 end)
@@ -132,7 +129,7 @@ responses = {
     { headers = { status = 200 } },
 }
 local longRefreshes = 0
-local longSession = Api.createSession("token-1", "photographer@example.test", function()
+local longSession = Api.createSession("token-1", function()
     longRefreshes = longRefreshes + 1
     return "token-" .. tostring(longRefreshes + 1)
 end)
@@ -144,7 +141,7 @@ assert(longRefreshes == 2, "per-request auth bound was accidentally global")
 -- create a duplicate gallery, group, invite, or rating mutation.
 responses = { { headers = { status = 401 } } }
 local postRefreshes = 0
-local postSession = Api.createSession("post-old", "photographer@example.test", function()
+local postSession = Api.createSession("post-old", function()
     postRefreshes = postRefreshes + 1
     return "post-new"
 end)
@@ -160,7 +157,7 @@ responses = {
     { body = '{"uploaded":true}', headers = { status = 200 } },
 }
 local uploadRefreshes = 0
-local uploadSession = Api.createSession("upload-old", "photographer@example.test", function()
+local uploadSession = Api.createSession("upload-old", function()
     uploadRefreshes = uploadRefreshes + 1
     return "upload-new"
 end)
@@ -182,7 +179,7 @@ assert(not Api.isIdempotentUpload({ { name = "replace", value = "1" } }),
 -- refresh callback is available.
 responses = { { headers = { status = 401 } } }
 local unsafeUploadRefreshes = 0
-local unsafeUploadSession = Api.createSession("unsafe-upload-old", "photographer@example.test", function()
+local unsafeUploadSession = Api.createSession("unsafe-upload-old", function()
     unsafeUploadRefreshes = unsafeUploadRefreshes + 1
     return "unsafe-upload-new"
 end)
@@ -203,7 +200,7 @@ responses = {
     { body = '{"ok":true}', headers = { status = 200 } }, -- retry after re-login
 }
 local transientRefreshAttempts = 0
-local transient = Api.createSession("transient-old", "photographer@example.test", function()
+local transient = Api.createSession("transient-old", function()
     transientRefreshAttempts = transientRefreshAttempts + 1
     if transientRefreshAttempts == 1 then
         return nil, "Netzwerkfehler", "Status: 0", 0
@@ -224,7 +221,7 @@ assert(not transient.expired, "a recovered session must stay usable")
 -- later request may reach the network.
 responses = { { headers = { status = 401 } } }
 local rejectedRefreshAttempts = 0
-local rejected = Api.createSession("rejected-old", "photographer@example.test", function()
+local rejected = Api.createSession("rejected-old", function()
     rejectedRefreshAttempts = rejectedRefreshAttempts + 1
     return nil, "Ungueltige Sitzung", "Status: 401", 401
 end)
@@ -237,14 +234,14 @@ assert(rejectedAgain == 401 and #calls == rejectedCallCount,
 assert(rejectedRefreshAttempts == 1, "a terminal session must not refresh again")
 
 -- The default Api.login refresh path carries the HTTP status as its fourth
--- value, so a 401 login rejection is terminal there too.
+-- value, so a 401 token rejection is terminal there too.
 responses = {
     { headers = { status = 401 } },
     { body = '{"error":"invalid"}', headers = { status = 401 } },
 }
-local defaultRejected = Api.createSession("default-rejected", "photographer@example.test")
+local defaultRejected = Api.createSession("default-rejected")
 local _, defaultRejectedStatus = Api.callWithSession(defaultRejected, "/protected", "GET", nil)
 assert(defaultRejectedStatus == 401 and defaultRejected.expired,
-    "a 401 login refresh failure must be terminal on the default path")
+    "a 401 token refresh failure must be terminal on the default path")
 
 print("Lua API session regression checks passed")

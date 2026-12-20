@@ -961,6 +961,7 @@ msgstr "Abgleich"
 msgid "Abgleich je Monat"
 msgstr "Abgleich je Monat"
 
+#: src/ui/components/ApiTokensCard.tsx
 #: src/ui/McpAccessView.tsx
 msgid "Ablauf"
 msgstr "Ablauf"
@@ -1190,6 +1191,7 @@ msgstr "Akt & Boudoir"
 msgid "Aktion"
 msgstr "Aktion"
 
+#: src/ui/components/ApiTokensCard.tsx
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
@@ -2090,6 +2092,22 @@ msgstr "Anzahl Fotos (N)"
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Anzahl Fotos muss mindestens 1 sein"
 msgstr "Anzahl Fotos muss mindestens 1 sein"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "API-Token widerrufen?"
+msgstr "API-Token widerrufen?"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "API-Tokens"
+msgstr "API-Tokens"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "API-Tokens konnten nicht geladen werden."
+msgstr "API-Tokens konnten nicht geladen werden."
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "API-Tokens werden geladen…"
+msgstr "API-Tokens werden geladen…"
 
 #: src/logic/mollieMethods.ts
 msgid "Apple Pay"
@@ -5491,6 +5509,10 @@ msgstr "Deine neuesten Uploads & Galerien"
 msgid "Deine Rolle"
 msgstr "Deine Rolle"
 
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Deine Sitzung ist abgelaufen. Bitte melde dich neu an."
+msgstr "Deine Sitzung ist abgelaufen. Bitte melde dich neu an."
+
 #: src/ui/ContractSignView.tsx
 msgid "Deine Unterschrift ist gespeichert."
 msgstr "Deine Unterschrift ist gespeichert."
@@ -6130,6 +6152,15 @@ msgstr "Der SV-Modus-Filter zeigt nur Blöcke, deren Bezeichnung den gewählten 
 #: src/logic/modelRegistration.ts
 msgid "Der Text ist zu lang."
 msgstr "Der Text ist zu lang."
+
+#. placeholder {0}: token.name
+#: src/ui/components/ApiTokensCard.tsx
+#~ msgid "Der Token \"{0}\" wird sofort ungültig. Das Lightroom-Plugin kann danach nicht mehr auf deine Daten zugreifen."
+#~ msgstr "Der Token \"{0}\" wird sofort ungültig. Das Lightroom-Plugin kann danach nicht mehr auf deine Daten zugreifen."
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Der Token \"{tokenName}\" wird sofort ungültig. Das Lightroom-Plugin kann danach nicht mehr auf deine Daten zugreifen."
+msgstr "Der Token \"{tokenName}\" wird sofort ungültig. Das Lightroom-Plugin kann danach nicht mehr auf deine Daten zugreifen."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Der Upload funktioniert, aber der Import findet nichts, weil die Datei in einem Unterordner liegt. Siehe Schritt 14."
@@ -7367,6 +7398,10 @@ msgstr "Dieser Profil-Link ist gültig bis"
 msgid "Dieser Profil-Link ist ungültig oder abgelaufen."
 msgstr "Dieser Profil-Link ist ungültig oder abgelaufen."
 
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt und hinterlege ihn im Lightroom-Plugin – später kann er nicht erneut angezeigt werden."
+msgstr "Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt und hinterlege ihn im Lightroom-Plugin – später kann er nicht erneut angezeigt werden."
+
 #: src/ui/management/ManagementContractView.tsx
 msgid "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 msgstr "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
@@ -8070,6 +8105,10 @@ msgstr "Einladung widerrufen?"
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "Einladung widerrufen."
 msgstr "Einladung widerrufen."
+
+#: src/ui/OrgInviteView.tsx
+msgid "Einladung wird geladen…"
+msgstr "Einladung wird geladen…"
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Einladung wirklich widerrufen? Der Link funktioniert dann nicht mehr."
@@ -8801,6 +8840,7 @@ msgstr "Erstellen"
 msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, eine interne Ausgabe, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
 msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, eine interne Ausgabe, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
 
+#: src/ui/components/ApiTokensCard.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
@@ -10469,6 +10509,15 @@ msgstr "Gültig"
 msgid "Gültig bis"
 msgstr "Gültig bis"
 
+#. placeholder {0}: formatDateToDE(createdToken.expires_at)
+#: src/ui/components/ApiTokensCard.tsx
+#~ msgid "Gültig bis {0}"
+#~ msgstr "Gültig bis {0}"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Gültig bis {createdTokenExpiry}"
+msgstr "Gültig bis {createdTokenExpiry}"
+
 #: src/logic/useInvoiceDraft.ts
 msgid "Gültig bis {validUntil}"
 msgstr "Gültig bis {validUntil}"
@@ -11980,6 +12029,10 @@ msgstr "Kopieren nicht möglich. Bitte die URL manuell markieren."
 msgid "Kopieren nicht möglich. Bitte markiere das Passwort und kopiere es manuell."
 msgstr "Kopieren nicht möglich. Bitte markiere das Passwort und kopiere es manuell."
 
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Kopieren nicht möglich. Bitte markiere den Token und kopiere ihn manuell."
+msgstr "Kopieren nicht möglich. Bitte markiere den Token und kopiere ihn manuell."
+
 #: src/ui/management/components/InviteModal.tsx
 msgid "Kopiert!"
 msgstr "Kopiert!"
@@ -13438,6 +13491,7 @@ msgstr "Nächtigung je Nacht"
 msgid "Nachweis öffnen"
 msgstr "Nachweis öffnen"
 
+#: src/ui/components/ApiTokensCard.tsx
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 #: src/ui/management/components/CreateUserModal.tsx
@@ -13500,6 +13554,7 @@ msgid "Name des Zugangs"
 msgstr "Name des Zugangs"
 
 #: src/ui/client/ClientCartView.tsx
+#: src/ui/components/ApiTokensCard.tsx
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
@@ -13737,6 +13792,10 @@ msgstr "Neuen Zugang erstellen"
 #~ msgid "Neuer Antrag für {year}"
 #~ msgstr "Neuer Antrag für {year}"
 
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Neuer API-Token"
+msgstr "Neuer API-Token"
+
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Neuer Auftrag"
 msgstr "Neuer Auftrag"
@@ -13924,6 +13983,10 @@ msgstr "Noch keine Aktions-Entwürfe vorhanden."
 #~ msgid "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
 #~ msgstr "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
 
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Noch keine API-Tokens erstellt."
+msgstr "Noch keine API-Tokens erstellt."
+
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Noch keine Arten in dieser Richtung."
 msgstr "Noch keine Arten in dieser Richtung."
@@ -14107,6 +14170,10 @@ msgstr "Noch nicht ausgeführt"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Noch nicht geklärt"
 msgstr "Noch nicht geklärt"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Noch nie"
+msgstr "Noch nie"
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 #: src/ui/McpAccessView.tsx
@@ -15099,6 +15166,10 @@ msgstr "Person(en)"
 #: src/ui/ModelRegistrationView.tsx
 msgid "Person(en) erfasst"
 msgstr "Person(en) erfasst"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Persönliche Zugangstokens für das Lightroom-Plugin und andere API-Zugriffe. Behandle einen Token wie ein Passwort."
+msgstr "Persönliche Zugangstokens für das Lightroom-Plugin und andere API-Zugriffe. Behandle einen Token wie ein Passwort."
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Persönlicher Link (Einzelperson)"
@@ -17586,6 +17657,39 @@ msgstr "TLS-Handshake bricht mit „wrong version number\" ab"
 msgid "TLS-Vertrauen"
 msgstr "TLS-Vertrauen"
 
+#. placeholder {0}: token.name
+#: src/ui/components/ApiTokensCard.tsx
+#~ msgid "Token \"{0}\" widerrufen"
+#~ msgstr "Token \"{0}\" widerrufen"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Token \"{tokenName}\" widerrufen"
+msgstr "Token \"{tokenName}\" widerrufen"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Token \"{tokenName}\" wurde widerrufen."
+msgstr "Token \"{tokenName}\" wurde widerrufen."
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Token erstellen"
+msgstr "Token erstellen"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Token konnte nicht erstellt werden."
+msgstr "Token konnte nicht erstellt werden."
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Token konnte nicht widerrufen werden."
+msgstr "Token konnte nicht widerrufen werden."
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Token kopieren"
+msgstr "Token kopieren"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Token kopiert"
+msgstr "Token kopiert"
+
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Top 5 Galerien"
 msgstr "Top 5 Galerien"
@@ -17818,6 +17922,10 @@ msgstr "Umsatzsteuer-Arten"
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "unbegrenzt"
 msgstr "unbegrenzt"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Unbegrenzt"
+msgstr "Unbegrenzt"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -18279,6 +18387,7 @@ msgstr "Verschieben fehlgeschlagen"
 msgid "Version wiederherstellen?"
 msgstr "Version wiederherstellen?"
 
+#: src/ui/components/ApiTokensCard.tsx
 #: src/ui/management/components/ShowOncePassword.tsx
 #: src/ui/McpAccessView.tsx
 msgid "Verstanden, ausblenden"
@@ -19035,6 +19144,7 @@ msgstr "Widerrufe"
 msgid "Widerrufe werden geladen…"
 msgstr "Widerrufe werden geladen…"
 
+#: src/ui/components/ApiTokensCard.tsx
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
@@ -19305,6 +19415,10 @@ msgstr "z.B. Fotoshooting"
 #: src/ui/management/components/AIGalleryDefaultsModal.tsx
 msgid "z.B. Hochzeitsreportage im Wiener Burggarten, Mai 2026, Paar vor historischer Kulisse..."
 msgstr "z.B. Hochzeitsreportage im Wiener Burggarten, Mai 2026, Paar vor historischer Kulisse..."
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "z.B. Lightroom Plugin"
+msgstr "z.B. Lightroom Plugin"
 
 #: src/ui/ContractJoinView.tsx
 #: src/ui/InviteView.tsx
@@ -19708,6 +19822,10 @@ msgstr "Zugriff..."
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Zugriffs-Status (Fotografen)"
 msgstr "Zugriffs-Status (Fotografen)"
+
+#: src/ui/components/ApiTokensCard.tsx
+msgid "Zuletzt benutzt"
+msgstr "Zuletzt benutzt"
 
 #: src/ui/components/DashboardLayout.tsx
 msgid "Zum Inhalt springen"

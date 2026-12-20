@@ -47,44 +47,36 @@ return function(mode, baseUrl)
 
         local jwt = nil
         local session = nil
+
+        -- One-time cleanup of plaintext credentials left in LrPrefs by older
+        -- plug-in versions. The API token now lives only in the OS keychain.
+        -- LrPasswords has no delete operation, so the old keychain entry under
+        -- the former "portalPassword" key cannot be removed here: it stays
+        -- orphaned but is never read again. No dialog on purpose.
         local prefs = import 'LrPrefs'.prefsForPlugin()
-        -- Move any plaintext password from an older plugin version into the
-        -- OS-protected credential store, then try a silent login with the
-        -- saved credentials. If the keychain is unavailable, keep the legacy
-        -- value until it can be migrated rather than silently deleting it.
-        -- INFRA-12: the migration is retried after every successful login, but
-        -- the warning is surfaced at most once per manager run.
-        local legacyMigrationWarningShown = false
-        local function warnLegacyMigrationFailure()
-            if legacyMigrationWarningShown then return end
-            legacyMigrationWarningShown = true
-            LrDialogs.message(
-                Api.getTitle("Passwortmigration"),
-                "Das gespeicherte Passwort konnte nicht in den Betriebssystem-Schlüsselbund übernommen werden. Bitte melde dich erneut an.",
-                "warning"
-            )
+        if prefs.apiPass ~= nil or prefs.apiUser ~= nil then
+            prefs.apiPass = nil
+            prefs.apiUser = nil
         end
 
-        if Api.migrateLegacyPassword() == false then
-            warnLegacyMigrationFailure()
-        end
-        local credEmail = prefs.apiUser or ""
-        local credPassword = Api.getStoredPassword()
+        -- The API token is read from the OS-protected credential store; LrPrefs
+        -- never holds the secret. While the plugin runs, the session holder
+        -- below keeps the PAT in memory.
+        local credToken = Api.getStoredToken()
 
         local loginFailed = false
         local lastErr = ""
         local lastDetail = ""
-        
+
         -- 1. Login Loop
         while true do
-            if not credPassword then
+            if not credToken then
                 local submitted = false
                 LrFunctionContext.callWithContext("LoginDialogContext", function(context)
                     local f = LrView.osFactory()
                     local props = LrBinding.makePropertyTable(context)
-                    
-                    props.email = credEmail
-                    props.password = ""
+
+                    props.token = ""
 
                     local errUI = f:spacer { height = 0 }
                     if loginFailed then
@@ -102,63 +94,51 @@ return function(mode, baseUrl)
 
                     local contents = f:column {
                         spacing = f:control_spacing(),
-                        f:static_text { 
-                            title = loginFailed and ("Bitte Zugangsdaten für das Reisinger Foto Portal prüfen.") or ("Bitte für das Reisinger Foto Portal anmelden."),
+                        f:static_text {
+                            title = loginFailed and ("Bitte API-Token für das Reisinger Foto Portal prüfen.") or ("Bitte für das Reisinger Foto Portal anmelden."),
                             text_color = loginFailed and import 'LrColor'(0.8, 0, 0) or nil,
-                            margin_bottom = 5 
+                            margin_bottom = 5
                         },
                         errUI,
                         f:spacer { height = 5 },
-                        f:row { f:static_text { title = "E-Mail:", width = 80 }, f:edit_field { value = LrView.bind{key="email", bind_to_object=props}, fill_horizontal = 1, width_in_chars = 30 } },
-                        f:row { f:static_text { title = "Passwort:", width = 80 }, f:password_field { value = LrView.bind{key="password", bind_to_object=props}, fill_horizontal = 1, width_in_chars = 30 } }
+                        f:row { f:static_text { title = "API-Token:", width = 80 }, f:password_field { value = LrView.bind{key="token", bind_to_object=props}, fill_horizontal = 1, width_in_chars = 30 } },
+                        f:static_text { title = "Den Token erzeugst du im Portal unter Mein Profil → API-Tokens.", margin_top = 5 }
                     }
 
                     local res = LrDialogs.presentModalDialog {
-                        title = Api.getTitle("Login erforderlich (Reisinger Foto Portal)"),
+                        title = Api.getTitle("Anmeldung erforderlich (Reisinger Foto Portal)"),
                         contents = contents,
                         actionVerb = "Anmelden",
                         cancelVerb = "Abbrechen"
                     }
 
                     if res == "ok" then
-                        credEmail = props.email or ""
-                        credPassword = props.password or ""
+                        credToken = props.token or ""
                         submitted = true
                     end
                 end)
-                
+
                 if not submitted then return end
-                -- Only the e-mail goes into LrPrefs; the password is stored
-                -- separately in the OS-protected credential store (on success, below).
-                prefs.apiUser = credEmail
                 loginFailed = true
             end
 
-            jwt, lastErr, lastDetail = Api.login(credEmail, credPassword)
+            jwt, lastErr, lastDetail = Api.login(credToken)
             if jwt then
-                local passwordStored = true
-                if credPassword and credPassword ~= "" then
-                    passwordStored = Api.storePassword(credPassword)
-                end
-                -- Do not keep a plaintext password in the long-lived manager
-                -- closure; renewal must use the protected Api.login fallback.
-                credPassword = nil
-                if not passwordStored then
+                local tokenStored = Api.storeToken(credToken)
+                -- Drop the local plaintext copy. The session holder keeps the
+                -- PAT in memory for this run; only the at-rest copy lives in
+                -- the OS keychain, and renewal re-reads it via Api.login.
+                credToken = nil
+                if not tokenStored then
                     LrDialogs.message(
-                        Api.getTitle("Passwort nicht gespeichert"),
-                        "Die Anmeldung war erfolgreich, das Passwort konnte aber nicht im Betriebssystem-Schlüsselbund gespeichert werden. Beim nächsten Start muss es erneut eingegeben werden.",
+                        Api.getTitle("Token nicht gespeichert"),
+                        "Die Anmeldung war erfolgreich, der API-Token konnte aber nicht im Betriebssystem-Schlüsselbund gespeichert werden. Beim nächsten Start muss er erneut eingegeben werden.",
                         "warning"
                     )
                 end
-                -- INFRA-12: a keychain that was unavailable at startup may have
-                -- recovered. Retry the legacy plaintext migration now that the
-                -- login succeeded; the warning is shown at most once per run.
-                if Api.migrateLegacyPassword() == false then
-                    warnLegacyMigrationFailure()
-                end
                 if not session then
-                    session = Api.createSession(jwt, credEmail, function()
-                        return Api.login(credEmail)
+                    session = Api.createSession(jwt, function()
+                        return Api.login()
                     end)
                 end
                 local isAllowed, userData, roleStatus, roleDetail = Api.checkRole(session)
@@ -181,15 +161,16 @@ return function(mode, baseUrl)
                     return
                 end
             else
-                -- Wrong credentials or a network error: show the dialog again.
+                -- Invalid/revoked token or a network error: show the dialog again.
                 loginFailed = true
-                credPassword = nil
+                credToken = nil
             end
         end
 
-        -- The session was created after the successful login.  Keep only its
-        -- mutable JWT; the protected-store fallback in Api.login is the only
-        -- credential source used when a long manager session receives a 401.
+        -- The session was created after the successful login. The PAT is held
+        -- in memory by the session holder while the plugin runs; only the
+        -- at-rest copy lives in the OS keychain. The protected-store fallback
+        -- in Api.login is used when a long manager session receives a 401.
         local sessionExpiredNotified = false
         local function requestApi(endpoint, method, payload)
             local data, status, _, _, errorDetail = Api.callWithSession(session, endpoint, method, payload)

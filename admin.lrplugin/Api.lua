@@ -8,12 +8,12 @@ local Api = {}
 
 Api.baseUrl = "https://portal.reisinger.pictures"
 
--- The portal password is kept in the OS-protected credential store
--- (macOS Keychain / Windows Credential Manager) via the Lightroom SDK's
--- LrPasswords namespace. Lightroom scopes the key by plug-in ID, so no other
--- plug-in can read it. Only this key is remembered; LrPrefs never holds the
--- secret itself.
-local CREDENTIAL_KEY = "portalPassword"
+-- The portal API token (Sanctum bearer credential) is kept in the
+-- OS-protected credential store (macOS Keychain / Windows Credential Manager)
+-- via the Lightroom SDK's LrPasswords namespace. Lightroom scopes the key by
+-- plug-in ID, so no other plug-in can read it. Only this key is remembered;
+-- LrPrefs never holds the secret itself.
+local CREDENTIAL_KEY = "portalApiToken"
 
 -- LrHttp timeout (seconds) waited during each phase of a connection before
 -- the request is cancelled. Keeps the UI from hanging on a dead connection.
@@ -77,81 +77,36 @@ function Api.getTitle(title)
     return title
 end
 
--- Stores the portal password in the OS credential store. Passing an empty
--- value is a no-op (LrPasswords has no delete operation). Returns true on
--- success; a keychain/credential-store error is reported as false.
-function Api.storePassword(password)
-    if type(password) ~= "string" or password == "" then
+-- Stores the portal API token in the OS credential store. Passing an empty
+-- value is a no-op (LrPasswords has no delete operation); use Api.forgetToken
+-- to remove a saved login. Returns true on success; a keychain/credential-store
+-- error is reported as false.
+function Api.storeToken(token)
+    if type(token) ~= "string" or token == "" then
         return false
     end
-    local ok, result = pcall(LrPasswords.store, CREDENTIAL_KEY, password)
+    local ok, result = pcall(LrPasswords.store, CREDENTIAL_KEY, token)
     return ok and result ~= false
 end
 
--- Returns the stored portal password, or nil if none/inaccessible.
-function Api.getStoredPassword()
-    local ok, password = pcall(LrPasswords.retrieve, CREDENTIAL_KEY)
-    if ok and type(password) == "string" and password ~= "" then return password end
-    return nil
+-- LrPasswords has no delete operation, so forgetting a token overwrites the
+-- keychain entry with this reserved marker. The marker is not a usable bearer
+-- credential and getStoredToken() maps it back to nil.
+local FORGOTTEN_TOKEN_MARKER = "__rp_api_token_forgotten__"
+
+-- Removes the saved login as far as the SDK allows: the keychain entry is
+-- overwritten with the sentinel. The token itself must be revoked in the portal
+-- (Mein Profil → API-Tokens); this only forgets the local copy.
+function Api.forgetToken()
+    local ok, result = pcall(LrPasswords.store, CREDENTIAL_KEY, FORGOTTEN_TOKEN_MARKER)
+    return ok and result ~= false
 end
 
--- Moves a password left in plaintext by older plug-in versions into the
--- protected credential store, then removes the plaintext copy. The plaintext
--- is only cleared after it was stored successfully. The boolean result lets
--- callers surface a keychain failure instead of silently losing persistence.
-function Api.migrateLegacyPassword()
-    local prefs = LrPrefs.prefsForPlugin()
-    local legacyPassword = prefs.apiPass
-    if type(legacyPassword) ~= "string" or legacyPassword == "" then
-        return true
-    end
-    if Api.storePassword(legacyPassword) then
-        prefs.apiPass = nil
-        return true
-    end
-    return false
-end
-
--- Extracts a cookie value from the LrHttp response headers. The backend keeps
--- the JWT exclusively in the httpOnly `rp_jwt` cookie (see
--- Controller::respondWithToken), so this is the effective token source.
--- parseCookie is the SDK-supported parser and correctly handles URL encoding
--- and attributes; the small pattern fallback keeps the mock harness useful on
--- SDK-compatible runtimes that do not expose that helper.
-local function trimCookiePart(value)
-    return (string.gsub(value, "^%s*(.-)%s*$", "%1"))
-end
-
-local function extractCookieToken(resHeaders, cookieName)
-    if not resHeaders then return nil end
-    for _, header in ipairs(resHeaders) do
-        if type(header) == "table" and header.field and string.lower(header.field) == "set-cookie" then
-            local cookieValue = header.value
-            if type(cookieValue) == "string" then
-                if type(LrHttp.parseCookie) == "function" then
-                    local ok, parsed = pcall(LrHttp.parseCookie, cookieValue)
-                    if ok and type(parsed) == "table" then
-                        local token = parsed[cookieName]
-                        if type(token) == "string" and token ~= "" then return token end
-                    end
-                end
-
-                -- LrHttp.parseCookie is available in Lightroom, but keep a
-                -- Lua-5.1-compatible fallback for SDK-compatible test hosts.
-                -- Lua patterns have no alternation or '+' quantifier, so split
-                -- the Set-Cookie value explicitly instead of using a regex.
-                for part in string.gmatch(cookieValue .. ";", "[^;,]*") do
-                    local name, value = string.match(part, "^([^=]*)=(.*)$")
-                    if name and trimCookiePart(name) == cookieName then
-                        value = trimCookiePart(value or "")
-                        if string.sub(value, 1, 1) == '"' and string.sub(value, -1) == '"' then
-                            value = string.sub(value, 2, -2)
-                        end
-                        if value ~= "" then return value end
-                    end
-                end
-            end
-        end
+-- Returns the stored portal API token, or nil if none/forgotten/inaccessible.
+function Api.getStoredToken()
+    local ok, token = pcall(LrPasswords.retrieve, CREDENTIAL_KEY)
+    if ok and type(token) == "string" and token ~= "" and token ~= FORGOTTEN_TOKEN_MARKER then
+        return token
     end
     return nil
 end
@@ -244,43 +199,36 @@ function Api.call(endpoint, method, payload, jwt)
     return data, status, resBody, resHeaders, Api.getErrorDetail(data, status, resBody, resHeaders)
 end
 
-function Api.login(email, password)
+-- Validates the portal API token (Sanctum bearer credential) against
+-- GET /api/auth/me. Returns the token on a 200, otherwise nil plus a
+-- user-displayable error, detail and HTTP status (0 for transport failure).
+-- The fourth return value lets refreshSession distinguish a definitive auth
+-- rejection (401/403) from a timeout/5xx/network error that stays retryable.
+function Api.login(token)
     local prefs = LrPrefs.prefsForPlugin()
-    email = email or prefs.apiUser
-    -- Fall back to the protected store so a saved login can run silently.
-    if not password or password == "" then
-        password = Api.getStoredPassword()
+    -- Only a missing argument falls back to the protected store; an explicitly
+    -- empty submission must stay an error instead of silently reusing a saved
+    -- token the user just tried to replace.
+    if token == nil then
+        token = Api.getStoredToken()
     end
-    if type(email) ~= "string" or email == "" or type(password) ~= "string" or password == "" then
-        return nil, "Keine Zugangsdaten eingegeben.", "", nil
+    if type(token) ~= "string" or token == "" then
+        return nil, "Kein API-Token eingegeben.", "", nil
     end
     Api.setBaseUrl(prefs.useLocal and "http://localhost:4321" or "https://portal.reisinger.pictures")
-    local payload = { email = email, password = password }
 
-    local data, status, resBody, resHeaders, errorDetail = Api.call("/api/auth/login", "POST", payload, nil)
+    local data, status, resBody, _, errorDetail = Api.call("/api/auth/me", "GET", nil, token)
 
     if status == 200 then
-        -- The backend never returns the JWT in the body; it is only set as the
-        -- httpOnly `rp_jwt` cookie. Deliberately do not accept a body token:
-        -- accepting a legacy/foreign field would bypass the cookie contract.
-        local token = extractCookieToken(resHeaders, "rp_jwt")
-        if token then return token, nil, nil, 200 end
-
-        local detail = "Status: 200\nURL: " .. Api.baseUrl .. "/api/auth/login\n"
-            .. "Der Server hat kein rp_jwt-Cookie gesetzt."
-        return nil, "Sitzung konnte nicht gelesen werden.", detail, 200
+        return token, nil, nil, 200
     end
 
-    local err = (type(data) == "table" and data.error) or "Unbekannter API-Fehler"
-    local detail = "Status: " .. tostring(status) .. "\nURL: " .. Api.baseUrl .. "/api/auth/login"
+    local err = (type(data) == "table" and data.error) or "API-Token ungültig oder abgelaufen."
+    local detail = "Status: " .. tostring(status) .. "\nURL: " .. Api.baseUrl .. "/api/auth/me"
     if errorDetail and errorDetail ~= "" then detail = detail .. "\n" .. tostring(errorDetail) end
     if resBody and resBody ~= "" and (not errorDetail or errorDetail == "") then
         detail = detail .. "\nBody: " .. string.sub(resBody, 1, 300)
     end
-
-    -- The fourth return value is the HTTP status (0 for a transport failure).
-    -- refreshSession uses it to distinguish a definitive auth rejection
-    -- (401/403) from a timeout/5xx/network error that must stay retryable.
     return nil, err, detail, status
 end
 
@@ -318,24 +266,26 @@ function Api.uploadMultipart(endpoint, formFields, jwt)
     return nil, status, Api.getErrorDetail(nil, status, resBody, resHeaders)
 end
 
--- Creates a deliberately small, credential-free session holder.  The JWT is
--- mutable, but no password is retained here; the optional refresh callback
--- can use the protected credential store without exposing it to the holder.
-function Api.createSession(jwt, email, refresh)
+-- Creates a small session holder. While the plugin runs, the PAT is held in
+-- memory as session.jwt (the value is mutable on renewal); only the at-rest
+-- copy lives in the OS keychain. The session never holds a password, and the
+-- optional refresh callback re-reads the protected store instead of keeping
+-- another credential.
+function Api.createSession(jwt, refresh)
     return {
         _authSession = true,
         jwt = jwt,
-        email = email or "",
         refresh = refresh,
         expired = false,
         refreshing = false
     }
 end
 
--- Performs one silent re-authentication.  The caller (callWithSession or
--- uploadWithSession) owns the one-retry bound; this function never loops.
--- LrTasks.pcall is required because Api.login yields while LrHttp is running;
--- the standard Lua pcall cannot safely cross that yield in Lua 5.1.
+-- Performs one silent re-validation of the stored API token. The caller
+-- (callWithSession or uploadWithSession) owns the one-retry bound; this
+-- function never loops. LrTasks.pcall is required because Api.login yields
+-- while LrHttp is running; the standard Lua pcall cannot safely cross that
+-- yield in Lua 5.1.
 --
 -- Returns newJwt, errorMessage, terminal. `terminal` is true only for a
 -- definitive authentication rejection (HTTP 401/403) or a session that is
@@ -353,7 +303,9 @@ function Api.refreshSession(session)
     if type(session.refresh) == "function" then
         ok, newJwt, err, detail, status = LrTasks.pcall(session.refresh)
     else
-        ok, newJwt, err, detail, status = LrTasks.pcall(Api.login, session.email)
+        -- No password re-login: re-validate the token from the protected
+        -- credential store. A revoked/expired token answers 401 and is terminal.
+        ok, newJwt, err, detail, status = LrTasks.pcall(Api.login)
     end
     session.refreshing = false
 

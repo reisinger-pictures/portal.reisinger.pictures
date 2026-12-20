@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActionDraftController;
 use App\Http\Controllers\AIController;
+use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContractController;
@@ -327,6 +328,13 @@ Route::post('/auth/logout', [AuthController::class, 'logout'])
 
 Route::middleware(['auth:api', 'throttle:api'])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');
+
+    // #484: API-Tokens für das Lightroom-Plugin (nativer Client ohne Browser).
+    // Verwaltung nur über den Bearer-Pfad; der Klartext erscheint einmalig in
+    // der store-Antwort, die Liste enthält nie einen Token-Wert.
+    Route::get('/auth/tokens', [ApiTokenController::class, 'index'])->name('api.auth.tokens.index');
+    Route::post('/auth/tokens', [ApiTokenController::class, 'store'])->name('api.auth.tokens.store');
+    Route::delete('/auth/tokens/{token}', [ApiTokenController::class, 'destroy'])->name('api.auth.tokens.destroy');
     Route::get('/me/models', [ModelProfileAccessController::class, 'mine'])->name('api.me.models');
     Route::put('/auth/profile', [AuthController::class, 'updateProfile'])->name('api.auth.profile');
     // R-01 (naming): Bankverbindung & Impressum — sensibel, nur authentifiziert.

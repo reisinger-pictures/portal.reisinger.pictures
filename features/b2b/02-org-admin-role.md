@@ -245,29 +245,14 @@ const isStaff = user?.is_admin || user?.is_super_admin || isOrgAdmin;
 
 ### 7.1. OrgInviteController::redeem
 
-```php
-public function redeem(Request $request)
-{
-    $user = auth('api')->user();
+The durable redeem contract (#491):
 
-    if ($user) {
-        // Bereits eingeloggt: tenant_id setzen, kein Name/Passwort nötig
-        $request->validate(['token' => 'required|string', 'accept_privacy' => 'required|accepted']);
-        $invite = OrgInvite::where('token', $request->token)->firstOrFail();
-        $user->update(['tenant_id' => $invite->tenant_id]);
-    } else {
-        // Neuer User: Registrierung + tenant_id setzen
-        $request->validate(['token' => 'required|string', 'name' => 'required|string|max:255', 'password' => 'required|string|min:8', 'accept_privacy' => 'required|accepted']);
-        $invite = OrgInvite::where('token', $request->token)->firstOrFail();
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $invite->email,
-            'password' => bcrypt($request->password),
-            'tenant_id' => $invite->tenant_id,
-        ]);
-    }
-}
-```
+- **Registered user (browser session):** `token` + `accept_privacy`. The account switches to the invite's organization; org-scoped roles are replaced by the destination default and the browser session is rotated. A foreign-brand actor gets 403.
+- **Anonymous redeemer or transient guest:** `token`, `name`, `accept_privacy`. The e-mail comes from the invite; an existing account with that address is matched, otherwise one is created with the organization's default role. A guest browser session is revoked after success and replaced by a session for the created user. A foreign-brand actor gets 403.
+- **Bearer credential:** a registered Bearer user switches the organization and receives no browser cookie. An anonymous Bearer request is refused with 401, a transient guest Bearer request with 403; a Bearer request never mints `rp_session`.
+- Lock order is `org -> user -> session`; roles stay live database queries (D-78).
+
+Implementation: `backend/app/Http/Controllers/OrgInviteController.php`, behaviour pinned by `backend/tests/Feature/OrgInviteControllerTest.php`; credential classes: `features/auth/01-roles-and-access.md` §8.
 
 ---
 

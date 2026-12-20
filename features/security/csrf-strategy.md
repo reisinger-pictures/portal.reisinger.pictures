@@ -12,9 +12,9 @@
   names of the JWT era; the browser no longer receives them. API clients
   (Lightroom plugin, machines) authenticate with an explicit Sanctum bearer
   token instead; MCP does not use that Sanctum path but its own revocable
-  opaque secret (`mcp_access_tokens`, D-139). How the Lightroom plugin obtains
-  its bearer token is still open (Issue
-  [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)).
+  opaque secret (`mcp_access_tokens`, D-139). The Lightroom plugin obtains
+  its bearer token from the API-token management in the profile (auth
+  roles-and-access §8, #484).
 - Laravel trusts only the direct proxy peer for `X-Forwarded-For` and
   `X-Forwarded-Proto`; it deliberately does not trust `X-Forwarded-Host`.
   Vite's local proxy changes `Host`, so local browser origins are compared with

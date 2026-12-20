@@ -6,6 +6,8 @@ use App\Enums\Brand;
 use App\Enums\UserRole;
 use App\Mail\OrgInviteMail;
 use App\Models\BrowserSession;
+use App\Models\Gallery;
+use App\Models\GalleryInvite;
 use App\Models\Org;
 use App\Models\OrgInvite;
 use App\Models\Role;
@@ -16,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
 use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
@@ -407,5 +410,244 @@ class OrgInviteControllerTest extends TestCase
             'name' => 'Too Late',
             'accept_privacy' => true,
         ])->assertStatus(404);
+    }
+
+    public function test_a_transient_guest_with_a_bearer_credential_cannot_redeem_an_org_invite(): void
+    {
+        $org = Org::factory()->create(['brand' => Brand::B2B]);
+        $invite = OrgInvite::create([
+            'email' => 'guest-bearer@example.com',
+            'org_id' => $org->id,
+            'token' => 'guest-bearer-org-invite',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $gallery = Gallery::factory()->create(['brand' => Brand::B2B, 'is_public' => false]);
+        $galleryInvite = GalleryInvite::create([
+            'gallery_id' => $gallery->id,
+            'token' => 'guest-bearer-'.Str::uuid(),
+        ]);
+        $bearer = AuthTokenFactory::forGuest([
+            'guest_id' => (string) Str::uuid(),
+            'guest_name' => 'Gast',
+            'guest_invite_id' => (string) $galleryInvite->id,
+        ]);
+
+        // A second, unrelated guest browser session proves the Bearer request
+        // neither rotates nor revokes the presented cookie session.
+        $guest = $this->guestBrowserSession();
+        $csrf = $this->csrfCredentials($guest['plain']);
+
+        $this->withHeader('Authorization', 'Bearer '.$bearer)
+            ->withUnencryptedCookie($this->sessionCookieName(), $guest['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ])
+            ->assertStatus(403)
+            ->assertCookieMissing($this->sessionCookieName());
+
+        $this->assertNull($guest['session']->fresh()->revoked_at);
+        $this->assertDatabaseHas('org_invites', ['token' => 'guest-bearer-org-invite']);
+        $this->assertDatabaseMissing('users', ['email' => 'guest-bearer@example.com']);
+    }
+
+    public function test_a_transient_guest_redeems_an_org_invite_anonymously_and_loses_its_guest_session(): void
+    {
+        $clientRole = Role::firstOrCreate(['name' => UserRole::CLIENT->value]);
+        $org = Org::factory()->create(['brand' => Brand::B2B]);
+        $invite = OrgInvite::create([
+            'email' => 'guest-redeem@example.com',
+            'org_id' => $org->id,
+            'token' => 'guest-org-invite',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $guest = $this->guestBrowserSession();
+        $csrf = $this->csrfCredentials($guest['plain']);
+
+        $response = $this->withUnencryptedCookie($this->sessionCookieName(), $guest['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'name' => 'Gast Einlöser',
+                'accept_privacy' => true,
+            ]);
+
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $newCookie = $response->getCookie($this->sessionCookieName(), false);
+        $this->assertNotNull($newCookie);
+        $this->assertNotSame($guest['plain'], $newCookie->getValue());
+
+        // The guest session is consumed, not merely shadowed by the new cookie.
+        $this->assertNotNull($guest['session']->fresh()->revoked_at);
+
+        $user = User::where('email', 'guest-redeem@example.com')->first();
+        $this->assertNotNull($user);
+        $this->assertEquals('Gast Einlöser', $user->name);
+        $this->assertEquals($org->id, $user->org_id);
+        $this->assertTrue($user->roles->contains($clientRole));
+
+        $successor = BrowserSession::query()
+            ->find(BrowserSessionService::hashSecret((string) $newCookie->getValue()));
+        $this->assertNotNull($successor);
+        $this->assertSame($user->id, $successor->user_id);
+
+        $this->assertDatabaseMissing('org_invites', ['token' => 'guest-org-invite']);
+    }
+
+    public function test_a_transient_guest_is_rejected_for_a_foreign_brand_org_invite_without_session_output(): void
+    {
+        $org = Org::factory()->create(['brand' => 'srp']);
+        $invite = OrgInvite::create([
+            'email' => 'foreign-guest@example.com',
+            'org_id' => $org->id,
+            'token' => 'foreign-brand-guest-invite',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $guest = $this->guestBrowserSession();
+        $csrf = $this->csrfCredentials($guest['plain']);
+
+        $this->withUnencryptedCookie($this->sessionCookieName(), $guest['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'name' => 'Gast Einlöser',
+                'accept_privacy' => true,
+            ])
+            ->assertStatus(403)
+            ->assertCookieMissing($this->sessionCookieName());
+
+        // A rejected redemption neither consumes the guest session nor the
+        // invite, and creates no user.
+        $this->assertNull($guest['session']->fresh()->revoked_at);
+        $this->assertDatabaseHas('org_invites', ['token' => 'foreign-brand-guest-invite']);
+        $this->assertDatabaseMissing('users', ['email' => 'foreign-guest@example.com']);
+    }
+
+    public function test_a_lost_guest_session_race_rolls_the_org_join_back(): void
+    {
+        $org = Org::factory()->create(['brand' => Brand::B2B]);
+        $invite = OrgInvite::create([
+            'email' => 'guest-race@example.com',
+            'org_id' => $org->id,
+            'token' => 'guest-race-invite',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $guest = $this->guestBrowserSession();
+        $csrf = $this->csrfCredentials($guest['plain']);
+
+        // Simulate the lost race after the guest session was resolved: a
+        // concurrent request (e.g. gallery-invite redemption) rotates it and
+        // deletes the row before the atomic consume.
+        $fired = false;
+        DB::listen(function (QueryExecuted $query) use (&$fired, $guest): void {
+            if ($fired
+                || ! str_contains($query->sql, 'from "org_invites"')
+                || ! str_contains($query->sql, 'for update')) {
+                return;
+            }
+
+            $fired = true;
+            BrowserSession::query()
+                ->whereKey(BrowserSessionService::hashSecret($guest['plain']))
+                ->delete();
+        });
+
+        $this->withUnencryptedCookie($this->sessionCookieName(), $guest['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'name' => 'Gast Einlöser',
+                'accept_privacy' => true,
+            ])
+            ->assertUnauthorized();
+
+        DB::getEventDispatcher()->forget(QueryExecuted::class);
+
+        $this->assertTrue($fired, 'the guest session consume must have been the failed step');
+        $this->assertDatabaseHas('org_invites', ['token' => 'guest-race-invite']);
+        $this->assertDatabaseMissing('users', ['email' => 'guest-race@example.com']);
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($guest['plain'])),
+            'the aborted transaction restores the deleted guest session row',
+        );
+    }
+
+    public function test_a_registered_user_still_redeems_with_its_own_session_rotation(): void
+    {
+        $org = Org::factory()->create(['brand' => Brand::B2B]);
+        $invite = OrgInvite::create([
+            'email' => 'registered@example.com',
+            'org_id' => $org->id,
+            'token' => 'registered-org-invite',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $user = User::factory()->create(['brand' => Brand::B2B, 'org_id' => null]);
+        $session = BrowserSessionFactory::forUser($user);
+        $csrf = $this->csrfCredentials($session['plain']);
+
+        $response = $this->withUnencryptedCookie($this->sessionCookieName(), $session['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ]);
+
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $newCookie = $response->getCookie($this->sessionCookieName(), false);
+        $this->assertNotNull($newCookie);
+        $this->assertNotSame($session['plain'], $newCookie->getValue());
+
+        // Rotation consumes the presented id and the successor carries the
+        // same account.
+        $this->assertNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($session['plain'])),
+        );
+        $successor = BrowserSession::query()
+            ->find(BrowserSessionService::hashSecret((string) $newCookie->getValue()));
+        $this->assertNotNull($successor);
+        $this->assertSame($user->id, $successor->user_id);
+
+        $this->assertEquals($org->id, $user->fresh()->org_id);
+        $this->assertDatabaseMissing('org_invites', ['token' => 'registered-org-invite']);
+    }
+
+    /**
+     * A live guest browser session backed by an active current-host gallery
+     * invite, as the browser holds it after redeeming a gallery invite.
+     *
+     * @return array{plain: string, session: BrowserSession}
+     */
+    private function guestBrowserSession(string $guestName = 'Gast'): array
+    {
+        $gallery = Gallery::factory()->create(['brand' => Brand::B2B, 'is_public' => false]);
+        $galleryInvite = GalleryInvite::create([
+            'gallery_id' => $gallery->id,
+            'token' => 'guest-'.Str::uuid(),
+        ]);
+
+        return BrowserSessionFactory::forGuest([
+            'guest_id' => (string) Str::uuid(),
+            'guest_name' => $guestName,
+            'guest_invite_id' => $galleryInvite->id,
+            'transient_galleries' => [$gallery->id],
+        ]);
     }
 }

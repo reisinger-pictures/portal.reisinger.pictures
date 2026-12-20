@@ -66,9 +66,10 @@ local function runScenario(scenario)
         return parent .. "/" .. child
     end
 
+    local prefs = { useLocal = false, apiPass = "legacy-plaintext", apiUser = "legacy@example.test" }
     _G.LrPrefs = {
         prefsForPlugin = function()
-            return { apiUser = "photographer@example.test", useLocal = false }
+            return prefs
         end,
     }
     _G.LrApplication = {
@@ -192,10 +193,9 @@ local function runScenario(scenario)
         return {
             setBaseUrl = function() end,
             getTitle = function(value) return value end,
-            migrateLegacyPassword = function() end,
-            getStoredPassword = function() return "password" end,
-            storePassword = function() return true end,
-            login = function() return "jwt", nil, nil end,
+            getStoredToken = function() return "stored-token" end,
+            storeToken = function() return true end,
+            login = function(token) return token and "jwt" or nil, nil, nil end,
             checkRole = function() return true, {}, 200 end,
             createSession = function() return {} end,
             callWithSession = function(_, endpoint)
@@ -224,6 +224,9 @@ local function runScenario(scenario)
 
     local ManagerCore = loadManagerCore()
     ManagerCore("delivery", "https://portal.reisinger.pictures")
+
+    assert(prefs.apiPass == nil and prefs.apiUser == nil,
+        "legacy plaintext credentials were not cleared from LrPrefs")
 
     io.open = oldOpen
     package.preload["Api"] = oldApi
