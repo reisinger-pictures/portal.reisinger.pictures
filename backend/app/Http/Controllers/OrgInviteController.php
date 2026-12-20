@@ -115,12 +115,12 @@ class OrgInviteController extends Controller
     {
         $user = auth('api')->user();
 
-        // An explicit Bearer header is the request's credential even when it
-        // is invalid; the guard never falls back to the cookie then. Do not
-        // let such a request continue into the anonymous redemption branch,
-        // which would overwrite the browser's existing session cookie.
-        $bearer = $request->bearerToken();
-        $hasBearer = is_string($bearer) && $bearer !== '';
+        // The mere presence of an Authorization header is the request's
+        // credential class, even when its bearer value is empty or malformed:
+        // the guard never falls back to the cookie then. Do not let such a
+        // request continue into the anonymous redemption branch, which would
+        // overwrite the browser's existing session cookie.
+        $hasBearer = $request->headers->has('Authorization');
 
         if (! $user && $hasBearer) {
             return response()->json(['error' => 'Unauthenticated'], 401);
@@ -226,22 +226,27 @@ class OrgInviteController extends Controller
                     return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 403);
                 }
             } else {
-                // Existing accounts may explicitly switch organizations by
-                // accepting this invite, but never across the existing brand
-                // isolation boundary.
-                $user = User::query()
+                // The invite issuer sees this link too, so it must never be an
+                // impersonation credential for an existing account: an
+                // anonymous or transient guest with an account for the invite
+                // e-mail is refused before anything is modified or consumed.
+                // The account has to authenticate first (the authenticated
+                // branch above is the only org-switch path for it).
+                $existing = User::query()
                     ->matchingEmail($invite->email)
                     ->lockForUpdate()
                     ->first();
 
-                if ($user && $this->isBrandMismatch($user, $org)) {
-                    return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 403);
+                if ($existing) {
+                    return response()->json([
+                        'error' => 'Für diese E-Mail besteht bereits ein Konto. Bitte melde dich an und öffne die Einladung erneut.',
+                    ], 409);
                 }
 
                 // The invite token is the credential: it opens the session
                 // below, so no password is set or needed here. Accounts stay
                 // passwordless like every SSO/activation account.
-                $user ??= User::create([
+                $user = User::create([
                     'name' => $request->name,
                     'email' => $invite->email,
                     'brand' => $inviteBrand,

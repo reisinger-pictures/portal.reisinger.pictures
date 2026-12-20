@@ -248,7 +248,7 @@ const isStaff = user?.is_admin || user?.is_super_admin || isOrgAdmin;
 The durable redeem contract (#491):
 
 - **Registered user (browser session):** `token` + `accept_privacy`. The account switches to the invite's organization; org-scoped roles are replaced by the destination default and the browser session is rotated. A foreign-brand actor gets 403.
-- **Anonymous redeemer or transient guest:** `token`, `name`, `accept_privacy`. The e-mail comes from the invite; an existing account with that address is matched, otherwise one is created with the organization's default role. A guest browser session is revoked after success and replaced by a session for the created user. A foreign-brand actor gets 403.
+- **Anonymous redeemer or transient guest:** `token`, `name`, `accept_privacy`. The e-mail comes from the invite. If an account with that address already exists, the redemption is refused with 409 and nothing is changed or consumed: the invite issuer also sees the link, so it must not open a session for an existing account. That account has to authenticate first and open the invitation again. Otherwise one is created with the organization's default role. A guest browser session is revoked after success and replaced by a session for the created user. An authenticated foreign-brand actor gets 403.
 - **Bearer credential:** a registered Bearer user switches the organization and receives no browser cookie. An anonymous Bearer request is refused with 401, a transient guest Bearer request with 403; a Bearer request never mints `rp_session`.
 - Lock order is `org -> user -> session`; roles stay live database queries (D-78).
 

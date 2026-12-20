@@ -43,14 +43,13 @@ final class McpAccessTokenLifecycleTest extends TestCase
     public function test_secret_is_shown_once_and_only_its_hash_is_stored(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
+        $this->actingAs($user, 'api');
 
-        $created = $this->withHeader('Authorization', 'Bearer '.$apiToken)
-            ->postJson('/api/mcp/tokens', [
-                'name' => 'Assistent',
-                'scopes' => ['search.read', 'notification.read'],
-                'ttl_days' => 7,
-            ])->assertCreated();
+        $created = $this->postJson('/api/mcp/tokens', [
+            'name' => 'Assistent',
+            'scopes' => ['search.read', 'notification.read'],
+            'ttl_days' => 7,
+        ])->assertCreated();
 
         $secret = $created->json('url');
         $this->assertIsString($secret);
@@ -65,8 +64,7 @@ final class McpAccessTokenLifecycleTest extends TestCase
         $this->assertStringNotContainsString($plain, json_encode($row->toArray(), JSON_THROW_ON_ERROR));
         $this->assertDatabaseMissing('mcp_access_tokens', ['token_hash' => $plain]);
 
-        $list = $this->withHeader('Authorization', 'Bearer '.$apiToken)
-            ->getJson('/api/mcp/tokens')
+        $list = $this->getJson('/api/mcp/tokens')
             ->assertOk()
             ->assertJsonPath('tokens.0.id', $row->id)
             ->assertJsonMissingPath('tokens.0.token_hash');
@@ -109,9 +107,8 @@ final class McpAccessTokenLifecycleTest extends TestCase
     public function test_role_ceiling_cannot_be_exceeded_at_creation_or_at_call_time(): void
     {
         $client = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($client);
 
-        $this->withHeader('Authorization', 'Bearer '.$apiToken)
+        $this->actingAs($client, 'api')
             ->postJson('/api/mcp/tokens', ['name' => 'Zu viel', 'scopes' => ['contract.read']])
             ->assertStatus(422)
             ->assertJsonValidationErrors('scopes');

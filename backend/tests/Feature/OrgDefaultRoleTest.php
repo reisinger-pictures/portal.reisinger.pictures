@@ -104,8 +104,12 @@ class OrgDefaultRoleTest extends TestCase
                 'expires_at' => now()->addDays(7),
             ]);
 
+            // withHeaders() persists as default headers; a Bearer left over
+            // from the org-admin request above would still select the bearer
+            // path (SR-04), so clear it for this anonymous redemption.
+            $this->defaultHeaders = [];
             $this->app['auth']->forgetGuards();
-            $this->withHeaders(['Authorization' => ''])->postJson('/api/org-invites/redeem', [
+            $this->postJson('/api/org-invites/redeem', [
                 'token' => 'direct-'.$roleName,
                 'name' => 'Direct invite member',
                 'password' => 'password123',
@@ -143,8 +147,11 @@ class OrgDefaultRoleTest extends TestCase
             'token' => 'direct-null-default',
             'expires_at' => now()->addDays(7),
         ]);
+        // withHeaders() persists as default headers; clear any Bearer left
+        // over so this redemption is anonymous instead of resolving it (SR-04).
+        $this->defaultHeaders = [];
         $this->app['auth']->forgetGuards();
-        $this->withHeaders(['Authorization' => ''])->postJson('/api/org-invites/redeem', [
+        $this->postJson('/api/org-invites/redeem', [
             'token' => 'direct-null-default',
             'name' => 'Direct null default member',
             'password' => 'password123',
@@ -203,8 +210,12 @@ class OrgDefaultRoleTest extends TestCase
                 'token' => 'direct-'.$domainSuffix,
                 'expires_at' => now()->addDays(7),
             ]);
+            // withHeaders() persists as default headers; a Bearer left over
+            // from the org-admin request of the previous iteration would
+            // still select the bearer path (SR-04), so clear it here.
+            $this->defaultHeaders = [];
             $this->app['auth']->forgetGuards();
-            $this->withHeaders(['Authorization' => ''])->postJson('/api/org-invites/redeem', [
+            $this->postJson('/api/org-invites/redeem', [
                 'token' => 'direct-'.$domainSuffix,
                 'name' => 'Direct legacy default member',
                 'password' => 'password123',
@@ -279,11 +290,10 @@ class OrgDefaultRoleTest extends TestCase
             'expires_at' => now()->addDays(7),
         ]);
 
-        $this->app['auth']->forgetGuards();
-        $this->withHeaders(['Authorization' => ''])->postJson('/api/org-invites/redeem', [
+        // An existing account accepts the invite authenticated; the
+        // anonymous path refuses it (SR-01).
+        $this->withHeaders($this->headersFor($member))->postJson('/api/org-invites/redeem', [
             'token' => 'existing-invitee-token',
-            'name' => 'Existing invitee',
-            'password' => 'password123',
             'accept_privacy' => true,
         ])->assertOk();
 

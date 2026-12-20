@@ -236,6 +236,95 @@ class OrgInviteControllerTest extends TestCase
         $this->assertDatabaseMissing('org_invites', ['token' => 'redeem-token-456']);
     }
 
+    public function test_an_anonymous_redeemer_with_an_existing_account_is_refused_without_a_session(): void
+    {
+        $org = Org::factory()->create(['brand' => Brand::B2B]);
+        $invite = OrgInvite::create([
+            'email' => 'existing-anon@example.com',
+            'org_id' => $org->id,
+            'token' => 'existing-anon-invite',
+            'expires_at' => now()->addDays(7),
+        ]);
+        $existing = User::factory()->create([
+            'email' => 'existing-anon@example.com',
+            'brand' => Brand::B2B,
+            'org_id' => null,
+        ]);
+        $existing->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
+        $before = [
+            'name' => $existing->name,
+            'brand' => $existing->getRawOriginal('brand'),
+            'roles' => $existing->roles()->pluck('roles.id')->all(),
+        ];
+
+        $this->postJson('/api/org-invites/redeem', [
+            'token' => 'existing-anon-invite',
+            'name' => 'Übernommen',
+            'accept_privacy' => true,
+        ])
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'Für diese E-Mail besteht bereits ein Konto. Bitte melde dich an und öffne die Einladung erneut.')
+            ->assertCookieMissing($this->sessionCookieName());
+
+        $existing->refresh();
+        $this->assertSame($before['name'], $existing->name);
+        $this->assertSame($before['brand'], $existing->getRawOriginal('brand'));
+        $this->assertNull($existing->org_id);
+        $this->assertSame($before['roles'], $existing->roles()->pluck('roles.id')->all());
+        $this->assertDatabaseHas('org_invites', ['token' => 'existing-anon-invite']);
+        $this->assertSame(0, BrowserSession::query()->count());
+    }
+
+    public function test_a_transient_guest_with_an_existing_account_is_refused_without_a_new_session(): void
+    {
+        $org = Org::factory()->create(['brand' => Brand::B2B]);
+        $invite = OrgInvite::create([
+            'email' => 'existing-guest@example.com',
+            'org_id' => $org->id,
+            'token' => 'existing-guest-invite',
+            'expires_at' => now()->addDays(7),
+        ]);
+        $existing = User::factory()->create([
+            'email' => 'existing-guest@example.com',
+            'brand' => Brand::B2B,
+            'org_id' => null,
+        ]);
+        $existing->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
+        $before = [
+            'name' => $existing->name,
+            'brand' => $existing->getRawOriginal('brand'),
+            'roles' => $existing->roles()->pluck('roles.id')->all(),
+        ];
+
+        $guest = $this->guestBrowserSession();
+        $csrf = $this->csrfCredentials($guest['plain']);
+
+        $this->withUnencryptedCookie($this->sessionCookieName(), $guest['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/org-invites/redeem', [
+                'token' => 'existing-guest-invite',
+                'name' => 'Gast Einlöser',
+                'accept_privacy' => true,
+            ])
+            ->assertStatus(409)
+            ->assertCookieMissing($this->sessionCookieName());
+
+        // The refused redemption neither consumes the guest session nor the
+        // invite, and opens no session for the existing account.
+        $this->assertNull($guest['session']->fresh()->revoked_at);
+        $this->assertSame(1, BrowserSession::query()->count());
+        $this->assertSame(0, BrowserSession::query()->where('user_id', $existing->id)->count());
+        $this->assertDatabaseHas('org_invites', ['token' => 'existing-guest-invite']);
+
+        $existing->refresh();
+        $this->assertSame($before['name'], $existing->name);
+        $this->assertSame($before['brand'], $existing->getRawOriginal('brand'));
+        $this->assertNull($existing->org_id);
+        $this->assertSame($before['roles'], $existing->roles()->pluck('roles.id')->all());
+    }
+
     public function test_bearer_identity_wins_over_a_session_cookie_during_org_invite_redeem(): void
     {
         $org = Org::factory()->create();

@@ -1,6 +1,6 @@
 # Lightroom Plugin — admin.lrplugin
 
-**Stand:** 2026-09-24
+**Stand:** 2026-12-20
 **Version:** 1.1.1 (source hardening; plugin login via API token, token management in the portal profile)
 **Brand:** RP-only (portal.reisinger.pictures)
 
@@ -100,6 +100,46 @@ als termineller Sitzungsfehler gemeldet. Der Einstellungsdialog bietet „Token
 entfernen": Da `LrPasswords` kein Delete kennt, wird der Keychain-Eintrag mit
 einem reservierten Marker überschrieben; die eigentliche Widerrufung des Tokens
 erfolgt im Portal unter „Mein Profil → API-Tokens".
+
+Der Keychain-Eintrag ist an den API-Ursprung gebunden: Produktion
+(`https://portal.reisinger.pictures`) nutzt den historischen Schlüssel
+`portalApiToken`, jede andere Herkunft (z. B. `http://localhost:4321` bei
+`useLocal`) besitzt einen eigenen Eintrag `portalApiToken:<origin>`. Dadurch
+wird ein Produktions-Token nie an einen anderen Ursprung gelesen oder gesendet,
+und ein lokaler Login überschreibt den Produktions-Token nicht. Ein
+bestehender, noch nicht migrierter `portalApiToken`-Eintrag aus einer älteren
+Plugin-Version wird nach dem Upgrade einmalig verworfen, weil sein Ursprung
+nicht retroaktiv bestimmbar ist (alte lokale Logins lagen unter demselben
+Schlüssel); der Nutzer meldet sich dafür einmal neu an. Ein persistenter
+Marker verhindert ein zweites Verwerfen – danach gehört der historische
+Schlüssel wieder ausschließlich Produktion. Ursprungsbezogene Einträge
+(`portalApiToken:<origin>`) bleiben davon unberührt. Der Marker wird erst
+gesetzt, nachdem das Verwerfen nachweislich gelungen ist (oder nichts zu
+verwerfen war). Schlägt der Keychain-Zugriff fehl (Lesen wirft, Überschreiben
+liefert `false` oder wirft), wird kein Credential aus dem mehrdeutigen Eintrag
+akzeptiert: Für den Rest des Prozesses ist der Produktions-Schlüssel auf einen
+eigenen Fail-Closed-Schlüssel umgeleitet, der mehrdeutige Eintrag wird weder
+gelesen noch überschrieben. Nach einem Neustart wird die Migration erneut
+versucht; ist der Keychain weiterhin defekt, muss der Nutzer ihn zuerst
+reparieren und das Plugin neu starten.
+
+Jede Credential-Operation arbeitet mit genau einem Ursprungs-Snapshot, der am
+Anfang der Operation festgehalten wird (Manager-Aufruf, Einstellungs-Aktion,
+Session). Ein `useLocal`-Wechsel während einer laufenden Operation – etwa
+während `LrHttp` liefert – verschiebt niemals ein Credential auf den anderen
+Ursprung: Keychain-Lesen/-Schreiben/-Löschen, Token-Validierung,
+Session-Erzeugung, Rollenprüfung und Uploads verwenden weiter den Snapshot,
+und ein Refresh-Callback erhält den Session-Ursprung explizit, statt die
+Einstellung neu zu synchronisieren. Der Standard-Refresh versieht seine
+Validierungs-Anfrage mit einem Retry-Gate, das eine inzwischen verworfene
+Session nicht erneut sendet; ein eigener Callback erhält Ursprung und
+Retry-Gate als Argumente (`refresh(origin, canRetry)`) und muss das Gate an
+seine Transport-Anfragen weiterreichen. Weicht der aktuelle Ursprung
+vom
+Session-Ursprung ab, wird die Session verworfen (JWT gelöscht, abgelaufen),
+statt sie auf den anderen Ursprung zu übertragen. Ein während des Tippens
+erfasster Token gehört zu dem Ursprung, der beim Tippen ausgewählt war; nach
+einem Wechsel wird er verworfen und muss erneut eingegeben werden.
 
 ## Backend-Endpunkte (Plugin-Nutzung)
 

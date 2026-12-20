@@ -41,6 +41,10 @@ end
 return function(mode, baseUrl)
     LrTasks.startAsyncTask(function()
         Api.setBaseUrl(baseUrl)
+        -- One origin snapshot for the whole invocation. Every credential
+        -- operation below (retrieve, validate, store, session, role check)
+        -- uses it instead of re-reading the mutable global after a yield.
+        local origin = Api.baseUrl
         local catalog = LrApplication.activeCatalog()
         local targetPhotos = catalog:getTargetPhotos()
         local photoCount = #targetPhotos
@@ -62,7 +66,7 @@ return function(mode, baseUrl)
         -- The API token is read from the OS-protected credential store; LrPrefs
         -- never holds the secret. While the plugin runs, the session holder
         -- below keeps the PAT in memory.
-        local credToken = Api.getStoredToken()
+        local credToken = Api.getStoredToken(origin)
 
         local loginFailed = false
         local lastErr = ""
@@ -122,9 +126,12 @@ return function(mode, baseUrl)
                 loginFailed = true
             end
 
-            jwt, lastErr, lastDetail = Api.login(credToken)
+            local epoch = Api.credentialEpoch(origin)
+            jwt, lastErr, lastDetail = Api.login(credToken, origin)
             if jwt then
-                local tokenStored = Api.storeToken(credToken)
+                -- A "Token entfernen" that ran during the login HTTP bumped the
+                -- epoch: the store is refused and stays cleared.
+                local tokenStored = Api.storeToken(credToken, origin, epoch)
                 -- Drop the local plaintext copy. The session holder keeps the
                 -- PAT in memory for this run; only the at-rest copy lives in
                 -- the OS keychain, and renewal re-reads it via Api.login.
@@ -137,11 +144,15 @@ return function(mode, baseUrl)
                     )
                 end
                 if not session then
-                    session = Api.createSession(jwt, function()
-                        return Api.login()
-                    end)
+                    session = Api.createSession(jwt, function(sessionOrigin, canRetry)
+                        -- Use the origin the session hands us; never re-sync
+                        -- the useLocal preference here. Forward the retry gate
+                        -- so an invalidation during the retry sleep cannot
+                        -- replay an authenticated request.
+                        return Api.login(nil, sessionOrigin, canRetry)
+                    end, origin)
                 end
-                local isAllowed, userData, roleStatus, roleDetail = Api.checkRole(session)
+                local isAllowed, userData, roleStatus, roleDetail = Api.checkRole(session, origin)
                 if isAllowed then
                     break
                 elseif roleStatus == 401 then
@@ -595,7 +606,7 @@ return function(mode, baseUrl)
                         )
                         if confirm == "ok" and selectedGalPath ~= "" then
                             local galPath = selectedGalPath:gsub("^/", "")
-                            local url = Api.baseUrl .. "/" .. galPath
+                            local url = origin .. "/" .. galPath
                             LrHttp.openUrlInBrowser(url)
                         end
                     else

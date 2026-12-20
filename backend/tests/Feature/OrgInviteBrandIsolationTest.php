@@ -151,7 +151,8 @@ class OrgInviteBrandIsolationTest extends TestCase
     public function test_logged_out_flow_cannot_move_existing_foreign_brand_account(): void
     {
         // An existing brand-bound account must never be rebranded by a foreign invite,
-        // even when redeemed without a session.
+        // even when redeemed without a session. An existing account has to
+        // authenticate first: the anonymous path answers 409 (SR-01).
         $org = $this->orgWithInvite('rp', 'existing-account-invite', 'existing@example.com');
         $existing = User::factory()->create(['email' => 'existing@example.com', 'brand' => self::OTHER_BRAND]);
 
@@ -159,7 +160,7 @@ class OrgInviteBrandIsolationTest extends TestCase
             'token' => 'existing-account-invite',
             'name' => 'Existing User',
             'accept_privacy' => true,
-        ])->assertStatus(403);
+        ])->assertStatus(409);
 
         $existing->refresh();
         $this->assertNull($existing->org_id);

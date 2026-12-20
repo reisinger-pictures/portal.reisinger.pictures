@@ -13,7 +13,6 @@ use App\Services\Mcp\McpAccessTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
 
 /** D-139: the owner may re-copy a URL; the secret stays hash-verified and audited. */
@@ -44,9 +43,8 @@ final class McpTokenRevealTest extends TestCase
     public function test_owner_reveals_the_identical_url_without_rotating_the_hash(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
-        $created = $this->withHeader('Authorization', 'Bearer '.$apiToken)
-            ->postJson('/api/mcp/tokens', ['name' => 'Assistent', 'scopes' => ['search.read']])
+        $this->actingAs($user, 'api');
+        $created = $this->postJson('/api/mcp/tokens', ['name' => 'Assistent', 'scopes' => ['search.read']])
             ->assertCreated();
         $this->assertStringContainsString('no-store', (string) $created->headers->get('Cache-Control'));
         $url = $created->json('url');
@@ -83,16 +81,16 @@ final class McpTokenRevealTest extends TestCase
 
         $this->postJson('/api/mcp/tokens/'.$token->id.'/secret')->assertUnauthorized();
 
-        $foreign = AuthTokenFactory::forUser($this->userWithRole(UserRole::CLIENT->value));
-        $this->withHeader('Authorization', 'Bearer '.$foreign)
+        $foreign = $this->userWithRole(UserRole::CLIENT->value);
+        $this->actingAs($foreign, 'api')
             ->postJson('/api/mcp/tokens/'.$token->id.'/secret')
             ->assertNotFound();
 
-        $admin = AuthTokenFactory::forUser($this->userWithRole(UserRole::SUPER_ADMIN->value));
-        $this->withHeader('Authorization', 'Bearer '.$admin)
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN->value);
+        $this->actingAs($admin, 'api')
             ->postJson('/api/mcp/tokens/'.$token->id.'/secret')
             ->assertNotFound();
-        $this->withHeader('Authorization', 'Bearer '.$admin)
+        $this->actingAs($admin, 'api')
             ->postJson('/api/mcp/tokens/'.fake()->uuid().'/secret')
             ->assertNotFound();
 
@@ -102,14 +100,13 @@ final class McpTokenRevealTest extends TestCase
     public function test_reveal_is_audited_without_logging_or_serializing_secret_material(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
+        $this->actingAs($user, 'api');
         [$token, $plain] = $this->issue($user, ['search.read']);
         $url = url('/api/mcp/'.$plain);
         $hash = McpAccessToken::hashSecret($plain);
         Log::spy();
 
-        $this->withHeader('Authorization', 'Bearer '.$apiToken)
-            ->postJson('/api/mcp/tokens/'.$token->id.'/secret')
+        $this->postJson('/api/mcp/tokens/'.$token->id.'/secret')
             ->assertOk();
 
         $row = McpTokenReveal::query()->firstOrFail();
@@ -134,10 +131,9 @@ final class McpTokenRevealTest extends TestCase
     public function test_revoked_expired_and_legacy_tokens_cannot_be_revealed(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
+        $this->actingAs($user, 'api');
         [$revoked, $revokedSecret] = $this->issue($user, ['search.read']);
-        $this->withHeader('Authorization', 'Bearer '.$apiToken)
-            ->deleteJson('/api/mcp/tokens/'.$revoked->id)->assertOk();
+        $this->deleteJson('/api/mcp/tokens/'.$revoked->id)->assertOk();
         $this->postJson('/api/mcp/tokens/'.$revoked->id.'/secret')->assertNotFound();
         $this->postJson('/api/mcp/'.$revokedSecret, [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize',
@@ -165,13 +161,12 @@ final class McpTokenRevealTest extends TestCase
     public function test_repeated_reveals_do_not_rotate_and_revocation_stays_idempotent(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
+        $this->actingAs($user, 'api');
         [$token, $plain] = $this->issue($user, ['search.read']);
         $hash = $token->token_hash;
 
         for ($i = 1; $i <= 2; $i++) {
-            $this->withHeader('Authorization', 'Bearer '.$apiToken)
-                ->postJson('/api/mcp/tokens/'.$token->id.'/secret')
+            $this->postJson('/api/mcp/tokens/'.$token->id.'/secret')
                 ->assertOk()
                 ->assertJsonPath('secret', $plain)
                 ->assertJsonPath('url', url('/api/mcp/'.$plain))
@@ -193,11 +188,10 @@ final class McpTokenRevealTest extends TestCase
     {
         config()->set('mcp.reveal_max_attempts', 2);
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
+        $this->actingAs($user, 'api');
         [$token] = $this->issue($user, ['search.read']);
 
-        $this->withHeader('Authorization', 'Bearer '.$apiToken)
-            ->postJson('/api/mcp/tokens/'.$token->id.'/secret')->assertOk();
+        $this->postJson('/api/mcp/tokens/'.$token->id.'/secret')->assertOk();
         $this->postJson('/api/mcp/tokens/'.$token->id.'/secret')->assertOk();
         $this->postJson('/api/mcp/tokens/'.$token->id.'/secret')->assertStatus(429);
         $this->assertSame(2, McpTokenReveal::query()->count());
@@ -207,7 +201,7 @@ final class McpTokenRevealTest extends TestCase
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
         [$token] = $this->issue($user, ['search.read']);
-        $this->withHeader('Authorization', 'Bearer '.AuthTokenFactory::forUser($user))
+        $this->actingAs($user, 'api')
             ->postJson('/api/mcp/tokens/'.$token->id.'/secret')->assertOk();
 
         $token->forceDelete();

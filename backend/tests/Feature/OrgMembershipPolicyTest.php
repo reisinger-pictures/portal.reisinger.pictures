@@ -136,12 +136,11 @@ class OrgMembershipPolicyTest extends TestCase
         $passwordHash = $member->password;
         $invite = $this->invite($orgB, $member->email, 'existing-account-org-switch-token');
 
-        $this->app['auth']->forgetGuards();
-        $this->withHeaders(['Authorization' => ''])
+        // An existing account accepts the invite authenticated; the
+        // anonymous path refuses it with 409 (SR-01).
+        $this->withHeaders($this->headersFor($member))
             ->postJson('/api/org-invites/redeem', [
                 'token' => $invite->token,
-                'name' => 'Existing member',
-                'password' => 'replacement-password-123',
                 'accept_privacy' => true,
             ])
             ->assertOk()
