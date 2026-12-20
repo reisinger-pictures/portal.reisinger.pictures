@@ -5,8 +5,16 @@
 ## Architecture
 
 - The React SPA and `/api/*` are same-origin in production.
-- The SPA uses `credentials: 'include'` and the API issues the `rp_jwt` access
-  cookie and `rp_jwt_refresh` refresh cookie as `HttpOnly; SameSite=Lax`.
+- The SPA uses `credentials: 'include'` and the API issues one host-only,
+  `HttpOnly; SameSite=Lax` browser session cookie: `rp_session` locally and in
+  tests, `__Host-rp_session` in production (the `__Host-` prefix requires
+  `Secure`, `Path=/` and no `Domain`). `rp_jwt` and `rp_jwt_refresh` are legacy
+  names of the JWT era; the browser no longer receives them. API clients
+  (Lightroom plugin, machines) authenticate with an explicit Sanctum bearer
+  token instead; MCP does not use that Sanctum path but its own revocable
+  opaque secret (`mcp_access_tokens`, D-139). How the Lightroom plugin obtains
+  its bearer token is still open (Issue
+  [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)).
 - Laravel trusts only the direct proxy peer for `X-Forwarded-For` and
   `X-Forwarded-Proto`; it deliberately does not trust `X-Forwarded-Host`.
   Vite's local proxy changes `Host`, so local browser origins are compared with
@@ -23,10 +31,11 @@ unsafe:
    effective request origin or the origin configured by `app.frontend_url`.
    Invalid, `null`, and cross-origin values are rejected with `403`. If both
    headers are present, both must match.
-2. An unsafe request with either JWT cookie (`rp_jwt` or `rp_jwt_refresh`) must
-   include a valid same-origin check and the CSRF token described below. A
-   missing/invalid origin, cookie token, or header token fails closed with
-   `403`, even if an Authorization header is also present.
+2. An unsafe request with the browser session cookie (`rp_session` /
+   `__Host-rp_session`) must include a valid same-origin check and the CSRF
+   token described below. A missing/invalid origin, cookie token, or header
+   token fails closed with `403`, even if an Authorization header is also
+   present.
 3. Cookie-less requests without Origin/Referer remain available to non-browser
    API clients using bearer credentials or high-entropy token-link credentials.
    Any supplied cross-origin Origin/Referer is still rejected. This preserves
@@ -54,12 +63,14 @@ unsafe:
 
 - API responses set a host-only, `SameSite=Lax`, JavaScript-readable
   `XSRF-TOKEN` cookie. Its value is a nonce signed with `APP_KEY`; it is
-  stateless and requires no database/session state. It expires with the refresh
-  session (`auth.migration.refresh_ttl` in `backend/config/auth.php`, **7 days**
-  / 10080 minutes by default, overridable via `AUTH_REFRESH_TTL`) and is re-issued
-  on every API response, so a still-valid session never runs into a missing token.
-  The old `JWT_REFRESH_TTL` env key was removed with the JWT package (D-77); the
-  window itself is unchanged from the earlier 7-day decision.
+  stateless and requires no database/session state. Its signature is bound to
+  the SHA-256 hash of the presented browser session secret, so a token minted
+  for one session cannot be replayed with another (without a session cookie the
+  binding is the empty string: pre-login requests and public mutations). It
+  expires with the longest browser-session window
+  (`max(auth.browser.absolute_ttl, auth.browser.admin_absolute_ttl)` in
+  `backend/config/auth.php`) and is re-issued on every API response, so a
+  still-valid session never runs into a missing token.
 - Cookie-authenticated unsafe requests must echo that value in the
   `X-XSRF-TOKEN` header. The server checks the signature, expiry, and constant-
   time equality between cookie and header.
@@ -67,17 +78,18 @@ unsafe:
   multipart, download-mutation, and refresh requests. It does not add a custom
   header to safe reads. Direct login, registration, and logout requests in
   `frontend/src/logic/useAuth.ts` use the same shared helper.
-- Non-browser clients that authenticate with a JWT cookie are held to the same
-  contract: they must send a matching `Origin`/`Referer` and the
-  `X-XSRF-TOKEN` header. The E2E helpers do exactly that
-  (`frontend/tests/e2e/helpers/BrowserAuthHeaders.ts`); a harness call that
-  carries a folded `Cookie` header uses `browserAuthHeaders()`, while the
-  standalone Playwright `request` fixture — whose own cookie jar holds the JWT
-  after a harness login — uses `browserAuthHeadersFromRequest()`, which reads
-  the token from that jar and mints one through `GET /api/ping` when the jar has
-  none yet. The backend tests use `Tests\TestCase::csrfCredentials()`, which
-  mints the token through a real API response.
-- Login is protected even before a JWT cookie exists: a browser-supplied
+- Scripted browser clients that authenticate with the browser session cookie
+  instead of a bearer token are held to the same contract: they must send a
+  matching `Origin`/`Referer` and the `X-XSRF-TOKEN` header. The E2E helpers do
+  exactly that (`frontend/tests/e2e/helpers/BrowserAuthHeaders.ts`); a harness
+  call that carries a folded `Cookie` header uses `browserAuthHeaders()`, while
+  the standalone Playwright `request` fixture — whose own cookie jar holds the
+  browser session after a harness login — uses
+  `browserAuthHeadersFromRequest()`, which reads the token from that jar and
+  mints one through `GET /api/ping` when the jar has none yet. The backend
+  tests use `Tests\TestCase::csrfCredentials()`, which mints the token through
+  a real API response.
+- Login is protected even before a browser session cookie exists: a browser-supplied
   cross-origin `Origin`/`Referer` is rejected, and an HTML form cannot satisfy
   the JSON-only mutation boundary. The token is additionally sent whenever the
   SPA already has one.
@@ -97,7 +109,7 @@ routes.
 
 - `SameSite=Lax` prevents cookies on cross-site subresource/form requests in
   supporting browsers, but is not treated as the sole CSRF control.
-- `HttpOnly` keeps JWT credentials inaccessible to JavaScript.
+- `HttpOnly` keeps browser session credentials inaccessible to JavaScript.
 - The API is JSON-only except for the explicit multipart upload paths.
 - Route authentication and role authorization remain required where specified;
   they are independent of the CSRF checks.
@@ -105,5 +117,13 @@ routes.
 ## Owner Decisions
 
 ### D-75: Two httpOnly cookies with Sanctum tokens, no PHP session
+
+> **Superseded (2026-12) by the opaque browser session.** The browser now holds
+> one host-only `rp_session` cookie (production `__Host-rp_session`) whose
+> server-side session is stored in `browser_sessions`; `rp_jwt`/
+> `rp_jwt_refresh` are legacy names and are no longer issued to browsers. What
+> still holds from this decision: no PHP session, no `/sanctum/csrf-cookie`
+> endpoint, and the double-submit CSRF strategy. The text below stays as the
+> historical record.
 
 Credentials are carried in two httpOnly cookies (`rp_jwt`, `rp_jwt_refresh`) holding Sanctum tokens; there is no PHP session and no `/sanctum/csrf-cookie` endpoint, and the existing double-submit CSRF strategy stays. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9) and [CSRF strategy](csrf-strategy.md).

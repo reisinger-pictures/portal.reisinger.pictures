@@ -176,7 +176,7 @@ describe('useAuth', () => {
         expect(globalMutate).toHaveBeenCalledWith(expect.any(Function), undefined, {revalidate: false});
     });
 
-    it('refreshes an expired access session once before retrying logout', async () => {
+    it('treats a 401 logout as a successful local logout', async () => {
         vi.mocked(useSWR).mockReturnValue({
             data: authMeUserFixture,
             error: undefined,
@@ -184,38 +184,23 @@ describe('useAuth', () => {
             mutate: vi.fn(),
         } as never);
 
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(new Response(JSON.stringify({error: 'Unauthenticated.'}), {
-                status: 401,
-                headers: {'Content-Type': 'application/json'}
-            }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({success: true}), {
-                status: 200,
-                headers: {'Content-Type': 'application/json'}
-            }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({message: 'Successfully logged out'}), {
-                status: 200,
-                headers: {'Content-Type': 'application/json'}
-            }));
+        const fetchMock = vi.fn().mockResolvedValueOnce(new Response(
+            JSON.stringify({error: 'Unauthenticated.'}),
+            {status: 401, headers: {'Content-Type': 'application/json'}}
+        ));
         vi.stubGlobal('fetch', fetchMock);
 
         const { result } = renderHook(() => useAuth());
-        await result.current.logout();
+        await expect(result.current.logout()).resolves.toBeUndefined();
 
-        expect(fetchMock).toHaveBeenCalledTimes(3);
-        expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([
-            '/api/auth/logout',
-            '/api/auth/refresh',
-            '/api/auth/logout',
-        ]);
-        expect(fetchMock.mock.calls[1][1]).toEqual(expect.objectContaining({
-            method: 'POST',
-            credentials: 'include',
-        }));
+        // No refresh round-trip: the expired session is the outcome logout
+        // wanted anyway.
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/logout');
         expect(globalMutate).toHaveBeenCalledWith(expect.any(Function), undefined, {revalidate: false});
     });
 
-    it('does not issue a recursive logout when the refresh credential is invalid', async () => {
+    it('reports a non-401 logout failure and keeps the cached session', async () => {
         vi.mocked(useSWR).mockReturnValue({
             data: authMeUserFixture,
             error: undefined,
@@ -223,25 +208,16 @@ describe('useAuth', () => {
             mutate: vi.fn(),
         } as never);
 
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(new Response(JSON.stringify({error: 'Unauthenticated.'}), {
-                status: 401,
-                headers: {'Content-Type': 'application/json'}
-            }))
-            .mockResolvedValueOnce(new Response(JSON.stringify({error: 'Token konnte nicht aktualisiert werden.'}), {
-                status: 401,
-                headers: {'Content-Type': 'application/json'}
-            }));
+        const fetchMock = vi.fn().mockResolvedValueOnce(new Response(
+            JSON.stringify({error: 'Logout-Dienst nicht verfügbar.'}),
+            {status: 503, headers: {'Content-Type': 'application/json'}}
+        ));
         vi.stubGlobal('fetch', fetchMock);
 
         const { result } = renderHook(() => useAuth());
 
-        await expect(result.current.logout()).rejects.toThrow('Unauthenticated.');
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([
-            '/api/auth/logout',
-            '/api/auth/refresh',
-        ]);
+        await expect(result.current.logout()).rejects.toThrow('Logout-Dienst nicht verfügbar.');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(globalMutate).not.toHaveBeenCalled();
     });
 });

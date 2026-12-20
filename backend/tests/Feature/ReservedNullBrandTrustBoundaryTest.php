@@ -14,10 +14,10 @@ use App\Services\AuthorizationService;
 use App\Services\StatsCalculationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
+use Tests\Support\InteractsWithMagicLinks;
 use Tests\TestCase;
 
 /**
@@ -25,6 +25,7 @@ use Tests\TestCase;
  */
 class ReservedNullBrandTrustBoundaryTest extends TestCase
 {
+    use InteractsWithMagicLinks;
     use RefreshDatabase;
 
     public function test_role_only_promotion_to_super_admin_sets_brand_null_atomically(): void
@@ -54,37 +55,27 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
             'password' => null,
         ]);
         $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
-        $activationToken = 'reserved-null-activation-token';
+        $token = $this->issueMagicLink($user->email);
 
-        DB::table('password_reset_tokens')->insert([
-            'email' => $user->email,
-            'token' => Hash::make($activationToken),
-            'created_at' => now(),
-        ]);
+        $this->consumeMagicLink($token)->assertStatus(400);
 
-        $response = $this->postJson('/api/auth/activate', [
-            'email' => $user->email,
-            'token' => $activationToken,
-        ]);
-
-        $response->assertForbidden();
-        $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
+        $this->assertNull($this->magicLinkRow($token)->consumed_at);
     }
 
-    public function test_null_brand_non_super_admin_refresh_cookie_is_denied(): void
+    public function test_null_brand_non_super_admin_browser_session_is_denied(): void
     {
         $user = User::factory()->create(['brand' => null]);
         $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
-        $token = AuthTokenFactory::forUser($user);
+        $session = BrowserSessionFactory::forUser($user);
 
-        $csrf = $this->csrfCredentials();
-
-        $this->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
-            ->withUnencryptedCookie('rp_jwt_refresh', $token)
-            ->withHeaders($csrf['headers'])
+        $this->withUnencryptedCookie($this->sessionCookieName(), $session['plain'])
             ->withCredentials()
-            ->postJson('/api/auth/refresh')
+            ->getJson('/api/auth/me')
             ->assertUnauthorized();
+
+        // The reserved null-brand session is refused and its row revoked, so the
+        // cookie cannot be replayed even if the actor changes later.
+        $this->assertNotNull($session['session']->fresh()->revoked_at);
     }
 
     public function test_null_brand_non_super_admin_is_denied_at_management_and_gallery_authorization(): void
@@ -124,10 +115,12 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
                 'token' => $orgInvite->token,
                 'accept_privacy' => true,
             ])
-            // Sanctum cannot authenticate the reserved actor, so this request
-            // reaches the anonymous redeem validation (422) instead of the
-            // controller's authenticated 403. Still a denial in both modes.
-            ->assertStatus(config('auth.migration.driver') === 'sanctum' ? 422 : 403);
+            // An explicit Bearer that cannot authenticate never falls back to
+            // the anonymous redeem path: the controller answers 401 (Sanctum
+            // rejects the reserved actor). The legacy mode reaches the
+            // controller's authenticated brand check (403). Still a denial in
+            // both modes.
+            ->assertStatus(config('auth.migration.driver') === 'sanctum' ? 401 : 403);
 
         $authorization = app(AuthorizationService::class);
         $this->assertTrue($authorization->isReservedNullBrandActor($user));
@@ -175,10 +168,11 @@ class ReservedNullBrandTrustBoundaryTest extends TestCase
             'accept_privacy' => true,
         ])->assertOk();
 
-        $token = (string) $redeem->getCookie('rp_jwt', false)->getValue();
-        $this->assertNotSame('', $token);
+        $sessionCookie = (string) $redeem->getCookie($this->sessionCookieName(), false)->getValue();
+        $this->assertNotSame('', $sessionCookie);
 
-        $this->withHeaders(['Authorization' => 'Bearer '.$token])
+        $this->withUnencryptedCookie($this->sessionCookieName(), $sessionCookie)
+            ->withCredentials()
             ->getJson('/api/galleries/'.$gallery->slug)
             ->assertOk();
     }

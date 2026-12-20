@@ -24,8 +24,7 @@ class E2ETestAuthControllerTest extends TestCase
         $response = $this->postJson('/api/test/login', ['email' => 'e2e@example.com']);
 
         $response->assertOk();
-        $this->assertNotNull($response->getCookie('rp_jwt', false));
-        $this->assertNotNull($response->getCookie('rp_jwt_refresh', false));
+        $this->assertNotNull($response->getCookie($this->sessionCookieName(), false));
     }
 
     public function test_test_login_rejects_an_unknown_email(): void

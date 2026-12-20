@@ -886,6 +886,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 msgid "Ab Jahr {hintYear} · Vorteil {hintAdvantage}"
 msgstr "Ab Jahr {hintYear} · Vorteil {hintAdvantage}"
 
+#: src/ui/ActivateAccount.tsx
 #: src/ui/components/ModalDialogShell.tsx
 #: src/ui/components/UIProvider.tsx
 #: src/ui/components/WysiwygEditor.tsx
@@ -5421,6 +5422,10 @@ msgstr "Dein Konto hat keinen Zugriff auf den EA-Rechnungsbereich."
 msgid "Dein Konto hat keinen Zugriff auf die Organisations- und Verwaltungsfunktionen."
 msgstr "Dein Konto hat keinen Zugriff auf die Organisations- und Verwaltungsfunktionen."
 
+#: src/ui/ActivateAccount.tsx
+msgid "Dein Link ist gültig. Bestätige, um dich anzumelden."
+msgstr "Dein Link ist gültig. Bestätige, um dich anzumelden."
+
 #: src/ui/management/components/WatermarkSettingsCard.tsx
 msgid "Dein Logo wird als Wasserzeichen zentriert über das Originalbild gelegt. Die Größe passt sich dynamisch an (1/3 der Bildbreite). Bei Auswahl-Galerien wird die Deckkraft automatisch reduziert, um die Bildbeurteilung nicht zu stören."
 msgstr "Dein Logo wird als Wasserzeichen zentriert über das Originalbild gelegt. Die Größe passt sich dynamisch an (1/3 der Bildbreite). Bei Auswahl-Galerien wird die Deckkraft automatisch reduziert, um die Bildbeurteilung nicht zu stören."
@@ -7967,6 +7972,10 @@ msgstr "Eine Person"
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
 #~ msgstr "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
+
+#: src/ui/ActivateAccount.tsx
+msgid "Einen Moment …"
+msgstr "Einen Moment …"
 
 #: src/ui/ActivateAccount.tsx
 msgid "Einen Moment, dein Link wird geprüft …"
@@ -11225,6 +11234,10 @@ msgstr "Jeder Account benötigt eine Brand-Zuweisung (U-02)."
 #: src/ui/management/ManagementContractView.tsx
 msgid "Jeder Unterzeichner erhält eine eigene Instanz"
 msgstr "Jeder Unterzeichner erhält eine eigene Instanz"
+
+#: src/ui/ActivateAccount.tsx
+msgid "Jetzt anmelden"
+msgstr "Jetzt anmelden"
 
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Jetzt senden"

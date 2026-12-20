@@ -245,6 +245,14 @@ Der Dry-Run nennt für jede Zeile Benutzer (E-Mail), Gruppe (Name), Einstufung, 
 
 ## 7. Activation and reset token identity (D-17)
 
+Activation links now live in `magic_links` (V111, §5 of
+[Magic Links](../auth/02-magic-links.md)): identity is the case-folded e-mail
+hash in `claim_key`, and the token itself is stored only as a SHA-256 hash.
+`auth.passwords.users.expire` remains the lifetime source. The
+`password_reset_tokens` table and its broker stay physically in place for
+compatibility, but no activation link is issued into it anymore; the
+following paragraph describes that legacy slot.
+
 The `password_reset_tokens` slot is identified case-insensitively by email.
 Issuance stores the `EmailNormalizer` form; claim, takeover, reset lookup and
 consumption use the same case-folded identity. PostgreSQL enforces one slot per

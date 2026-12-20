@@ -3,9 +3,16 @@
 namespace App\Mail;
 
 use App\Enums\Brand;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Support\Facades\Log;
 
-class ActivateAccountMail extends AbstractBrandAwareMailable
+/**
+ * The activation URL carries the one-time magic-link token, so the queued job
+ * payload must not hold it in plaintext: production runs QUEUE_CONNECTION=database
+ * and the serialized mailable would otherwise sit readable in `jobs`/`failed_jobs`.
+ * Only this mailable is encrypted, not the whole brand-aware base class.
+ */
+class ActivateAccountMail extends AbstractBrandAwareMailable implements ShouldBeEncrypted
 {
     public $userName;
 

@@ -60,11 +60,13 @@ test.describe('User Setup via Mailpit Workflow', () => {
         const token = await mailpit.extractActivationToken(newUserEmail);
 
         expect(token).toBeTruthy();
-        const setupLink = `http://localhost:4321/aktivieren?token=${token}&email=${encodeURIComponent(newUserEmail)}`;
+        const setupLink = `http://localhost:4321/aktivieren?token=${token}`;
 
+        // Opening the magic link only validates the token; the session is
+        // created by the explicit confirmation, after which the page
+        // redirects into the portal.
         await page.goto(setupLink);
-        // The activation link opens the session directly (no password form)
-        // and redirects into the portal.
+        await page.getByRole('main').getByRole('button', { name: 'Jetzt anmelden' }).click();
         await expect(page).toHaveURL(/localhost:4321\/$/);
 
         await expect(page.locator('.loading-spinner')).toBeHidden();

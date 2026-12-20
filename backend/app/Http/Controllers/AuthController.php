@@ -7,118 +7,20 @@ use App\Exceptions\FtpCredentialException;
 use App\Models\User;
 use App\Services\AIService;
 use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\BrowserSessionService;
 use App\Services\AuthorizationService;
-use App\Services\DeferredAutoJoin;
 use App\Services\FtpCredentialService;
-use App\Support\BrandRegistry;
-use App\Support\EmailNormalizer;
 use App\Support\FtpInboxDirectory;
 use App\Support\FtpSlug;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class AuthController extends Controller
 {
-    /**
-     * Consumes an activation link (`password_reset_tokens`) and opens a
-     * session. This is the passwordless successor of the former
-     * reset-password endpoint: the same one-time token, but no password is
-     * set or required - clicking the mailed link logs the account in.
-     */
-    public function activate(Request $request)
-    {
-        $request->validate([
-            'email' => 'required|email',
-            'token' => 'required|string',
-        ]);
-
-        $email = EmailNormalizer::normalize((string) $request->input('email'));
-
-        $record = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->first();
-
-        // Token expiry: password_reset_tokens.created_at is compared against the
-        // configured broker lifetime (config('auth.passwords.users.expire')).
-        $expireMinutes = (int) config('auth.passwords.users.expire', 60);
-        $expired = $record && $record->created_at
-            && Carbon::parse($record->created_at)->lt(now()->subMinutes($expireMinutes));
-
-        // The system admin activation is disabled, but it must not be
-        // distinguishable from any other invalid/expired token (no
-        // account-enumeration oracle).
-        $isSystemAdmin = $email === EmailNormalizer::normalize((string) config('admin.email'));
-
-        if ($isSystemAdmin || $expired || ! $record || ! Hash::check($request->token, $record->token)) {
-            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
-        }
-
-        $user = User::query()->matchingEmail($email)->first();
-        if (! $user) {
-            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
-        }
-
-        // A legacy null-brand account is not a valid activation identity.
-        // Reject before consuming the token.
-        $authorization = app(AuthorizationService::class);
-        if ($authorization->isReservedNullBrandActor($user)) {
-            return response()->json([
-                'error' => 'Dieser Account ist für ein anderes Portal registriert.',
-            ], 403);
-        }
-
-        // U-01: Brand-Mismatch check - same as the OIDC callback.
-        $userBrandValue = $user->brand instanceof Brand ? $user->brand->value : $user->brand;
-        if ($user->brand !== null && $userBrandValue !== BrandRegistry::currentId()) {
-            return response()->json([
-                'error' => 'Dieser Account ist für ein anderes Portal registriert.',
-            ], 403);
-        }
-
-        // Consume exactly once: the DELETE is the atomic claim. Two requests
-        // holding the same token can both pass the read-time checks above, but
-        // only one deletes the row; the loser sees 0 affected rows and gets the
-        // same uniform rejection instead of a second live session pair.
-        $consumed = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->where('token', $record->token)
-            ->delete();
-        if ($consumed === 0) {
-            return response()->json(['error' => 'Der Anmelde-Link ist ungültig oder abgelaufen.'], 400);
-        }
-
-        $user = $this->applyDeferredAutoJoin($user);
-
-        $tokens = app(AuthTokenService::class);
-
-        // The activation deletes only the token row above, so every previously
-        // issued access/refresh pair would otherwise stay live (the refresh
-        // cookie lives 7 days). Revoke all of them first; the pair issued below
-        // is the only fresh session that survives.
-        $tokens->revokeAll($user);
-
-        return $this->respondWithTokens(
-            $tokens->issue($user),
-            $tokens->issueRefresh($user),
-        );
-    }
-
-    /**
-     * Deferred auto-join: a verified e-mail address (activation link proves
-     * ownership) re-looks up the org by domain and applies an immediate
-     * auto-join when configured. Shared with the SSO callback.
-     */
-    private function applyDeferredAutoJoin(User $user): User
-    {
-        return app(DeferredAutoJoin::class)->apply($user);
-    }
-
     public function updateProfile(Request $request)
     {
         $user = Auth::guard('api')->user();
@@ -340,51 +242,21 @@ class AuthController extends Controller
         ]);
     }
 
-    public function refresh(Request $request)
+    public function logout(Request $request)
     {
-        $refreshCookieName = (string) config('auth.migration.cookie_refresh', 'rp_jwt_refresh');
-        $refreshToken = $request->cookie($refreshCookieName);
-
-        if (! is_string($refreshToken) || $refreshToken === '') {
-            return response()->json(['error' => 'Token konnte nicht aktualisiert werden.'], 401);
+        // Revoke the presented bearer credential too, if any: the browser path
+        // is the session below, but a machine client may call logout as well.
+        $bearer = $request->bearerToken();
+        if (is_string($bearer) && $bearer !== '') {
+            app(AuthTokenService::class)->revoke($bearer);
         }
 
-        $tokens = app(AuthTokenService::class);
+        $sessions = app(BrowserSessionService::class);
+        $sessions->revokeFromRequest($request);
 
-        try {
-            // The refresh credential is resolved through the same guard trust
-            // checks as a request (blacklist, live invites, reserved null-brand
-            // actor), then atomically rotated into a new pair. rotateRefresh()
-            // preserves the transient claims of the consumed token — dropping
-            // them would log guests out and strip invite grants.
-            $accessToken = $request->cookie((string) config('auth.migration.cookie_access', 'rp_jwt'));
-            $pair = $tokens->rotateRefresh(
-                $refreshToken,
-                is_string($accessToken) ? $accessToken : null,
-            );
-            if ($pair === null) {
-                return response()->json(['error' => 'Token konnte nicht aktualisiert werden.'], 401);
-            }
-
-            return $this->respondWithTokens($pair['access'], $pair['refresh']);
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'Token konnte nicht aktualisiert werden.'], 401);
-        }
-    }
-
-    public function logout()
-    {
-        $tokens = app(AuthTokenService::class);
-        // Revoke every credential actually presented (bearer or cookie) before
-        // the browser forgets the cookies, mirroring the guard's bearer-first
-        // extraction.
-        $tokens->revokeFromRequest();
-
-        $accessCookie = cookie()->forget((string) config('auth.migration.cookie_access', 'rp_jwt'), '/');
-        $refreshCookie = cookie()->forget((string) config('auth.migration.cookie_refresh', 'rp_jwt_refresh'), '/');
-
+        // Idempotent: without a session this still answers 200 and only clears
+        // the (possibly absent) cookie.
         return response()->json(['message' => 'Successfully logged out'])
-            ->withCookie($accessCookie)
-            ->withCookie($refreshCookie);
+            ->withCookie($sessions->forgetSessionCookie());
     }
 }

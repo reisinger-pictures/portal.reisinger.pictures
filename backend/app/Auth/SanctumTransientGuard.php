@@ -13,11 +13,12 @@ use InvalidArgumentException;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
- * Driver for the `api` guard in `sanctum` mode (Portal #9, D-73/D-74).
+ * Driver for the Sanctum token path of the `api` guard (Portal #9, D-73/D-74).
  *
- * The guard NAME stays `api` (D-74); only its driver becomes `sanctum_transient`
- * when `AUTH_DRIVER=sanctum`. The credential is a Sanctum token carried in the
- * bearer header or the `rp_jwt` cookie (D-75), and both actor shapes are resolved:
+ * The guard NAME stays `api` (D-74). Since #486 the browser authenticates with
+ * an opaque server-side session ({@see PortalAuthGuard}); this guard
+ * resolves the remaining machine credential: a Sanctum token in the bearer
+ * header. Both actor shapes are resolved:
  *
  * - Registered users: the token's morph resolves to a persisted `User`. Reserved
  *   null-brand actors are refused; transient claims from the token's `tp1:`
@@ -56,6 +57,14 @@ final class SanctumTransientGuard
     {
         $accessToken = PersonalAccessToken::findToken($credential);
         if (! $accessToken instanceof PersonalAccessToken || ! $this->isValidAccessToken($accessToken)) {
+            return null;
+        }
+
+        // Legacy cutover: `refresh` tokens belong to the removed refresh
+        // pipeline. Rows may still exist and be unexpired, but they must never
+        // act as a Bearer credential again. Machine/MCP PATs (named `api` or
+        // by an integration) stay valid.
+        if ($accessToken->name === 'refresh') {
             return null;
         }
 
@@ -99,15 +108,9 @@ final class SanctumTransientGuard
 
     private function credentialFromRequest(Request $request): ?string
     {
-        $cookieName = (string) config('auth.migration.cookie_access', 'rp_jwt');
         $fromHeader = $request->bearerToken();
-        if (is_string($fromHeader) && $fromHeader !== '') {
-            return $fromHeader;
-        }
 
-        $fromCookie = $request->cookie($cookieName);
-
-        return is_string($fromCookie) && $fromCookie !== '' ? $fromCookie : null;
+        return is_string($fromHeader) && $fromHeader !== '' ? $fromHeader : null;
     }
 
     private function isValidAccessToken(PersonalAccessToken $accessToken): bool

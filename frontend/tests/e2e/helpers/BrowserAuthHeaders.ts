@@ -53,10 +53,10 @@ export async function browserAuthHeadersFromPage(page: Page): Promise<Record<str
  * That fixture keeps its own cookie jar: a harness login stores the auth cookies
  * in it, and every later mutation of the same test then carries them — so the
  * server treats the call as cookie-authenticated and requires the token, even
- * when the call sends no `Cookie` header itself. The token comes from that jar;
- * when it holds none yet, one `GET /api/ping` mints the `XSRF-TOKEN` cookie the
- * middleware sets on every API response. A cookie-less jar therefore stays
- * cookie-less, and the server's cookie-less carve-out still applies.
+ * when the call sends no `Cookie` header itself. The token is always taken from
+ * that jar *after* one `GET /api/ping` (see {@link csrfTokenFromJar}). A jar
+ * without a session cookie stays session-cookie-less, so the server's
+ * cookie-less carve-out still applies.
  */
 export async function browserAuthHeadersFromRequest(request: APIRequestContext): Promise<Record<string, string>> {
     const token = await csrfTokenFromJar(request);
@@ -66,17 +66,30 @@ export async function browserAuthHeadersFromRequest(request: APIRequestContext):
     return headers;
 }
 
+/**
+ * The server signs `XSRF-TOKEN` against the hash of the `rp_session` cookie it
+ * was issued with. A jar can hold a token from an earlier session (login, invite
+ * redemption) next to the rotated session cookie, and the pair then no longer
+ * matches. An existing token is therefore never trusted on its own: one
+ * `GET /api/ping` makes the middleware re-sign it against the current session
+ * (if needed) and set it in the same response, so token and session always come
+ * from one jar state. A failed ping yields no token on purpose: the server then
+ * fails closed instead of accepting a possibly stale one.
+ *
+ * Without a session cookie the mutation is not cookie-authenticated and the
+ * CSRF guard does not run, so no ping is spent and any stored token is returned
+ * as is.
+ */
 async function csrfTokenFromJar(request: APIRequestContext): Promise<string | undefined> {
-    const readToken = async () => {
-        const state = await request.storageState();
-        return state.cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
-    };
+    const state = await request.storageState();
+    const token = state.cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
+    const hasSession = state.cookies.some(cookie =>
+        cookie.name === 'rp_session' || cookie.name === '__Host-rp_session');
 
-    const existing = await readToken();
-    if (existing) return existing;
+    if (!hasSession) return token;
 
-    const mint = await request.get('/api/ping', {headers: {'Accept': 'application/json'}});
-    if (!mint.ok()) return undefined;
+    const ping = await request.get('/api/ping', {headers: {'Accept': 'application/json'}});
+    if (!ping.ok()) return undefined;
 
-    return readToken();
+    return (await request.storageState()).cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
 }

@@ -22,7 +22,7 @@ export function useSettings() {
             await apiUpload<unknown>('/api/management/settings/watermark', formData);
         } catch (error: unknown) {
             // Keep the form-level error stable for the UI while the shared
-            // helper has already applied refresh/retry and normalised details.
+            // helper has already normalised the transport and HTTP details.
             throw new Error('Fehler beim Speichern', {cause: error});
         }
         await mutate();

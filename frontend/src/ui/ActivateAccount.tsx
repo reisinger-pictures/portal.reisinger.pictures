@@ -1,28 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSWRConfig } from 'swr';
-import { apiMutate } from '../api';
+import { apiMutate, fetcher } from '../api';
+
+type LinkState = 'checking' | 'confirmed' | 'invalid';
 
 /**
- * Magic activation link from the activation mail: the one-time token opens a
- * session without a password. The former password-reset form is gone, so the
- * page only reports progress and redirects into the portal on success.
+ * Magic activation link from the activation mail. Opening the link only
+ * validates the token (`GET /api/auth/magic/validate`, which prepares a
+ * transaction cookie and consumes nothing); the session is created by the
+ * explicit confirmation (`POST /api/auth/magic/consume`). This keeps mail
+ * scanners and prefetchers from burning the one-time token.
  */
 export default function ActivateAccount() {
     const [searchParams] = useSearchParams();
     const token = searchParams.get('token');
-    const email = searchParams.get('email');
     const navigate = useNavigate();
     const { mutate } = useSWRConfig();
 
+    const [linkState, setLinkState] = useState<LinkState>('checking');
     const [error, setError] = useState('');
-    // One activation request per link, shared across effect runs. StrictMode
-    // runs the mount effect twice (effect → cleanup → effect); a per-run
-    // request would consume the one-time token in the first run and fail in
-    // the second. The promise is the request, so both runs observe one result.
-    const activation = useRef<Promise<void> | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     useEffect(() => {
         const previousTitle = document.title;
@@ -31,34 +31,43 @@ export default function ActivateAccount() {
     }, []);
 
     useEffect(() => {
-        if (!token || !email) return;
+        if (!token) return;
 
         let cancelled = false;
-
-        activation.current ??= (async () => {
-            await apiMutate('/api/auth/activate', 'POST', { email, token });
-
-            // Mutating the SWR cache tells the app it is logged in now.
-            await mutate(() => true, undefined, { revalidate: true });
-        })();
-
-        void activation.current
+        // Validation is idempotent (it only prepares the transaction cookie),
+        // so StrictMode's double mount effect is harmless. The token is never
+        // consumed here.
+        fetcher(`/api/auth/magic/validate?token=${encodeURIComponent(token)}`)
             .then(() => {
-                if (!cancelled) navigate('/', { replace: true });
+                if (!cancelled) setLinkState('confirmed');
             })
-            .catch((err: unknown) => {
-                if (cancelled) return;
-                setError(err instanceof Error
-                    ? err.message
-                    : t`Der Anmelde-Link ist ungültig oder abgelaufen.`);
+            .catch(() => {
+                if (!cancelled) setLinkState('invalid');
             });
 
         return () => {
             cancelled = true;
         };
-    }, [token, email, mutate, navigate]);
+    }, [token]);
 
-    if (!token || !email) {
+    const confirm = async () => {
+        if (!token || isSubmitting) return;
+
+        setIsSubmitting(true);
+        setError('');
+        try {
+            await apiMutate('/api/auth/magic/consume', 'POST', { token });
+
+            // Mutating the SWR cache tells the app it is logged in now.
+            await mutate(() => true, undefined, { revalidate: true });
+            navigate('/', { replace: true });
+        } catch {
+            setError(t`Der Anmelde-Link ist ungültig oder abgelaufen.`);
+            setIsSubmitting(false);
+        }
+    };
+
+    if (!token) {
         return (
             <main className="min-h-dvh flex items-center justify-center p-6">
                 <div className="card bg-base-100 shadow-xl max-w-md w-full">
@@ -77,14 +86,32 @@ export default function ActivateAccount() {
             <div className="card bg-base-100 shadow-xl max-w-md w-full">
                 <div className="card-body">
                     <h1 className="card-title"><Trans>Account aktivieren</Trans></h1>
-                    {error ? (
+                    {linkState === 'checking' && (
+                        <p><Trans>Einen Moment, dein Link wird geprüft …</Trans></p>
+                    )}
+                    {linkState === 'invalid' && (
                         <>
-                            <p role="alert" className="text-error font-semibold">{error}</p>
+                            <p role="alert" className="text-error font-semibold">
+                                <Trans>Der Anmelde-Link ist ungültig oder abgelaufen.</Trans>
+                            </p>
                             <p><Trans>Der Link ist möglicherweise abgelaufen. Bitte fordere eine neue E-Mail an oder melde dich über SSO an.</Trans></p>
                             <Link to="/" className="btn btn-primary min-h-11"><Trans>Zur Anmeldung</Trans></Link>
                         </>
-                    ) : (
-                        <p><Trans>Einen Moment, dein Link wird geprüft …</Trans></p>
+                    )}
+                    {linkState === 'confirmed' && (
+                        <>
+                            <p><Trans>Dein Link ist gültig. Bestätige, um dich anzumelden.</Trans></p>
+                            {error && <p role="alert" className="text-error font-semibold">{error}</p>}
+                            <button
+                                type="button"
+                                className="btn btn-primary min-h-11"
+                                onClick={confirm}
+                                disabled={isSubmitting}
+                            >
+                                {isSubmitting ? <Trans>Einen Moment …</Trans> : <Trans>Jetzt anmelden</Trans>}
+                            </button>
+                            <Link to="/" className="btn btn-ghost min-h-11"><Trans>Abbrechen</Trans></Link>
+                        </>
                     )}
                 </div>
             </div>

@@ -3,14 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\BrowserSessionService;
 use App\Support\EmailNormalizer;
 use Illuminate\Http\Request;
 
 /**
  * E2E-only session bootstrap: the password login is gone, so browser tests
- * open a real session for an existing fixture user by e-mail. Registered only
- * in local/testing environments (see routes/api.php) and never in production.
+ * open a real browser session for an existing fixture user by e-mail.
+ * Registered only in local/testing environments (see routes/api.php) and never
+ * in production.
  */
 class E2ETestAuthController extends Controller
 {
@@ -30,11 +31,10 @@ class E2ETestAuthController extends Controller
             return response()->json(['error' => 'E2E user not found.'], 401);
         }
 
-        $tokens = app(AuthTokenService::class);
+        $sessions = app(BrowserSessionService::class);
 
-        return $this->respondWithTokens(
-            $tokens->issue($user),
-            $tokens->issueRefresh($user),
+        return $this->respondWithBrowserSession(
+            $sessions->create($user, BrowserSessionService::AUTH_LEVEL_E2E),
         );
     }
 }

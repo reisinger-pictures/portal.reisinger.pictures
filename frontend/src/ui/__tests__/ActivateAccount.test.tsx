@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { renderWithProviders } from '../../test-setup';
 import ActivateAccount from '../ActivateAccount';
@@ -12,7 +12,7 @@ function jsonResponse(body: unknown, status = 200): Response {
     });
 }
 
-function renderPage(path = '/aktivieren?token=token-1&email=user%40example.com') {
+function renderPage(path = '/aktivieren?token=token-1') {
     return renderWithProviders(
         <MemoryRouter initialEntries={[path]}>
             <Routes>
@@ -23,45 +23,52 @@ function renderPage(path = '/aktivieren?token=token-1&email=user%40example.com')
     );
 }
 
+const requestUrl = (input: RequestInfo | URL): string =>
+    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
 describe('ActivateAccount', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
     });
 
-    it('posts the token once and redirects into the portal on success', async () => {
+    it('validates the token on mount and does not consume it', async () => {
         const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
-            const url = typeof input === 'string' ? input : input.toString();
-            if (url === '/api/auth/activate') return jsonResponse({ success: true });
-            if (url === '/api/auth/me') return jsonResponse({ error: 'Unauthenticated.' }, 401);
+            const url = requestUrl(input);
+            if (url === '/api/auth/magic/validate?token=token-1') return jsonResponse({valid: true});
+            if (url === '/api/auth/me') return jsonResponse({error: 'Unauthenticated.'}, 401);
             throw new Error(`Unexpected fetch: ${url}`);
         });
         vi.stubGlobal('fetch', fetchMock);
 
         renderPage();
 
-        await waitFor(() => expect(screen.getByTestId('home-route')).toBeInTheDocument());
+        expect(await screen.findByRole('button', {name: 'Jetzt anmelden'})).toBeInTheDocument();
 
-        const activateCalls = fetchMock.mock.calls.filter(([url]) => String(url) === '/api/auth/activate');
-        expect(activateCalls).toHaveLength(1);
-        const body = JSON.parse(String(activateCalls[0][1]?.body));
-        expect(body).toEqual({ email: 'user@example.com', token: 'token-1' });
+        const validateCalls = fetchMock.mock.calls.filter(
+            ([input]) => requestUrl(input) === '/api/auth/magic/validate?token=token-1',
+        );
+        expect(validateCalls).toHaveLength(1);
+        expect(validateCalls[0][1]).toEqual(expect.objectContaining({
+            credentials: 'include',
+        }));
+        expect(validateCalls[0][1]?.method).toBeUndefined();
+        expect(fetchMock.mock.calls.some(
+            ([input]) => requestUrl(input) === '/api/auth/magic/consume',
+        )).toBe(false);
     });
 
-    it('posts the token only once when StrictMode runs the mount effect twice', async () => {
+    it('does not consume the token when StrictMode runs the mount effect twice', async () => {
         const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
-            const url = typeof input === 'string' ? input : input.toString();
-            if (url === '/api/auth/activate') return jsonResponse({ success: true });
-            if (url === '/api/auth/me') return jsonResponse({ error: 'Unauthenticated.' }, 401);
+            const url = requestUrl(input);
+            if (url === '/api/auth/magic/validate?token=token-1') return jsonResponse({valid: true});
+            if (url === '/api/auth/me') return jsonResponse({error: 'Unauthenticated.'}, 401);
             throw new Error(`Unexpected fetch: ${url}`);
         });
         vi.stubGlobal('fetch', fetchMock);
 
-        // The app mounts under <StrictMode> (main.tsx), so the mount effect runs
-        // twice. The one-time token must still be posted exactly once and the
-        // surviving run must redirect.
         renderWithProviders(
             <StrictMode>
-                <MemoryRouter initialEntries={['/aktivieren?token=token-1&email=user%40example.com']}>
+                <MemoryRouter initialEntries={['/aktivieren?token=token-1']}>
                     <Routes>
                         <Route path="/aktivieren" element={<ActivateAccount/>}/>
                         <Route path="/" element={<div data-testid="home-route"/>}/>
@@ -70,27 +77,67 @@ describe('ActivateAccount', () => {
             </StrictMode>,
         );
 
-        await waitFor(() => expect(screen.getByTestId('home-route')).toBeInTheDocument());
-
-        const activateCalls = fetchMock.mock.calls.filter(([url]) => String(url) === '/api/auth/activate');
-        expect(activateCalls).toHaveLength(1);
+        expect(await screen.findByRole('button', {name: 'Jetzt anmelden'})).toBeInTheDocument();
+        expect(fetchMock.mock.calls.some(
+            ([input]) => requestUrl(input) === '/api/auth/magic/consume',
+        )).toBe(false);
     });
 
-    it('shows the backend message when the link is invalid or expired', async () => {
+    it('consumes the token only after the confirmation button and redirects into the portal', async () => {
+        const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+            const url = requestUrl(input);
+            if (url === '/api/auth/magic/validate?token=token-1') return jsonResponse({valid: true});
+            if (url === '/api/auth/magic/consume') return jsonResponse({success: true});
+            if (url === '/api/auth/me') return jsonResponse({error: 'Unauthenticated.'}, 401);
+            throw new Error(`Unexpected fetch: ${url}`);
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderPage();
+        fireEvent.click(await screen.findByRole('button', {name: 'Jetzt anmelden'}));
+
+        await waitFor(() => expect(screen.getByTestId('home-route')).toBeInTheDocument());
+
+        const consumeCalls = fetchMock.mock.calls.filter(
+            ([input]) => requestUrl(input) === '/api/auth/magic/consume',
+        );
+        expect(consumeCalls).toHaveLength(1);
+        const consumeOptions = consumeCalls[0][1];
+        expect(consumeOptions?.method).toBe('POST');
+        expect(JSON.parse(String(consumeOptions?.body))).toEqual({token: 'token-1'});
+    });
+
+    it('shows a generic error when validation fails and offers no confirmation', async () => {
         vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-            const url = typeof input === 'string' ? input : input.toString();
-            if (url === '/api/auth/activate') {
-                return jsonResponse({ error: 'Der Anmelde-Link ist ungültig oder abgelaufen.' }, 400);
+            const url = requestUrl(input);
+            if (url === '/api/auth/magic/validate?token=token-1') {
+                return jsonResponse({error: 'Token unbekannt oder verbraucht.'}, 400);
             }
-            if (url === '/api/auth/me') return jsonResponse({ error: 'Unauthenticated.' }, 401);
+            if (url === '/api/auth/me') return jsonResponse({error: 'Unauthenticated.'}, 401);
             throw new Error(`Unexpected fetch: ${url}`);
         }));
 
         renderPage();
 
-        await waitFor(() => {
-            expect(screen.getByRole('alert')).toHaveTextContent('Der Anmelde-Link ist ungültig oder abgelaufen.');
-        });
+        expect(await screen.findByRole('alert')).toHaveTextContent('Der Anmelde-Link ist ungültig oder abgelaufen.');
+        expect(screen.queryByRole('button', {name: 'Jetzt anmelden'})).not.toBeInTheDocument();
+    });
+
+    it('shows a generic error when consuming fails and stays on the page', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+            const url = requestUrl(input);
+            if (url === '/api/auth/magic/validate?token=token-1') return jsonResponse({valid: true});
+            if (url === '/api/auth/magic/consume') {
+                return jsonResponse({error: 'Transaktion abgelaufen.'}, 401);
+            }
+            if (url === '/api/auth/me') return jsonResponse({error: 'Unauthenticated.'}, 401);
+            throw new Error(`Unexpected fetch: ${url}`);
+        }));
+
+        renderPage();
+        fireEvent.click(await screen.findByRole('button', {name: 'Jetzt anmelden'}));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Der Anmelde-Link ist ungültig oder abgelaufen.');
         expect(screen.queryByTestId('home-route')).not.toBeInTheDocument();
     });
 
@@ -100,7 +147,7 @@ describe('ActivateAccount', () => {
 
         renderPage('/aktivieren');
 
-        expect(screen.getByRole('heading', { name: 'Ungültiger Anmelde-Link' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'Ungültiger Anmelde-Link'})).toBeInTheDocument();
         expect(fetchMock).not.toHaveBeenCalled();
     });
 });

@@ -141,7 +141,7 @@ export async function createModelContactSheetShare(ids: string[]): Promise<Model
  * Download the shared contact sheet through the **public** endpoint.
  *
  * A plain `fetch` on purpose: the endpoint needs neither credentials nor a
- * 401-refresh path. `credentials: 'omit'` makes that explicit — the token in
+ * portal session. `credentials: 'omit'` makes that explicit — the token in
  * the path is the only credential, so no ambient session cookie travels with
  * the request (which `apiDownload` would always send). Rejects on failure so
  * the caller can show a message.

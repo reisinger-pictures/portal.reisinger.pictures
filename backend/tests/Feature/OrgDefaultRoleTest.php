@@ -11,15 +11,16 @@ use App\Models\User;
 use App\Services\OrgDefaultRolePolicy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\InteractsWithMagicLinks;
 use Tests\TestCase;
 
 class OrgDefaultRoleTest extends TestCase
 {
+    use InteractsWithMagicLinks;
     use RefreshDatabase;
 
     /** @var list<string> */
@@ -54,26 +55,6 @@ class OrgDefaultRoleTest extends TestCase
         ]);
     }
 
-    private function activationToken(User $user): string
-    {
-        $token = Str::random(64);
-        DB::table('password_reset_tokens')->insert([
-            'email' => $user->email,
-            'token' => Hash::make($token),
-            'created_at' => now(),
-        ]);
-
-        return $token;
-    }
-
-    private function activate(User $user, string $token): void
-    {
-        $this->postJson('/api/auth/activate', [
-            'email' => $user->email,
-            'token' => $token,
-        ])->assertOk();
-    }
-
     /** @return array<string, string> */
     private function headersFor(User $user): array
     {
@@ -94,7 +75,7 @@ class OrgDefaultRoleTest extends TestCase
                 'org_id' => null,
             ]);
 
-            $this->activate($autoJoinUser, $this->activationToken($autoJoinUser));
+            $this->activateUser($autoJoinUser);
 
             $autoJoined = $autoJoinUser->fresh();
             $this->assertSame($autoJoinOrg->id, $autoJoined->org_id);
@@ -149,7 +130,7 @@ class OrgDefaultRoleTest extends TestCase
             'org_id' => null,
         ]);
 
-        $this->activate($autoJoinUser, $this->activationToken($autoJoinUser));
+        $this->activateUser($autoJoinUser);
 
         $autoJoined = $autoJoinUser->fresh();
         $this->assertSame($autoJoinOrg->id, $autoJoined->org_id);
@@ -207,7 +188,7 @@ class OrgDefaultRoleTest extends TestCase
                 'org_id' => null,
             ]);
 
-            $this->activate($autoJoinUser, $this->activationToken($autoJoinUser));
+            $this->activateUser($autoJoinUser);
 
             $autoJoined = $autoJoinUser->fresh();
             $this->assertSame($autoJoinOrg->id, $autoJoined->org_id);
@@ -271,7 +252,7 @@ class OrgDefaultRoleTest extends TestCase
         ]);
         $user->roles()->attach($powerUser->id);
 
-        $this->activate($user, $this->activationToken($user));
+        $this->activateUser($user);
 
         $joined = $user->fresh();
         $this->assertSame($org->id, $joined->org_id);

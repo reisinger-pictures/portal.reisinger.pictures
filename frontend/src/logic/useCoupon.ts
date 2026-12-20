@@ -258,8 +258,8 @@ export function calculateCouponDiscount(
 }
 
 /**
- * Validates through the shared authenticated API pipeline. A 401 triggers the
- * centralized refresh and one retry of this read-only validation operation.
+ * Validates through the shared authenticated API helper. A 401 is surfaced to
+ * the caller as an error payload; there is no silent retry.
  */
 async function requestCouponValidation(body: CouponValidationRequest): Promise<CouponValidationResult> {
     const galleryIds = normalizeScopeIds(body.galleryId);

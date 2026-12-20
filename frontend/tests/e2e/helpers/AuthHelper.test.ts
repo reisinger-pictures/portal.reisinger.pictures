@@ -67,6 +67,13 @@ interface Harness {
     logoutButton: FakeLocator;
 }
 
+interface HarnessOptions {
+    /** Cookies already present in the shared browser/request jar. */
+    cookies?: Array<{ name: string }>;
+    /** What `GET /api/auth/me` answers; default: no session (401). */
+    me?: { ok: boolean; email?: string };
+}
+
 /**
  * Builds a page that only resolves the locators `AuthHelper` legitimately
  * needs, exactly like `SidebarHelper.test.ts`. Anything else throws. The
@@ -83,8 +90,11 @@ interface Harness {
  *    through it, and neither can any id invented ad hoc to make a wait pass.
  *  - `getByRole()` only resolves the roles and names the helper's own contract
  *    lists.
+ *  - `request.get()` only resolves the session probe `/api/auth/me`.
  */
-function createHarness(): Harness {
+function createHarness(options: HarnessOptions = {}): Harness {
+    const cookies = options.cookies ?? [];
+    const me = options.me ?? { ok: false };
     const appLoader = fakeLocator('app-loader');
     const appLoaderFallback = fakeLocator('app-loader-fallback');
     const main = fakeLocator('main');
@@ -98,6 +108,12 @@ function createHarness(): Harness {
             if (role === 'button' && options?.name === 'Abmelden') return logoutButton;
             throw new Error(`Unexpected sidebar role in AuthHelper: ${role} ${options?.name ?? ''}`);
         }),
+    };
+
+    // Stable object: tests assert on the very mocks the helper used.
+    const context = {
+        cookies: vi.fn<() => Promise<Array<{ name: string }>>>(async () => cookies),
+        clearCookies: vi.fn<() => Promise<void>>(async () => undefined),
     };
 
     const page = {
@@ -136,13 +152,13 @@ function createHarness(): Harness {
             }
             throw new Error(`AuthHelper resolved an unexpected CSS selector: ${JSON.stringify(selector)}`);
         }),
-        context: vi.fn(() => ({
-            cookies: vi.fn<() => Promise<Array<{ name: string }>>>(async () => []),
-            clearCookies: vi.fn<() => Promise<void>>(async () => undefined),
-        })),
+        context: vi.fn(() => context),
         request: {
             get: vi.fn(async (url: string) => {
-                throw new Error(`AuthHelper issued an unexpected GET: ${url}`);
+                if (url !== '/api/auth/me') {
+                    throw new Error(`AuthHelper issued an unexpected GET: ${url}`);
+                }
+                return { ok: () => me.ok, json: async () => ({ email: me.email }) };
             }),
             post: vi.fn(async (url: string) => {
                 if (url !== '/api/test/login') {
@@ -188,6 +204,8 @@ describe('AuthHelper regression guards', () => {
         // No password form is driven any more: the session comes from the
         // E2E-only endpoint, the page only boots afterwards.
         expect(page.request.post).toHaveBeenCalledWith('/api/test/login', { data: { email: 'admin@example.com' } });
+        // Session detection goes through the public contract, not cookie names.
+        expect(page.request.get).toHaveBeenCalledWith('/api/auth/me', { headers: { Accept: 'application/json' } });
         // Order is boot order: the Suspense fallback is the loader that is on
         // screen while the ProtectedDashboard chunk is in flight, so its wait
         // has to come first for the first budget to mean anything.
@@ -208,6 +226,30 @@ describe('AuthHelper regression guards', () => {
         // The loader waits must not swallow the `main` budget.
         expect(toBeVisible).toHaveBeenCalledWith({ timeout: 15000 });
         expect(page.goto).toHaveBeenCalledWith('/');
+    });
+
+    it('reuses an existing session for the same account instead of posting a second login', async () => {
+        const { page } = createHarness({
+            cookies: [{ name: 'rp_session' }],
+            me: { ok: true, email: 'admin@example.com' },
+        });
+
+        await new AuthHelper(page as unknown as Page).login('admin@example.com');
+
+        expect(page.request.post).not.toHaveBeenCalled();
+        expect(page.context().clearCookies).not.toHaveBeenCalled();
+    });
+
+    it('clears the previous session before logging in as a different account', async () => {
+        const { page } = createHarness({
+            cookies: [{ name: 'rp_session' }],
+            me: { ok: true, email: 'other@example.com' },
+        });
+
+        await new AuthHelper(page as unknown as Page).login('admin@example.com');
+
+        expect(page.context().clearCookies).toHaveBeenCalledTimes(1);
+        expect(page.request.post).toHaveBeenCalledWith('/api/test/login', { data: { email: 'admin@example.com' } });
     });
 
     it('logs out through the app-loader testid, then asserts the guest login area and no Abmelden button', async () => {

@@ -1,12 +1,19 @@
 # Guest Token Revocation (Invite Blacklist)
 
+> **Legacy file name (2026-12).** `guest-jwt-blacklist.md` is historical: the
+> mechanism below is Sanctum/invite revocation, not a JWT blacklist. Guest
+> credentials are Sanctum bearer tokens or opaque browser sessions, and the
+> live invite state in the database is authoritative. The path is kept so
+> existing references keep resolving.
+
 ## Problem
 
 A guest credential redeemed through `InviteController::redeem()` must stop
 working as soon as the invite is revoked. Otherwise a deleted invite leaves a
 window in which the former guest can still reach the galleries it granted.
-The guest token is a Sanctum token (Portal #9, D-73); its access-token window is
-240 minutes (`auth.migration.access_ttl`).
+The guest credential is a Sanctum token (Portal #9, D-73) or a browser session;
+the cache markers below use the 240-minute `auth.migration.access_ttl` only as
+a fast-path bound, while the database invite state keeps revocation permanent.
 
 ## Solution: Cache-based Invite-ID Blacklist
 

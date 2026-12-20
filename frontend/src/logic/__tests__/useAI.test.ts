@@ -175,30 +175,23 @@ describe('useAI — generateMetadata server mode', () => {
         });
     });
 
-    it('refreshes an expired access session and retries server AI generation', async () => {
+    it('surfaces a 401 from server AI generation without retrying', async () => {
         vi.stubGlobal('fetch', vi.fn()
             .mockResolvedValueOnce(jsonResponse({ enabled: true, status: 'available', model: 'gpt-4o' }))
-            .mockResolvedValueOnce(new Response(null, {status: 401}))
-            .mockResolvedValueOnce(new Response(JSON.stringify({success: true}), {
-                status: 200,
+            .mockResolvedValueOnce(new Response(JSON.stringify({error: 'Unauthenticated.'}), {
+                status: 401,
                 headers: {'Content-Type': 'application/json'},
-            }))
-            .mockResolvedValueOnce(jsonResponse({title: 'After refresh', description: 'Desc'})),
+            })),
         );
 
         const {result} = renderHook(() => useAI());
         await waitFor(() => expect(result.current.isAvailable).toBe(true));
 
-        const data = await result.current.generateMetadata('photo-1', 'Context', 'Specific');
-        expect(data.title).toBe('After refresh');
-        expect(fetch).toHaveBeenCalledTimes(4);
+        await expect(result.current.generateMetadata('photo-1', 'Context', 'Specific'))
+            .rejects.toMatchObject({status: 401});
+        expect(fetch).toHaveBeenCalledTimes(2);
         expect(fetch).toHaveBeenNthCalledWith(1, '/api/ai/status', expect.anything());
         expect(fetch).toHaveBeenNthCalledWith(2, '/api/ai/generate-metadata', expect.anything());
-        expect(fetch).toHaveBeenNthCalledWith(3, '/api/auth/refresh', expect.objectContaining({
-            method: 'POST',
-            credentials: 'include',
-        }));
-        expect(fetch).toHaveBeenNthCalledWith(4, '/api/ai/generate-metadata', expect.anything());
     });
 
     it('returns parsed AIResponse on success', async () => {

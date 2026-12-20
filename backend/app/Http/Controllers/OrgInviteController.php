@@ -5,10 +5,11 @@ namespace App\Http\Controllers;
 use App\Enums\Brand;
 use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
 use App\Mail\OrgInviteMail;
+use App\Models\BrowserSession;
 use App\Models\Org;
 use App\Models\OrgInvite;
 use App\Models\User;
-use App\Services\Auth\AuthTokenService;
+use App\Services\Auth\BrowserSessionService;
 use App\Services\AuthorizationService;
 use App\Services\OrgDefaultRolePolicy;
 use App\Support\BrandRegistry;
@@ -114,6 +115,17 @@ class OrgInviteController extends Controller
     {
         $user = auth('api')->user();
 
+        // An explicit Bearer header is the request's credential even when it
+        // is invalid; the guard never falls back to the cookie then. Do not
+        // let such a request continue into the anonymous redemption branch,
+        // which would overwrite the browser's existing session cookie.
+        $bearer = $request->bearerToken();
+        $hasBearer = is_string($bearer) && $bearer !== '';
+
+        if (! $user && $hasBearer) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
         if ($user) {
             $request->validate([
                 'token' => 'required|string',
@@ -152,7 +164,7 @@ class OrgInviteController extends Controller
         $isAuthenticatedUser = $user !== null;
         $authenticatedUserId = $user?->getKey();
 
-        return DB::transaction(function () use ($request, $invite, $isAuthenticatedUser, $authenticatedUserId) {
+        return DB::transaction(function () use ($request, $invite, $isAuthenticatedUser, $authenticatedUserId, $hasBearer) {
             // Keep the same org -> user lock order as membership sync. Accepting
             // this invite is explicit consent to switch organizations.
             $org = Org::query()->whereKey($invite->org_id)->lockForUpdate()->first();
@@ -228,18 +240,42 @@ class OrgInviteController extends Controller
             $invite->delete();
 
             if ($isAuthenticatedUser) {
-                return response()->json(['success' => true]);
+                $response = response()->json(['success' => true]);
+
+                if (! $hasBearer) {
+                    $sessions = app(BrowserSessionService::class);
+                    $session = $sessions->currentSession($request);
+
+                    // The cookie is this request's credential: the privilege
+                    // change is only complete once the browser holds a rotated
+                    // session id. If the session vanished or lost its rotation
+                    // race, abort the transaction instead of committing the org
+                    // switch and invite consumption without a usable credential.
+                    $rotated = $session instanceof BrowserSession ? $sessions->rotate($session) : null;
+                    if ($rotated === null) {
+                        abort(401, 'Unauthenticated');
+                    }
+
+                    $response->withCookie($sessions->sessionCookie($rotated['plain']));
+                }
+
+                // A Bearer client needs no new credential: org roles are live
+                // DB queries (D-78), so its existing token already reflects
+                // the new membership on the next request.
+                return $response;
             }
 
-            $tokens = app(AuthTokenService::class);
-            // The guest credential that redeemed this invite is replaced by a
-            // fresh registered-user credential; leaving it valid would keep a
-            // replayable guest session alive (D-75).
-            $tokens->revokeFromRequest();
+            $sessions = app(BrowserSessionService::class);
+            // The guest session that redeemed this invite is replaced by a
+            // fresh registered-user session; leaving it valid would keep a
+            // replayable guest session alive. Only when the cookie really is
+            // this request's credential.
+            if (! $hasBearer) {
+                $sessions->revokeFromRequest($request);
+            }
 
-            return $this->respondWithTokens(
-                $tokens->issue($user),
-                $tokens->issueRefresh($user),
+            return $this->respondWithBrowserSession(
+                $sessions->create($user, BrowserSessionService::AUTH_LEVEL_ORG_INVITE),
             );
         });
     }

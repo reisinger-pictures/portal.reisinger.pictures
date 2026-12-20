@@ -15,7 +15,7 @@ This directory serves as the single source of truth for all technical concepts, 
 * [02-testing-strategy.md](ai/02-testing-strategy.md) - Verification criteria for the AI service (backend, frontend, E2E).
 
 ### 🔐 Auth & Roles
-* [01-roles-and-access.md](auth/01-roles-and-access.md) - Core RBAC, JWT, and Domain Mapping.
+* [01-roles-and-access.md](auth/01-roles-and-access.md) - Core RBAC, browser sessions and API tokens, and Domain Mapping.
 * [02-magic-links.md](auth/02-magic-links.md) - Transient access and anonymous invites.
 * [03-roles-and-rbac.md](auth/03-roles-and-rbac.md) - Enterprise Role Model (B2B).
 * [04-permissions-hook.md](auth/04-permissions-hook.md) - Frontend permissions hook separation.

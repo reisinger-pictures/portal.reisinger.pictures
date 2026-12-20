@@ -13,8 +13,10 @@ with the password login on 2026-12-18. The web login is SSO-only
 
 Accounts are provisioned by the IdP, by an admin or through an invite.
 Passwordless entry uses the activation magic link
-(`POST /api/auth/activate`, see `ActivationTokenService`), which also applies
-the deferred organisation auto-join after the e-mail address is proven.
+(`GET /api/auth/magic/validate` + `POST /api/auth/magic/consume`, see
+[Magic Links](02-magic-links.md) §4/§5 and `ActivationTokenService`), which
+also applies the deferred organisation auto-join after the e-mail address is
+proven.
 
 The former registration-hardening contract (`RegistrationGuardService`,
 `REGISTRATION_*` environment keys, D-92) has no code path left and its

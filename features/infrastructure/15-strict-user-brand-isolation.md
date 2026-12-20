@@ -88,7 +88,7 @@ Login-Request
     → Password-Check (Hash::check)
     → Brand-Mismatch-Check: $user->brand !== null && $user->brand !== currentBrand()
       → 403 mit Brand-Mismatch-Fehler
-    → JWT ausstellen
+    → Browser-Session ausstellen (`rp_session`)
 
 User-Update-Request
   → UpdateUserRequest (Validation)
@@ -96,6 +96,10 @@ User-Update-Request
   → UserController::update()
     → brand = $isSuperAdmin ? null : $request->brand
 ```
+
+> The password-check line is historical: password login is removed and SSO is
+> the only interactive web login. The brand check and the issuance of the
+> browser session (`rp_session`) are current.
 
 ## 6. Abgrenzung
 
@@ -118,10 +122,10 @@ User-Update-Request
 - Invites for legacy brandless organizations are rejected before user creation or
   mutation. New invite-created accounts receive the concrete invite/current-host
   brand; they are never silently persisted with `brand = null`.
-- Transient guest JWTs are invite capabilities, not registered cross-brand
+- Transient guest credentials are invite capabilities, not registered cross-brand
   identities. A guest grant is valid only while its invite is active and its
   complete gallery tree matches the current host; metadata permission is read
-  from the live invite rather than trusted from the JWT array.
+  from the live invite rather than trusted from the transported claim array.
 
 ## 7. Decision Log
 

@@ -4,16 +4,19 @@ namespace Tests\Feature;
 
 use App\Enums\Brand;
 use App\Enums\UserRole;
+use App\Models\BrowserSession;
 use App\Models\Gallery;
 use App\Models\GalleryInvite;
 use App\Models\Photo;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Auth\BrowserSessionService;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 class InviteRevocationTest extends TestCase
@@ -30,7 +33,7 @@ class InviteRevocationTest extends TestCase
         $this->useTemporaryStorageDisk('photos');
     }
 
-    public function test_registered_invite_grants_are_revoked_after_refresh_but_direct_same_brand_access_remains(): void
+    public function test_registered_invite_grants_survive_a_session_rotation_but_are_revoked_with_the_invite(): void
     {
         [$admin, $adminToken] = $this->createAdmin();
 
@@ -68,57 +71,59 @@ class InviteRevocationTest extends TestCase
             'can_edit_metadata' => true,
         ]);
 
-        $userToken = AuthTokenFactory::forUser($user);
-        $redeem = $this->asToken($userToken)
+        // The browser session redeems the invite; the response rotates the
+        // session the browser continues with.
+        $initialSession = BrowserSessionFactory::forUser($user);
+        $redeem = $this->asSession($initialSession['plain'])
             ->postJson('/api/invites/redeem', [
                 'token' => $invite->token,
                 'accept_privacy' => true,
             ]);
 
         $redeem->assertOk();
-        $accessToken = (string) $redeem->getCookie('rp_jwt', false)->getValue();
-        $refreshToken = (string) $redeem->getCookie('rp_jwt_refresh', false)->getValue();
-        $this->assertNotSame('', $accessToken);
-        $this->assertNotSame('', $refreshToken);
+        $sessionCookie = (string) $redeem->getCookie($this->sessionCookieName(), false)->getValue();
+        $this->assertNotSame('', $sessionCookie);
 
-        // White-box check that the redeem response's access credential carries
-        // the invite grant. The factory reads the JWT payload in legacy mode and
-        // the stored tp1: ability in Sanctum mode — same claims, either format.
-        $claims = AuthTokenFactory::claimsOf($accessToken);
-        $this->assertSame(
-            [(string) $invite->id],
-            $claims['transient_invite_ids']
-        );
+        // White-box check that the session carries the invite grant.
+        $claims = BrowserSessionFactory::claimsOf($sessionCookie);
+        $this->assertSame([(string) $invite->id], $claims['transient_invite_ids']);
         $this->assertSame(
             [(string) $invitedGallery->id],
             $claims['transient_invites'][(string) $invite->id]['gallery_ids']
         );
 
         // Legitimate access exists before revocation.
-        $this->asToken($accessToken)
+        $this->asSession($sessionCookie)
             ->getJson("/api/galleries/{$invitedGallery->slug}")
             ->assertOk();
-        $this->asToken($accessToken)
+        $this->asSession($sessionCookie)
             ->putJson("/api/photos/{$invitedPhoto->id}/meta", [
                 'title' => 'Edited through invite',
             ])
             ->assertOk();
 
-        // The transient claims must also survive a normal refresh. Otherwise
-        // the revocation regression could pass merely because refresh drops
-        // access for everyone.
-        $refresh = $this->asRefreshToken($refreshToken)
-            ->postJson('/api/auth/refresh');
-        $refresh->assertOk();
-        $refreshedAccessToken = (string) $refresh->getCookie('rp_jwt', false)->getValue();
-        $refreshedRefreshToken = (string) $refresh->getCookie('rp_jwt_refresh', false)->getValue();
+        // The transient claims must also survive a normal rotation, or the
+        // revocation regression could pass merely because rotation drops
+        // access for everyone. Redeeming the still-valid invite again rotates
+        // the existing browser session.
+        $rotated = $this->asSession($sessionCookie)
+            ->postJson('/api/invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ]);
+        $rotated->assertOk();
+        $rotatedCookie = (string) $rotated->getCookie($this->sessionCookieName(), false)->getValue();
+        $this->assertNotSame($sessionCookie, $rotatedCookie);
 
-        $this->asToken($refreshedAccessToken)
+        // The rotated secret replaces the old one.
+        $this->asSession($sessionCookie)->getJson('/api/auth/me')->assertUnauthorized();
+
+        $this->asSession($rotatedCookie)
             ->getJson("/api/galleries/{$invitedGallery->slug}")
             ->assertOk();
-        $this->asToken($refreshedAccessToken)
+        $this->asSession($rotatedCookie)
             ->putJson("/api/photos/{$invitedPhoto->id}/meta", [
-                'title' => 'Edited after refresh',
+                'title' => 'Edited after rotation',
             ])
             ->assertOk();
 
@@ -128,47 +133,112 @@ class InviteRevocationTest extends TestCase
         $this->assertDatabaseMissing('gallery_invites', ['id' => $invite->id]);
         $this->assertTrue(Cache::has('blacklisted_invite_'.$invite->id));
 
-        // The already-issued access token loses only the revoked grant.
-        $this->asToken($refreshedAccessToken)
+        // The already-issued session loses only the revoked grant.
+        $this->asSession($rotatedCookie)
             ->getJson("/api/galleries/{$invitedGallery->slug}")
             ->assertStatus(403);
-
-        // Refresh after revocation must not resurrect the deleted invite's
-        // grants. The registered account remains valid, so refresh itself is
-        // allowed; the transient-only access is removed on the next request.
-        $refreshAfterRevoke = $this->asRefreshToken($refreshedRefreshToken)
-            ->postJson('/api/auth/refresh');
-        $refreshAfterRevoke->assertOk();
-        $accessAfterRevokeRefresh = (string) $refreshAfterRevoke->getCookie('rp_jwt', false)->getValue();
-
-        $this->asToken($accessAfterRevokeRefresh)
-            ->getJson("/api/galleries/{$invitedGallery->slug}")
-            ->assertStatus(403);
-        $this->asToken($accessAfterRevokeRefresh)
+        $this->asSession($rotatedCookie)
             ->putJson("/api/photos/{$invitedPhoto->id}/meta", [
                 'title' => 'Must not be written',
             ])
             ->assertStatus(403);
 
         $invitedPhoto->refresh();
-        $this->assertSame('Edited after refresh', $invitedPhoto->title);
+        $this->assertSame('Edited after rotation', $invitedPhoto->title);
 
         // Revoking the invite must not log out the account or remove a
         // separately assigned, same-brand gallery/metadata grant.
-        $this->asToken($accessAfterRevokeRefresh)
+        $this->asSession($rotatedCookie)
             ->getJson("/api/galleries/{$directGallery->slug}")
             ->assertOk();
-        $this->asToken($accessAfterRevokeRefresh)
+        $this->asSession($rotatedCookie)
             ->putJson("/api/photos/{$directPhoto->id}/meta", [
                 'title' => 'Direct edit remains valid',
             ])
             ->assertOk();
 
-        $this->asToken($accessAfterRevokeRefresh)
+        $this->asSession($rotatedCookie)
             ->getJson('/api/auth/me')
             ->assertOk()
             ->assertJsonPath('transient_galleries', [])
             ->assertJsonPath('transient_meta_galleries', []);
+    }
+
+    public function test_bearer_identity_wins_over_a_session_cookie_during_invite_redeem(): void
+    {
+        $bearerUser = User::factory()->create(['brand' => Brand::B2B]);
+        $cookieUser = User::factory()->create(['brand' => Brand::B2B]);
+        $gallery = Gallery::factory()->create(['is_public' => false]);
+        $invite = GalleryInvite::create(['gallery_id' => $gallery->id, 'token' => 'mixed-identity']);
+
+        $cookieSession = BrowserSessionFactory::forUser($cookieUser);
+        $bearer = AuthTokenFactory::forUser($bearerUser);
+
+        // The mutation carries the second user's session cookie (and its CSRF
+        // token), but the Bearer header is the guard's identity.
+        $csrf = $this->csrfCredentials($cookieSession['plain']);
+
+        $response = $this->asToken($bearer)
+            ->withUnencryptedCookie($this->sessionCookieName(), $cookieSession['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ]);
+
+        $response->assertOk();
+        $response->assertCookieMissing($this->sessionCookieName());
+
+        // The grant went to the Bearer user's token only.
+        $this->assertContains(
+            (string) $invite->id,
+            AuthTokenFactory::claimsOf($bearer)['transient_invite_ids'],
+        );
+
+        // The cookie user's session is untouched: same row, no merged grant.
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($cookieSession['plain'])),
+        );
+        $this->assertSame(
+            [],
+            BrowserSessionFactory::claimsOf($cookieSession['plain'])['transient_invite_ids'],
+        );
+    }
+
+    public function test_an_invalid_bearer_with_a_session_cookie_is_rejected_without_touching_the_session(): void
+    {
+        $cookieUser = User::factory()->create(['brand' => Brand::B2B]);
+        $gallery = Gallery::factory()->create(['is_public' => false]);
+        $invite = GalleryInvite::create(['gallery_id' => $gallery->id, 'token' => 'invalid-bearer-mixed']);
+
+        $cookieSession = BrowserSessionFactory::forUser($cookieUser);
+        $csrf = $this->csrfCredentials($cookieSession['plain']);
+        $this->resetGuardState();
+
+        // The Bearer header is the credential even though it is invalid: no
+        // fallback to the cookie, no anonymous redemption, no new cookie.
+        $this->withHeader('Authorization', 'Bearer not-a-credential')
+            ->withUnencryptedCookie($this->sessionCookieName(), $cookieSession['plain'])
+            ->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
+            ->withHeaders($csrf['headers'])
+            ->withCredentials()
+            ->postJson('/api/invites/redeem', [
+                'token' => $invite->token,
+                'accept_privacy' => true,
+            ])
+            ->assertUnauthorized()
+            ->assertCookieMissing($this->sessionCookieName());
+
+        $this->assertNotNull(
+            BrowserSession::query()->find(BrowserSessionService::hashSecret($cookieSession['plain'])),
+        );
+        $this->assertSame(
+            [],
+            BrowserSessionFactory::claimsOf($cookieSession['plain'])['transient_invite_ids'],
+        );
+        $this->assertDatabaseHas('gallery_invites', ['id' => $invite->id]);
     }
 
     public function test_direct_invite_delete_invalidates_registered_claims_without_a_cache_marker(): void
@@ -213,13 +283,24 @@ class InviteRevocationTest extends TestCase
         return $this->withToken($token);
     }
 
-    private function asRefreshToken(string $token): self
+    /**
+     * Act as the browser holding the given opaque session cookie. A Bearer
+     * header left over from an earlier `asToken()` call would take precedence,
+     * so it is cleared, and the CSRF token is minted for this exact session.
+     */
+    private function asSession(string $sessionCookie): self
     {
         $this->resetGuardState();
-        $csrf = $this->csrfCredentials();
+
+        foreach (array_keys($this->defaultHeaders) as $name) {
+            if (strtolower((string) $name) === 'authorization') {
+                unset($this->defaultHeaders[$name]);
+            }
+        }
+
+        $csrf = $this->csrfCredentials($sessionCookie);
 
         return $this->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
-            ->withUnencryptedCookie('rp_jwt_refresh', $token)
             ->withHeaders($csrf['headers'])
             ->withCredentials();
     }
