@@ -113,7 +113,7 @@ export function useAI() {
             try {
                 // LM Studio is an explicitly configured local provider, not a
                 // portal endpoint. Its API has no portal auth cookie, so the
-                // centralized refresh pipeline must not be applied here.
+                // portal API helpers must not be applied here.
                 const res = await fetch(localUrl + '/v1/models', {signal: controller.signal});
                 if (!res.ok) throw new Error(`LM Studio API Error: ${res.status}`);
                 const data = await res.json() as LmModelsResponse;

@@ -41,7 +41,7 @@ describe('RatingStatusModal', () => {
         vi.unstubAllGlobals();
     });
 
-    it('loads both management responses through the shared refresh-aware fetcher', async () => {
+    it('loads both management responses through the shared API fetcher', async () => {
         vi.mocked(fetcher)
             .mockResolvedValueOnce(exportRatings)
             .mockResolvedValueOnce(ratingStatus);

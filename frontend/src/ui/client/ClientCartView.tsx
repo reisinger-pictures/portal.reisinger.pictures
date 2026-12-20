@@ -223,9 +223,9 @@ export default function ClientCartView() {
     useEffect(() => {
         if (!incomingToken) return;
 
-        // Quote decoding is a public token endpoint. Keep it on a direct fetch
-        // (no centralized auth refresh), but make the request cancellable so a
-        // changed URL/unmounted cart can never apply an older quote.
+        // Quote decoding is a public token endpoint that needs no portal
+        // session. Keep it on a direct fetch, but make the request cancellable
+        // so a changed URL/unmounted cart can never apply an older quote.
         const controller = new AbortController();
         let cancelled = false;
 

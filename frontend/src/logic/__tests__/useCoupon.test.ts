@@ -59,14 +59,11 @@ describe('useCoupon', () => {
         expect(result.current.error).toBeNull();
     });
 
-    it('refreshes once and retries coupon validation after a 401', async () => {
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(new Response(null, {status: 401}))
-            .mockResolvedValueOnce(new Response(null, {status: 200}))
-            .mockResolvedValueOnce(new Response(
-                JSON.stringify(VALID_RESPONSE),
-                {status: 200, headers: {'Content-Type': 'application/json'}}
-            ));
+    it('surfaces a 401 without retrying the coupon validation', async () => {
+        const fetchMock = vi.fn().mockResolvedValueOnce(new Response(
+            JSON.stringify({valid: false, error: 'Unauthenticated.'}),
+            {status: 401, headers: {'Content-Type': 'application/json'}}
+        ));
         vi.stubGlobal('fetch', fetchMock);
         const {result} = renderHook(() => useCoupon({galleryId: 42}));
 
@@ -74,20 +71,10 @@ describe('useCoupon', () => {
             await result.current.applyCoupon('SAVE10');
         });
 
-        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-            '/api/coupons/validate',
-            '/api/auth/refresh',
-            '/api/coupons/validate',
-        ]);
-        expect(fetchMock).toHaveBeenCalledTimes(3);
-        const initialRequest = fetchMock.mock.calls[0][1] as RequestInit;
-        const retryRequest = fetchMock.mock.calls[2][1] as RequestInit;
-        expect(initialRequest.method).toBe('POST');
-        expect(retryRequest.method).toBe('POST');
-        expect(retryRequest.body).toBe(initialRequest.body);
-        expect(result.current.isValid).toBe(true);
-        expect(result.current.couponCode).toBe('SAVE10');
-        expect(result.current.error).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/coupons/validate');
+        expect(result.current.isValid).toBe(false);
+        expect(result.current.error).toBe('Unauthenticated.');
     });
 
     it('validate with invalid code returns error', async () => {

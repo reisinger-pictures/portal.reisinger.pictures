@@ -14,19 +14,20 @@ export class AuthHelper {
         // login route is a cookie-authenticated mutation, so a second POST
         // would be rejected by the CSRF guard. A different account clears the
         // old cookies first, exactly like a real logout.
-        // Both auth cookies are set together; check both so a surviving
-        // refresh cookie alone still counts as an existing session (the
-        // backend CSRF guard does the same).
-        const hasSession = (await this.page.context().cookies())
-            .some((cookie) => cookie.name === 'rp_jwt' || cookie.name === 'rp_jwt_refresh');
+        //
+        // The session is detected through its public contract
+        // (`GET /api/auth/me`), never through cookie names: the opaque session
+        // cookie is HttpOnly and differs by environment (`rp_session` locally,
+        // `__Host-rp_session` in production).
+        const existingCookies = await this.page.context().cookies();
+        const me = await this.page.request.get('/api/auth/me', { headers: { Accept: 'application/json' } });
         let reuseSession = false;
-        if (hasSession) {
-            const me = await this.page.request.get('/api/auth/me', { headers: { Accept: 'application/json' } });
-            if (me.ok()) {
-                const body = await me.json() as { email?: string };
-                reuseSession = body.email === email;
-            }
-            if (!reuseSession) await this.page.context().clearCookies();
+        if (me.ok()) {
+            const body = await me.json() as { email?: string };
+            reuseSession = body.email === email;
+        }
+        if (!reuseSession && existingCookies.length > 0) {
+            await this.page.context().clearCookies();
         }
 
         if (!reuseSession) {

@@ -1,6 +1,6 @@
 import useSWR, {mutate as globalMutate} from 'swr';
 import {t} from "@lingui/core/macro";
-import {csrfHeaders, fetcher, refreshAuthSession, type AuthMeUser, type User} from '../api';
+import {csrfHeaders, fetcher, type AuthMeUser, type User} from '../api';
 import {clearCheckoutSession} from './checkoutSession';
 
 // `useAuth` returns the /api/auth/me contract. Keep the broader `User`
@@ -47,25 +47,22 @@ export function useAuth() {
         let response: Response;
         try {
             response = await requestLogout();
-            // An expired access cookie must not turn logout into a dead end.
-            // The refresh endpoint owns the HttpOnly refresh credential; after
-            // one successful rotation, retry the logout at most once.
-            if (response.status === 401 && await refreshAuthSession()) {
-                response = await requestLogout();
-            }
         } catch (e) {
             throw new Error(e instanceof Error ? e.message : t`Logout fehlgeschlagen`, {cause: e});
         }
 
-        if (!response.ok) {
+        // A 401 means the session was already gone: the intent (be logged out)
+        // is fulfilled, so finish the local logout instead of reporting a dead
+        // end. Any other error status is a real failure.
+        if (!response.ok && response.status !== 401) {
             const data = await readAuthMessage(response);
             throw new Error(data.message || data.error || t`Logout fehlgeschlagen`);
         }
 
         if (user?.id) clearCheckoutSession(user.id);
-        // Do not revalidate protected keys after logout: a stale 401 would
-        // immediately start another refresh cycle even though the session is
-        // intentionally being cleared.
+        // Do not revalidate protected keys after logout: the session is
+        // intentionally being cleared, so every protected key resolves as a
+        // guest without another request.
         await globalMutate(() => true, undefined, {revalidate: false});
     };
 
