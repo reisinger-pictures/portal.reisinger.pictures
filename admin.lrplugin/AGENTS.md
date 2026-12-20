@@ -6,7 +6,7 @@ Export-menu plugin ("Reisinger Foto Portal"): photographers manage portal galler
 
 ## Lua Conventions
 * Lua 5.1/SDK 8.0: `import 'LrXxx'` (SDK), `require "Xxx"` (local). Modules return function/table; entry modules return `function(mode, baseUrl) ... end`.
-* Auth: JWT as `Authorization: Bearer <jwt>` (see `Api.call`). Local (`useLocal` pref, `LrPrefs.prefsForPlugin()`): `http://localhost:4321`; production: `https://portal.reisinger.pictures`.
+* Auth: Personal Access Token (Sanctum) as `Authorization: Bearer <token>`, created in the portal under "Mein Profil → API-Tokens" (#484); stored in the OS keychain (see `Api.login`/`Api.getStoredToken`). Local (`useLocal` pref, `LrPrefs.prefsForPlugin()`): `http://localhost:4321`; production: `https://portal.reisinger.pictures`.
 
 ## Rules
 * Code, comments, commit messages English; UI strings German.

@@ -95,6 +95,7 @@ def main() -> int:
     changed_lua = [
         PLUGIN_DIR / "Api.lua",
         PLUGIN_DIR / "ManagerCore.lua",
+        PLUGIN_DIR / "PluginInfoProvider.lua",
         PLUGIN_DIR / "GalleryDialog.lua",
         PLUGIN_DIR / "MetaGalleryDialog.lua",
         PLUGIN_DIR / "InviteDialog.lua",
@@ -104,6 +105,7 @@ def main() -> int:
         PLUGIN_DIR / "tests" / "regression.lua",
         PLUGIN_DIR / "tests" / "api_session_regression.lua",
         PLUGIN_DIR / "tests" / "manager_upload_regression.lua",
+        PLUGIN_DIR / "tests" / "token_login_regression.lua",
         PLUGIN_DIR / "tests" / "fixtures" / "group_tree.lua",
     ]
     for path in changed_lua:
@@ -131,6 +133,15 @@ def main() -> int:
     )
     require(manager_code, "if errorCount == 0 and uploadedCount == photoCount then", "complete-upload guard")
     require(manager_code, "LrFileUtils.delete(renderedPath)", "fresh-path-only cleanup")
+    require(manager, 'f:password_field { value = LrView.bind{key="token"', "masked API-token input")
+    assert 'f:edit_field { value = LrView.bind{key="token"' not in manager, "API token must not be shown in a plain edit field"
+    # One-time cleanup of plaintext credentials from older plug-in versions.
+    # The cleanup is the only allowed apiPass/apiUser reference in ManagerCore.
+    require(manager, "prefs.apiPass = nil", "legacy credential cleanup")
+    require(manager, "prefs.apiUser = nil", "legacy credential cleanup")
+    assert "credPassword" not in manager, "legacy password login returned"
+    require(manager, "at-rest copy lives in the OS keychain", "at-rest token documentation")
+    assert "never in the long-lived manager closure" not in manager, "stale manager credential comment returned"
 
     cancellation_branch = manager_code.index("if cancelled then")
     success_guard = manager_code.index(
@@ -182,14 +193,25 @@ def main() -> int:
 
     api = (PLUGIN_DIR / "Api.lua").read_text(encoding="utf-8")
     require(api, "MAX_AUTH_RETRIES = 1", "bounded session renewal")
-    require(api, "pcall(Api.login, session.email)", "protected credential fallback")
+    require(api, "pcall(Api.login)", "stored-token refresh fallback")
     require(api, "function Api.createSession", "session holder")
     require(api, "function Api.refreshSession", "session renewal")
     require(api, "authRejected", "refresh terminal classification")
     require(api, "if refreshTerminal then session.expired = true end", "transport-safe refresh outcome")
     require(api, "function Api.callWithSession", "non-upload session wrapper")
     require(api, "function Api.uploadWithSession", "upload session wrapper")
-    require(api, 'string.gmatch(cookieValue .. ";"', "Lua 5.1 cookie fallback")
+    require(api, "function Api.login(token)", "token login")
+    require(api, "function Api.storeToken", "token credential store")
+    require(api, "function Api.getStoredToken", "token credential read")
+    require(api, "function Api.forgetToken", "token forget path")
+    require(api, "FORGOTTEN_TOKEN_MARKER", "reserved forget sentinel")
+    assert "credential-free" not in api, "stale credential-free session comment returned"
+    require(api, 'Api.call("/api/auth/me", "GET", nil, token)', "token validation contract")
+    # The one-time cleanup of legacy plaintext credentials lives in
+    # ManagerCore; Api.lua must stay free of any password storage/read.
+    assert "apiPass" not in api, "legacy plaintext password migration returned"
+    assert "storePassword" not in api, "legacy password store returned"
+    assert "/api/auth/login" not in api, "removed password login endpoint returned"
 
     json_source = (PLUGIN_DIR / "json.lua").read_text(encoding="utf-8")
     require(json_source, "json.null = {}", "explicit JSON null sentinel")
@@ -225,11 +247,30 @@ def main() -> int:
     assert "callWithSession" in api_regression
     assert "uploadWithSession" in api_regression
     assert "terminalRefreshes" in api_regression
-    assert "cookie-token" in api_regression
+    assert "stored-token" in api_regression
     require(api_regression, "_G.LrTasks = { pcall = pcall", "LrTasks.pcall mock")
     require(api_regression, 'name = "lr_uuid"', "upload identity fixture")
     require(api_regression, "non-idempotent POST was replayed", "POST replay guard")
     require(api_regression, "upload without UUID identity was replayed", "upload replay guard")
+
+    token_regression = (PLUGIN_DIR / "tests" / "token_login_regression.lua").read_text(encoding="utf-8")
+    require(token_regression, 'Api.login("valid-token")', "valid-token login")
+    require(token_regression, "rejectedStatus == 401", "401 token rejection")
+    require(token_regression, "expired.expired", "terminal session expiry")
+    require(token_regression, "Api.forgetToken()", "forget regression")
+    require(token_regression, "a forgotten token must not log in", "forgotten-token login guard")
+    require(token_regression, "legacy storePassword must be removed", "password fallback removal")
+    require(token_regression, "no legacy password/user may be persisted", "no persisted password")
+
+    info = (PLUGIN_DIR / "PluginInfoProvider.lua").read_text(encoding="utf-8")
+    require(info, "API-Token", "token settings field")
+    require(info, "Verbindung testen", "connection test action")
+    require(info, "Token entfernen", "token removal action")
+    require(info, "Api.forgetToken", "token removal path")
+    require(info, "Mein Profil → API-Tokens", "revocation hint")
+    require(info, "Api.storeToken", "token persistence from settings")
+    assert "apiPass" not in info and "apiUser" not in info, "legacy password settings returned"
+
     manager_regression = (PLUGIN_DIR / "tests" / "manager_upload_regression.lua").read_text(encoding="utf-8")
     require(manager_regression, 'readFile("ManagerCore.lua")', "ManagerCore mock loader")
     require(manager_regression, 'ManagerCore("delivery"', "ManagerCore mock execution")
@@ -239,13 +280,14 @@ def main() -> int:
     require(manager_regression, "staleUploads == 0", "stale-rendition upload prohibition")
     require(manager_regression, "cancelConfirms == 0", "cancellation confirmation prohibition")
     require(manager_regression, "successConfirms == 1", "successful completion prompt")
+    require(manager_regression, "legacy plaintext credentials were not cleared", "legacy credential cleanup regression")
     require(manager_regression, "no live Lightroom runtime", "mock-runtime disclosure")
 
     runner = (PLUGIN_DIR / "tests" / "run.sh").read_text(encoding="utf-8")
     require(runner, "python3 -B tests/harness_regression.py", "harness contract-test registration")
     require(runner, "python3 -B tests/static_regression.py", "static fallback registration")
     require(runner, "lua tests/manager_upload_regression.lua", "ManagerCore Lua-suite registration")
-    require(runner, "lua tests/legacy_password_migration_regression.lua", "legacy password migration Lua-suite registration")
+    require(runner, "lua tests/token_login_regression.lua", "token login Lua-suite registration")
     require(runner, "no live Lightroom execution", "no-runtime disclosure")
     require(runner, "no test runtime available", "fail-closed no-runtime guard")
 

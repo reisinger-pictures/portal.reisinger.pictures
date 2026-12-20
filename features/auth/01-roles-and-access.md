@@ -7,10 +7,10 @@ status: active
 # Technical Concept: Roles & Access Management
 
 ## 1. Authentication Concept
-- **Three credential classes, no JWT package:** The `api` guard keeps its name. A browser authenticates with the opaque, server-side session cookie (§8); an explicit `Authorization: Bearer` credential resolves through the Sanctum transient trust path (D-73/D-74) and is the backend contract for the Lightroom plugin and other API/machine clients; MCP does not use that Sanctum path but its own revocable opaque secret (`mcp_access_tokens`, D-139), presented in the URL or as a bearer header at `/api/mcp`. The plugin's own credential acquisition is still open (Issue [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)). `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). The API uses no PHP session and there is no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
+- **Three credential classes, no JWT package:** The `api` guard keeps its name. A browser authenticates with the opaque, server-side session cookie (§8); an explicit `Authorization: Bearer` credential resolves through the Sanctum transient trust path (D-73/D-74) and is the backend contract for the Lightroom plugin and other API/machine clients; MCP does not use that Sanctum path but its own revocable opaque secret (`mcp_access_tokens`, D-139), presented in the URL or as a bearer header at `/api/mcp`. The Lightroom plugin obtains its bearer token from the profile's API-token management (§8, #484). `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). The API uses no PHP session and there is no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
 - **Storage & XSS Prevention:** Credentials are NEVER sent in the JSON body or stored in `localStorage`. The browser holds exactly one credential: the opaque secret in the host-only, `HttpOnly`, `SameSite=Lax` cookie `rp_session` (production `__Host-rp_session`, which additionally requires `Secure` and `Path=/`). The server stores only its SHA-256 hash. `rp_jwt`/`rp_jwt_refresh` are legacy names of the JWT era and are no longer issued to browsers; [D-75](../security/csrf-strategy.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session) is superseded by the browser session (§8).
 - **Credential precedence:** An explicit bearer token always wins. Without one, the browser session cookie decides who the caller is; a request without either is anonymous. There is no cookie-to-header promotion anymore, and no guard state is inherited across requests.
-- **No silent refresh for browsers:** The browser session slides on use (idle window) up to a hard absolute cap, so there is no access/refresh cookie pair and no `/api/auth/refresh` for the browser anymore. The Sanctum bearer window (`auth.migration.access_ttl`, 240 min) stays for bearer tokens of API/machine clients; D-76 is superseded.
+- **No silent refresh for browsers:** The browser session slides on use (idle window) up to a hard absolute cap, so there is no access/refresh cookie pair and no `/api/auth/refresh` for the browser anymore. Short-lived bearer tokens issued by `AuthTokenService` keep the 240-minute window (`auth.migration.access_ttl`); self-service personal access tokens from `/api/auth/tokens` are long-lived (365 days, §8); D-76 is superseded.
 - **Session Lifetime:** Customers get 12 hours idle and 7 days absolute, admins 30 minutes idle and 12 hours absolute (`auth.browser.*` in `backend/config/auth.php`, overridable via `AUTH_BROWSER_*`). The idle window slides on activity and is capped by the absolute deadline; after that a re-login is required.
 
 ## 2. Role System
@@ -222,9 +222,8 @@ One credential per client class; none of them carries authority by itself.
   Sanctum tokens in `personal_access_tokens` (`Authorization: Bearer`); MCP
   does not go through this Sanctum path but uses its own revocable opaque
   credential (`mcp_access_tokens`, D-139). The browser session cookie is never
-  accepted as an MCP credential. The bearer path is the backend contract; how
-  the Lightroom plugin obtains its token is still open (Issue
-  [#484](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/484)).
+  accepted as an MCP credential. The bearer path is the backend contract; the
+  plugin obtains its token from the API-token management in the profile (§8).
 - **SSO/OIDC.** The only interactive web login: the IdP identifies the person,
   the portal then opens the browser session. The OIDC ID token is a real JWT
   and is never the session credential ([SSO/OIDC](06-sso-oidc.md)).
@@ -239,6 +238,24 @@ One credential per client class; none of them carries authority by itself.
   links are not wired to it yet. Gallery invite links stay repeatable access
   grants until revoked and are not one-time tokens
   ([Magic links](02-magic-links.md)).
+
+**API token management (Bearer, #484).** A registered account administers its
+own Bearer credentials under `/api/auth/tokens` (`auth:api` plus
+`throttle:api`): `GET` lists only its own tokens (`id`, `name`, `created_at`,
+`last_used_at`, `expires_at`) without any token value and never shows legacy
+`refresh` rows, `POST` issues one token with no abilities and a 365-day
+expiry (`AUTH_API_TOKEN_TTL_DAYS`, default 365) under a caller-chosen name
+(max 64 characters, default `Lightroom Plugin`; `refresh` is reserved) and
+returns the plaintext exactly once, and `DELETE /api/auth/tokens/{id}` revokes
+one own token. Minting requires the browser session: a Bearer credential may
+list and revoke but must not mint an independent successor, so revoking a
+leaked token really ends that credential graph. Revocation of an own legacy
+`refresh` row is allowed even though it is never listed; a foreign or unknown
+id answers 404. DB-less guests get 403: the token store belongs to persisted
+accounts, and only a SHA-256 hash is ever stored. Abilities are transport only
+(D-78), so an empty ability list grants no wildcard authority to any future
+`auth:sanctum` consumer; the `api` guard resolves the actor from the token's
+morph and maintains `last_used_at` on use.
 
 **Lifecycle.**
 
@@ -297,8 +314,9 @@ The guard name `api` stays unchanged and only the driver changes from `jwt` to S
 > **Superseded (2026-12) by the opaque browser session.** The browser no longer
 > uses an access/refresh cookie pair and has no `/api/auth/refresh`; its session
 > slides by idle window under a hard absolute cap (§8). The 240-minute
-> `auth.migration.access_ttl` window remains for Sanctum bearer tokens. The
-> decision below stays as history.
+> `auth.migration.access_ttl` window remains for short-lived bearer tokens
+> issued by `AuthTokenService`; self-service personal access tokens are
+> long-lived (§8). The decision below stays as history.
 
 `/api/auth/refresh` stays a compatibility shim with the unchanged 240-minute access window and seven-day refresh window; frontend refresh handling adapts to the credential format only. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
 

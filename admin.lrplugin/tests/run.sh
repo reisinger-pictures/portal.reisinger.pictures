@@ -20,7 +20,7 @@ if command -v lua >/dev/null 2>&1; then
     lua tests/regression.lua
     lua tests/api_session_regression.lua
     lua tests/manager_upload_regression.lua
-    lua tests/legacy_password_migration_regression.lua
+    lua tests/token_login_regression.lua
     checks_run=$((checks_run + 1))
 elif [ "$python_available" = true ]; then
     echo "Lua runtime unavailable; source-level static checks completed (no live Lightroom execution)"

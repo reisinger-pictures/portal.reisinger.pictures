@@ -57,6 +57,7 @@ section count. The `glossary-term-count` ratchet counts exactly these rows.
 | Externe Identität | Verknüpfung eines lokalen Accounts mit dem Paar `(issuer, subject)` eines IdP in `external_identities`. | Portal-Auth | E-Mail-Adresse, Rolle | `backend/database/migrations/V109__create_external_identities.php` |
 | Browser-Session | Serverseitige opake Browser-Sitzung: der Browser hält nur ein Zufallsgeheimnis im `rp_session`-Cookie (Produktion `__Host-rp_session`), die Datenbank nur dessen SHA-256-Hash; Rechte werden je Request neu aufgelöst. | Portal-Auth (Web) | PHP-Session, JWT, API-Token | `features/auth/01-roles-and-access.md` §8 |
 | Magic-Link-Exchange | Einmaliger Tausch eines per E-Mail verschickten Eintritts-Tokens gegen eine Browser-Session: GET validiert und setzt das `rp_magic_tx`-Transaktionscookie, POST konsumiert das Token; at rest liegt nur ein Token-Hash. | Portal-Auth (Magic Links) | OIDC-Login, Invite-Redemption (wiederholbar), JWT | `features/auth/02-magic-links.md` §5 |
+| API-Token (Personal Access Token) | Persönliches Bearer-Credential eines persistierten Accounts (`Authorization: Bearer`, ohne Ability-Payload): in der Browser-Sitzung im Profil erzeugt, widerrufen auch per Bearer; Klartext nur einmal bei der Ausgabe, at rest nur der SHA-256-Hash. | Portal-Auth (API, Lightroom-Plugin, Maschinen) | Browser-Session (`rp_session`), MCP-Secret (D-139), Legacy-`refresh`-Token | `features/auth/01-roles-and-access.md` §8 |
 
 ## Maintenance
 

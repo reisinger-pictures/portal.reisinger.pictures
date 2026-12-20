@@ -16,14 +16,34 @@ return [
     |
     | The `api` guard is backed by Sanctum (D-73/D-74). The guard NAME `api`
     | never changes; the JWT package and its legacy driver are gone (D-77).
-    | Credentials stay in the same two httpOnly cookies (D-75) with the same
-    | 240-minute access / 7-day refresh windows (D-76).
+    | The browser holds one opaque httpOnly session cookie (D-75 superseded,
+    | see features/auth/01-roles-and-access.md §8); `rp_jwt`/`rp_jwt_refresh`
+    | are legacy names. The 240-minute window below applies to short-lived
+    | bearer tokens from AuthTokenService (D-76); self-service personal access
+    | tokens have their own lifetime (`api_tokens.ttl_days`).
     |
     */
     'migration' => [
         'driver' => env('AUTH_DRIVER', 'sanctum'),
-        // Bearer/plugin tokens keep the 240-minute access window (D-76).
+        // Short-lived bearer tokens from AuthTokenService keep the
+        // 240-minute window (D-76); self-service personal access tokens
+        // from /api/auth/tokens are long-lived (see `api_tokens`).
         'access_ttl' => (int) env('AUTH_ACCESS_TTL', 240),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Self-service API tokens (#484)
+    |--------------------------------------------------------------------------
+    |
+    | Personal access tokens for browserless clients (Lightroom plugin) are
+    | created in the profile, stored in the client's OS keychain and have no
+    | silent refresh. The lifetime is a deliberate product decision recorded
+    | in features/auth/01-roles-and-access.md §8.
+    |
+    */
+    'api_tokens' => [
+        'ttl_days' => (int) env('AUTH_API_TOKEN_TTL_DAYS', 365),
     ],
 
     /*
