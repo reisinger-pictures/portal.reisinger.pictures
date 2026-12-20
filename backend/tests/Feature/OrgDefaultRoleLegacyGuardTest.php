@@ -46,6 +46,14 @@ class OrgDefaultRoleLegacyGuardTest extends TestCase
     {
         $writes = [];
         DB::listen(function (QueryExecuted $query) use (&$writes): void {
+            // Auth bookkeeping is not a business write: the bearer driver
+            // maintains `last_used_at` on every resolved token (amortized).
+            // Everything else must stay write-free when the guard rejects.
+            if (str_starts_with($query->sql, 'update "personal_access_tokens"')
+                && str_contains($query->sql, '"last_used_at"')) {
+                return;
+            }
+
             if (preg_match('/^\s*(insert|update|delete|replace)\b/i', $query->sql) === 1) {
                 $writes[] = $query->sql;
             }

@@ -42,7 +42,8 @@ test.describe('API tokens on the profile', () => {
         await expect(tokenCard).toBeVisible();
 
         const tokenName = `E2E Token ${Date.now()}`;
-        await tokenCard.getByRole('textbox', { name: 'Name', exact: true }).fill(tokenName);
+        // The required marker appends " *" to the accessible name.
+        await tokenCard.getByRole('textbox', { name: /^Name/ }).fill(tokenName);
         await tokenCard.getByRole('button', { name: 'Token erstellen', exact: true }).click();
 
         // The plaintext exists exactly once, in the show-once alert (the card

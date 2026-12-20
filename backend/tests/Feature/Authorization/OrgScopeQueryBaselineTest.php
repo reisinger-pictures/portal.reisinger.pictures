@@ -62,10 +62,12 @@ class OrgScopeQueryBaselineTest extends TestCase
 
     /**
      * A Sanctum credential additionally reads the personal access token and
-     * resolves its tokenable user on every request (+2) and decodes the
-     * structured abilities (+1 revalidation read) compared with JWT.
+     * resolves its tokenable user on every request (+2), decodes the
+     * structured abilities (+1 revalidation read) compared with JWT and
+     * maintains `last_used_at` (+1 update; amortized to one write per
+     * five-minute window per token in production).
      */
-    private const ME_STATEMENTS_SANCTUM = 26;
+    private const ME_STATEMENTS_SANCTUM = 27;
 
     /**
      * The measured number of `getOrgGroupScope()` reads inside
@@ -93,8 +95,11 @@ class OrgScopeQueryBaselineTest extends TestCase
      */
     private const ORG_DETAIL_STATEMENTS = 26;
 
-    /** Sanctum token lookup + tokenable resolution + ability revalidation. */
-    private const ORG_DETAIL_STATEMENTS_SANCTUM = 29;
+    /**
+     * Sanctum token lookup + tokenable resolution + ability revalidation +
+     * the amortized `last_used_at` update.
+     */
+    private const ORG_DETAIL_STATEMENTS_SANCTUM = 30;
 
     /**
      * The measured number of `getOrgGroupScope()` reads inside
