@@ -84,10 +84,13 @@ Identität ist das Paar `(issuer, subject)` in `external_identities`,
 1. Bestehende Verknüpfung gewinnt → lokaler Account.
 2. Ist der Browser bereits angemeldet, wird die Identität **explizit** an
    diesen Account verknüpft.
-3. Existiert bereits ein lokaler Account mit derselben E-Mail: **kein
-   Auto-Link**, Fehler `account_exists`. Die Verknüpfung ist nur aus einer
-   bereits angemeldeten Sitzung möglich (z. B. über einen Magic Link), da es
-   keinen Passwort-Login mehr gibt.
+3. Existiert bereits ein lokaler Account mit derselben E-Mail und bestätigt
+   der IdP die E-Mail als verifiziert (`email_verified`), wird die Identität an
+   diesen Account verknüpft (Owner-Entscheidung 2026-12-21, Logzeile
+   `auth.oidc_identity_linked`). Marken- und Reserviert-Prüfungen laufen
+   **vor** der Verknüpfung. Ohne verifizierte E-Mail wird abgelehnt
+   (`email_unverified`); `account_exists` bleibt nur für Wettläufe zweier
+   gleichzeitiger Callbacks.
 4. Unbekannte Identität mit verifizierter E-Mail (`email_verified`) und ohne
    lokalen Account: Es wird ein passwortloser, **pending** Account angelegt
    (derselbe Ausgangszustand wie bei einem per Admin angelegten Account) und
@@ -125,14 +128,11 @@ Break-Glass-Passwort** unter SSO.
   deutschen Meldung; bei nicht erreichbarem IdP (`discovery_failed`,
   `token_exchange_failed`) nennt sie ausdrücklich den nicht erreichbaren
   Identity-Provider.
-- Erstanmeldung eines bereits angelegten Accounts (Bootstrap-Admin): Existiert
-  lokal schon ein Account mit der IdP-E-Mail, verknüpft der Callback bewusst
-  nicht automatisch (§4 Nr. 3). Einmalig auf dem Server: die lokale Admin-Zeile
-  per Tinker/SQL entfernen (oder ihre E-Mail temporär freigeben), die Person per
-  SSO anmelden lassen und anschließend
-  `php artisan admin:grant-super-admin <E-Mail>` ausführen. Das ist eine
-  bewusste Server-Aktion, keine automatische Migration; den dauerhaften
-  SSO-Bootstrap klärt Issue #479.
+- Erstanmeldung eines bereits angelegten Accounts (Bootstrap-Admin): Der
+  Callback verknüpft einen bestehenden lokalen Account bei verifizierter
+  IdP-E-Mail automatisch (§4 Nr. 3). Danach nur noch
+  `php artisan admin:grant-super-admin <E-Mail>` ausführen; der IdP selbst
+  kann keine Rolle vergeben.
 
 Die Übernahme von Authentik-Gruppen/Claims als Rollen ist abgelehnt (D-78).
 
@@ -239,6 +239,11 @@ Kunden-SSO (Owner, 2026-12-21): Jeder Kunde meldet sich über SSO an;
 `features.sso_oidc` ist in Produktion aktiv. Es gibt derzeit nur einen
 Account, also keine Altdaten zu migrieren. Der Magic-Link bleibt
 ausschließlich der Konto-Aktivierung vorbehalten, nicht dem Login.
+
+Verknüpfungs-Policy (Owner, 2026-12-21): Ein bestehender lokaler Account wird
+bei verifizierter IdP-E-Mail automatisch mit der SSO-Identität verknüpft –
+der Fall soll in Produktion nicht auftreten, aber Kunden mit vorab angelegtem
+Konto dürfen nicht ausgesperrt sein (§4 Nr. 3).
 
 Stand 2026-12-21 (Produktions-Authentik, Admin-UI):
 

@@ -122,7 +122,8 @@ class OidcController extends Controller
      * Order matters:
      * 1. an existing link wins (the identity is the key, never the e-mail),
      * 2. an already authenticated browser may explicitly link its account,
-     * 3. an existing local account for the same e-mail is NEVER auto-linked,
+     * 3. an existing local account for the same e-mail is linked once the IdP
+     *    reports the e-mail as verified (owner decision 2026-12-21),
      * 4. a brand-new identity with a verified e-mail gets a passwordless,
      *    pending local account (same state as a fresh registration).
      *
@@ -168,13 +169,33 @@ class OidcController extends Controller
             ? EmailNormalizer::normalize($claims['email'])
             : '';
 
-        if ($email !== '' && User::query()->matchingEmail($email)->exists()) {
-            throw new OidcException(OidcException::ACCOUNT_EXISTS, 'existing account needs explicit linking');
-        }
-
         $verified = filter_var($claims['email_verified'] ?? false, FILTER_VALIDATE_BOOL);
         if ($email === '' || ! $verified) {
             throw new OidcException(OidcException::EMAIL_UNVERIFIED, 'no verified e-mail claim');
+        }
+
+        // An existing local account (e.g. one an admin created without a
+        // password) is linked once the IdP vouches for the e-mail address
+        // (owner decision 2026-12-21). The identity is still the key, never the
+        // e-mail: this only runs when no link exists yet. Brand and reserved
+        // refusals happen BEFORE the link is persisted, so a refused account
+        // never gets an identity bound to it.
+        $existing = User::query()->matchingEmail($email)->first();
+        if ($existing instanceof User) {
+            $this->assertLoginAllowed($existing);
+
+            try {
+                $this->link($existing, $issuer, $subject);
+            } catch (UniqueConstraintViolationException) {
+                throw new OidcException(OidcException::ACCOUNT_EXISTS, 'identity was linked concurrently');
+            }
+
+            Log::info('auth.oidc_identity_linked', [
+                'user_id' => $existing->getKey(),
+                'issuer' => $issuer,
+            ]);
+
+            return $existing;
         }
 
         $name = isset($claims['name']) && is_string($claims['name']) && trim($claims['name']) !== ''

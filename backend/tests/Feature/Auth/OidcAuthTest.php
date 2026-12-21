@@ -175,17 +175,44 @@ class OidcAuthTest extends TestCase
         $this->assertSame(1, ExternalIdentity::query()->count());
     }
 
-    public function test_an_existing_email_is_never_auto_linked(): void
+    public function test_an_existing_email_is_linked_after_the_idp_verified_it(): void
     {
         $existing = User::factory()->create(['email' => 'sso@example.com']);
 
-        $flow = $this->startFlow();
-        $response = $this->completeCallback($flow);
+        $response = $this->completeCallback($this->startFlow());
 
-        $this->assertStringContainsString('sso_error=account_exists', (string) $response->headers->get('Location'));
+        $response->assertRedirect(rtrim((string) config('app.frontend_url'), '/').'/');
+        $this->assertNotNull($response->getCookie($this->sessionCookieName(), false));
+        $this->assertDatabaseHas('external_identities', [
+            'user_id' => $existing->id,
+            'issuer' => self::ISSUER,
+            'subject' => 'authentik-user-1',
+        ]);
+        $this->assertSame(1, User::query()->count());
+    }
+
+    public function test_an_existing_email_without_a_verified_claim_is_refused_and_not_linked(): void
+    {
+        $existing = User::factory()->create(['email' => 'sso@example.com']);
+        $this->tokenOverrides = ['email_verified' => false];
+
+        $response = $this->completeCallback($this->startFlow());
+
+        $this->assertStringContainsString('sso_error=email_unverified', (string) $response->headers->get('Location'));
         $this->assertNull($response->getCookie($this->sessionCookieName(), false));
         $this->assertSame(0, ExternalIdentity::query()->count());
         $this->assertSame($existing->id, User::query()->where('email', 'sso@example.com')->firstOrFail()->id);
+    }
+
+    public function test_an_existing_email_of_another_brand_is_refused_without_persisting_the_link(): void
+    {
+        User::factory()->create(['email' => 'sso@example.com', 'brand' => 'other']);
+
+        $response = $this->completeCallback($this->startFlow());
+
+        $this->assertStringContainsString('sso_error=brand_mismatch', (string) $response->headers->get('Location'));
+        $this->assertNull($response->getCookie($this->sessionCookieName(), false));
+        $this->assertSame(0, ExternalIdentity::query()->count());
     }
 
     public function test_an_authenticated_browser_links_the_identity_to_its_own_account(): void
