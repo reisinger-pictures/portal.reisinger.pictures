@@ -3,12 +3,15 @@ import { screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderWithProviders } from '../../test-setup';
 import CartLoginPrompt from '../CartLoginPrompt';
+import UIProvider from '../components/UIProvider';
 
 describe('CartLoginPrompt', () => {
     it('explains the guest restriction and offers the SSO login area', () => {
         renderWithProviders(
             <MemoryRouter>
-                <CartLoginPrompt />
+                <UIProvider>
+                    <CartLoginPrompt />
+                </UIProvider>
             </MemoryRouter>,
         );
 
