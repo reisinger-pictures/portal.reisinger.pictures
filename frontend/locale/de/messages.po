@@ -6352,6 +6352,10 @@ msgid "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
 msgstr "Die Anmeldung beim Identity-Provider ist fehlgeschlagen."
 
 #: src/ui/components/SidebarLoginForm.tsx
+msgid "Die Anmeldung ist derzeit nicht möglich: Der Identity-Provider ist nicht erreichbar. Bitte versuche es später erneut."
+msgstr "Die Anmeldung ist derzeit nicht möglich: Der Identity-Provider ist nicht erreichbar. Bitte versuche es später erneut."
+
+#: src/ui/components/SidebarLoginForm.tsx
 msgid "Die Anmeldung ist derzeit nicht verfügbar."
 msgstr "Die Anmeldung ist derzeit nicht verfügbar."
 

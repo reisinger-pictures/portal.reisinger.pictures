@@ -119,7 +119,12 @@ Break-Glass-Passwort** unter SSO.
   oder `--force`, auditiert) und `php artisan admin:grant-super-admin
   <E-Mail>` vergibt die Rolle; Konto, Rollen und Sessions bleiben beim Unlink
   erhalten.
-
+- Bestehende Sitzungen überleben den IdP-Ausfall: der IdP wird nur beim Login
+  kontaktiert (Discovery/JWKS/Code-Tausch), nie pro Request. Ein
+  fehlgeschlagener Login landet auf `/?sso_error=<code>` mit einer festen
+  deutschen Meldung; bei nicht erreichbarem IdP (`discovery_failed`,
+  `token_exchange_failed`) nennt sie ausdrücklich den nicht erreichbaren
+  Identity-Provider.
 - Erstanmeldung eines bereits angelegten Accounts (Bootstrap-Admin): Existiert
   lokal schon ein Account mit der IdP-E-Mail, verknüpft der Callback bewusst
   nicht automatisch (§4 Nr. 3). Einmalig auf dem Server: die lokale Admin-Zeile

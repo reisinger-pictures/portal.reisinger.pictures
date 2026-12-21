@@ -1,7 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useBrand } from '../../logic/useBrand';
+import { useUI } from './UIContext';
 
 /**
  * Fixed German texts for the fixed backend error codes of the OIDC callback.
@@ -21,6 +23,11 @@ function ssoErrorMessage(code: string): string {
         case 'brand_mismatch':
         case 'reserved_account':
             return t`Dieser Account ist für ein anderes Portal registriert.`;
+        case 'discovery_failed':
+        case 'token_exchange_failed':
+            // The IdP is unreachable or stopped answering mid-login. Existing
+            // sessions are unaffected: the IdP is only contacted at login.
+            return t`Die Anmeldung ist derzeit nicht möglich: Der Identity-Provider ist nicht erreichbar. Bitte versuche es später erneut.`;
         case 'idp_error':
             return t`Die Anmeldung beim Identity-Provider ist fehlgeschlagen.`;
         default:
@@ -36,6 +43,18 @@ export default function SidebarLoginForm() {
     const { features } = useBrand();
     const [searchParams] = useSearchParams();
     const ssoError = searchParams.get('sso_error');
+    const { showToast } = useUI();
+    const announcedError = useRef<string | null>(null);
+
+    // The failed login comes back as a full-page redirect, so there is no
+    // handler where this could live. The toast matters on mobile: the drawer
+    // closes on navigation and would hide the inline alert below.
+    useEffect(() => {
+        if (ssoError && announcedError.current !== ssoError) {
+            announcedError.current = ssoError;
+            showToast('error', ssoErrorMessage(ssoError));
+        }
+    }, [ssoError, showToast]);
 
     return (
         <div className="p-6 pb-4 border-b border-base-300 bg-base-200">

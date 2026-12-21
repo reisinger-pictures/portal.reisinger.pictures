@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import { MemoryRouter } from 'react-router-dom';
 import SidebarLoginForm from '../components/SidebarLoginForm';
+import UIProvider from '../components/UIProvider';
 import { useBrand } from '../../logic/useBrand';
 
 vi.mock('../../logic/useBrand', () => ({
@@ -27,7 +28,9 @@ function brandWithFeatures(features: Record<string, boolean>) {
 function renderForm(initialEntries: string[] = ['/']) {
     return renderWithProviders(
         <MemoryRouter initialEntries={initialEntries}>
-            <SidebarLoginForm />
+            <UIProvider>
+                <SidebarLoginForm />
+            </UIProvider>
         </MemoryRouter>,
     );
 }
@@ -63,7 +66,7 @@ describe('SidebarLoginForm', () => {
         vi.mocked(useBrand).mockReturnValue(brandWithFeatures({ sso_oidc: true }));
         renderForm(['/?sso_error=account_exists']);
 
-        expect(screen.getByText(/existiert bereits ein Konto/)).toBeInTheDocument();
+        expect(screen.getByText(/existiert bereits ein Konto/, { selector: '#sidebar-sso-error' })).toBeInTheDocument();
         expect(screen.getByTestId('sso-login-button')).toBeInTheDocument();
         expect(screen.queryByLabelText('Passwort')).not.toBeInTheDocument();
     });
@@ -71,12 +74,39 @@ describe('SidebarLoginForm', () => {
     it('shows a mapped SSO error from the callback query', () => {
         renderForm(['/?sso_error=account_exists']);
 
-        expect(screen.getByRole('alert')).toHaveTextContent('Für diese E-Mail-Adresse existiert bereits ein Konto.');
+        expect(screen.getByText(/Für diese E-Mail-Adresse existiert bereits ein Konto/, { selector: '#sidebar-sso-error' })).toBeInTheDocument();
     });
 
     it('shows a mapped SSO error for an expired flow', () => {
         renderForm(['/?sso_error=invalid_state']);
 
-        expect(screen.getByRole('alert')).toHaveTextContent('Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen.');
+        expect(screen.getByText('Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen.', { selector: '#sidebar-sso-error' })).toBeInTheDocument();
+    });
+
+    it.each(['discovery_failed', 'token_exchange_failed'])(
+        'names an unreachable identity provider (%s) instead of a generic failure',
+        (code) => {
+            renderForm([`/?sso_error=${code}`]);
+
+            expect(screen.getByText(/Der Identity-Provider ist nicht erreichbar/, { selector: '#sidebar-sso-error' })).toBeInTheDocument();
+        },
+    );
+
+    it('announces the SSO error once as a toast, not on every re-render', () => {
+        const { rerender } = renderForm(['/?sso_error=invalid_state']);
+
+        // Inline alert in the login form and the toast in the UI provider.
+        expect(screen.getAllByRole('alert')).toHaveLength(2);
+        expect(screen.getAllByText('Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen.')).toHaveLength(2);
+
+        rerender(
+            <MemoryRouter initialEntries={['/?sso_error=invalid_state']}>
+                <UIProvider>
+                    <SidebarLoginForm />
+                </UIProvider>
+            </MemoryRouter>,
+        );
+
+        expect(screen.getAllByText('Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen.')).toHaveLength(2);
     });
 });
