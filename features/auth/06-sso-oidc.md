@@ -235,9 +235,8 @@ Entschieden 2026-12-18: Issuer-Slug `portal`, SSO für Kunden und Staff,
 kein Break-Glass-Passwort, kein Admin-Host-Gate, MFA in Authentik und
 Logout nur lokal.
 
-Noch offen bzw. vom IdP-Betrieb abhängig:
-
-- IdP-Ausfall-Recovery (§5) gegen Produktions-Authentik üben.
+Noch offen bzw. vom IdP-Betrieb abhängig: nichts aus dieser Liste; die
+Kunden-SSO-Ausrollentscheidung hängt am Owner (siehe #479).
 
 Stand 2026-12-21 (Produktions-Authentik, Admin-UI):
 
@@ -251,8 +250,13 @@ Stand 2026-12-21 (Produktions-Authentik, Admin-UI):
   WebAuthn). Vorhandene Geräte (TOTP, Passkeys, Static Token) validieren
   weiterhin; der einzige menschliche Account hat MFA, und der
   Outpost-Service-Account meldet sich nicht interaktiv an.
-- **Offen:** die Ausfall-Recovery gegen Produktions-Authentik üben – das legt
-  den Login kurzzeitig lahm und braucht ausdrückliche Freigabe.
+- **Ausfall-Übung durchgeführt (Freigabe des Owners):** Das
+  Authentik-Frontend wurde für wenige Sekunden gestoppt. Während des Ausfalls
+  blieben die Seite erreichbar und laufende Sitzungen gültig (`/api/auth/me`
+  200 mit einer bestehenden Session); ein neuer Login landete auf
+  `/?sso_error=discovery_failed`. Nach dem Neustart leitete der Login wieder
+  zum IdP. `admin:unlink-oidc` wurde zusätzlich gegen eine unbekannte E-Mail
+  geprüft (Abbruch ohne Änderung); die Drill-Session wurde danach widerrufen.
 
 ## 12. Tests
 
