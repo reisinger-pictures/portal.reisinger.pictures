@@ -113,9 +113,12 @@ Break-Glass-Passwort** unter SSO.
 - Es gibt keinen Passwort-Login mehr, auch nicht als Break-Glass für
   Super-Admins; die Rolle schützt nichts vor dem IdP-Ausfall.
 - Konsequenz: Ist der IdP nicht erreichbar, kommt der Admin nicht über das
-  Portal herein. Wiederherstellung ist dann eine Server-Aktion (Identitätszeile
-  in `external_identities` per Tinker/SQL entfernen oder Rolle per CLI neu
-  vergeben), keine Hintertür im Login.
+  Portal herein. Wiederherstellung ist dann eine Server-Aktion, keine
+  Hintertür im Login: `php artisan admin:unlink-oidc <E-Mail>` entfernt die
+  SSO-Verknüpfung (optional auf einen Issuer begrenzt, bestätigungspflichtig
+  oder `--force`, auditiert) und `php artisan admin:grant-super-admin
+  <E-Mail>` vergibt die Rolle; Konto, Rollen und Sessions bleiben beim Unlink
+  erhalten.
 
 - Erstanmeldung eines bereits angelegten Accounts (Bootstrap-Admin): Existiert
   lokal schon ein Account mit der IdP-E-Mail, verknüpft der Callback bewusst
