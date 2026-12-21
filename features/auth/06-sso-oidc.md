@@ -232,9 +232,22 @@ Logout nur lokal.
 
 Noch offen bzw. vom IdP-Betrieb abhängig:
 
-- Passkey-RP-ID bestätigen (folgt der Auth-Domain).
-- MFA-Policy in Authentik konkret konfigurieren.
 - IdP-Ausfall-Recovery (§5) gegen Produktions-Authentik üben.
+
+Stand 2026-12-21 (Produktions-Authentik, Admin-UI):
+
+- **Passkey-RP-ID bestätigt.** Die WebAuthn-Stage hat kein RP-ID-Feld; die
+  RP-ID folgt dem Request-Origin. Der registrierte Passkey heißt
+  `auth.reisinger.pictures`; ein älteres `auth.all-the.rest` aus der Zeit vor
+  der Domain-Entscheidung bleibt daneben bestehen.
+- **MFA-Policy konfiguriert.** Die Stage `default-authentication-mfa-validation`
+  fordert Benutzer ohne Authenticator jetzt auf, einen einzurichten
+  (`notConfiguredAction=configure` statt `skip`, Konfigurations-Stages TOTP +
+  WebAuthn). Vorhandene Geräte (TOTP, Passkeys, Static Token) validieren
+  weiterhin; der einzige menschliche Account hat MFA, und der
+  Outpost-Service-Account meldet sich nicht interaktiv an.
+- **Offen:** die Ausfall-Recovery gegen Produktions-Authentik üben – das legt
+  den Login kurzzeitig lahm und braucht ausdrückliche Freigabe.
 
 ## 12. Tests
 
