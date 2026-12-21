@@ -318,6 +318,43 @@ These are estimates derived from one measured job, not a forecast: the first CI
 run of this matrix replaces them, and the matrix is re-balanced only on that
 measurement (see "Shard maintenance").
 
+## Visual golden gate (#477)
+
+A curated pilot set of stable screens is gated by checked-in Playwright
+`toHaveScreenshot` baselines. The non-gating review captures stay in the
+ui-review harness (`ui-screenshots.spec.ts`, gitignored output); the gate is
+its own spec (`frontend/tests/screenshots/golden-gate.spec.ts`) and reuses the
+manifest routes, seeds and navigation by name (`golden-routes.ts` →
+`ui-review.config.ts`), so a reviewed screen and a gated screen cannot drift
+into different login/seed behaviour.
+
+- **Pilot set:** `login` (anonymous landing), `dashboard` (admin landing,
+  empty) and `ea-einstellungen` (EA settings). The ui-review manifest is the
+  selection basis; the gated set is curated, not everything that renders.
+- **Determinism:** fixed viewport/`deviceScaleFactor` from the project,
+  `locale: de-DE` and `timezoneId: Europe/Vienna` pinned in
+  `playwright.screenshots.config.ts`, the browser clock frozen to
+  `GOLDEN_CLOCK` before the app boots, animations disabled and the caret
+  hidden. Environment-dependent text is masked per route (`mask` in
+  `golden-routes.ts`), never absorbed by the tolerance.
+- **Tolerance:** `maxDiffPixelRatio: 0.01` (1 % of pixels); everything else is
+  compared exactly.
+- **Platform:** baselines are Linux/`portal-e2e` renders. They are
+  platform-stamped and must only be generated inside the CI image
+  (`ghcr.io/reisinger-pictures/portal-e2e:1.65.1`, the tag the E2E job pins);
+  a macOS render is not a valid baseline.
+- **Baselines:** `frontend/__screenshots__/{projectName}/{name}.png`, checked
+  in. A missing baseline is a CI failure: `updateSnapshots: 'none'` unless
+  `UPDATE_GOLDENS=1`, the local-only re-baseline switch that CI never sets.
+- **CI:** one `Visual goldens` matrix entry in the E2E job (desktop-only, one
+  worker) runs the spec against that job's backend and dev server; it is not
+  sharded and does not run in the other entries.
+- **Re-baseline process:** generate with `UPDATE_GOLDENS=1` inside the
+  portal-e2e image, inspect every changed image, and commit the baselines with
+  the change that caused them, listing each changed file and its reason in the
+  commit/PR. A baseline change without that list is a finding; a suite-wide
+  rubber-stamp refresh is the failure mode this gate exists to prevent.
+
 ## Functional tag-based execution
 
 Tests are categorized by criticality and scope using Playwright's native

@@ -16,6 +16,7 @@ pnpm lint:fix && pnpm build  # lint, tsc -b/i18n (prebuild), vite build
 ## E2E (Playwright)
 After every code change `pnpm test:e2e:smoke`; feature `npx playwright test --grep @feature:<name>`; failures `npx playwright test --last-failed`; **full `npx playwright test` only before deployment** (focused never replaces it). Locally Playwright starts backend (`scripts/e2e-up.sh`, root) + frontend :4321 via `webServer` (`reuseExistingServer` true; CI workflow starts both) — contract: [`../features/e2e-test-strategy.md`](../features/e2e-test-strategy.md).
 - Every new test needs a functional tag (`@smoke`/`@regression`/`@feature:<name>`); `@mobile` never substitutes. Flake → spec-header file+test+cause, commit/PR tag `flaky`, max 3 fixes then root-cause analysis.
+- Visual golden gate: `pnpm test:goldens` compares the curated pilot screens against committed Linux baselines; a missing baseline fails. Re-baseline only with `UPDATE_GOLDENS=1` inside the CI image and justify every changed baseline (`features/e2e-test-strategy.md`, #477).
 
 ### Timeout policy (STRICT)
 Before each session measure min full-suite runtime (`npx playwright test`), set `timeout` to 2× it, record measurement above `timeout` in `frontend/playwright.config.ts`; re-measure after E2E changes. Approved exception stands: `globalTimeout` **25 min (`1500000` ms)**, per-test **120 s (`120000` ms)** — never change silently (new measurement + explicit owner approval required).
