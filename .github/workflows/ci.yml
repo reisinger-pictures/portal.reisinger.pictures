@@ -781,6 +781,13 @@ jobs:
           - {name: 'Mobile (Photographer/Workspace) 1/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=1/2'}
           - {name: 'Mobile (Photographer/Workspace) 2/2', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=2 --shard=2/2'}
           - {name: 'serial (isolated suites)', args: '--grep "brand-settings|billing-details|ea-booking-kinds|ea-signature-batch" --workers=1'}
+          # Golden gate (#477): kuratierte toHaveScreenshot-Piloten (Login,
+          # Dashboard, EA-Einstellungen) gegen eingecheckte Linux-Baselines aus
+          # genau diesem Image. Einmal, Desktop-only, ein Worker; Backend und
+          # Dev-Server kommen von den Schritten dieses Jobs. Fehlende Baseline
+          # = Fehler (updateSnapshots 'none'), Re-Baseline nur lokal mit
+          # UPDATE_GOLDENS=1.
+          - {name: 'Visual goldens', args: '--config=playwright.screenshots.config.ts --grep "@golden" --project="Desktop Chrome" --workers=1'}
           # #EA-Monatszustand: months are a shared, irreversible resource
           # (closing/locking a month and signing its monthly PDF cannot be
           # undone). These specs get their own job with its own database, so no
@@ -1010,6 +1017,10 @@ jobs:
         env:
           CI: "1"
           ADMIN_EMAIL: admin@example.com
+          # Golden gate (#477): the screenshots config has no webServer of its
+          # own; it targets the dev server started above. Other matrix entries
+          # ignore the variable.
+          SCREENSHOTS_BASE_URL: http://localhost:4321
       - name: E2E Test-Summary
         if: always()
         run: |
