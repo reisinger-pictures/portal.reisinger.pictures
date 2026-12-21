@@ -9,7 +9,7 @@ status: active
 ## 1. Authentication Concept
 - **Three credential classes, no JWT package:** The `api` guard keeps its name. A browser authenticates with the opaque, server-side session cookie (§8); an explicit `Authorization: Bearer` credential resolves through the Sanctum transient trust path (D-73/D-74) and is the backend contract for the Lightroom plugin and other API/machine clients; MCP does not use that Sanctum path but its own revocable opaque secret (`mcp_access_tokens`, D-139), presented in the URL or as a bearer header at `/api/mcp`. The Lightroom plugin obtains its bearer token from the profile's API-token management (§8, #484). `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). The API uses no PHP session and there is no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
 - **Storage & XSS Prevention:** Credentials are NEVER sent in the JSON body or stored in `localStorage`. The browser holds exactly one credential: the opaque secret in the host-only, `HttpOnly`, `SameSite=Lax` cookie `rp_session` (production `__Host-rp_session`, which additionally requires `Secure` and `Path=/`). The server stores only its SHA-256 hash. `rp_jwt`/`rp_jwt_refresh` are legacy names of the JWT era and are no longer issued to browsers; [D-75](../security/csrf-strategy.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session) is superseded by the browser session (§8).
-- **Credential precedence:** An explicit bearer token always wins. Without one, the browser session cookie decides who the caller is; a request without either is anonymous. There is no cookie-to-header promotion anymore, and no guard state is inherited across requests.
+- **Credential precedence:** An `Authorization` header always wins, by its mere presence: a request carrying one resolves only its bearer value, and a malformed or empty bearer is unauthenticated instead of falling back to the cookie. Without the header, the browser session cookie decides who the caller is; a request without either is anonymous. There is no cookie-to-header promotion anymore, and no guard state is inherited across requests.
 - **No silent refresh for browsers:** The browser session slides on use (idle window) up to a hard absolute cap, so there is no access/refresh cookie pair and no `/api/auth/refresh` for the browser anymore. Short-lived bearer tokens issued by `AuthTokenService` keep the 240-minute window (`auth.migration.access_ttl`); self-service personal access tokens from `/api/auth/tokens` are long-lived (365 days, §8); D-76 is superseded.
 - **Session Lifetime:** Customers get 12 hours idle and 7 days absolute, admins 30 minutes idle and 12 hours absolute (`auth.browser.*` in `backend/config/auth.php`, overridable via `AUTH_BROWSER_*`). The idle window slides on activity and is capped by the absolute deadline; after that a re-login is required.
 
@@ -256,6 +256,22 @@ accounts, and only a SHA-256 hash is ever stored. Abilities are transport only
 (D-78), so an empty ability list grants no wildcard authority to any future
 `auth:sanctum` consumer; the `api` guard resolves the actor from the token's
 morph and maintains `last_used_at` on use.
+
+**MCP token administration (D-139).** The self-service MCP routes under
+`/api/mcp` split by credential: `GET /api/mcp/tokens`,
+`GET /api/mcp/catalog` and `DELETE /api/mcp/tokens/{id}` accept the Bearer
+credential, but `POST /api/mcp/tokens`, `PUT /api/mcp/tokens/{id}` and
+`POST /api/mcp/tokens/{id}/secret` are browser-session-only. A Bearer
+credential may list and revoke but must not mint an independent successor or
+read a secret back: otherwise a leaked Bearer token could bootstrap an MCP
+credential that survives its own revocation. The three routes refuse any
+request carrying an `Authorization` header, but Laravel's middleware priority
+runs `auth:api` before the browser-session middleware: a valid Bearer is
+refused with 403 and a German message pointing to the browser session, while a
+malformed or invalid Bearer is already unauthenticated (401) and never falls
+back to the browser cookie. The check is header presence, independent of
+whether the bearer value is valid, and no MCP credential is issued, changed or
+revealed in either case.
 
 **Lifecycle.**
 

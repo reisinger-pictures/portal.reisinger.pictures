@@ -49,10 +49,9 @@ final class McpAccessControlTest extends TestCase
     public function test_update_can_add_and_remove_scopes_only_inside_the_live_ceiling(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
         [$token] = $this->issue($user, ['search.read']);
 
-        $this->withHeader('Authorization', 'Bearer '.$apiToken)
+        $this->actingAs($user, 'api')
             ->putJson('/api/mcp/tokens/'.$token->id, [
                 'name' => 'Neuer Name',
                 'scopes' => ['notification.read', 'notification.opt_in.write'],
@@ -67,13 +66,12 @@ final class McpAccessControlTest extends TestCase
             $token->fresh()->scopes,
         );
 
-        $this->withHeader('Authorization', 'Bearer '.$apiToken)
+        $this->actingAs($user, 'api')
             ->putJson('/api/mcp/tokens/'.$token->id, ['scopes' => ['contract.read']])
             ->assertStatus(422)
             ->assertJsonValidationErrors('scopes');
 
-        $foreign = AuthTokenFactory::forUser($this->userWithRole(UserRole::CLIENT->value));
-        $this->withHeader('Authorization', 'Bearer '.$foreign)
+        $this->actingAs($this->userWithRole(UserRole::CLIENT->value), 'api')
             ->putJson('/api/mcp/tokens/'.$token->id, ['scopes' => ['search.read']])
             ->assertNotFound();
     }
@@ -107,10 +105,9 @@ final class McpAccessControlTest extends TestCase
     public function test_malformed_ip_range_is_a_422_field_error(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);
-        $apiToken = AuthTokenFactory::forUser($user);
 
         foreach (['999.1.1.1/33', '192.168.0.0/999', 'nicht-eine-ip', '2001:db8::/129'] as $range) {
-            $this->withHeader('Authorization', 'Bearer '.$apiToken)
+            $this->actingAs($user, 'api')
                 ->postJson('/api/mcp/tokens', [
                     'name' => 'Zu weit',
                     'scopes' => ['search.read'],

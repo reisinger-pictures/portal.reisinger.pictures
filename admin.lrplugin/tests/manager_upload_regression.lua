@@ -195,6 +195,7 @@ local function runScenario(scenario)
             getTitle = function(value) return value end,
             getStoredToken = function() return "stored-token" end,
             storeToken = function() return true end,
+            credentialEpoch = function() return 0 end,
             login = function(token) return token and "jwt" or nil, nil, nil end,
             checkRole = function() return true, {}, 200 end,
             createSession = function() return {} end,

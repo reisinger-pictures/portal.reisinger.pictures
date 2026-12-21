@@ -111,13 +111,16 @@ class InviteController extends Controller
         $currentUser = Auth::guard('api')->user();
 
         $bearer = $request->bearerToken();
-        $hasBearer = is_string($bearer) && $bearer !== '';
+        // The mere presence of an Authorization header is the request's
+        // credential class, even when its bearer value is empty or malformed:
+        // the guard never falls back to the cookie then.
+        $hasBearer = $request->headers->has('Authorization');
 
-        // An explicit Bearer header is the request's credential even when it
-        // is invalid (including a retired legacy `refresh` token); the guard
-        // never falls back to the cookie then. Reject instead of continuing
-        // into the anonymous branch, which would overwrite the browser's
-        // existing session cookie.
+        // An explicit Authorization header is the request's credential even
+        // when its bearer value is invalid (including a retired legacy
+        // `refresh` token); the guard never falls back to the cookie then.
+        // Reject instead of continuing into the anonymous branch, which would
+        // overwrite the browser's existing session cookie.
         if (! $currentUser && $hasBearer) {
             return response()->json(['error' => 'Keine Berechtigung für diese Einladung.'], 401);
         }

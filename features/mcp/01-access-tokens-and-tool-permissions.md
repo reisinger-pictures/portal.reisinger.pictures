@@ -622,6 +622,22 @@ Alle Routen unter `auth:api`, self-scoped; fremde IDs ergeben 404.
 | `POST /api/mcp/tokens/{id}/secret` | ausdrückliche, auditierte Offenlegung → 200 `{token, secret, url, revealed_at, reveal_count}` mit `Cache-Control: no-store`; fremde, widerrufene oder abgelaufene Zugänge → 404 |
 | `DELETE /api/mcp/tokens/{id}` | Widerruf, 200, idempotent |
 
+`GET /api/mcp/tokens`, `GET /api/mcp/catalog` und `DELETE /api/mcp/tokens/{id}`
+(Liste, Katalog, Widerruf) akzeptieren auch ein Bearer-Credential. `POST
+/api/mcp/tokens` (Erzeugung), `PUT /api/mcp/tokens/{id}` (Änderung) und `POST
+/api/mcp/tokens/{id}/secret` (Offenlegung) sind **browser-session-only**: ein
+Bearer darf keine unabhängige Nachfolge-Credential erzeugen oder ein Secret
+zurücklesen, sonst könnte ein geleaktes Bearer-Token eine MCP-Zugangskette
+aufbauen, die seinen eigenen Widerruf überlebt. Jeder `Authorization`-Header auf
+diesen drei Routen wird abgelehnt; da Laravels Middleware-Priorität `auth:api`
+vor `BrowserSessionOnly` ausführt, wird ein gültiger Bearer von
+`BrowserSessionOnly` mit 403 und einer deutschen Meldung auf die
+Browser-Sitzung verwiesen, während ein fehlerhafter oder ungültiger Bearer
+bereits unauthentifiziert (401) ist und nie auf das Browser-Cookie zurückfällt.
+Die Prüfung ist reine Header-Präsenz, unabhängig von der Gültigkeit des
+Bearers; in beiden Fällen wird kein MCP-Zugang ausgestellt, geändert oder
+offengelegt. Der Widerruf bleibt per Bearer möglich.
+
 Response von `GET /api/mcp/catalog` (exakt, ohne `groups`-Feld):
 `{permissions: [{id: string, tools: [{name: string, description: string, annotations: {readOnlyHint?: boolean, destructiveHint?: boolean, openWorldHint?: boolean}}]}], ttl_days_max: number}`.
 `permissions` ist die bereits auf die **live** Rollen des Nutzers begrenzte, flache Liste; `id` ist die stabile Permission-ID (z. B. `search.read`), `tools` enthält die zugehörigen Tool-Namen mit deutscher Beschreibung, und `ttl_days_max` ist die maximale Laufzeit in Tagen (365). Das Frontend leitet Anzeigegruppen aus dem ID-Präfix und `read_only` aus `annotations.readOnlyHint` ab; die Permission-IDs bleiben die einzige Obergrenze.

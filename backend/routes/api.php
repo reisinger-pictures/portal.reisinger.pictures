@@ -92,6 +92,7 @@ use App\Http\Controllers\VolumePresetController;
 use App\Http\Controllers\WorkflowPhotoJobBoardController;
 use App\Http\Controllers\WorkflowProjectBoardController;
 use App\Http\Middleware\AtomicThrottleRequests;
+use App\Http\Middleware\BrowserSessionOnly;
 use App\Models\DownloadLog;
 use App\Models\InvoiceSnapshot;
 use App\Models\MolliePaymentAttempt;
@@ -378,9 +379,20 @@ Route::middleware(['auth:api', 'throttle:api'])->group(function () {
     // `POST /api/mcp/tokens` is never mistaken for an MCP secret.
     Route::get('/mcp/catalog', [McpAccessController::class, 'catalog'])->name('api.mcp.catalog');
     Route::get('/mcp/tokens', [McpAccessController::class, 'index'])->name('api.mcp.tokens.index');
+    Route::delete('/mcp/tokens/{id}', [McpAccessController::class, 'destroy'])->name('api.mcp.tokens.destroy');
+});
+
+// D-139: issuance, update and reveal of MCP credentials are browser-session
+// only. A Bearer credential may list and revoke (above), but must not mint an
+// independent successor or read a secret back. Any Authorization header is
+// refused, but Laravel's middleware priority runs `auth:api` before
+// BrowserSessionOnly: a valid Bearer is refused by the middleware with 403,
+// while a malformed or invalid Bearer is already unauthenticated (401) and
+// never falls back to the browser cookie. No MCP credential is issued,
+// changed or revealed in either case.
+Route::middleware([BrowserSessionOnly::class, 'auth:api', 'throttle:api'])->group(function () {
     Route::post('/mcp/tokens', [McpAccessController::class, 'store'])->name('api.mcp.tokens.store');
     Route::put('/mcp/tokens/{id}', [McpAccessController::class, 'update'])->name('api.mcp.tokens.update');
-    Route::delete('/mcp/tokens/{id}', [McpAccessController::class, 'destroy'])->name('api.mcp.tokens.destroy');
     Route::post('/mcp/tokens/{id}/secret', [McpAccessController::class, 'reveal'])->name('api.mcp.tokens.secret');
 });
 

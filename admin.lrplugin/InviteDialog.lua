@@ -6,6 +6,10 @@ local LrTasks = import 'LrTasks'
 local Api = require "Api"
 
 return function(galleryId, jwt, requestApi)
+    -- One origin snapshot for the whole dialog, taken before any async work.
+    -- Links built after a yield stay bound to the credential that fetched the
+    -- invite list instead of following a concurrent useLocal switch.
+    local linkOrigin = Api.originOf(jwt)
     LrFunctionContext.callWithContext("InviteManagerContext", function(context)
         local f = LrView.osFactory()
         local props = LrBinding.makePropertyTable(context)
@@ -44,7 +48,7 @@ return function(galleryId, jwt, requestApi)
             else
                 for _, item in ipairs(props.invites) do
                     if item.value == props.selectedInviteId then
-                        props.selectedInviteLink = Api.baseUrl .. "/invite/" .. item.token
+                        props.selectedInviteLink = linkOrigin .. "/invite/" .. item.token
                         break
                     end
                 end
