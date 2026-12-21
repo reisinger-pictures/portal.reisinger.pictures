@@ -235,8 +235,10 @@ Entschieden 2026-12-18: Issuer-Slug `portal`, SSO für Kunden und Staff,
 kein Break-Glass-Passwort, kein Admin-Host-Gate, MFA in Authentik und
 Logout nur lokal.
 
-Noch offen bzw. vom IdP-Betrieb abhängig: nichts aus dieser Liste; die
-Kunden-SSO-Ausrollentscheidung hängt am Owner (siehe #479).
+Kunden-SSO (Owner, 2026-12-21): Jeder Kunde meldet sich über SSO an;
+`features.sso_oidc` ist in Produktion aktiv. Es gibt derzeit nur einen
+Account, also keine Altdaten zu migrieren. Der Magic-Link bleibt
+ausschließlich der Konto-Aktivierung vorbehalten, nicht dem Login.
 
 Stand 2026-12-21 (Produktions-Authentik, Admin-UI):
 
