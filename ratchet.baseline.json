@@ -29,7 +29,7 @@
     },
     "rule-file-max-lines": {
       "value": 54,
-      "reason": "terminology glossary bullet (owner-requested Fachbegriff rule) — one deliberate line, fixed ceiling follows"
+      "reason": "2026-12-21: after the module-local AGENTS.md split the longest rule file is the root AGENTS.md at 54 lines; the fixed ceiling matches that measured maximum and may only fall from here. No product code is involved."
     },
     "rule-file-name": {
       "value": 0
