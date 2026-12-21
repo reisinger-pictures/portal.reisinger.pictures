@@ -182,6 +182,7 @@ test.describe('Consumer withdrawal', () => {
 
         let submitCount = 0;
         let alreadySubmitted = false;
+        let contractWithdrawnAt: string | null = null;
         // The signed link is the credential; its query string stays untouched.
         await page.route('**/api/contracts/withdraw/*?expires=*', async route => {
             if (route.request().method() === 'GET') {
@@ -191,6 +192,7 @@ test.describe('Consumer withdrawal', () => {
                     body: JSON.stringify({
                         contract_number: 'RF-2026-0007',
                         concluded_at: '2026-01-03T10:00:00+01:00',
+                        contract_withdrawn_at: contractWithdrawnAt,
                         signer: { name: 'Anna Verbraucherin', email: 'anna@example.com' },
                         withdrawal_instruction_version: '2026-12-12',
                         withdrawal_instruction_text: null,
@@ -216,6 +218,7 @@ test.describe('Consumer withdrawal', () => {
                 return;
             }
             alreadySubmitted = true;
+            contractWithdrawnAt = '2026-01-03T10:15:00+01:00';
             await route.fulfill({
                 status: 201,
                 contentType: 'application/json',
@@ -264,6 +267,10 @@ test.describe('Consumer withdrawal', () => {
         // Reopening the link and submitting again must not create a second
         // request server-side; the conflict is shown as a receipt, not an error.
         await page.goto(`/vertrag-widerrufen/${CONTRACT_ID}?${WITHDRAWAL_QUERY}`);
+        // A declaration already received ends the contract as a whole (#476).
+        await expect(main.getByTestId('withdrawal-contract-already-withdrawn')).toContainText(
+            'Der Widerruf wirkt für den gesamten Vertrag.',
+        );
         await main.getByRole('checkbox', { name: 'Ich widerrufe diesen Vertrag hiermit verbindlich.' }).check();
         await main.getByRole('button', { name: 'Widerruf bestätigen' }).click();
 

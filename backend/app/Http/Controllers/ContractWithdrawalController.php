@@ -98,6 +98,9 @@ final class ContractWithdrawalController extends Controller
         return response()->json([
             'contract_number' => $model->contract_number ?? $model->getKey(),
             'concluded_at' => ($signer->signed_at ?? $model->created_at)?->toIso8601String(),
+            // One declaration ends the contract as a whole (#476, option 2).
+            // The form shows this without exposing who declared it.
+            'contract_withdrawn_at' => $model->withdrawalReceivedAt()?->toIso8601String(),
             'signer' => [
                 'name' => $signer->name,
                 'email' => $signer->email,
@@ -186,9 +189,17 @@ final class ContractWithdrawalController extends Controller
                 $receivedAt,
                 $request,
             ): ContractWithdrawalRequest {
+                // Same lock order as signing (contract first): a withdrawal and
+                // a concurrent signature serialize, so a signature can never
+                // slip in after the declaration was accepted (#476).
+                $lockedContract = Contract::query()
+                    ->whereKey($model->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
                 $row = ContractWithdrawalRequest::create([
                     'brand' => $brand,
-                    'contract_id' => $model->getKey(),
+                    'contract_id' => $lockedContract->getKey(),
                     'contract_signer_id' => $signer->getKey(),
                     'channel' => ContractWithdrawalRequest::CHANNEL_ELECTRONIC,
                     'consumer_name' => (string) $validated['name'],
@@ -202,7 +213,7 @@ final class ContractWithdrawalController extends Controller
                 ]);
 
                 $this->auditService->log(
-                    $model->getKey(),
+                    $lockedContract->getKey(),
                     $signer->getKey(),
                     'withdrawal_requested',
                     $request,
@@ -210,6 +221,8 @@ final class ContractWithdrawalController extends Controller
                         'withdrawal_request_id' => $row->getKey(),
                         'channel' => $row->channel,
                         'received_at' => $receivedAt->toIso8601String(),
+                        // One declaration ends the contract as a whole (#476).
+                        'scope' => 'contract',
                     ],
                 );
 

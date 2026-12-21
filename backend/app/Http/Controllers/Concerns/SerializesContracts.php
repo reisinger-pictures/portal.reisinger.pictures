@@ -105,6 +105,21 @@ trait SerializesContracts
         $data['withdrawal_instruction_version'] = $contract->withdrawal_instruction_version;
         $data['withdrawal_instruction_delivered_at'] = $contract->withdrawal_instruction_delivered_at?->toIso8601String();
 
+        // Contract-level FAGG state (#476, option 2): one declaration ends the
+        // contract as a whole. Derived from the legal record rows - never a
+        // second status column - and part of this super-admin read model only.
+        $withdrawalRequests = $contract->relationLoaded('withdrawalRequests')
+            ? $contract->getRelation('withdrawalRequests')
+            : $contract->withdrawalRequests()->get(['id', 'contract_id', 'contract_signer_id', 'status', 'received_at']);
+        $withdrawalReceivedAt = $withdrawalRequests
+            ->pluck('received_at')
+            ->filter()
+            ->min();
+        $data['withdrawal'] = [
+            'received_at' => $withdrawalReceivedAt?->toIso8601String(),
+            'request_count' => $withdrawalRequests->count(),
+        ];
+
         $brand = BrandRegistry::resolveFromContract($contract)->value;
         $brandConfig = BrandRegistry::configForBrand($brand) ?? BrandRegistry::configOrDefault();
         if (! array_key_exists($brand, $this->withdrawalInstructionIncompleteByBrand)) {

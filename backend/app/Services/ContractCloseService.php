@@ -25,6 +25,8 @@ class ContractCloseService
 
     public const RESULT_NOT_ACTIVE = 'not_active';
 
+    public const RESULT_WITHDRAWN = 'withdrawn';
+
     public const RESULT_CONFLICT = 'conflict';
 
     public function __construct(
@@ -66,7 +68,7 @@ class ContractCloseService
      * recipient enqueue rolls the whole transition back; a retry can safely
      * perform it again.
      *
-     * @return array{status: 'closed'|'already_closed'|'not_active'|'conflict', contract: Contract}
+     * @return array{status: 'closed'|'already_closed'|'not_active'|'withdrawn'|'conflict', contract: Contract}
      */
     public function close(Contract $contract): array
     {
@@ -91,6 +93,18 @@ class ContractCloseService
 
                     return [
                         'status' => self::RESULT_NOT_ACTIVE,
+                        'contract' => $lockedContract,
+                    ];
+                }
+
+                // A withdrawal ends the contract as a whole (#476, option 2).
+                // Closing it would claim full performance and could create an
+                // invoice after the consumer already withdrew.
+                if ($lockedContract->isWithdrawn()) {
+                    $lockedContract->load('signers');
+
+                    return [
+                        'status' => self::RESULT_WITHDRAWN,
                         'contract' => $lockedContract,
                     ];
                 }

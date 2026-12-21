@@ -309,6 +309,19 @@ describe('ManagementContractView identity document switch', () => {
             .toHaveTextContent('Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen).');
     });
 
+    it('shows a whole-contract withdrawal banner', async () => {
+        mocks.contracts = [{
+            ...draftContract,
+            legal_classification: 'consumer_distance',
+            withdrawal: { received_at: '2026-01-03T10:15:00Z', request_count: 1 },
+        }];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByTestId('contract-withdrawn'))
+            .toHaveTextContent('Der Widerruf betrifft den gesamten Vertrag.');
+    });
+
     it('warns for unclear contracts when either early-performance declaration is missing', async () => {
         mocks.contracts = [{
             ...draftContract,

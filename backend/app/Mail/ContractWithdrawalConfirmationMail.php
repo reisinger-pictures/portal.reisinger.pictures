@@ -56,7 +56,8 @@ class ContractWithdrawalConfirmationMail extends AbstractBrandAwareMailable
                 .'</p>'
                 .'<p><strong>Vertragsreferenz:</strong> '.e((string) $this->requestModel->contract_reference).'<br>'
                 .'<strong>Eingegangen am:</strong> '.e($receivedAt).'</p>'
-                .'<p>Ihr Widerruf ist mit dem Eingang bei uns wirksam und bedarf zu seiner Wirksamkeit keiner Bestätigung durch uns.</p>';
+                .'<p>Ihr Widerruf ist mit dem Eingang bei uns wirksam und bedarf zu seiner Wirksamkeit keiner Bestätigung durch uns.</p>'
+                .'<p>Der Widerruf erfasst den gesamten Vertrag, nicht nur Ihre eigene Unterschrift.</p>';
 
             return $this->subject($subject)
                 ->bcc($this->brandBcc())

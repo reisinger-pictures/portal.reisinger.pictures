@@ -460,6 +460,13 @@ export default function ManagementContractView() {
     const showEarlyPerformanceWarning = hasWithdrawalRight(legalClassification)
         && signersMissingEarlyPerformanceDeclaration.length > 0;
 
+    // Whole-contract FAGG withdrawal (#476, option 2): the server derives this
+    // from the recorded declarations; display is informational only.
+    const contractWithdrawnAt = editingContract?.withdrawal?.received_at ?? null;
+    const contractWithdrawnAtLabel = contractWithdrawnAt
+        ? new Date(contractWithdrawnAt).toLocaleDateString('de-DE')
+        : null;
+
     const statusBadge = (s: Contract['status']) => {
         const map: Record<string, string> = {
             draft: 'badge-ghost',
@@ -599,6 +606,17 @@ export default function ManagementContractView() {
                                 <div role="alert" data-testid="withdrawal-instruction-incomplete" className="alert alert-warning">
                                     <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
                                     <span><Trans>Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen).</Trans></span>
+                                </div>
+                            )}
+                            {contractWithdrawnAtLabel && (
+                                <div role="alert" data-testid="contract-withdrawn" className="alert alert-error">
+                                    <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
+                                    <span>
+                                        <Trans>
+                                            Widerruf eingegangen am {contractWithdrawnAtLabel}.
+                                            Der Widerruf betrifft den gesamten Vertrag.
+                                        </Trans>
+                                    </span>
                                 </div>
                             )}
                             {showEarlyPerformanceWarning && (

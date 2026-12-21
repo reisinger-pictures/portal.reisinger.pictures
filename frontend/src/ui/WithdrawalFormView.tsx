@@ -44,6 +44,14 @@ function WithdrawalFormFields({
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="mt-4 grid grid-cols-1 gap-4" noValidate>
+            {form.contract_withdrawn_at && (
+                <div role="status" data-testid="withdrawal-contract-already-withdrawn" className="alert alert-info">
+                    <span className="iconify mdi--information text-xl" aria-hidden="true"></span>
+                    <span>
+                        <Trans>Für diesen Vertrag wurde bereits ein Widerruf erklärt. Der Widerruf wirkt für den gesamten Vertrag.</Trans>
+                    </span>
+                </div>
+            )}
             <dl className="grid grid-cols-1 gap-2 rounded-box bg-base-200 p-4 text-sm">
                 <div>
                     <dt className="font-bold"><Trans>Vertragsnummer</Trans></dt>

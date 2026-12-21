@@ -550,6 +550,88 @@ final class ContractWithdrawalTest extends TestCase
         ])->assertStatus(200)->assertJsonPath('already_submitted', true);
     }
 
+    public function test_first_withdrawal_ends_the_contract_for_every_signer(): void
+    {
+        $contract = $this->consumerContract(['contract_number' => '2026-0401']);
+        $anna = $this->signer($contract, now());
+        $this->freeze($contract, $anna, now());
+        $bernd = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Bernd Beispiel',
+            'email' => 'bernd@example.test',
+            'status' => 'joined',
+            'personal_token' => 'bernd-open-sign-token',
+        ]);
+
+        $this->postJson($this->signedFormUrl($contract, $anna), [
+            'name' => 'Anna Beispiel',
+            'email' => 'anna@example.test',
+            'confirm' => true,
+        ])->assertStatus(201);
+
+        // One declaration ends the contract as a whole (#476, option 2): the
+        // co-signer can neither read nor sign it afterwards.
+        $this->assertTrue($contract->fresh()->isWithdrawn());
+        $this->getJson('/api/contracts/sign/bernd-open-sign-token')
+            ->assertStatus(410)
+            ->assertJsonPath('error', 'Der Vertrag wurde widerrufen und nimmt keine Unterschriften mehr an');
+        $this->postJson('/api/contracts/sign/bernd-open-sign-token', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ])->assertStatus(410);
+
+        // The co-signer's own declaration link still opens and reports the
+        // existing whole-contract declaration without naming who declared it.
+        $form = $this->getJson($this->signedFormUrl($contract, $bernd))->assertOk();
+        $this->assertNotNull($form->json('contract_withdrawn_at'));
+
+        // Management sees the contract-level state next to the per-signer rows.
+        $show = $this->withHeaders($this->authHeaders($this->superAdmin()))
+            ->getJson('/api/management/contracts/'.$contract->getKey())
+            ->assertOk();
+        $show->assertJsonPath('contract.withdrawal.request_count', 1);
+        $this->assertNotNull($show->json('contract.withdrawal.received_at'));
+
+        // The declarant's receipt states the whole-contract effect.
+        Mail::assertQueued(ContractWithdrawalConfirmationMail::class, function (ContractWithdrawalConfirmationMail $mail): bool {
+            $this->assertStringContainsString(
+                'Der Widerruf erfasst den gesamten Vertrag',
+                $mail->build()->viewData['customBody'],
+            );
+
+            return true;
+        });
+    }
+
+    public function test_a_withdrawn_contract_cannot_be_closed_or_invoiced(): void
+    {
+        $contract = $this->consumerContract(['contract_number' => '2026-0402']);
+        $signer = $this->signer($contract, now());
+        $this->freeze($contract, $signer, now());
+        ContractWithdrawalRequest::create([
+            'brand' => 'rp',
+            'contract_id' => $contract->getKey(),
+            'contract_signer_id' => $signer->getKey(),
+            'channel' => ContractWithdrawalRequest::CHANNEL_ELECTRONIC,
+            'consumer_name' => 'Anna Beispiel',
+            'consumer_email' => 'anna@example.test',
+            'contract_reference' => '2026-0402',
+            'statement_text' => 'Widerrufserklärung',
+            'status' => ContractWithdrawalRequest::STATUS_RECEIVED,
+            'received_at' => now(),
+        ]);
+
+        $this->withHeaders($this->authHeaders($this->superAdmin()))
+            ->postJson('/api/management/contracts/'.$contract->getKey().'/close')
+            ->assertStatus(400)
+            ->assertJsonPath('error', 'Der Vertrag wurde widerrufen und kann nicht geschlossen werden');
+
+        // No lifecycle claim, no order and no invoice after the declaration.
+        $this->assertSame('active', $contract->fresh()->status);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('invoice_snapshots', 0);
+    }
+
     public function test_submit_requires_the_explicit_confirmation(): void
     {
         $contract = $this->consumerContract();

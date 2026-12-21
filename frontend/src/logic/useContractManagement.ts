@@ -53,6 +53,15 @@ export interface ContractSignerWithdrawal {
     request_status: string | null;
 }
 
+/**
+ * Contract-level FAGG state (#476, option 2): one consumer declaration ends
+ * the contract as a whole. Derived server-side from the recorded declarations.
+ */
+export interface ContractWithdrawalSummary {
+    received_at: string | null;
+    request_count: number;
+}
+
 export interface ContractSigner {
     id: string;
     contract_id: string;
@@ -106,6 +115,8 @@ export interface Contract {
     contract_number?: string | null;
     withdrawal_instruction_version?: string | null;
     withdrawal_instruction_delivered_at?: string | null;
+    /** Whole-contract FAGG withdrawal state; absent on older payloads. */
+    withdrawal?: ContractWithdrawalSummary | null;
     /** True when the company data lacks a field the instruction must name. */
     withdrawal_instruction_incomplete?: boolean;
     /** Staff-chosen profile/customer document; the signer still needs a fresh OCR check. */

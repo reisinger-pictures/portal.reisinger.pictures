@@ -31,6 +31,7 @@ function renderAt(path: string) {
 const loadedForm = {
     contract_number: 'RF-2026-0007',
     concluded_at: '2026-01-03T10:00:00+01:00',
+    contract_withdrawn_at: null,
     signer: { name: 'Anna Verbraucherin', email: 'anna@example.test' },
     withdrawal_instruction_version: '2026-12-12',
     withdrawal_instruction_text: null,
@@ -80,6 +81,18 @@ describe('WithdrawalFormView', () => {
         expect(screen.getByLabelText('E-Mail-Adresse')).toHaveValue('anna@example.test');
         // The signed query is forwarded verbatim: every parameter is signed.
         expect(usePublicWithdrawalForm).toHaveBeenCalledWith(CONTRACT_ID, SIGNED_QUERY, true);
+    });
+
+    it('informs about an existing whole-contract declaration', async () => {
+        vi.mocked(usePublicWithdrawalForm).mockReturnValue({
+            form: {...loadedForm, contract_withdrawn_at: '2026-01-03T10:15:00+01:00'},
+            error: undefined,
+            isLoading: false,
+        });
+        renderAt(`/vertrag-widerrufen/${CONTRACT_ID}${SIGNED_QUERY}`);
+
+        expect(await screen.findByTestId('withdrawal-contract-already-withdrawn'))
+            .toHaveTextContent('Der Widerruf wirkt für den gesamten Vertrag.');
     });
 
     it('requires the explicit confirmation before submitting', async () => {

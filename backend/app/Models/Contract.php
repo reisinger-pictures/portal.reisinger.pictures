@@ -73,6 +73,32 @@ class Contract extends Model
         return $this->hasMany(ContractWithdrawalRequest::class);
     }
 
+    /**
+     * Earliest receipt of a FAGG withdrawal declaration, or null.
+     *
+     * Owner decision 2026-12-21 (#476, option 2): one consumer declaration
+     * ends the contract as a whole. The legal record stays the
+     * `contract_withdrawal_requests` row; this contract-level fact is derived,
+     * never duplicated into a second state column that could drift.
+     */
+    public function withdrawalReceivedAt(): ?Carbon
+    {
+        $receivedAt = $this->relationLoaded('withdrawalRequests')
+            ? $this->getRelation('withdrawalRequests')->min('received_at')
+            : $this->withdrawalRequests()->min('received_at');
+
+        if ($receivedAt === null) {
+            return null;
+        }
+
+        return $receivedAt instanceof Carbon ? $receivedAt : Carbon::parse((string) $receivedAt);
+    }
+
+    public function isWithdrawn(): bool
+    {
+        return $this->withdrawalReceivedAt() !== null;
+    }
+
     public function template()
     {
         return $this->belongsTo(Contract::class, 'template_id');
@@ -328,6 +354,12 @@ class Contract extends Model
     {
         if ($this->status !== 'active') {
             return 'Dieser Vertrag nimmt keine Unterschriften mehr an';
+        }
+
+        // A FAGG withdrawal ends the contract as a whole (#476, option 2).
+        // Signing or joining it afterwards would contradict the declaration.
+        if ($this->type === 'contract' && $this->isWithdrawn()) {
+            return 'Der Vertrag wurde widerrufen und nimmt keine Unterschriften mehr an';
         }
 
         if ($this->template_id !== null) {

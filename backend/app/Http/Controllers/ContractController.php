@@ -369,6 +369,10 @@ class ContractController extends Controller
             return response()->json(['error' => 'Nur aktive Verträge können geschlossen werden'], 400);
         }
 
+        if ($result['status'] === ContractCloseService::RESULT_WITHDRAWN) {
+            return response()->json(['error' => 'Der Vertrag wurde widerrufen und kann nicht geschlossen werden'], 400);
+        }
+
         if ($result['status'] === ContractCloseService::RESULT_CONFLICT) {
             return $this->closeConflictResponse();
         }

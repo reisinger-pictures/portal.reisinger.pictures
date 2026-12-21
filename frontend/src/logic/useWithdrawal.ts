@@ -44,6 +44,11 @@ export interface PublicWithdrawalPeriod {
 export interface PublicWithdrawalForm {
     contract_number: string | null;
     concluded_at: string | null;
+    /**
+     * Earliest whole-contract declaration. Set when any signer already
+     * withdrew: the contract is withdrawn as a whole (#476, option 2).
+     */
+    contract_withdrawn_at: string | null;
     signer: PublicWithdrawalSigner;
     withdrawal_instruction_version: string | null;
     withdrawal_instruction_text: string | null;
