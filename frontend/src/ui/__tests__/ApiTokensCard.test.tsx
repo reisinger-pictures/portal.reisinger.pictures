@@ -51,7 +51,7 @@ describe('ApiTokensCard', () => {
         confirmMock.mockReset().mockResolvedValue(true);
 
         vi.mocked(useSWR).mockReturnValue({
-            data: { tokens },
+            data: { tokens, default_name: 'Lightroom Plugin' },
             error: undefined,
             isLoading: false,
             mutate: mutateMock,
@@ -106,6 +106,12 @@ describe('ApiTokensCard', () => {
         expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
         expect(screen.getByText('API-Tokens werden geladen…')).toBeInTheDocument();
         expect(document.querySelector('.loading-spinner')).toBeInTheDocument();
+    });
+
+    it('makes the scrollable token table keyboard reachable', () => {
+        renderWithProviders(<ApiTokensCard />);
+
+        expect(screen.getByRole('region', { name: 'API-Tokens-Tabelle' })).toHaveAttribute('tabindex', '0');
     });
 
     it('shows a load error with a retry action', async () => {

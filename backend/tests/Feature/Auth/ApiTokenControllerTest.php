@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\Support\AuthTokenFactory;
@@ -117,6 +118,38 @@ class ApiTokenControllerTest extends TestCase
             ->count());
     }
 
+    public function test_store_uses_the_configured_ttl_and_falls_back_for_invalid_values(): void
+    {
+        $user = User::factory()->create();
+        $session = $this->browserSession($user);
+
+        config()->set('auth.api_tokens.ttl_days', 7);
+        $configured = $this->withBrowserSession($session)
+            ->postJson('/api/auth/tokens', ['name' => 'Kurz'])
+            ->assertStatus(201);
+        $expiresAt = Carbon::parse((string) $configured->json('expires_at'));
+        $this->assertTrue($expiresAt->between(now()->addDays(6), now()->addDays(8)));
+
+        // A zero/negative/absent setting never issues an immediately expiring
+        // token: the documented default applies.
+        config()->set('auth.api_tokens.ttl_days', 0);
+        $fallback = $this->withBrowserSession($session)
+            ->postJson('/api/auth/tokens', ['name' => 'Standard'])
+            ->assertStatus(201);
+        $fallbackExpiry = Carbon::parse((string) $fallback->json('expires_at'));
+        $this->assertTrue($fallbackExpiry->between(now()->addDays(364), now()->addDays(366)));
+    }
+
+    public function test_index_reports_the_same_default_name_the_store_applies(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user, 'api')->getJson('/api/auth/tokens');
+
+        $response->assertOk()
+            ->assertJsonPath('default_name', 'Lightroom Plugin');
+    }
+
     public function test_the_issued_token_authenticates_as_a_bearer_credential(): void
     {
         $user = User::factory()->create();
@@ -199,6 +232,61 @@ class ApiTokenControllerTest extends TestCase
             ->assertJson(['success' => true]);
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => (int) $id]);
+
+        Auth::forgetGuards();
+        $this->withHeaders($this->headers($plain))
+            ->getJson('/api/auth/me')
+            ->assertStatus(401);
+    }
+
+    public function test_revocation_is_audited_without_the_token_value(): void
+    {
+        Log::spy();
+        $user = User::factory()->create();
+        $plain = $user->createToken('Lightroom Plugin', [], now()->addDays(365))->plainTextToken;
+        $id = (string) explode('|', $plain, 2)[0];
+
+        $this->withBrowserSession($this->browserSession($user))
+            ->deleteJson('/api/auth/tokens/'.$id)
+            ->assertOk();
+
+        Log::shouldHaveReceived('info')->withArgs(
+            static function (string $message, array $context) use ($id, $user): bool {
+                return $message === 'api_token.revoked'
+                    && $context['token_id'] === $id
+                    && $context['token_name'] === 'Lightroom Plugin'
+                    && $context['user_id'] === (string) $user->getKey()
+                    && ! array_key_exists('token', $context);
+            },
+        )->once();
+    }
+
+    public function test_sanctum_expiration_does_not_cap_tokens_with_an_explicit_expiry(): void
+    {
+        config()->set('sanctum.expiration', 60);
+        $user = User::factory()->create();
+
+        // The token was created before the global window but carries its own
+        // 365-day expiry: only that explicit bound may decide.
+        $this->travelTo(now()->subDays(2));
+        $plain = $user->createToken('Lightroom Plugin', [], now()->addDays(365))->plainTextToken;
+        $this->travelBack();
+
+        Auth::forgetGuards();
+        $this->withHeaders($this->headers($plain))
+            ->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('id', $user->id);
+    }
+
+    public function test_sanctum_expiration_still_caps_tokens_without_their_own_expiry(): void
+    {
+        config()->set('sanctum.expiration', 60);
+        $user = User::factory()->create();
+
+        $this->travelTo(now()->subDays(2));
+        $plain = $user->createToken('api', [])->plainTextToken;
+        $this->travelBack();
 
         Auth::forgetGuards();
         $this->withHeaders($this->headers($plain))

@@ -139,6 +139,7 @@ def main() -> int:
     # The cleanup is the only allowed apiPass/apiUser reference in ManagerCore.
     require(manager, "prefs.apiPass = nil", "legacy credential cleanup")
     require(manager, "prefs.apiUser = nil", "legacy credential cleanup")
+    require(manager, "Api.discardLegacyPasswordEntry()", "legacy keychain password discard")
     assert "credPassword" not in manager, "legacy password login returned"
     require(manager, "at-rest copy lives in the OS keychain", "at-rest token documentation")
     assert "never in the long-lived manager closure" not in manager, "stale manager credential comment returned"
@@ -227,6 +228,7 @@ def main() -> int:
     require(api, "expectedEpoch ~= (credentialEpochs[key] or 0)", "credential epoch write guard")
     require(api, "function Api.credentialEpoch(origin)", "credential epoch")
     require(api, "function Api.forgetToken(baseUrl)", "origin-pinned token forget")
+    require(api, "function Api.discardLegacyPasswordEntry()", "retired keychain password discard")
     require(api, "function Api.createSession(jwt, refresh, origin)", "origin-pinned session creation")
     require(api, "function Api.checkRole(jwt, baseUrl)", "origin-pinned role check")
     require(api, "function Api.call(endpoint, method, payload, jwt, baseUrl, canRetry)", "retry validity callback")

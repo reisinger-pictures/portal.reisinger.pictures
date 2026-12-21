@@ -24,6 +24,23 @@ local PRODUCTION_ORIGIN = "https://portal.reisinger.pictures"
 -- credential and getStoredToken() maps it back to nil.
 local FORGOTTEN_TOKEN_MARKER = "__rp_api_token_forgotten__"
 
+-- The pre-token plug-in stored the portal password in the keychain under this
+-- key. It is retired and never read again, but LrPasswords cannot delete it,
+-- so the entry is overwritten with the same forget sentinel.
+local LEGACY_PASSWORD_KEY = "portalPassword"
+
+-- One-time discard of the retired password entry. The preference keeps the
+-- keychain write to the first run; a failed write leaves the marker unset and
+-- retries on the next invocation.
+function Api.discardLegacyPasswordEntry()
+    local prefs = LrPrefs.prefsForPlugin()
+    if prefs.legacyPasswordDiscarded then return true end
+    local ok, result = pcall(LrPasswords.store, LEGACY_PASSWORD_KEY, FORGOTTEN_TOKEN_MARKER)
+    if not ok or result == false then return false end
+    prefs.legacyPasswordDiscarded = true
+    return true
+end
+
 -- Returns scheme://host[:port] in lower case, or nil when the URL is not
 -- absolute. Path, query and fragment do not belong to an origin.
 local function normalizedOrigin(url)

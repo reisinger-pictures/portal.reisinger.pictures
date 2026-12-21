@@ -151,9 +151,16 @@ final class SanctumTransientGuard
 
     private function isValidAccessToken(PersonalAccessToken $accessToken): bool
     {
+        // `sanctum.expiration` is a maximum age for tokens without their own
+        // expiry (Sanctum's fallback). A token with an explicit `expires_at` --
+        // e.g. the 365-day self-service API tokens -- is bounded by that value
+        // alone; applying the global cap to it would silently shorten it to the
+        // transient window whenever a deployment sets the config.
         $expiration = config('sanctum.expiration');
 
-        if (is_numeric($expiration) && $accessToken->created_at->lt(now()->subMinutes((int) $expiration))) {
+        if ($accessToken->expires_at === null
+            && is_numeric($expiration)
+            && $accessToken->created_at->lt(now()->subMinutes((int) $expiration))) {
             return false;
         }
 

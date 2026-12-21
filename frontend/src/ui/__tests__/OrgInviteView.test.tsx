@@ -376,6 +376,29 @@ describe('OrgInviteView invite lookup', () => {
         });
     });
 
+    it('restores focus to the submit action when redeeming fails', async () => {
+        vi.mocked(apiMutate).mockRejectedValue(new Error('Beitritt fehlgeschlagen.'));
+        const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+            org_name: 'Fokus-Organisation',
+            email: 'fokus@example.com',
+            expires_at: null,
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderOrgInvite();
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Beitreten & Fortfahren' })).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: 'Beitreten & Fortfahren' }));
+        fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'Fokus Nutzer' } });
+        fireEvent.click(screen.getByRole('checkbox'));
+
+        const submit = screen.getByRole('button', { name: 'Account aktivieren & Beitreten' });
+        fireEvent.click(submit);
+
+        expect(await screen.findByText('Beitritt fehlgeschlagen.')).toBeInTheDocument();
+        await waitFor(() => expect(submit).toHaveFocus());
+    });
+
     it('opens the privacy policy with opener isolation', async () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
             org_name: 'Sicherheitsorganisation',

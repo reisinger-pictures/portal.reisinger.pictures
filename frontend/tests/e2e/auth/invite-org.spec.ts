@@ -5,6 +5,7 @@ import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../helpers/SidebarHelper';
 import { MailpitHelper } from '../helpers/MailpitHelper';
 import {browserAuthHeaders, browserAuthHeadersFromRequest} from '../helpers/BrowserAuthHeaders';
+import { createDeliveryGallery, createOrgFixture, readOrgMembers } from '../helpers/AccessScopeFixture';
 
 test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', () => {
     let helper: E2ESessionHelper;
@@ -181,5 +182,79 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
         const tenantData = await tenantRes.json() as { users?: Array<{ id: string }> };
         const tenantUserIds = tenantData.users?.map((user) => user.id) ?? [];
         expect(tenantUserIds).toContain(invitedUser.id);
+    });
+
+    test('Gast aus einer Galerie-Einladung legt über Org-Invite einen Account an', { tag: ['@feature:auth:invite', '@feature:org-invite-guest'] }, async ({ page, request }) => {
+        const suffix = Math.random().toString(36).substring(2, 10);
+        const org = await createOrgFixture(request, helper, `E2E Guest Org ${suffix}`);
+        const guestEmail = `e2e-org-guest-${suffix}@example.com`;
+        const adminHeaders = {
+            'Accept': 'application/json',
+            'Cookie': adminToken,
+            ...browserAuthHeaders(adminToken),
+        };
+
+        // Org invite, created the same way the organisation view does it.
+        const orgInviteResponse = await request.post(`/api/management/orgs/${org.id}/invites`, {
+            data: { email: guestEmail },
+            headers: adminHeaders,
+        });
+        if (!orgInviteResponse.ok()) throw new Error(`Org invite creation failed: ${await orgInviteResponse.text()}`);
+        const orgInviteToken = await new MailpitHelper(request).extractOrgInviteToken(guestEmail);
+        if (!orgInviteToken) throw new Error(`The org invite mail for ${guestEmail} did not contain a token`);
+
+        // A gallery invite first establishes a real transient guest session:
+        // that is the session shape this flow must keep treating as a guest.
+        const photographer = await helper.createIsolatedUser('photographer');
+        const gallery = await createDeliveryGallery(request, helper, photographer, {
+            name: `E2E Guest Gallery ${suffix}`,
+        });
+        const photographerCookie = await helper.loginAs(photographer.email);
+        const galleryInviteResponse = await request.post(`/api/management/galleries/${gallery.id}/invites`, {
+            data: { name: 'Gast E2E' },
+            headers: {
+                'Accept': 'application/json',
+                'Cookie': photographerCookie,
+                ...browserAuthHeaders(photographerCookie),
+            },
+        });
+        if (!galleryInviteResponse.ok()) throw new Error(`Gallery invite creation failed: ${await galleryInviteResponse.text()}`);
+        const galleryInvite = await galleryInviteResponse.json() as { link?: string };
+        if (!galleryInvite.link) throw new Error('Gallery invite response did not contain a link');
+
+        const main = page.getByRole('main');
+        await page.goto(galleryInvite.link);
+        await expect(main.getByRole('heading', { name: 'Willkommen zur Fotoauswahl' })).toBeVisible({ timeout: 15000 });
+        await main.getByRole('checkbox', { name: /datenschutzerklärung/i }).check();
+        await main.getByRole('button', { name: 'Weiter als Gast E2E' }).click();
+        await expect(main.getByRole('heading', { name: gallery.name })).toBeVisible({ timeout: 15000 });
+
+        // The guest now opens the org invite. It must not be treated as a
+        // logged-in account (no switch warning, no org badge): the account
+        // creation card is the same one an anonymous redeemer gets.
+        await page.goto(`/org-invite/${orgInviteToken}`);
+        await expect(main.getByRole('heading', { name: 'Einladung zu Organisation' })).toBeVisible({ timeout: 15000 });
+        await expect(main.getByTestId('org-invite-logged-in-account')).toHaveCount(0);
+        await main.getByRole('button', { name: 'Beitreten & Fortfahren' }).click();
+        await expect(main.getByTestId('org-switch-confirmation')).toHaveCount(0);
+        await expect(main.getByRole('heading', { name: 'Account erstellen' })).toBeVisible();
+
+        await main.getByPlaceholder('z.B. Maria Muster').fill('Gast Einlöser');
+        await main.getByRole('checkbox', { name: /datenschutzerklärung/i }).check();
+
+        const redeemResponsePromise = page.waitForResponse(
+            (response) => response.url().includes('/api/org-invites/redeem') && response.request().method() === 'POST',
+        );
+        await main.getByRole('button', { name: 'Account aktivieren & Beitreten' }).click();
+        const redeemResponse = await redeemResponsePromise;
+        if (!redeemResponse.ok()) throw new Error(`Guest org invite redeem failed: ${await redeemResponse.text()}`);
+
+        await expect(page).toHaveURL(/\/$/, { timeout: 15000 });
+
+        // The redeemed guest becomes a persisted member of the organisation.
+        const members = await readOrgMembers(request, helper, org.id);
+        const member = members?.find((candidate) => candidate.email === guestEmail);
+        if (!member) throw new Error(`Redeemed guest ${guestEmail} was not found in the organisation`);
+        helper.trackUser(member.id);
     });
 });

@@ -51,3 +51,7 @@ Schedule::command('app:process-collective-invoices --frequency=quarterly')->quar
 // IP-Anonymisierung (#472): Audit-/MCP-IPs nach 90 Tagen, Bestell-IPs nach
 // einem Jahr nullen. Idempotent; bereits anonymisierte Zeilen bleiben unberührt.
 Schedule::command('privacy:anonymize-ips')->dailyAt('03:15')->withoutOverlapping()->onOneServer();
+
+// Abgelaufene Sanctum-Zeilen (transiente Bearer-Tokens und API-Tokens mit
+// expires_at) aufräumen, sonst wächst personal_access_tokens langsam weiter.
+Schedule::command('sanctum:prune-expired --hours=24')->dailyAt('03:45')->withoutOverlapping()->onOneServer();

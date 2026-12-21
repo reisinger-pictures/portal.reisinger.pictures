@@ -7,6 +7,7 @@ import { useSWRConfig } from 'swr';
 import {useNavigate, useParams} from 'react-router-dom';
 import PageLayout from './components/PageLayout';
 import { useAuth } from '../logic/useAuth';
+import { isRegisteredUser as sessionIsRegisteredUser } from '../logic/identity';
 import { apiMutate } from '../api';
 import { RedeemInviteResponse } from '../api';
 
@@ -24,7 +25,7 @@ export default function InviteView() {
     const { user, isLoading: authLoading } = useAuth();
     // A transient guest is authenticated for gallery access, but must still
     // complete the same explicit invite confirmation as an anonymous visitor.
-    const isRegisteredUser = user?.guest_id === null;
+    const isRegisteredUser = sessionIsRegisteredUser(user);
     const registeredEmail = user?.email ?? '';
     const [isSubmitting, setIsSubmitting] = useState(false);
 

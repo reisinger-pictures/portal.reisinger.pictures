@@ -32,4 +32,15 @@ class ScheduleGuardsTest extends TestCase
             );
         }
     }
+
+    public function test_sanctum_prune_expired_is_scheduled_daily_with_guards(): void
+    {
+        $event = collect(app(Schedule::class)->events())
+            ->first(fn ($candidate): bool => str_contains((string) $candidate->command, 'sanctum:prune-expired'));
+
+        $this->assertNotNull($event, 'sanctum:prune-expired must be scheduled');
+        $this->assertSame('45 3 * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+        $this->assertTrue($event->onOneServer);
+    }
 }

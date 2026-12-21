@@ -2109,6 +2109,10 @@ msgstr "API-Tokens konnten nicht geladen werden."
 msgid "API-Tokens werden geladen…"
 msgstr "API-Tokens werden geladen…"
 
+#: src/ui/components/ApiTokensCard.tsx
+msgid "API-Tokens-Tabelle"
+msgstr "API-Tokens-Tabelle"
+
 #: src/logic/mollieMethods.ts
 msgid "Apple Pay"
 msgstr "Apple Pay"
@@ -9818,6 +9822,10 @@ msgstr "Für diesen Vertrag ist kein Ausweisdokument erforderlich."
 #: src/ui/ContractSignView.tsx
 msgid "Für diesen Vertrag musst du dich mit einem gültigen Ausweisdokument ausweisen und mindestens 18 Jahre alt sein. Geprüft wird automatisch, ob der Name auf dem Ausweis mit deinem Namen als Unterzeichner übereinstimmt und ob ein gültiges Geburtsdatum mit einem Alter ab 18 Jahren erkannt wird. Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio."
 msgstr "Für diesen Vertrag musst du dich mit einem gültigen Ausweisdokument ausweisen und mindestens 18 Jahre alt sein. Geprüft wird automatisch, ob der Name auf dem Ausweis mit deinem Namen als Unterzeichner übereinstimmt und ob ein gültiges Geburtsdatum mit einem Alter ab 18 Jahren erkannt wird. Die automatische Prüfung ersetzt keine manuelle Kontrolle durch das Studio."
+
+#: src/ui/WithdrawalFormView.tsx
+msgid "Für diesen Vertrag wurde bereits ein Widerruf erklärt. Der Widerruf wirkt für den gesamten Vertrag."
+msgstr "Für diesen Vertrag wurde bereits ein Widerruf erklärt. Der Widerruf wirkt für den gesamten Vertrag."
 
 #: src/ui/ContractSignView.tsx
 msgid "Für diesen Vertrag wurde kein Vertragstext hinterlegt. Bitte wende dich an das Studio, bevor du unterschreibst."
@@ -19132,6 +19140,10 @@ msgstr "Widerruf bestätigen"
 msgid "Widerruf eingegangen"
 msgstr "Widerruf eingegangen"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Widerruf eingegangen am {contractWithdrawnAtLabel}. Der Widerruf betrifft den gesamten Vertrag."
+msgstr "Widerruf eingegangen am {contractWithdrawnAtLabel}. Der Widerruf betrifft den gesamten Vertrag."
+
 #: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Widerruf in Prüfung gesetzt."
 msgstr "Widerruf in Prüfung gesetzt."
@@ -19430,8 +19442,8 @@ msgid "z.B. Hochzeitsreportage im Wiener Burggarten, Mai 2026, Paar vor historis
 msgstr "z.B. Hochzeitsreportage im Wiener Burggarten, Mai 2026, Paar vor historischer Kulisse..."
 
 #: src/ui/components/ApiTokensCard.tsx
-msgid "z.B. Lightroom Plugin"
-msgstr "z.B. Lightroom Plugin"
+#~ msgid "z.B. Lightroom Plugin"
+#~ msgstr "z.B. Lightroom Plugin"
 
 #: src/ui/ContractJoinView.tsx
 #: src/ui/InviteView.tsx

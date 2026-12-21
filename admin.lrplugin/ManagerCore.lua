@@ -54,14 +54,15 @@ return function(mode, baseUrl)
 
         -- One-time cleanup of plaintext credentials left in LrPrefs by older
         -- plug-in versions. The API token now lives only in the OS keychain.
-        -- LrPasswords has no delete operation, so the old keychain entry under
-        -- the former "portalPassword" key cannot be removed here: it stays
-        -- orphaned but is never read again. No dialog on purpose.
+        -- The retired portalPassword keychain entry cannot be deleted either;
+        -- Api.discardLegacyPasswordEntry() overwrites it once with the forget
+        -- sentinel. No dialog on purpose.
         local prefs = import 'LrPrefs'.prefsForPlugin()
         if prefs.apiPass ~= nil or prefs.apiUser ~= nil then
             prefs.apiPass = nil
             prefs.apiUser = nil
         end
+        Api.discardLegacyPasswordEntry()
 
         -- The API token is read from the OS-protected credential store; LrPrefs
         -- never holds the secret. While the plugin runs, the session holder

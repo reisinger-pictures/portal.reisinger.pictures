@@ -40,9 +40,10 @@ local function nextResponse()
 end
 
 -- The main instance represents an upgraded install whose one-time legacy
--- migration already ran; section 16 exercises the migration with fresh
--- instances and resets this marker there.
-local prefs = { useLocal = false, legacyCredentialMigrated = true }
+-- migrations already ran; section 16 exercises the credential migration and
+-- section 18 the retired password entry with fresh instances and resets these
+-- markers there.
+local prefs = { useLocal = false, legacyCredentialMigrated = true, legacyPasswordDiscarded = true }
 local keychain = {}
 -- Record which credential keys the API touches; the origin-scoping checks
 -- below assert that localhost never reads the production entry.
@@ -1844,5 +1845,36 @@ for _, request in ipairs(requests) do
         authHeader(request.headers) == "Bearer production-token"),
         "the production token must never be sent to localhost")
 end
+
+-- 18. The retired plaintext password entry: LrPasswords cannot delete, so the
+-- old `portalPassword` keychain entry is overwritten once with the forget
+-- sentinel and never read again. A failed overwrite is retried next run.
+prefs.legacyCredentialMigrated = true
+prefs.legacyPasswordDiscarded = nil
+keychain.portalPassword = "legacy-password"
+local passwordCleanupApi = loadApi()
+assert(passwordCleanupApi.discardLegacyPasswordEntry() == true,
+    "the legacy password discard must report success")
+assert(keychain.portalPassword == "__rp_api_token_forgotten__",
+    "the legacy password entry must be overwritten with the sentinel")
+assert(prefs.legacyPasswordDiscarded == true,
+    "the legacy password discard must persist its marker")
+
+storedKeys = {}
+assert(passwordCleanupApi.discardLegacyPasswordEntry() == true,
+    "a repeated discard must be a successful no-op")
+assert(#storedKeys == 0,
+    "the marked discard must not touch the keychain again")
+
+prefs.legacyPasswordDiscarded = nil
+local savedPasswordStore = _G.LrPasswords.store
+_G.LrPasswords.store = function() return false end
+local failingPasswordApi = loadApi()
+assert(failingPasswordApi.discardLegacyPasswordEntry() == false,
+    "a failed keychain write must be reported")
+assert(prefs.legacyPasswordDiscarded == nil,
+    "a failed discard must not persist the marker")
+_G.LrPasswords.store = savedPasswordStore
+prefs.legacyPasswordDiscarded = true
 
 print("Lua token login regression checks passed")

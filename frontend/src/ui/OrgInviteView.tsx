@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
@@ -7,6 +7,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
 import { apiMutate } from '../api';
 import { useAuth } from '../logic/useAuth';
+import { isRegisteredUser as sessionIsRegisteredUser } from '../logic/identity';
 
 interface OrgInviteLookupResponse {
     org_name: string;
@@ -40,6 +41,9 @@ export default function OrgInviteView() {
     // confirmation keeps its generic warning text.
     const [resolvedCurrentOrg, setResolvedCurrentOrg] = useState<{ orgId: string; name: string } | null>(null);
     const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+    // The primary action is disabled while submitting, so the browser drops
+    // focus to the body; after a failure it is re-enabled and focus returns.
+    const primaryActionRef = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => {
         if (!token) return;
@@ -151,7 +155,7 @@ export default function OrgInviteView() {
     // is not a registered account: it must go through the same "Account
     // erstellen" card as an anonymous redeemer, and the backend requires a name
     // for it. Only a registered user gets the org-switch semantics.
-    const isRegisteredUser = !!user && !user.guest_id;
+    const isRegisteredUser = sessionIsRegisteredUser(user);
     const handleJoin = async () => {
         setError('');
         setIsSubmitting(true);
@@ -165,6 +169,9 @@ export default function OrgInviteView() {
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : t`Fehler beim Beitreten.`);
             setIsSubmitting(false);
+            // Wait for the re-enabled button to commit before focusing it;
+            // focusing the still-disabled node would be a no-op.
+            requestAnimationFrame(() => primaryActionRef.current?.focus());
         }
     };
 
@@ -248,7 +255,7 @@ export default function OrgInviteView() {
                                     </label>
                                 </div>
                                 <div className="form-control mt-6">
-                                    <button type="submit" className="btn btn-primary w-full text-lg" disabled={isSubmitting} aria-busy={isSubmitting}>
+                                    <button type="submit" ref={primaryActionRef} className="btn btn-primary w-full text-lg" disabled={isSubmitting} aria-busy={isSubmitting}>
                                         <Trans>Account aktivieren & Beitreten</Trans>
                                         {isSubmitting && <span className="loading loading-spinner" aria-hidden="true"></span>}
                                     </button>
@@ -315,7 +322,7 @@ export default function OrgInviteView() {
                                 <button className="btn btn-outline flex-1" onClick={() => setShowSwitchConfirmation(false)} disabled={isSubmitting}>
                                     <Trans>Abbrechen</Trans>
                                 </button>
-                                <button className="btn btn-primary flex-1" onClick={handleJoin} disabled={isSubmitting} aria-busy={isSubmitting}>
+                                <button ref={primaryActionRef} className="btn btn-primary flex-1" onClick={handleJoin} disabled={isSubmitting} aria-busy={isSubmitting}>
                                     <Trans>Organisation wechseln und beitreten</Trans>
                                     {isSubmitting && <span className="loading loading-spinner" aria-hidden="true"></span>}
                                 </button>

@@ -1,7 +1,7 @@
 # Lightroom Plugin — admin.lrplugin
 
-**Stand:** 2026-12-20
-**Version:** 1.1.1 (source hardening; plugin login via API token, token management in the portal profile)
+**Stand:** 2026-12-21
+**Version:** 1.1.2 (retired keychain password entry discarded; plugin login via API token, token management in the portal profile)
 **Brand:** RP-only (portal.reisinger.pictures)
 
 ## Übersicht
@@ -123,6 +123,12 @@ gelesen noch überschrieben. Nach einem Neustart wird die Migration erneut
 versucht; ist der Keychain weiterhin defekt, muss der Nutzer ihn zuerst
 reparieren und das Plugin neu starten.
 
+Der frühere Klartext-Passwort-Eintrag `portalPassword` wird nicht mehr gelesen.
+Da `LrPasswords` nicht löschen kann, überschreibt das Plugin ihn beim ersten
+Start nach dem Upgrade einmalig mit demselben Forget-Marker wie beim „Token
+entfernen"; ein fehlgeschlagener Schreibzugriff wird beim nächsten Start
+wiederholt.
+
 Jede Credential-Operation arbeitet mit genau einem Ursprungs-Snapshot, der am
 Anfang der Operation festgehalten wird (Manager-Aufruf, Einstellungs-Aktion,
 Session). Ein `useLocal`-Wechsel während einer laufenden Operation – etwa
@@ -168,3 +174,4 @@ einem Wechsel wird er verworfen und muss erneut eingegeben werden.
 | 1.1.0 | — | Meta-Galerien, Einladungen, Delivery, SRP |
 | 1.1.1 | 2026-07-18 | Brand-Konsolidierung (RP-only), Upload-Robustheit (replace=1, Retry, Temp-Cleanup), Rating-Status-Dialog, Pick-Flag bei Ø≥4 |
 | 1.1.1 hardening | 2026-09-24 | Failed/cancelled renditions fail closed, fresh-path-only cleanup, bounded token renewal, cycle-safe group choices; static regression harness |
+| 1.1.2 | 2026-12-21 | The retired `portalPassword` keychain entry is overwritten once with the forget sentinel (LrPasswords cannot delete); API-token storage documentation |

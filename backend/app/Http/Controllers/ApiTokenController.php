@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Auth\SanctumTransientGuard;
 use App\Models\User;
+use App\Services\Auth\AuthTokenService;
 use App\Services\AuthorizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,13 +35,13 @@ use Laravel\Sanctum\PersonalAccessToken;
  * foreign or unknown id answers 404, so token existence cannot be probed.
  * The plaintext leaves the server exactly once, in the store response; the
  * table keeps only its SHA-256 hash and nothing is logged.
+ *
+ * The `personal_access_tokens` writes are owned by {@see AuthTokenService}:
+ * the controller validates and scopes, the service issues and revokes (and
+ * audits a revocation by id/name, never by token value).
  */
 final class ApiTokenController extends Controller
 {
-    public const DEFAULT_NAME = 'Lightroom Plugin';
-
-    private const DEFAULT_TTL_DAYS = 365;
-
     /**
      * Own tokens, newest first. Legacy `refresh` rows are hidden: the guard
      * refuses them as credentials, so offering them for plugin use would be a
@@ -62,7 +63,12 @@ final class ApiTokenController extends Controller
             ->values()
             ->all();
 
-        return response()->json(['tokens' => $tokens]);
+        return response()->json([
+            'tokens' => $tokens,
+            // The profile form shows the same default the backend applies, so
+            // the name exists once (config) instead of once per stack.
+            'default_name' => app(AuthTokenService::class)->apiTokenName(),
+        ]);
     }
 
     /**
@@ -96,20 +102,13 @@ final class ApiTokenController extends Controller
             'name.max' => 'Der Name darf höchstens 64 Zeichen lang sein.',
         ]);
 
-        $name = $data['name'] ?? self::DEFAULT_NAME;
-        // A zero, negative or non-numeric setting falls back to the documented
-        // default instead of silently issuing a one-day token.
-        $ttlDays = (int) config('auth.api_tokens.ttl_days', self::DEFAULT_TTL_DAYS);
-        if ($ttlDays <= 0) {
-            $ttlDays = self::DEFAULT_TTL_DAYS;
-        }
-        $expiresAt = now()->addDays($ttlDays);
-        $token = $user->createToken($name, [], $expiresAt);
+        $name = $data['name'] ?? null;
+        $issued = app(AuthTokenService::class)->issueApiToken($user, $name);
 
         return response()->json([
-            'token' => $token->plainTextToken,
-            'name' => $name,
-            'expires_at' => $expiresAt->toIso8601String(),
+            'token' => $issued['token'],
+            'name' => $issued['name'],
+            'expires_at' => $issued['expires_at']->toIso8601String(),
         ], 201)->header('Cache-Control', 'no-store');
     }
 
@@ -136,7 +135,7 @@ final class ApiTokenController extends Controller
             abort(404);
         }
 
-        $record->delete();
+        app(AuthTokenService::class)->revokeApiToken($user, $record);
 
         return response()->json(['success' => true]);
     }

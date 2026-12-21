@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Services\Auth\AuthTokenService;
 
 return [
     'defaults' => [
@@ -43,7 +44,10 @@ return [
     |
     */
     'api_tokens' => [
-        'ttl_days' => (int) env('AUTH_API_TOKEN_TTL_DAYS', 365),
+        // Both values are product defaults owned by AuthTokenService; the
+        // environment can only override the lifetime, never the name.
+        'default_name' => AuthTokenService::DEFAULT_API_TOKEN_NAME,
+        'ttl_days' => (int) (env('AUTH_API_TOKEN_TTL_DAYS') ?: AuthTokenService::DEFAULT_API_TOKEN_TTL_DAYS),
     ],
 
     /*

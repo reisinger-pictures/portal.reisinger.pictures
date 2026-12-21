@@ -17,6 +17,8 @@ interface ApiToken {
 
 interface ApiTokenListResponse {
     tokens: ApiToken[];
+    /** The backend's default name, so the form does not own a second copy. */
+    default_name?: string;
 }
 
 /**
@@ -31,7 +33,6 @@ interface ApiTokenCreateResponse {
 }
 
 const TOKENS_ENDPOINT = '/api/auth/tokens';
-const DEFAULT_TOKEN_NAME = 'Lightroom Plugin';
 
 /**
  * Turn a rejected api call into inline copy. 401 is the session boundary the
@@ -52,13 +53,18 @@ export default function ApiTokensCard() {
     const nameInputRef = useRef<HTMLInputElement | null>(null);
     const headingRef = useRef<HTMLHeadingElement | null>(null);
     const createdHeadingRef = useRef<HTMLHeadingElement | null>(null);
-    const [name, setName] = useState(DEFAULT_TOKEN_NAME);
+    const [nameOverride, setNameOverride] = useState<string | null>(null);
     const [createdToken, setCreatedToken] = useState<ApiTokenCreateResponse | null>(null);
     const [isCreating, setIsCreating] = useState(false);
     const [revokingId, setRevokingId] = useState<string | null>(null);
     const [createError, setCreateError] = useState<string | null>(null);
     const [revokeError, setRevokeError] = useState<string | null>(null);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+    // The default name is server-owned (config/auth.php) and arrives with the
+    // list; the input only holds what the user actually typed.
+    const defaultName = data?.default_name ?? '';
+    const name = nameOverride ?? defaultName;
 
     // AP-17 pattern from ShowOncePassword: focus the one-time heading, not the
     // copy button, so the polite token announcement is not raced by a focus
@@ -96,7 +102,7 @@ export default function ApiTokensCard() {
         if (!response) return;
 
         setCreatedToken(response);
-        setName(DEFAULT_TOKEN_NAME);
+        setNameOverride(null);
         await mutate().catch(() => undefined);
     };
 
@@ -213,7 +219,10 @@ export default function ApiTokensCard() {
                                 {revokeError}
                             </p>
                         )}
-                        <div className="overflow-x-auto rounded-box border border-base-300 mb-4">
+                        {/* The table scrolls horizontally on narrow viewports;
+                            tabIndex makes that scroll container reachable by
+                            keyboard (WCAG 2.1.1), the label names it. */}
+                        <div className="overflow-x-auto rounded-box border border-base-300 mb-4" tabIndex={0} role="region" aria-label={t`API-Tokens-Tabelle`}>
                             <table className="table table-zebra w-full" aria-busy={isLoading}>
                                 <thead className="bg-base-200">
                                     <tr>
@@ -284,10 +293,10 @@ export default function ApiTokensCard() {
                             ref={nameInputRef}
                             id="api-token-name"
                             type="text"
-                            placeholder={t`z.B. Lightroom Plugin`}
+                            placeholder={defaultName}
                             value={name}
                             onChange={event => {
-                                setName(event.target.value);
+                                setNameOverride(event.target.value);
                                 if (createError) setCreateError(null);
                             }}
                             className={`input input-bordered w-full ${createError ? 'input-error' : ''}`}

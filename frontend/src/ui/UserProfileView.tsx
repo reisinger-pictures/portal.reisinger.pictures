@@ -4,12 +4,12 @@ import LightroomCatalogsProfileCard from './components/LightroomCatalogsProfileC
 import ApiTokensCard from './components/ApiTokensCard';
 import PageLayout from './components/PageLayout';
 import { useAuth } from '../logic/useAuth';
+import { isRegisteredUser } from '../logic/identity';
 
 export default function UserProfileView() {
     const { user } = useAuth();
     // Guests reach /profile with a `user` object whose `guest_id` is set. Their
     // token endpoints answer 403, so the API-token card is registered-user only.
-    const isRegisteredUser = !!user && !user.guest_id;
 
     return (
         <PageLayout currentView="profile">
@@ -17,7 +17,7 @@ export default function UserProfileView() {
                 <h1 className="text-4xl font-bold"><Trans>Mein Profil</Trans></h1>
                 <ProfileSettingsCard />
                 <LightroomCatalogsProfileCard />
-                {isRegisteredUser && <ApiTokensCard />}
+                {isRegisteredUser(user) && <ApiTokensCard />}
             </div>
         </PageLayout>
     );
