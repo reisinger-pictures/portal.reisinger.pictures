@@ -14,6 +14,7 @@ use App\Ea\Reference\EaYear;
 use App\Ea\Reference\IncomeTaxTariff;
 use App\Ea\Reference\KzCatalogue;
 use App\Ea\Reference\ReferenceTables;
+use App\Ea\Reference\SocialInsurance;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Models\EaHour;
@@ -142,6 +143,7 @@ final class EaAusfuellhilfeService
                 $bookedSv,
                 $this->reminder->forYear($year, collect($entries)),
                 $input,
+                $hours,
             ),
         ];
         $sections[] = [
@@ -642,6 +644,7 @@ final class EaAusfuellhilfeService
         int $bookedSv,
         array $reminder,
         array $input,
+        array $hours,
     ): array {
         $fields = [];
         $map = [
@@ -670,8 +673,37 @@ final class EaAusfuellhilfeService
             (int) ($first['est_sv_cents'] ?? 0), 'est.monthly.1.est_sv_cents');
         $fields[] = $this->money($order, 'Ü', 'K12', null, 'Reingewinn',
             (int) ($first['net_profit_cents'] ?? 0), 'est.monthly.1.net_profit_cents');
+        // Ü!N5 = K5/M5: Jahressumme Reingewinn geteilt durch Jahressumme
+        // Stunden (EUE-126) — nicht der Jännerwert der Monatszeile N12.
+        // K5 = SUM(K7:K10), also die Summe der Monats-K12; M5 =
+        // SUM(M7:M10) zählt dagegen ALLE gebuchten Stunden, auch in Monaten
+        // ohne Buchung (M12 = SUMIFS(h_stunden; h_monate; C12)). Die Minuten
+        // kommen deshalb direkt aus dem Stundenbuch, nicht aus den
+        // Monatszeilen (die nur Monate mit Buchung/Prognose enthalten).
+        $netTotal = 0;
+        $minuteTotal = 0;
+
+        foreach ($monthly['months'] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $netTotal += (int) ($row['net_profit_cents'] ?? 0);
+        }
+
+        foreach ($hours as $row) {
+            $row = $this->toArray($row);
+
+            if ($row !== null) {
+                $minuteTotal += (int) ($row['minutes'] ?? 0);
+            }
+        }
+
+        $perHour = $minuteTotal > 0
+            ? Money::roundCents(bcdiv(bcmul((string) $netTotal, '60'), (string) $minuteTotal, 8))
+            : 0;
         $fields[] = $this->money($order, 'Ü', 'N5', null, 'Reingewinn je Stunde',
-            (int) ($first['net_per_hour_cents'] ?? 0), 'est.monthly.1.net_per_hour_cents');
+            $perHour, 'est.annual.net_per_hour_cents');
         $fields[] = $this->money($order, 'Ü', 'I12', null, 'Mindest-SV-Beitrag monatlich',
             (int) ($annual['minimum_sv_cents'] ?? 0), 'est.annual.minimum_sv_cents', ['D-79']);
         $fields[] = $this->money($order, 'Ü', 'I14', null, 'Verlustbasis',
@@ -692,7 +724,8 @@ final class EaAusfuellhilfeService
                 $key === 'pv_cents' && $mode === 'fsvg' ? ['D-79'] : []);
         }
 
-        $fields[] = $this->text($order, 'Ü', 'Y5', null, 'SV-Modus', $mode, 'settings.ea_sv_mode');
+        $fields[] = $this->text($order, 'Ü', 'Y5', null, 'SV-Modus',
+            $this->svModeLabel($mode), 'settings.ea_sv_mode');
         $fields[] = $this->money($order, 'Ü', 'AA8', '9225', 'Gebuchte Pflichtversicherungen',
             $bookedSv, 'e1.expense.9225', ['D-79']);
         $fields[] = $this->count($order, 'Ü', null, null, 'Offene SV-Quartale',
@@ -925,6 +958,26 @@ final class EaAusfuellhilfeService
         $help = E1aHelpTexts::forCode($code);
 
         return $help === null ? $code : $help['bezeichnung'];
+    }
+
+    /**
+     * EUE-107: Y5 ist die ODS-Auswahlliste ("Gewerbetreibende (GSVG), Neue
+     * Selbständige (GSVG), Freiberufliche (FSVG), Nur Unfallversicherung"),
+     * nicht der interne Rohcode der Einstellung.
+     */
+    private function svModeLabel(string $mode): string
+    {
+        return match ($mode) {
+            'gsvg' => 'Gewerbetreibende (GSVG)',
+            'ns_gsvg' => 'Neue Selbständige (GSVG)',
+            'fsvg' => 'Freiberufliche (FSVG)',
+            SocialInsurance::MODE_UV_ONLY => 'Nur Unfallversicherung',
+            // Der Portal-Modus ist im ODS kein Y5-Wert: Jungunternehmer ist
+            // das separate Ja/Nein-Feld AA5 neben einem GSVG-Modus. Y5 bleibt
+            // deshalb die GSVG-Auswahl (PV-Mindestbeitrag wie GSVG).
+            SocialInsurance::MODE_JUNGUNTERNEHMER => 'Gewerbetreibende (GSVG)',
+            default => $mode,
+        };
     }
 
     private function vatLabel(string $code): string

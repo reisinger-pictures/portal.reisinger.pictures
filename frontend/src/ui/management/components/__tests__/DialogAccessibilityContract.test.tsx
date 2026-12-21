@@ -240,6 +240,7 @@ describe('EA dialog focus-trap wiring', () => {
         'EaAssetCreateDialog.tsx',
         'EaAssetDisposeDialog.tsx',
         'EaAssetEditDialog.tsx',
+        'EaAusfuellhilfeDialog.tsx',
         'EaCorrectionDialog.tsx',
         'EaDocumentIntakePreviewDialog.tsx',
         'EaDocumentPreviewDialog.tsx',

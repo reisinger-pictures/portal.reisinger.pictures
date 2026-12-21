@@ -7,9 +7,11 @@ namespace Tests\Feature\Ea;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
+use App\Models\EaHour;
 use App\Models\EaTravelTrip;
 use App\Models\EaWarehouseEntry;
 use App\Models\Setting;
+use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
 
 /** D-91/#62/#63: ODS-konforme Werte inklusive PDF, brand-scoped und in Cent. */
@@ -466,6 +468,65 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
             ->where('brand', BrandRegistry::currentId())
             ->update(['value' => '1000']);
         $this->assertNull($this->field($this->payload(), 'E1A', 'C6')['value_text']);
+    }
+
+    /** #495: Ü!N5 = K5/M5 über ALLE Stunden, nicht der Jännerwert N12. */
+    public function test_n5_is_the_annual_net_per_hour_over_all_logged_hours(): void
+    {
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 2, 'direction' => 'income',
+            'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
+            'amount_cents' => 100000, 'business_amount_cents' => 100000,
+        ]);
+        EaHour::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 2, 'day' => 10,
+            'started_at' => '2026-02-10 09:00:00', 'minutes' => 600, 'description' => 'Arbeit',
+        ]);
+
+        $payload = $this->payload();
+
+        // Jänner ist leer: der bisherige Jännerwert wäre null gewesen.
+        $this->assertNull($this->field($payload, 'UEBERSICHT', 'J12')['value_cents']);
+        $field = $this->field($payload, 'UEBERSICHT', 'N5');
+        $this->assertSame('est.annual.net_per_hour_cents', $field['source']);
+        $bookedMonthOnly = $field['value_cents'];
+        $this->assertNotNull($bookedMonthOnly);
+
+        // M5 zählt über SUMIFS(h_stunden) auch Stunden in Monaten ohne Buchung.
+        EaHour::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 1, 'day' => 5,
+            'started_at' => '2026-01-05 09:00:00', 'minutes' => 600, 'description' => 'Arbeit',
+        ]);
+        $doubled = $this->field($this->payload(), 'UEBERSICHT', 'N5')['value_cents'];
+        $this->assertNotNull($doubled);
+
+        // Gleicher Reingewinn, doppelte Stundenzahl ⇒ halber Stundensatz
+        // (doppelte Rundung: ±1 Cent).
+        $this->assertLessThanOrEqual(1, abs($doubled - (int) round($bookedMonthOnly / 2)));
+    }
+
+    /** #496: Y5 zeigt das ODS-Label; im UV-Modus bleiben nur die UV-Beiträge. */
+    public function test_y5_uses_the_ods_label_and_uv_only_keeps_only_accident_insurance(): void
+    {
+        app(SettingResolver::class)->set('ea_sv_mode', 'uv_only');
+
+        $payload = $this->payload();
+
+        $this->assertSame('Nur Unfallversicherung', $this->field($payload, 'UEBERSICHT', 'Y5')['value_text']);
+
+        foreach (['KV', 'PV', 'SVS'] as $cell) {
+            $this->assertNull($this->field($payload, 'UEBERSICHT', $cell)['value_cents'], $cell);
+        }
+
+        // Unfallversicherungspauschale 2026: 12,95 € im Monat.
+        $this->assertSame(1295, $this->field($payload, 'UEBERSICHT', 'UV')['value_cents']);
+
+        // Jungunternehmer ist im ODS AA5 neben einem GSVG-Modus, kein Y5-Wert.
+        app(SettingResolver::class)->set('ea_sv_mode', 'jungunternehmer');
+        $this->assertSame('Gewerbetreibende (GSVG)',
+            $this->field($this->payload(), 'UEBERSICHT', 'Y5')['value_text']);
     }
 
     public function test_pauschalen_come_from_request_inputs_and_are_suppressed_by_arbeitszimmer(): void

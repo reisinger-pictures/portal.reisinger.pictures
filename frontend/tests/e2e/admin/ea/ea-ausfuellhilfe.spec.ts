@@ -37,7 +37,15 @@ test.describe('EAR · D-91 Ausfüllhilfe und Einkommensteuer-Eingaben', () => {
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Steuer', exact: true }).click();
 
-        await expect(main.getByRole('heading', { name: 'Werte für FinanzOnline', exact: true })).toBeVisible();
+        // #495/#496: die Übertragungshilfe ist ein eigener, verlinkbarer Dialog
+        // (`?dialog=ausfuellhilfe`), kein Inline-Panel mehr.
+        await main.getByRole('button', { name: 'Übertragungshilfe öffnen' }).click();
+        const dialog = main.getByRole('dialog', { name: 'Werte für FinanzOnline' });
+        await expect(dialog).toBeVisible();
+
+        // Der Trigger bleibt hinter dem Dialog im DOM; die Überschrift wird
+        // deshalb im Dialog geprüft, nicht in `main` (strict mode).
+        await expect(dialog.getByRole('heading', { name: 'Werte für FinanzOnline', exact: true })).toBeVisible();
 
         // The live API sends "Manuelle Eingabe in FinanzOnline. Keine
         // elektronische Übermittlung."; the component unit fixture phrases the

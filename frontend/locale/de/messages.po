@@ -12327,8 +12327,8 @@ msgid "Leer = Nur Magic Link"
 msgstr "Leer = Nur Magic Link"
 
 #: src/ui/management/ea/EaAusfuellhilfePanel.tsx
-msgid "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
-msgstr "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
+#~ msgid "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
+#~ msgstr "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Lege einen Gesamtpreis für die angefragten Bilder fest und verfasse eine Nachricht an den Kunden."
@@ -12642,6 +12642,10 @@ msgstr "Managerperson"
 #: src/logic/modelRegistration.ts
 msgid "Männlich"
 msgstr "Männlich"
+
+#: src/ui/management/ea/EaAusfuellhilfeDialog.tsx
+msgid "Manuelle Eintragung in FinanzOnline: Das Portal liefert die Werte, es übermittelt nichts elektronisch. Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
+msgstr "Manuelle Eintragung in FinanzOnline: Das Portal liefert die Werte, es übermittelt nichts elektronisch. Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
 
 #: src/ui/components/Sidebar.tsx
 #: src/ui/management/components/invoice/InvoiceDragDropZone.tsx
@@ -17860,6 +17864,14 @@ msgstr "Übertrag:"
 msgid "Übertrag: {rolledOverAmount}"
 msgstr "Übertrag: {rolledOverAmount}"
 
+#: src/ui/management/ManagementEaView.tsx
+msgid "Übertragungshilfe für die manuelle Eintragung – als eigener Dialog mit eigener Adresse."
+msgstr "Übertragungshilfe für die manuelle Eintragung – als eigener Dialog mit eigener Adresse."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Übertragungshilfe öffnen"
+msgstr "Übertragungshilfe öffnen"
+
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Uhr"
 msgstr "Uhr"
@@ -19095,7 +19107,8 @@ msgstr "Wert muss positiv sein"
 msgid "Wert pro Share:"
 msgstr "Wert pro Share:"
 
-#: src/ui/management/ea/EaAusfuellhilfePanel.tsx
+#: src/ui/management/ea/EaAusfuellhilfeDialog.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Werte für FinanzOnline"
 msgstr "Werte für FinanzOnline"
 

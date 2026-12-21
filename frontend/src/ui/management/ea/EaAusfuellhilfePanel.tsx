@@ -40,21 +40,15 @@ export default function EaAusfuellhilfePanel({year}: Props) {
     const {data, error, isLoading} = useEaAusfuellhilfe(year);
 
     return (
-        <div className="rounded-box border border-base-300 bg-base-100 p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 className="text-xl font-semibold"><Trans>Werte für FinanzOnline</Trans></h2>
-                    <p className="text-sm opacity-70">
-                        <Trans>Leere Felder bleiben leer und werden nicht als Null ausgewiesen.</Trans>
-                    </p>
-                </div>
-                {/* AW-18: der PDF-Link steht erst mit geladenen Daten bereit. */}
-                {data !== undefined && (error === undefined || error === null) && (
-                    <a className="btn btn-outline" href={eaPdfAusfuellhilfeUrl(year)} download>
+        <div className="mt-4">
+            {/* AW-18: der PDF-Link steht erst mit geladenen Daten bereit. */}
+            {data !== undefined && (error === undefined || error === null) && (
+                <div className="flex justify-end">
+                    <a className="btn btn-outline btn-sm" href={eaPdfAusfuellhilfeUrl(year)} download>
                         <Trans>Ausfüllhilfe als PDF herunterladen</Trans>
                     </a>
-                )}
-            </div>
+                </div>
+            )}
 
             {error !== undefined && error !== null && (
                 <div className="alert alert-error mt-4" role="alert">

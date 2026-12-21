@@ -36,7 +36,7 @@ import {
 } from '../../logic/useEa';
 import EaAnalyticsPanel from './ea/EaAnalyticsPanel';
 import EaAnalyticsMatricesPanel from './ea/EaAnalyticsMatricesPanel';
-import EaAusfuellhilfePanel from './ea/EaAusfuellhilfePanel';
+import EaAusfuellhilfeDialog from './ea/EaAusfuellhilfeDialog';
 import EaAssetGroupsPanel from './ea/EaAssetGroupsPanel';
 import EaAssetsPanel from './ea/EaAssetsPanel';
 import EaDocumentIntakePreviewDialog from './ea/EaDocumentIntakePreviewDialog';
@@ -772,6 +772,25 @@ export default function ManagementEaView() {
         setSearchParams((previous) => {
             const next = new URLSearchParams(previous);
             next.set('bereich', id);
+            return next;
+        }, {replace: true});
+    };
+
+    // #495/#496: Die Übertragungshilfe ist ein eigener Dialog mit eigener
+    // Adresse (`?dialog=ausfuellhilfe`), damit sie verlinkbar bleibt. Der
+    // Parameter überlebt Tab- und Jahreswechsel (selectTab setzt nur `bereich`).
+    const ausfuellhilfeOpen = searchParams.get('dialog') === 'ausfuellhilfe';
+    const openAusfuellhilfe = () => {
+        setSearchParams((previous) => {
+            const next = new URLSearchParams(previous);
+            next.set('dialog', 'ausfuellhilfe');
+            return next;
+        }, {replace: true});
+    };
+    const closeAusfuellhilfe = () => {
+        setSearchParams((previous) => {
+            const next = new URLSearchParams(previous);
+            next.delete('dialog');
             return next;
         }, {replace: true});
     };
@@ -1538,7 +1557,17 @@ export default function ManagementEaView() {
                                 defaultProfitCents={summary.data?.profit_cents ?? 0}
                                 e1ByCode={monthData.data?.e1_by_code}
                             />
-                            <EaAusfuellhilfePanel year={year}/>
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-box border border-base-300 bg-base-100 p-4">
+                                <div>
+                                    <h3 className="font-semibold"><Trans>Werte für FinanzOnline</Trans></h3>
+                                    <p className="text-sm opacity-70">
+                                        <Trans>Übertragungshilfe für die manuelle Eintragung – als eigener Dialog mit eigener Adresse.</Trans>
+                                    </p>
+                                </div>
+                                <button type="button" className="btn btn-outline" onClick={openAusfuellhilfe}>
+                                    <Trans>Übertragungshilfe öffnen</Trans>
+                                </button>
+                            </div>
                         </div>
                     )}
 
@@ -1645,6 +1674,9 @@ export default function ManagementEaView() {
                             onClose={() => setMonthSignatureMode(null)}
                             onRevalidated={reloadAll}
                         />
+                    )}
+                    {ausfuellhilfeOpen && (
+                        <EaAusfuellhilfeDialog year={year} onClose={closeAusfuellhilfe}/>
                     )}
                 </main>
             </div>

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import UIProvider from '../../components/UIProvider';
 import { apiDownload } from '../../../api';
 import { useBrand } from '../../../logic/useBrand';
@@ -12,6 +12,7 @@ import {
     prepareEaClosing,
     saveEaSettings,
     useEaAnalytics,
+    useEaAusfuellhilfe,
     useEaIncomeTypeAnalytics,
     useEaExpenseTypeAnalytics,
     useEaPaymentReconciliation,
@@ -59,6 +60,7 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         useEaWarehouse: vi.fn(),
         useEaSignatures: vi.fn(),
         useEaAnalytics: vi.fn(),
+        useEaAusfuellhilfe: vi.fn(),
         useEaIncomeTypeAnalytics: vi.fn(),
         useEaExpenseTypeAnalytics: vi.fn(),
         useEaPaymentReconciliation: vi.fn(),
@@ -144,6 +146,13 @@ function mockHooks(isSuperAdmin = true) {
     vi.mocked(useEaAnalytics).mockReturnValue(swrResult<ReturnType<typeof useEaAnalytics>>({
         by_customer: [], by_project: [], by_month: [],
     }));
+    vi.mocked(useEaAusfuellhilfe).mockReturnValue(swrResult<ReturnType<typeof useEaAusfuellhilfe>>({
+        year: 2026,
+        units: {money: 'cents', time: 'minutes', rate: 'per-10000'},
+        notice: '',
+        sections: [],
+        empty_is_null: true,
+    }));
     const emptyMatrix = {types: [], month_totals: {}, total_cents: 0, booked_cents: 0, delta_cents: 0, match: true};
     vi.mocked(useEaIncomeTypeAnalytics).mockReturnValue(swrResult<ReturnType<typeof useEaIncomeTypeAnalytics>>({year: 2026, kind: 'income', ...emptyMatrix}));
     vi.mocked(useEaExpenseTypeAnalytics).mockReturnValue(swrResult<ReturnType<typeof useEaExpenseTypeAnalytics>>({year: 2026, kind: 'expense', ...emptyMatrix}));
@@ -189,11 +198,17 @@ function mockHooks(isSuperAdmin = true) {
     vi.mocked(useEaHelpTexts).mockReturnValue(swrResult<ReturnType<typeof useEaHelpTexts>>({help: []}));
 }
 
-function renderView() {
+function LocationProbe() {
+    const location = useLocation();
+    return <output data-testid="location-search">{location.search}</output>;
+}
+
+function renderView(entry = '/steuern') {
     return renderWithProviders(
-        <MemoryRouter initialEntries={['/steuern']}>
+        <MemoryRouter initialEntries={[entry]}>
             <UIProvider>
                 <ManagementEaView/>
+                <LocationProbe/>
             </UIProvider>
         </MemoryRouter>,
     );
@@ -579,5 +594,35 @@ describe('ManagementEaView EAR completion UI', () => {
             'Das Jahr 2026 ist nicht als Buchungsjahr verfügbar.',
         );
         expect(apiDownload).not.toHaveBeenCalled();
+    });
+
+    it('opens the FinanzOnline transfer aid as its own addressable dialog (#495/#496)', async () => {
+        mockHooks();
+        renderView();
+        const user = userEvent.setup();
+
+        await user.click(screen.getByRole('tab', {name: 'Steuer'}));
+        await user.click(screen.getByRole('button', {name: 'Übertragungshilfe öffnen'}));
+
+        const dialog = await screen.findByRole('dialog', {name: 'Werte für FinanzOnline'});
+        expect(dialog).toBeInTheDocument();
+        expect(screen.getByTestId('location-search')).toHaveTextContent('dialog=ausfuellhilfe');
+
+        // Die Adresse bleibt beim Tab-Wechsel gültig (nur `bereich` ändert sich).
+        await user.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
+        expect(screen.getByTestId('location-search')).toHaveTextContent('dialog=ausfuellhilfe');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+        await waitFor(() => expect(
+            screen.queryByRole('dialog', {name: 'Werte für FinanzOnline'}),
+        ).not.toBeInTheDocument());
+        expect(screen.getByTestId('location-search')).not.toHaveTextContent('dialog=ausfuellhilfe');
+    });
+
+    it('opens the transfer aid directly from its deep link (#495/#496)', () => {
+        mockHooks();
+        renderView('/steuern?dialog=ausfuellhilfe');
+
+        expect(screen.getByRole('dialog', {name: 'Werte für FinanzOnline'})).toBeInTheDocument();
     });
 });

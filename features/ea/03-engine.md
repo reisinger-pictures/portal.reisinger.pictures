@@ -65,8 +65,12 @@ Grundfreibetrag. Fehlt eine Tabelle, bricht das Laden ab.
   gewichtet auf die Monate: I12 ist der Mindest-SV-Sockel aus der gepinnten
   SV-Engine bei leerer Bemessungsgrundlage, I14 = `ABS(MIN(Monatsgewinn))`,
   I16 die Summe aus Monatsgewinn und I14. J12 = anteilige EST+SV,
-  K12 = Bruttoergebnis − J12, N5 = K12 × 60 / Minuten. Monate ohne Daten und
-  Monate ohne Stunden liefern `null`; gerechnet wird nur mit ganzen Cent.
+  K12 = Bruttoergebnis − J12, N12 = K12 × 60 / Minuten (Monatswert).
+  Ü!N5 im Ausfüllhilfe-Übersichtsblatt ist dagegen K5 / M5: Jahressumme
+  Reingewinn durch Jahressumme **aller** gebuchten Stunden (M5 = SUM(M7:M10)
+  über das Stundenbuch, unabhängig von Buchungsmonaten) — nicht der
+  Jännerwert N12. Monate ohne Daten und Monate ohne Stunden liefern `null`;
+  gerechnet wird nur mit ganzen Cent.
 
 ## Umsatzsteuer (EUE-082 … EUE-088)
 
