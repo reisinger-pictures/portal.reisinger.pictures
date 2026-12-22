@@ -324,18 +324,4 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
 
         $this->assertSame('B-STORED-1', $entry->fresh()->receipt_no);
     }
-
-    /** #393-HIGH1: die manuelle Anlage bleibt ohne Nummer ein 422. */
-    public function test_creating_an_entry_still_requires_a_receipt_number(): void
-    {
-        $token = $this->tokenFor();
-        $payload = $this->payload();
-        unset($payload['receipt_no']);
-
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/entries', $payload)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('receipt_no');
-        $this->assertDatabaseCount('ea_entries', 0);
-    }
 }

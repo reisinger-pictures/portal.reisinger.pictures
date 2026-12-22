@@ -19,6 +19,7 @@ use App\Services\Ea\EaPdfTextService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /** D-131/#289: freie 50-%-Wahl, Wechselpfad und documentation-only Beleg. */
 class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
@@ -68,29 +69,44 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $default->assertCreated()->assertJsonPath('asset.scope', 'nutzungseinlage');
     }
 
-    public function test_a_conflicting_scope_outside_50_is_rejected_by_store_and_update(): void
+    /**
+     * @return array<string, array{int, string, bool}>
+     */
+    public static function conflictingScopeProvider(): array
+    {
+        return [
+            'Store 25 % in das betriebliche Verzeichnis' => [25, 'business', false],
+            'Store 55 % in die Nutzungseinlage' => [55, 'nutzungseinlage', false],
+            'Store 80 % in die Nutzungseinlage' => [80, 'nutzungseinlage', false],
+            'Store 30 % in das betriebliche Verzeichnis' => [30, 'business', false],
+            'Update 25 % in das betriebliche Verzeichnis' => [25, 'business', true],
+        ];
+    }
+
+    #[DataProvider('conflictingScopeProvider')]
+    public function test_a_conflicting_scope_outside_50_is_rejected_by_store_and_update(int $share, string $scope, bool $update): void
     {
         $token = $this->tokenFor();
+        $name = sprintf('SHIFT-WRONG-%d-%s%s', $share, $scope, $update ? '-UPD' : '');
+
+        if ($update) {
+            $asset = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
+                $this->payload($name, $share))->assertCreated()->json('asset');
+
+            $this->withHeaders($this->bearer($token))->putJson('/api/management/ea/assets/'.$asset['id'],
+                $this->payload($name, $share, ['scope' => $scope]))
+                ->assertUnprocessable()
+                ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
+
+            $this->assertSame('nutzungseinlage', EaAsset::findOrFail($asset['id'])->scope);
+
+            return;
+        }
 
         $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
-            $this->payload('SHIFT-WRONG-1', 25, ['scope' => 'business']))
+            $this->payload($name, $share, ['scope' => $scope]))
             ->assertUnprocessable()
             ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
-
-        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
-            $this->payload('SHIFT-WRONG-2', 55, ['scope' => 'nutzungseinlage']))
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
-
-        $asset = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
-            $this->payload('SHIFT-KEEP', 25))->assertCreated()->json('asset');
-
-        $this->withHeaders($this->bearer($token))->putJson('/api/management/ea/assets/'.$asset['id'],
-            $this->payload('SHIFT-KEEP', 25, ['scope' => 'business']))
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
-
-        $this->assertSame('nutzungseinlage', EaAsset::findOrFail($asset['id'])->scope);
     }
 
     public function test_a_share_edit_that_would_change_the_directory_is_rejected(): void

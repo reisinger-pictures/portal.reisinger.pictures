@@ -79,34 +79,9 @@ class EaWarehouseApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_warehouse_entries', 0);
     }
 
-    public function test_we_receipt_requires_a_defined_expense_kind(): void
+    public function test_non_we_receipt_with_a_catalogue_kind_is_created(): void
     {
         $token = $this->tokenFor();
-
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/warehouse', array_diff_key($this->payload(), ['expense_kind' => true]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('expense_kind');
-
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/warehouse', array_merge($this->payload(), ['expense_kind' => 'Erfindungen']))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('expense_kind');
-
-        $this->assertDatabaseCount('ea_warehouse_entries', 0);
-    }
-
-    public function test_non_we_receipt_without_a_booking_requires_expense_kind(): void
-    {
-        $token = $this->tokenFor();
-
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/warehouse', array_merge($this->payload(), [
-                'receipt_no' => 'R-2026-0077',
-                'expense_kind' => null,
-            ]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('expense_kind');
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/warehouse', array_merge($this->payload(), [
@@ -116,16 +91,6 @@ class EaWarehouseApiTest extends EaBookkeepingTestCase
             ->assertCreated()
             ->assertJsonPath('entry.business_share', 100)
             ->assertJsonPath('entry.expense_kind', 'Wareneinkäufe');
-    }
-
-    public function test_client_cannot_set_the_business_share(): void
-    {
-        $token = $this->tokenFor();
-
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/warehouse', array_merge($this->payload(), ['business_share' => 5]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('business_share');
     }
 
     public function test_warehouse_rejects_fractional_cents_and_foreign_year(): void

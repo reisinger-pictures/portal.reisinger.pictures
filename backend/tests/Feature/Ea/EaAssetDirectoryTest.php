@@ -53,13 +53,7 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
         }
 
         // Jeder andere Anteil leitet den Verzeichniswert aus dem Anteil ab;
-        // ein widersprüchlicher Wert ist eine deutsche 422.
-        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(80) + ['scope' => 'nutzungseinlage'])
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
-
-        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(25) + ['scope' => 'business'])
-            ->assertUnprocessable();
+        // widersprüchliche Werte prüft EaAssetDirectorySwitchTest als DataProvider.
 
         // Ungültige Werte bleiben bereits auf Validierungsebene abgelehnt.
         $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(50) + ['scope' => 'unknown'])
@@ -68,16 +62,13 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
     }
 
     /**
-     * #443: ein explizit mitgesendeter Verzeichniswert muss zum abgeleiteten
-     * Wert passen; ohne Angabe wird er aus dem Anteil abgeleitet.
+     * #443: ohne Angabe wird der Verzeichniswert aus dem Anteil abgeleitet;
+     * ein explizit mitgesendeter passender Wert bleibt zulässig. Der
+     * widersprüchliche Wert ist in EaAssetDirectorySwitchTest abgedeckt.
      */
-    public function test_create_rejects_a_scope_that_differs_from_the_derived_scope(): void
+    public function test_create_derives_the_scope_and_accepts_a_matching_explicit_value(): void
     {
         $token = $this->tokenFor();
-
-        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(30) + ['scope' => 'business'])
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
 
         $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(30) + ['scope' => 'nutzungseinlage'])
             ->assertCreated()

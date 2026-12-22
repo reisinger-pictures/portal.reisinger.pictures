@@ -159,14 +159,14 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
             'year' => 2026,
             'month' => 5,
             'receipt_no' => 'R-TYP',
-        ])->assertUnprocessable();
+        ])->assertUnprocessable()->assertJsonValidationErrors('file');
 
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->create('gross.pdf', 10241, 'application/pdf'),
             'year' => 2026,
             'month' => 5,
             'receipt_no' => 'R-GROSS',
-        ])->assertUnprocessable();
+        ])->assertUnprocessable()->assertJsonValidationErrors('file');
 
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->create('beleg.pdf', 1, 'application/pdf'),

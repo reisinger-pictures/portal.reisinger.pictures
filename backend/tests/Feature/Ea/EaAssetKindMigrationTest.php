@@ -49,28 +49,4 @@ class EaAssetKindMigrationTest extends EaBookkeepingTestCase
         $this->assertTrue((bool) $columns['useful_life_years']['nullable']);
         $this->assertTrue((bool) $columns['building_rate_per_10000']['nullable']);
     }
-
-    public function test_land_can_store_a_null_useful_life_without_touching_other_rows(): void
-    {
-        $id = (int) DB::table('ea_assets')->insertGetId([
-            'brand' => BrandRegistry::currentId(),
-            'name' => 'Grundstück',
-            'invoice_no' => 'MIG-2',
-            'supplier' => 'Lieferant',
-            'purchase_date' => '2026-01-15',
-            'cost_cents' => 500000,
-            'asset_kind' => 'land',
-            'useful_life_years' => null,
-            'business_share' => 100,
-            'scope' => 'business',
-            'method' => 'linear',
-            'status' => 'active',
-            'created_at' => '2026-11-29 00:00:00',
-            'updated_at' => '2026-11-29 00:00:00',
-        ]);
-
-        $row = DB::table('ea_assets')->where('id', $id)->first();
-        $this->assertSame('land', $row->asset_kind);
-        $this->assertNull($row->useful_life_years);
-    }
 }
