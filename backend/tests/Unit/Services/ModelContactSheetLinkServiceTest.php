@@ -77,6 +77,32 @@ class ModelContactSheetLinkServiceTest extends TestCase
         $this->assertNull($this->service->verify($token, 'rp'));
     }
 
+    /**
+     * Gemeinsame Positivkontrolle zu allen Ablehnungsfällen darunter: derselbe
+     * {@see signedToken()}-Pfad mit einer formal gültigen Nutzlast wird
+     * akzeptiert. Damit ist belegt, dass die assertNull-Fälle an der jeweils
+     * verbogenen Eigenschaft scheitern und nicht an Signatur oder Helper.
+     */
+    public function test_a_signed_token_with_a_valid_payload_verifies(): void
+    {
+        $payload = [
+            'type' => ModelContactSheetLinkService::TOKEN_TYPE,
+            'model_profile_ids' => ['profile-1'],
+            'variant' => ModelContactSheetService::VARIANT_EXTERNAL,
+            'brand' => 'rp',
+            'link_id' => (string) Str::uuid(),
+        ];
+
+        $token = $this->signedToken($payload);
+
+        $this->assertSame([
+            'model_profile_ids' => ['profile-1'],
+            'variant' => ModelContactSheetService::VARIANT_EXTERNAL,
+            'brand' => 'rp',
+            'link_id' => $payload['link_id'],
+        ], $this->service->verify($token, 'rp'));
+    }
+
     public function test_a_token_of_another_type_is_rejected(): void
     {
         $token = $this->signedToken([

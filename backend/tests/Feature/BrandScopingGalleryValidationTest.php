@@ -104,6 +104,15 @@ class BrandScopingGalleryValidationTest extends TestCase
             ->postJson('/api/management/galleries', $this->payload(['org_ids' => [$ownOrg->id]]));
 
         $response->assertStatus(200);
+
+        // Das 200-Orakel belegte nicht, dass die Org tatsächlich an die
+        // Galerie gebunden wurde (oder an eine fremde).
+        $gallery = Gallery::where('name', 'Brand Scoping Gallery')->firstOrFail();
+        $this->assertDatabaseHas('gallery_org', [
+            'gallery_id' => $gallery->id,
+            'org_id' => $ownOrg->id,
+        ]);
+        $this->assertSame(1, $gallery->orgs()->count());
     }
 
     public function test_cross_brand_super_admin_reference_stays_coherent_with_the_group_brand(): void

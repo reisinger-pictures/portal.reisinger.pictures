@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Support\BrandRegistry;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Meilisearch\Client;
+use Meilisearch\Contracts\TasksQuery;
 use Tests\TestCase;
 
 class TextSnippetControllerTest extends TestCase
@@ -45,12 +47,30 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_super_admin_can_search_snippets()
     {
-        TextSnippet::factory()->create(['title' => 'AGB Text', 'brand' => Brand::B2B]);
+        // Der Suchindex ist asynchron und kann Altbestand enthalten; ein
+        // eindeutiger Suchbegriff macht die Trefferzahl unabhängig davon.
+        $unique = 'WellenAuditSnippet'.uniqid();
+        TextSnippet::factory()->create(['title' => $unique.' Treffer', 'brand' => Brand::B2B]);
+        TextSnippet::factory()->create(['title' => 'Impressum', 'brand' => Brand::B2B]);
+        $this->waitForMeilisearchTasks();
 
         $response = $this->actingAs($this->superAdmin, 'api')
-            ->getJson('/api/management/text-snippets?q=AGB');
+            ->getJson('/api/management/text-snippets?q='.$unique);
 
         $response->assertStatus(200);
+        // Ein Filter, der alles oder nichts liefert, war mit dem 200-Orakel unsichtbar.
+        $response->assertJsonCount(1);
+        $response->assertJsonFragment(['title' => $unique.' Treffer']);
+    }
+
+    private function waitForMeilisearchTasks(): void
+    {
+        $client = app(Client::class);
+        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing']);
+        foreach ($client->getTasks($query) as $task) {
+            $uid = is_array($task) ? $task['uid'] : $task->getUid();
+            $client->waitForTask($uid, 5000, 50);
+        }
     }
 
     public function test_super_admin_can_create_snippet()

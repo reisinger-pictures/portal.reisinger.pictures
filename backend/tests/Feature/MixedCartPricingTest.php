@@ -81,6 +81,8 @@ class MixedCartPricingTest extends TestCase
         $response = $this->service->processCheckout($request, $user, 'invoice');
 
         $this->assertEquals(200, $response->status());
+        // Scope-Item (Web, 10000) + ein Volume-Item (Default-Tier 1: 3000).
+        $this->assertDatabaseHas('orders', ['total_amount' => 13000]);
     }
 
     public function test_mixed_cart_groups_items_by_licensing_mode(): void
@@ -120,6 +122,8 @@ class MixedCartPricingTest extends TestCase
         $response = $this->service->processCheckout($request, $user, 'invoice');
 
         $this->assertEquals(200, $response->status());
+        // Scope-Item (Web, 5000) + zwei Volume-Items (je Default-Tier 1: 3000).
+        $this->assertDatabaseHas('orders', ['total_amount' => 11000]);
     }
 
     public function test_single_gallery_scope_cart_uses_injected_strategy(): void
@@ -150,6 +154,8 @@ class MixedCartPricingTest extends TestCase
         $response = $this->service->processCheckout($request, $user, 'invoice');
 
         $this->assertEquals(200, $response->status());
+        // Ein Scope-Item mit Basispreis 5000, keine Volume-Gruppe.
+        $this->assertDatabaseHas('orders', ['total_amount' => 5000]);
     }
 
     public function test_single_volume_gallery_with_custom_preset_uses_gallery_preset(): void

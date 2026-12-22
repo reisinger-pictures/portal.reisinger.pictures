@@ -395,6 +395,12 @@ class BrandIsolationTest extends TestCase
                 'action' => 'attach',
             ])
             ->assertStatus(200);
+
+        // Der reine Erfolgsstatus belegte nicht, dass die Freigabe persistiert wurde.
+        $this->assertDatabaseHas('user_galleries', [
+            'user_id' => $target->id,
+            'gallery_id' => $gallery->id,
+        ]);
     }
 
     public function test_sync_photographers_rejects_foreign_brand_target_user(): void

@@ -691,6 +691,16 @@ class PhotoDownloadControllerTest extends TestCase
             ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg');
 
         $response->assertStatus(200);
+        $response->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertStringContainsString(
+            'immutable',
+            (string) $response->headers->get('Cache-Control'),
+            'Original-Auslieferung ohne immutable Cache-Header.'
+        );
+
+        // Ein leeres oder watermarked Ergebnis wäre mit dem reinen 200-Orakel grün geblieben.
+        $delivered = file_get_contents($response->getFile()->getPathname());
+        $this->assertSame(file_get_contents($fixturePath), $delivered, 'Die Flatrate-Auslieferung liefert nicht die Originalbytes.');
     }
 
     /**

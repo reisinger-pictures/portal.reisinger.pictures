@@ -408,6 +408,14 @@ class ModelRegistrationTest extends TestCase
         $this->submit($invite, [
             $this->person(['experience_akt' => '+'], true),
         ])->assertCreated();
+
+        // Ein Accepted-Response allein sagt nichts darüber, ob die Angabe
+        // wirklich im Profil-Snapshot persistiert wurde.
+        $profile = ModelProfile::firstOrFail();
+        $this->assertSame(
+            '+',
+            collect($profile->answers)->firstWhere('key', 'experience_akt')['value']
+        );
     }
 
     public function test_submit_requires_age_proof_for_every_person(): void

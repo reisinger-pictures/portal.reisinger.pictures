@@ -74,11 +74,16 @@ class CustomerControllerTest extends TestCase
     public function test_super_admin_can_search_customers_by_name()
     {
         Customer::factory()->create(['name' => 'Max Mustermann', 'brand' => Brand::B2B]);
+        Customer::factory()->create(['name' => 'Erika Musterfrau', 'brand' => Brand::B2B]);
+        $this->waitForMeilisearchTasks();
 
         $response = $this->actingAs($this->superAdmin, 'api')
             ->getJson('/api/management/customers?q=Max');
 
         $response->assertStatus(200);
+        // Ein Filter, der alles oder nichts liefert, war mit dem 200-Orakel unsichtbar.
+        $response->assertJsonCount(1);
+        $response->assertJsonPath('0.name', 'Max Mustermann');
     }
 
     public function test_super_admin_can_create_customer()

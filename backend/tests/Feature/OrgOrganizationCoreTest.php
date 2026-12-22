@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\DownloadLog;
 use App\Models\Org;
 use App\Models\OrgInvite;
 use App\Models\Role;
@@ -173,10 +174,19 @@ class OrgOrganizationCoreTest extends TestCase
     {
         $ctx = $this->orgAdminContext();
 
+        $ownMember = User::factory()->create(['org_id' => $ctx['org']->id]);
+        DownloadLog::factory()->count(2)->singleImage()->create(['user_id' => $ownMember->id]);
+
+        $foreignOrg = Org::factory()->create(['invoice_frequency' => 'immediate']);
+        $foreignMember = User::factory()->create(['org_id' => $foreignOrg->id]);
+        DownloadLog::factory()->singleImage()->create(['user_id' => $foreignMember->id]);
+
         $response = $this->withHeaders(['Authorization' => 'Bearer '.$ctx['token']])
             ->getJson('/api/management/stats');
 
         $response->assertStatus(200);
+        // Nur die zwei Downloads der eigenen Org; ein Leak der fremden Org wäre 3.
+        $response->assertJsonPath('total_downloads', 2);
     }
 
     // ──────────────────────────────────────────────

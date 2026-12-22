@@ -71,5 +71,13 @@ class BrandScopingRatingCommentTest extends TestCase
             ]);
 
         $response->assertStatus(200);
+
+        // Ein 200 ohne Zustandsprüfung bliebe grün, wenn der Kommentar an der
+        // Grenze verworfen oder abgeschnitten gespeichert würde.
+        $this->assertDatabaseHas('ratings', [
+            'photo_id' => $photo->id,
+            'rating' => 5,
+            'comment' => str_repeat('a', 2000),
+        ]);
     }
 }

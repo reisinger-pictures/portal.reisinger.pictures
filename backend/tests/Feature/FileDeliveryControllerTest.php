@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class FileDeliveryControllerTest extends TestCase
@@ -72,6 +73,30 @@ class FileDeliveryControllerTest extends TestCase
         ], $overrides));
     }
 
+    /**
+     * A bare 200 would stay green if the route served the wrong file, an empty
+     * body or the watermarked variant instead of the original. Original
+     * delivery is contractual: the unmodified stored bytes, the type detected
+     * from those bytes and the immutable cache header.
+     */
+    private function assertOriginalDelivered(TestResponse $response): void
+    {
+        $response->assertStatus(200);
+        $response->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertStringContainsString(
+            'immutable',
+            (string) $response->headers->get('Cache-Control'),
+            'Original-Auslieferung ohne immutable Cache-Header.'
+        );
+
+        $delivered = file_get_contents($response->getFile()->getPathname());
+        $this->assertSame(
+            $this->fixtureContent,
+            $delivered,
+            'Die ausgelieferten Bytes sind nicht das unveränderte Original.'
+        );
+    }
+
     // ---------------------------------------------------------------
     // AUTH / AUTHORIZATION
     // ---------------------------------------------------------------
@@ -95,8 +120,9 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     public function test_authenticated_user_without_gallery_access_gets_403(): void
@@ -120,9 +146,10 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($user, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($user, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     public function test_gallery_not_found_returns_404(): void
@@ -164,9 +191,10 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($user, 'api')
-            ->get('/api/media/'.$gallery->id.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($user, 'api')
+                ->get('/api/media/'.$gallery->id.'/'.$photo->id.'.jpg')
+        );
     }
 
     // ---------------------------------------------------------------
@@ -200,9 +228,10 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($admin, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($admin, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     public function test_expired_gallery_accessible_by_photographer_with_access(): void
@@ -217,9 +246,10 @@ class FileDeliveryControllerTest extends TestCase
         $photographer->galleries()->attach($gallery);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($photographer, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($photographer, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     // ---------------------------------------------------------------
@@ -252,9 +282,10 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($user, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($user, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     public function test_admin_bypasses_watermark_requirement(): void
@@ -266,9 +297,10 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($admin, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($admin, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     public function test_photographer_bypasses_watermark_requirement(): void
@@ -282,9 +314,10 @@ class FileDeliveryControllerTest extends TestCase
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
         // Photographer needs photographer gallery access - use the unrestricted path
-        $this->actingAs($photographer, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($photographer, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     public function test_free_download_gallery_allows_original_without_watermark(): void
@@ -299,9 +332,10 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($user, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($user, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     public function test_public_gallery_without_free_download_requires_watermark(): void
@@ -398,9 +432,10 @@ class FileDeliveryControllerTest extends TestCase
         $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
         Storage::disk('photos')->put($gallery->id.'/'.$photo->filename, $this->fixtureContent);
 
-        $this->actingAs($photographer, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
+        $this->assertOriginalDelivered(
+            $this->actingAs($photographer, 'api')
+                ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
+        );
     }
 
     // ---------------------------------------------------------------
