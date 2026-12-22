@@ -339,6 +339,81 @@ export async function setUserScope(
 }
 
 /**
+ * Create an organisation with one organisation admin and a browser session
+ * for it.
+ *
+ * The org admin is the subject of the tenant specs (`no-b2b-label`,
+ * `no-create-org`, `org-edit`): it owns an organisation, holds `org_admin`
+ * and can log in. Org, user and membership are created through the management
+ * API and tracked for the teardown; the final `POST /api/test/login` opens the
+ * browser session the spec then logs in with.
+ *
+ * The membership sync runs before the role write on purpose: a new member gets
+ * the organisation's default role, and the role write afterwards is the same
+ * order the management UI uses (assign the member in the organisation, then
+ * edit the roles).
+ */
+export async function createOrgAdminFixture(
+    request: APIRequestContext,
+    helper: E2ESessionHelper,
+): Promise<{ email: string; password: string; orgName: string; orgId: string; userId: string }> {
+    const cookie = await adminCookie(helper);
+    const headers = { 'Accept': 'application/json', 'Cookie': cookie, ...browserAuthHeaders(cookie) };
+    const orgName = `E2E Org ${Math.random().toString(36).substring(2, 10)}`;
+    const tenantRes = await request.post('/api/management/orgs', {
+        data: { name: orgName, invoice_frequency: 'immediate' },
+        headers,
+    });
+    if (!tenantRes.ok()) throw new Error(`Org creation failed: ${await tenantRes.text()}`);
+    const tenantData = await tenantRes.json() as { org?: { id?: string } };
+    const orgId = tenantData.org?.id;
+    if (!orgId) throw new Error('Org ID missing');
+    helper.trackOrg(orgId);
+
+    const uniqueId = Math.random().toString(36).substring(2, 10);
+    const email = `e2e-org-admin-${uniqueId}@example.com`;
+    const password = 'SecurePassword123!';
+
+    const createRes = await request.post('/api/management/users', {
+        data: { name: `E2E Org Admin ${uniqueId}`, email },
+        headers,
+    });
+    if (!createRes.ok()) throw new Error(`User creation failed: ${await createRes.text()}`);
+    const createData = await createRes.json() as { user?: { id?: string } };
+    const userId = createData.user?.id;
+    if (!userId) throw new Error('User ID missing');
+    helper.trackUser(userId);
+
+    const rolesRes = await request.get('/api/management/roles', { headers });
+    if (!rolesRes.ok()) throw new Error(`Role lookup failed. Status: ${rolesRes.status()} Body: ${await rolesRes.text()}`);
+    const roles = await rolesRes.json() as Array<{ name: string; id: string }>;
+    const orgAdminRole = roles.find((role) => role.name === 'org_admin');
+    if (!orgAdminRole) throw new Error('org_admin role not found');
+
+    const syncRes = await request.put(`/api/management/orgs/${orgId}/users`, {
+        data: { user_ids: [userId] },
+        headers,
+    });
+    if (!syncRes.ok()) throw new Error(`Org membership assignment failed: ${await syncRes.text()}`);
+
+    const updateUserRes = await request.put(`/api/management/users/${userId}`, {
+        data: { role_ids: [orgAdminRole.id], gallery_ids: [], gallery_group_ids: [], can_edit_metadata: false, brand: 'rp' },
+        headers,
+    });
+    if (!updateUserRes.ok()) {
+        throw new Error(`Failed to configure user ${email}. Status: ${updateUserRes.status()} Body: ${await updateUserRes.text()}`);
+    }
+
+    const resetRes = await request.post('/api/test/login', {
+        data: { email },
+        headers: { ...headers, 'Referer': 'http://localhost:4321/' },
+    });
+    if (!resetRes.ok()) throw new Error(`Test login failed: ${await resetRes.text()}`);
+
+    return { email, password, orgName, orgId, userId };
+}
+
+/**
  * Read the flatrate level and the upgrade flag of a user from the management
  * user list.
  *

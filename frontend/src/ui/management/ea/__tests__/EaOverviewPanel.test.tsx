@@ -3,6 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EaSettings, EaSummary, EaSvPreparedBooking } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { expectErrorStateWithRetry, expectLoadingStatus } from './eaAssertions';
 import EaOverviewPanel from '../EaOverviewPanel';
 
 const summary: EaSummary = {
@@ -262,7 +263,7 @@ describe('EaOverviewPanel Lade- und Fehlerzustand (MS-20)', () => {
             <EaOverviewPanel summary={undefined} settings={undefined} isLoading={true} error={undefined} onRetry={vi.fn()}/>,
         );
 
-        expect(screen.getByRole('status')).toHaveTextContent('Übersicht wird geladen …');
+        expectLoadingStatus('Übersicht wird geladen …');
     });
 
     it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20)', async () => {
@@ -271,8 +272,6 @@ describe('EaOverviewPanel Lade- und Fehlerzustand (MS-20)', () => {
             <EaOverviewPanel summary={undefined} settings={undefined} isLoading={false} error={new Error('offline')} onRetry={onRetry}/>,
         );
 
-        expect(screen.getByRole('alert')).toHaveTextContent('Übersicht nicht verfügbar');
-        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
-        expect(onRetry).toHaveBeenCalledTimes(1);
+        await expectErrorStateWithRetry('Übersicht nicht verfügbar', onRetry);
     });
 });

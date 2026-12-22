@@ -10,6 +10,7 @@ import {
     type EaSignature,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { expectErrorStateWithRetry, expectLoadingStatus } from './eaAssertions';
 import EaSignaturePanel from '../EaSignaturePanel';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
@@ -152,7 +153,7 @@ describe('EaSignaturePanel Lade- und Fehlerzustand (MS-20)', () => {
 
         renderWithProviders(<EaSignaturePanel year={2026} month={5}/>);
 
-        expect(screen.getByRole('status')).toHaveTextContent('Signaturen werden geladen …');
+        expectLoadingStatus('Signaturen werden geladen …');
     });
 
     it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20)', async () => {
@@ -164,8 +165,6 @@ describe('EaSignaturePanel Lade- und Fehlerzustand (MS-20)', () => {
 
         renderWithProviders(<EaSignaturePanel year={2026} month={5}/>);
 
-        expect(screen.getByRole('alert')).toHaveTextContent('Signaturen nicht verfügbar');
-        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
-        expect(mutate).toHaveBeenCalledTimes(1);
+        await expectErrorStateWithRetry('Signaturen nicht verfügbar', mutate);
     });
 });

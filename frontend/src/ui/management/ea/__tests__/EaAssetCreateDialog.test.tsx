@@ -11,6 +11,7 @@ import {
     type EaAssetComparison,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { expectNoRequiredFieldError } from './eaAssertions';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaAssetCreateDialog, { type EaAssetCreateDialogProps } from '../EaAssetCreateDialog';
 
@@ -580,8 +581,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         renderDialog();
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
-        expect(within(dialog).queryByText('Bitte eine Bezeichnung angeben')).not.toBeInTheDocument();
-        expect(within(dialog).queryByText('Bitte den Lieferanten angeben')).not.toBeInTheDocument();
+        expectNoRequiredFieldError(dialog, ['Bitte eine Bezeichnung angeben', 'Bitte den Lieferanten angeben']);
     });
 
     it('zeigt den Pflichtfeldfehler nach Berühren und Verlassen des Feldes (#99)', async () => {

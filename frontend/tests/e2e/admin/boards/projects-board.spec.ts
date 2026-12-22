@@ -1,10 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import { extractCookieHeader } from '../../helpers/E2ECookieJar';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 import { KanbanHelper } from '../../helpers/KanbanHelper';
-import {browserAuthHeaders, browserAuthHeadersFromRequest} from '../../helpers/BrowserAuthHeaders';
+import { createOfferPdf, expectOfferImportPrefill } from '../../helpers/ProjectOfferImportFixture';
 
 test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
     // Board-Mutationen verändern das Board live (Karten werden eingefügt/verschoben)
@@ -274,31 +273,8 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
         await setup(page, superAdmin, 'Workflow', 'Workflow');
 
         // 1) Echtes Angebot-PDF mit eingebettetem Kundenname/-E-Mail über das Backend erzeugen.
-        const loginApi = await request.post('/api/test/login', {
-            data: { email: superAdmin.email, password: superAdmin.password },
-            headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
-        });
-        if (!loginApi.ok()) throw new Error(`Admin login failed: ${await loginApi.text()}`);
-        const cookie = extractCookieHeader(loginApi);
-        if (!cookie) throw new Error('Admin login response did not contain an auth cookie');
-
-        const customerName = `Drop Kunde ${Math.random().toString(36).substring(2, 8)}`;
-        const customerEmail = `drop-kunde-${Math.random().toString(36).substring(2, 8)}@example.com`;
-
-        const pdfRes = await request.post('/api/management/invoices/manual', {
-            data: {
-                type: 'offer',
-                invoice_number: 'O-DROP-001',
-                date: '2026-08-19',
-                due_date: '2026-12-31',
-                customer_name: customerName,
-                customer_email: customerEmail,
-                items: [{ type: 'item', description: 'Fotografie', price: 250, qty: 1 }],
-            },
-            headers: { 'Accept': 'application/pdf', 'Cookie': cookie, ...browserAuthHeaders(cookie)},
-        });
-        expect(pdfRes.status()).toBe(200);
-        const pdfBase64 = (await pdfRes.body()).toString('base64');
+        const offer = await createOfferPdf(request, superAdmin, { invoiceNumber: 'O-DROP-001', customerPrefix: 'Drop' });
+        const pdfBase64 = offer.pdf.toString('base64');
 
         // 2) Native Drop-Simulation: Playwright kennt KEIN dataTransfer in dispatchEvent,
         //    daher echtes DragEvent + DataTransfer im Browser-Kontext aufbauen.
@@ -313,14 +289,7 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
         }, { selector: 'main .kanban-grid', fileName: 'angebot.pdf', fileBase64: pdfBase64 });
 
         // 3) Modal öffnet sich und ist mit den aus dem PDF extrahierten Feldern vorbefüllt.
-        const modal = page.locator('.modal-open');
-        await expect(modal).toBeVisible({ timeout: 20000 });
-
-        const nameInput = modal.locator('.form-control:has-text("Kundenname")').first().locator('input');
-        const emailInput = modal.locator('.form-control:has-text("E-Mail")').first().locator('input');
-
-        await expect(nameInput).toHaveValue(customerName, { timeout: 10000 });
-        await expect(emailInput).toHaveValue(customerEmail, { timeout: 10000 });
+        const modal = await expectOfferImportPrefill(page, offer);
 
         await modal.getByRole('button', { name: 'Abbrechen' }).click();
         await expect(modal).toHaveCount(0, { timeout: 5000 });
@@ -333,31 +302,8 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
         await setup(page, superAdmin, 'Workflow', 'Workflow');
 
-        const loginApi = await request.post('/api/test/login', {
-            data: { email: superAdmin.email, password: superAdmin.password },
-            headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
-        });
-        if (!loginApi.ok()) throw new Error(`Admin login failed: ${await loginApi.text()}`);
-        const cookie = extractCookieHeader(loginApi);
-        if (!cookie) throw new Error('Admin login response did not contain an auth cookie');
-
-        const customerName = `Picker Kunde ${Math.random().toString(36).substring(2, 8)}`;
-        const customerEmail = `picker-kunde-${Math.random().toString(36).substring(2, 8)}@example.com`;
-
-        const pdfRes = await request.post('/api/management/invoices/manual', {
-            data: {
-                type: 'offer',
-                invoice_number: 'O-PICKER-001',
-                date: '2026-08-19',
-                due_date: '2026-12-31',
-                customer_name: customerName,
-                customer_email: customerEmail,
-                items: [{ type: 'item', description: 'Fotografie', price: 250, qty: 1 }],
-            },
-            headers: { 'Accept': 'application/pdf', 'Cookie': cookie, ...browserAuthHeaders(cookie) },
-        });
-        expect(pdfRes.status()).toBe(200);
-        const pdfBuffer = await pdfRes.body();
+        const offer = await createOfferPdf(request, superAdmin, { invoiceNumber: 'O-PICKER-001', customerPrefix: 'Picker' });
+        const pdfBuffer = offer.pdf;
 
         const upload = page.locator('main').getByTestId('projects-board-offer-upload');
         await expect(upload).toBeVisible({ timeout: 15000 });
@@ -371,12 +317,7 @@ test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
             buffer: pdfBuffer,
         });
 
-        const modal = page.locator('.modal-open');
-        await expect(modal).toBeVisible({ timeout: 20000 });
-        const nameInput = modal.locator('.form-control:has-text("Kundenname")').first().locator('input');
-        const emailInput = modal.locator('.form-control:has-text("E-Mail")').first().locator('input');
-        await expect(nameInput).toHaveValue(customerName, { timeout: 10000 });
-        await expect(emailInput).toHaveValue(customerEmail, { timeout: 10000 });
+        const modal = await expectOfferImportPrefill(page, offer);
         await modal.getByRole('button', { name: 'Abbrechen' }).click();
         await expect(modal).toHaveCount(0, { timeout: 5000 });
     });

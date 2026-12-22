@@ -1,11 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../helpers/AuthHelper';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
-import { SidebarHelper } from '../helpers/SidebarHelper';
-import { ModalHelper } from '../helpers/ModalHelper';
-import { UploadHelper } from '../helpers/UploadHelper';
-import { FormHelper } from '../helpers/FormHelper';
-import { tapOrClick } from '../helpers/TapOrClick';
+import { createSelectionGalleryInvite } from '../helpers/SelectionGalleryInviteFixture';
 
 test.describe('Gallery Invite Link Workflow', () => {
     let helper: E2ESessionHelper;
@@ -22,34 +18,19 @@ test.describe('Gallery Invite Link Workflow', () => {
 
     test('End-to-End Anonymous Magic Link Workflow', { tag: ['@smoke', '@feature:auth'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-        const modal = new ModalHelper(page);
         
         const uniqueId = () => Math.random().toString(36).substring(2, 10);
         const galleryName = `Invite Test ${uniqueId()}`;
 
         // 1. Photographer creates gallery and link
-        await auth.login(testUser.email);
-        await sidebar.openNewGalleryModal();
-        const form = new FormHelper(page, modal);
-        await form.fillGalleryModal({ name: galleryName, type: 'Auswahl (Ratings)' });
-        const resData = await modal.submitModal('Speichern');
-        if (resData?.gallery?.id) helper.trackGallery(resData.gallery.id);
-        
-        const galLink = page.locator('main').locator('a').filter({ hasText: galleryName }).first();
-        await expect(galLink).toBeVisible({ timeout: 15000 });
-        await galLink.click();
-
-        const upload = new UploadHelper(page);
-        await upload.uploadSampleImage();
-
-        await page.getByRole('button', { name: 'Einladungslink...' }).click();
-        await modal.clickButton('Generieren');
-        await expect(page.locator('text=Erfolgreich generiert!')).toBeVisible();
-        const inviteLinkAnon = await modal.activeModal.locator('input[readonly]').inputValue();
-        // The header close and the footer's "Schließen" share a name, so scope to
-        // the footer — see the InviteModal footer note.
-        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
+        const inviteLinkAnon = await createSelectionGalleryInvite(page, helper, testUser, {
+            galleryName,
+            openGallery: async () => {
+                const galLink = page.locator('main').locator('a').filter({ hasText: galleryName }).first();
+                await expect(galLink).toBeVisible({ timeout: 15000 });
+                await galLink.click();
+            },
+        });
         await auth.logout();
 
         // 2. Anonymous Guest redeems link
@@ -82,39 +63,22 @@ test.describe('Gallery Invite Link Workflow', () => {
 
     test('End-to-End Anonymous Magic Link with Password Protection', { tag: ['@feature:auth'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-        const modal = new ModalHelper(page);
-        const form = new FormHelper(page, modal);
         
         const uniqueId = () => Math.random().toString(36).substring(2, 10);
         const galleryName = `Password Test ${uniqueId()}`;
         const password = `test-pwd-${uniqueId()}`;
 
         // 1. Photographer creates gallery WITH password
-        await auth.login(testUser.email);
-        await sidebar.openNewGalleryModal();
-        
-        await form.fillGalleryModal({ name: galleryName, type: 'Auswahl (Ratings)' });
-        await modal.fillInputByLabel('Passwort', password);
-        
-        const resData = await modal.submitModal('Speichern');
-        if (resData?.gallery?.id) helper.trackGallery(resData.gallery.id);
-        
-        const galLink = page.locator('main').locator('a').filter({ hasText: galleryName }).first();
-        await expect(galLink).toBeVisible({ timeout: 15000 });
-        await galLink.click();
-
-        const upload = new UploadHelper(page);
-        await upload.uploadSampleImage();
-
-        await page.getByRole('button', { name: 'Einladungslink...' }).click();
-        await form.fillInviteModal({ type: 'personal', name: 'Secure Guest' });
-        await modal.clickButton('Generieren');
-
-        await expect(page.locator('text=Erfolgreich generiert!')).toBeVisible();
-        const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
-        // Scoped to the footer, as above.
-        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
+        const inviteLink = await createSelectionGalleryInvite(page, helper, testUser, {
+            galleryName,
+            galleryPassword: password,
+            inviteName: 'Secure Guest',
+            openGallery: async () => {
+                const galLink = page.locator('main').locator('a').filter({ hasText: galleryName }).first();
+                await expect(galLink).toBeVisible({ timeout: 15000 });
+                await galLink.click();
+            },
+        });
         await auth.logout();
 
         // 2. Anonymous Guest redeems link

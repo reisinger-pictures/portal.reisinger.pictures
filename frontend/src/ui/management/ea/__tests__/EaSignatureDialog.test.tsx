@@ -9,6 +9,7 @@ import {
     type EaSignature,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { expectNoRequiredFieldError } from './eaAssertions';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaSignatureDialog from '../EaSignatureDialog';
 
@@ -123,7 +124,7 @@ describe('EaSignatureDialog (#91)', () => {
         renderDialog();
 
         const dialog = screen.getByTestId('ea-signature-dialog');
-        expect(within(dialog).queryByText('Bitte einen Anbieter wählen')).not.toBeInTheDocument();
+        expectNoRequiredFieldError(dialog, ['Bitte einen Anbieter wählen']);
     });
 
     it('zeigt den Pflichtfeldfehler nach Berühren und Verlassen des Feldes (#99)', async () => {

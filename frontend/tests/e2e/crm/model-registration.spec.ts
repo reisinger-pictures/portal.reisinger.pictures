@@ -3,6 +3,7 @@ import { AuthHelper } from '../helpers/AuthHelper';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../helpers/SidebarHelper';
 import { MailpitHelper } from '../helpers/MailpitHelper';
+import { openModelRegistrationInvite } from '../helpers/ModelRegistrationInviteFixture';
 import path from 'path';
 import { readFileSync } from 'fs';
 import {browserAuthHeaders} from '../helpers/BrowserAuthHeaders';
@@ -232,30 +233,12 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
     });
 
     test('Mehr Fotos als das Limit gewählt: Meldung nennt Übernahme und übersprungene Dateien (MD-01)', { tag: ['@feature:model-registration'] }, async ({ page, request }) => {
-        const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-
         const unique = Math.random().toString(36).substring(2, 10);
 
         // 1. Admin legt eine Einladung nur mit Label an → kopierbarer Magic Link.
-        await auth.login(adminUser.email);
-        await sidebar.navigateTo('Models');
-        await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
-        await page.getByTestId('model-invite-open').click();
-
-        await page.getByLabel('Name / Notiz').fill(`FotoLimit ${unique}`);
-        await page.getByTestId('model-invite-dialog').getByRole('button', { name: 'Einladung erstellen' }).click();
-        await expect(page.locator('.toast')).toContainText('Einladung wurde angelegt');
-
-        const link = await page.getByTestId('model-invite-link').inputValue();
-        expect(link).toContain('/model-registrierung/');
-
-        await auth.logout();
+        await openModelRegistrationInvite(page, adminUser, `FotoLimit ${unique}`);
 
         // 2. Gast öffnet den Magic Link und füllt die Person aus.
-        await page.goto(link);
-        await expect(page.locator('main').getByRole('heading', { name: 'Model-Registrierung' })).toBeVisible({ timeout: 15000 });
-
         await fillPerson(page, 0, {
             firstName: 'Maria',
             lastName: 'Muster',
@@ -306,20 +289,9 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
         const unique = Math.random().toString(36).substring(2, 10);
 
         // 1. Admin legt eine Einladung nur mit Label an → kopierbarer Magic Link.
-        await auth.login(adminUser.email);
-        await sidebar.navigateTo('Models');
-        await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
-        await page.getByTestId('model-invite-open').click();
-        await page.getByLabel('Name / Notiz').fill(`PickerGuard ${unique}`);
-        await page.getByTestId('model-invite-dialog').getByRole('button', { name: 'Einladung erstellen' }).click();
-        await expect(page.locator('.toast')).toContainText('Einladung wurde angelegt');
-        const link = await page.getByTestId('model-invite-link').inputValue();
-        expect(link).toContain('/model-registrierung/');
-        await auth.logout();
+        await openModelRegistrationInvite(page, adminUser, `PickerGuard ${unique}`);
 
         // 2. Gast öffnet den Magic Link und füllt die Person aus.
-        await page.goto(link);
-        await expect(page.locator('main').getByRole('heading', { name: 'Model-Registrierung' })).toBeVisible({ timeout: 15000 });
         await fillPerson(page, 0, {
             firstName: 'Greta',
             lastName: 'Picker',
@@ -384,35 +356,20 @@ test.describe('Model-Registrierung (öffentlicher Flow)', () => {
     });
 
     test('Admin erstellt Einladung nur mit Label (Magic-Link-Flow) und Gast öffnet den Link', { tag: ['@feature:model-registration'] }, async ({ page }) => {
-        const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-
         const unique = Math.random().toString(36).substring(2, 10);
         const label = `WhatsApp-Kontakt ${unique}`;
 
         // 1. Admin legt die Einladung nur mit Label an (keine E-Mail).
-        await auth.login(adminUser.email);
-        await sidebar.navigateTo('Models');
-        await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
-        await page.getByTestId('model-invite-open').click();
-
-        await page.getByLabel('Name / Notiz').fill(label);
-        await page.getByTestId('model-invite-dialog').getByRole('button', { name: 'Einladung erstellen' }).click();
-        await expect(page.locator('.toast')).toContainText('Einladung wurde angelegt');
-
         // 2. Der kopierbare Magic Link wird prominent angezeigt und ist in der Liste sichtbar.
-        const link = await page.getByTestId('model-invite-link').inputValue();
-        expect(link).toContain('/model-registrierung/');
-        await expect(page.getByTestId('model-invite-created')).not.toContainText('Zusätzlich per E-Mail versendet');
-        // Scope to the invite dialog: the Models list renders model-card matrices
-        // (`main table`) as well, which made the bare locator ambiguous.
-        await expect(page.getByTestId('model-invite-dialog').locator('table')).toContainText(label);
-
-        await auth.logout();
-
         // 3. Gast öffnet den Magic Link (externe Einladung) → Formular rendert.
-        await page.goto(link);
-        await expect(page.locator('main').getByRole('heading', { name: 'Model-Registrierung' })).toBeVisible({ timeout: 15000 });
+        await openModelRegistrationInvite(page, adminUser, label, {
+            inspectInvite: async () => {
+                await expect(page.getByTestId('model-invite-created')).not.toContainText('Zusätzlich per E-Mail versendet');
+                // Scope to the invite dialog: the Models list renders model-card matrices
+                // (`main table`) as well, which made the bare locator ambiguous.
+                await expect(page.getByTestId('model-invite-dialog').locator('table')).toContainText(label);
+            },
+        });
     });
 });
 

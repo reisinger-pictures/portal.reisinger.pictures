@@ -2,11 +2,7 @@ import { test, expect } from '@playwright/test';
 import { NetworkHelper } from '../helpers/NetworkHelper';
 import { AuthHelper } from '../helpers/AuthHelper';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
-import { SidebarHelper } from '../helpers/SidebarHelper';
-import { ModalHelper } from '../helpers/ModalHelper';
-import { UploadHelper } from '../helpers/UploadHelper';
-import { FormHelper } from '../helpers/FormHelper';
-import { tapOrClick } from '../helpers/TapOrClick';
+import { createSelectionGalleryInvite } from '../helpers/SelectionGalleryInviteFixture';
 
 // 🧹 Clean-Up Hook: Räumt alle isoliert erstellten Galerien auf, bevor der E2E-User gelöscht wird.
 
@@ -26,42 +22,25 @@ test.describe('Client Selection Workflow', () => {
 
     test('End-to-End Selection Flow: Create, Invite, Redeem, DAU-Protect, Rate and Filter', { tag: ['@smoke', '@feature:client'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-        const modal = new ModalHelper(page);
-        const upload = new UploadHelper(page);
         const network = new NetworkHelper(page);
 
         const uniqueId = Math.random().toString(36).substring(2, 10);
         const galleryName = `E2E Selection ${uniqueId}`;
 
         // --- PHASE 1: FOTOGRAF BEREITET VOR ---
-        await auth.login(testUser.email);
-        
-        await sidebar.openNewGalleryModal();
-        const form = new FormHelper(page, modal);
-        await form.fillGalleryModal({ name: galleryName, type: 'Auswahl (Ratings)' });
-        const resData = await modal.submitModal('Speichern');
-        if (resData?.gallery?.id) helper.trackGallery(resData.gallery.id);
-        
-        const galLink = page.locator('main').getByText(galleryName, { exact: true }).first();
-        await expect(async () => {
-            await expect(galLink).toBeVisible({ timeout: 2000 });
-            await galLink.scrollIntoViewIfNeeded();
-            await galLink.click();
-        }).toPass({ timeout: 15000 });
-        await expect(page.locator(`h1:has-text("${galleryName}")`)).toBeVisible();
-
-        await upload.uploadSampleImage();
-
-        await page.getByRole('button', { name: 'Einladungslink...' }).click();
-        await form.fillInviteModal({ type: 'personal', name: 'Test Client' });
-        await modal.clickButton('Generieren');
-
-        await expect(page.locator('text=Erfolgreich generiert!')).toBeVisible();
-        const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
-        // The header close and the footer's "Schließen" share a name, so scope to
-        // the footer — see the InviteModal footer note.
-        await tapOrClick(page, page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }));
+        const inviteLink = await createSelectionGalleryInvite(page, helper, testUser, {
+            galleryName,
+            inviteName: 'Test Client',
+            openGallery: async () => {
+                const galLink = page.locator('main').getByText(galleryName, { exact: true }).first();
+                await expect(async () => {
+                    await expect(galLink).toBeVisible({ timeout: 2000 });
+                    await galLink.scrollIntoViewIfNeeded();
+                    await galLink.click();
+                }).toPass({ timeout: 15000 });
+                await expect(page.locator(`h1:has-text("${galleryName}")`)).toBeVisible();
+            },
+        });
 
         // Fotograf loggt sich aus
         await auth.logout();

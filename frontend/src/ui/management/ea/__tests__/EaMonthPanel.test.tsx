@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { closeEaMonth, useEaMonth, type EaMonthData } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { expectErrorStateWithRetry, expectLoadingStatus } from './eaAssertions';
 import EaMonthPanel from '../EaMonthPanel';
 
 const {confirmMock, signCorrectionMock} = vi.hoisted(() => ({
@@ -397,7 +398,7 @@ describe('EaMonthPanel Lade- und Fehlerzustand (MS-20)', () => {
 
         renderWithProviders(<EaMonthPanel year={2026} month={5} onMonthChange={vi.fn()}/>);
 
-        expect(screen.getByRole('status')).toHaveTextContent('Monatsdaten werden geladen …');
+        expectLoadingStatus('Monatsdaten werden geladen …');
     });
 
     it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20)', async () => {
@@ -408,8 +409,6 @@ describe('EaMonthPanel Lade- und Fehlerzustand (MS-20)', () => {
 
         renderWithProviders(<EaMonthPanel year={2026} month={5} onMonthChange={vi.fn()}/>);
 
-        expect(screen.getByRole('alert')).toHaveTextContent('Monatsdaten nicht verfügbar');
-        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
-        expect(mutate).toHaveBeenCalledTimes(1);
+        await expectErrorStateWithRetry('Monatsdaten nicht verfügbar', mutate);
     });
 });

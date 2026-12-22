@@ -5,6 +5,7 @@ import { mutate } from 'swr';
 import { fetchEaComparison, updateEaAsset, useEaKinds, type EaAsset, type EaAssetComparison } from '../../../../logic/useEa';
 import { eaProjectionKey } from '../../../../logic/eaAssetProjection';
 import { renderWithProviders } from '../../../../test-setup';
+import { expectNoRequiredFieldError } from './eaAssertions';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaAssetEditDialog from '../EaAssetEditDialog';
 
@@ -519,7 +520,7 @@ describe('EaAssetEditDialog (#84)', () => {
         renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
 
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
-        expect(within(dialog).queryByText('Bitte eine Bezeichnung angeben')).not.toBeInTheDocument();
+        expectNoRequiredFieldError(dialog, ['Bitte eine Bezeichnung angeben']);
     });
 
     it('zeigt den Pflichtfeldfehler nach Berühren und Verlassen des Feldes (#99)', async () => {

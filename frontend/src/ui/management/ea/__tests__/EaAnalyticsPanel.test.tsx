@@ -9,6 +9,7 @@ import {
     type EaClosingPreparationResponse,
 } from '../../../../logic/useEa';
 import {renderWithProviders} from '../../../../test-setup';
+import {expectErrorStateWithRetry, expectLoadingStatus} from './eaAssertions';
 import EaAnalyticsPanel from '../EaAnalyticsPanel';
 
 vi.mock('../../../../api', async (importOriginal) => {
@@ -249,7 +250,7 @@ describe('EaAnalyticsPanel Lade- und Fehlerzustand (MS-20/AW-07)', () => {
 
         renderWithProviders(<EaAnalyticsPanel year={2026}/>);
 
-        expect(screen.getByRole('status')).toHaveTextContent('Auswertungen werden geladen …');
+        expectLoadingStatus('Auswertungen werden geladen …');
     });
 
     it('zeigt den Fehlerzustand und ruft den Retry beim Klick (MS-20/AW-07)', async () => {
@@ -260,8 +261,6 @@ describe('EaAnalyticsPanel Lade- und Fehlerzustand (MS-20/AW-07)', () => {
 
         renderWithProviders(<EaAnalyticsPanel year={2026}/>);
 
-        expect(screen.getByRole('alert')).toHaveTextContent('Auswertungen nicht verfügbar');
-        await userEvent.click(screen.getByRole('button', {name: 'Erneut laden'}));
-        expect(mutate).toHaveBeenCalledTimes(1);
+        await expectErrorStateWithRetry('Auswertungen nicht verfügbar', mutate);
     });
 });
