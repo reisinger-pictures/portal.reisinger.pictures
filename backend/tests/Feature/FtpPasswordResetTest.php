@@ -481,23 +481,6 @@ class FtpPasswordResetTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /**
-     * The IP is nullable because a console or job reset has none, and a
-     * placeholder string would be a lie in an audit table.
-     */
-    public function test_the_audit_row_tolerates_a_missing_ip(): void
-    {
-        $this->fakeSuccessfulService();
-        $user = $this->photographer();
-
-        app(FtpCredentialService::class)->resetAndShow($user);
-
-        $row = FtpPasswordReset::query()->sole();
-
-        $this->assertNull($row->ip);
-        $this->assertTrue($row->success);
-    }
-
     public function test_the_audit_trail_is_scoped_to_the_account_it_belongs_to(): void
     {
         $this->fakeSuccessfulService();

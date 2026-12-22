@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -142,11 +143,26 @@ class FtpInboxSymlinkTest extends TestCase
         $this->assertSame(0, $response->getData(true)['file_count']);
     }
 
-    public function test_a_dangling_ancestor_symlink_is_rejected_and_logged(): void
+    /**
+     * Die drei Speicherorte derselben Abdichtung: das Konto-Home, ein Vorfahre
+     * der Inbox und die Inbox selbst. Nur die Fixtur unterscheidet sich, das
+     * Orakel (Ablehnung + Log bzw. Status 500) ist identisch.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function danglingSymlinkLocations(): array
     {
-        config(['services.ftp_transport.upload_path' => '/nested/inbox']);
-        $user = $this->createImportContext();
-        $this->createDanglingInboxAncestorSymlink($user);
+        return [
+            'account home' => ['account home'],
+            'inbox ancestor' => ['inbox ancestor'],
+            'inbox' => ['inbox'],
+        ];
+    }
+
+    #[DataProvider('danglingSymlinkLocations')]
+    public function test_a_dangling_symlink_is_rejected_and_logged(string $location): void
+    {
+        [$user] = $this->createDanglingImportContext($location);
 
         $this->mockPhotoProcessing();
 
@@ -154,41 +170,10 @@ class FtpInboxSymlinkTest extends TestCase
         $this->assertNothingImported();
     }
 
-    public function test_status_reports_a_dangling_ancestor_symlink_as_unreadable(): void
+    #[DataProvider('danglingSymlinkLocations')]
+    public function test_status_reports_a_dangling_symlink_as_unreadable(string $location): void
     {
-        config(['services.ftp_transport.upload_path' => '/nested/inbox']);
-        $user = $this->createImportContext();
-        $inbox = $this->createDanglingInboxAncestorSymlink($user);
-
-        $this->assertFalse(is_link($inbox));
-        $this->assertNull(app(FtpInboxImporter::class)->countInboxImages($inbox, $user));
-
-        $this->actingAs($user, 'api');
-        $response = app(FtpController::class)->status();
-        $this->assertSame(500, $response->getStatusCode());
-        $this->assertSame(
-            ['error' => 'Der FTP-Posteingang konnte nicht gelesen werden.'],
-            $response->getData(true),
-        );
-    }
-
-    public function test_a_dangling_account_home_symlink_is_rejected_and_logged(): void
-    {
-        config(['services.ftp_transport.upload_path' => '/nested/inbox']);
-        $user = $this->createImportContext();
-        $this->createDanglingAccountHomeSymlink($user);
-
-        $this->mockPhotoProcessing();
-
-        $this->assertInboxPathRejected($user, 'symlinked inbox');
-        $this->assertNothingImported();
-    }
-
-    public function test_status_reports_a_dangling_account_home_symlink_as_unreadable(): void
-    {
-        config(['services.ftp_transport.upload_path' => '/nested/inbox']);
-        $user = $this->createImportContext();
-        $inbox = $this->createDanglingAccountHomeSymlink($user);
+        [$user, $inbox] = $this->createDanglingImportContext($location);
 
         $this->assertNull(app(FtpInboxImporter::class)->countInboxImages($inbox, $user));
 
@@ -229,35 +214,6 @@ class FtpInboxSymlinkTest extends TestCase
 
         $this->assertSame(1, $result->imported);
         $this->assertDatabaseCount('photos', 1);
-    }
-
-    public function test_a_dangling_inbox_symlink_is_rejected_and_logged(): void
-    {
-        config(['services.ftp_transport.upload_path' => '/incoming']);
-        $user = $this->createImportContext();
-        $this->createDanglingInboxSymlink($user);
-
-        $this->mockPhotoProcessing();
-
-        $this->assertInboxPathRejected($user, 'symlinked inbox');
-        $this->assertNothingImported();
-    }
-
-    public function test_status_reports_a_dangling_inbox_symlink_as_unreadable(): void
-    {
-        config(['services.ftp_transport.upload_path' => '/incoming']);
-        $user = $this->createImportContext();
-        $inbox = $this->createDanglingInboxSymlink($user);
-
-        $this->assertNull(app(FtpInboxImporter::class)->countInboxImages($inbox, $user));
-
-        $this->actingAs($user, 'api');
-        $response = app(FtpController::class)->status();
-        $this->assertSame(500, $response->getStatusCode());
-        $this->assertSame(
-            ['error' => 'Der FTP-Posteingang konnte nicht gelesen werden.'],
-            $response->getData(true),
-        );
     }
 
     public function test_a_symlinked_inbox_inside_the_account_home_is_rejected_and_logged(): void
@@ -390,6 +346,33 @@ class FtpInboxSymlinkTest extends TestCase
     private function inboxPath(User $user): string
     {
         return app(FtpInboxImporter::class)->inboxPath($user);
+    }
+
+    /**
+     * Kontext und kaputten Symlink für einen Speicherort; die Upload-Pfad-
+     * Konfiguration muss vor dem Anlegen der Inbox gesetzt sein.
+     *
+     * @return array{0: User, 1: string} Nutzer und Inbox-Pfad
+     */
+    private function createDanglingImportContext(string $location): array
+    {
+        config([
+            'services.ftp_transport.upload_path' => $location === 'inbox' ? '/incoming' : '/nested/inbox',
+        ]);
+
+        $user = $this->createImportContext();
+        $inbox = $this->createDanglingSymlink($location, $user);
+
+        return [$user, $inbox];
+    }
+
+    private function createDanglingSymlink(string $location, User $user): string
+    {
+        return match ($location) {
+            'account home' => $this->createDanglingAccountHomeSymlink($user),
+            'inbox ancestor' => $this->createDanglingInboxAncestorSymlink($user),
+            'inbox' => $this->createDanglingInboxSymlink($user),
+        };
     }
 
     private function createDanglingInboxSymlink(User $user): string

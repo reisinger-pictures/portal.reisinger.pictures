@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -594,15 +595,32 @@ class FtpPasswordChangeTest extends TestCase
     }
 
     /**
-     * The IP is nullable because a console or job change has none, and a
-     * placeholder string would be a lie in an audit table.
+     * The IP is nullable because a console or job operation has none, and a
+     * placeholder string would be a lie in an audit table. Both entry points
+     * write through the same audit writer, so one provider covers them:
+     * `change` confirms first, `reset` does not.
+     *
+     * @return array<string, array{0: string}>
      */
-    public function test_the_audit_row_tolerates_a_missing_ip(): void
+    public static function credentialOperations(): array
+    {
+        return [
+            'change' => ['change'],
+            'reset' => ['reset'],
+        ];
+    }
+
+    #[DataProvider('credentialOperations')]
+    public function test_the_audit_row_tolerates_a_missing_ip(string $operation): void
     {
         $this->fakeSuccessfulService();
         $user = $this->photographer();
+        $service = app(FtpCredentialService::class);
 
-        app(FtpCredentialService::class)->changeAndShow($user, self::CURRENT_PASSWORD);
+        match ($operation) {
+            'change' => $service->changeAndShow($user, self::CURRENT_PASSWORD),
+            'reset' => $service->resetAndShow($user),
+        };
 
         $row = FtpPasswordReset::query()->sole();
 

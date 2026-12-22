@@ -15,6 +15,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -504,182 +505,108 @@ class AuthorizationServiceTest extends TestCase
         return $roleModel;
     }
 
-    public function test_has_role_returns_true_when_user_holds_role(): void
+    /**
+     * Jedes Rollen-Prädikat einmal positiv und einmal negativ (Test-Audit #500):
+     * der Datensatz nennt Prädikat, Rollen, Kontext und Erwartung, der Test baut
+     * daraus denselben Nutzer wie die früheren Einzelmethoden.
+     *
+     * @return array<string, array{0: string, 1: list<UserRole>, 2: array<string, bool>, 3: bool, 4?: list<string>}>
+     */
+    public static function rolePredicateCases(): array
     {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::ADMIN);
-
-        $this->assertTrue($this->service->hasRole($user, 'admin'));
+        return [
+            'hasRole: admin holds admin' => ['hasRole', [UserRole::ADMIN], [], true, ['admin']],
+            'hasRole: admin does not hold photographer' => ['hasRole', [UserRole::ADMIN], [], false, ['photographer']],
+            'hasRole: any of multiple roles matches' => ['hasRole', [UserRole::PHOTOGRAPHER], [], true, ['admin', 'photographer']],
+            'hasRole: none of multiple roles matches' => ['hasRole', [UserRole::PHOTOGRAPHER], [], false, ['admin', 'power_user']],
+            'isSuperAdmin: with role' => ['isSuperAdmin', [UserRole::SUPER_ADMIN], [], true],
+            'isSuperAdmin: without role' => ['isSuperAdmin', [], [], false],
+            'isAdmin: admin' => ['isAdmin', [UserRole::ADMIN], [], true],
+            'isAdmin: super_admin' => ['isAdmin', [UserRole::SUPER_ADMIN], [], true],
+            'isAdmin: photographer' => ['isAdmin', [UserRole::PHOTOGRAPHER], [], false],
+            'isPhotographer: with role' => ['isPhotographer', [UserRole::PHOTOGRAPHER], [], true],
+            'isPhotographer: admin' => ['isPhotographer', [UserRole::ADMIN], [], false],
+            'isPowerUser: with role' => ['isPowerUser', [UserRole::POWER_USER], [], true],
+            'isPowerUser: without role' => ['isPowerUser', [], [], false],
+            'isOrgAdmin: role and org' => ['isOrgAdmin', [UserRole::ORG_ADMIN], ['org' => true], true],
+            'isOrgAdmin: role without org' => ['isOrgAdmin', [UserRole::ORG_ADMIN], [], false],
+            'isOrgAdmin: org without role' => ['isOrgAdmin', [], ['org' => true], false],
+            'isPending: plain user' => ['isPending', [], [], true],
+            'isPending: guest' => ['isPending', [], ['guest' => true], false],
+            'isPending: role assigned' => ['isPending', [UserRole::CLIENT], [], false],
+            'isPending: gallery group assigned' => ['isPending', [], ['gallery_group' => true], false],
+            'isPending: gallery assigned' => ['isPending', [], ['gallery' => true], false],
+        ];
     }
 
-    public function test_has_role_returns_false_when_user_does_not_hold_role(): void
-    {
+    /**
+     * @param  list<UserRole>  $roles
+     * @param  array<string, bool>  $context
+     * @param  list<string>  $arguments
+     */
+    #[DataProvider('rolePredicateCases')]
+    public function test_role_predicates_return_the_documented_answer(
+        string $predicate,
+        array $roles,
+        array $context,
+        bool $expected,
+        array $arguments = [],
+    ): void {
         $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::ADMIN);
+        foreach ($roles as $role) {
+            $this->assignRole($user, $role);
+        }
 
-        $this->assertFalse($this->service->hasRole($user, 'photographer'));
+        if ($context['org'] ?? false) {
+            $user->org_id = Org::factory()->create()->id;
+            $user->save();
+        }
+        if ($context['guest'] ?? false) {
+            $user->guest_id = 'guest-pending';
+            $user->transient_galleries = [];
+        }
+        if ($context['gallery_group'] ?? false) {
+            $user->galleryGroups()->attach(GalleryGroup::factory()->create());
+        }
+        if ($context['gallery'] ?? false) {
+            $user->galleries()->attach(Gallery::factory()->create());
+        }
+
+        $actual = $predicate === 'hasRole'
+            ? $this->service->hasRole($user, ...$arguments)
+            : $this->service->{$predicate}($user);
+
+        $this->assertSame(
+            $expected,
+            $actual,
+            "Prädikat {$predicate} für Rollen [".implode(', ', array_map(static fn (UserRole $role): string => $role->value, $roles)).']',
+        );
     }
 
-    public function test_has_role_matches_any_of_multiple_roles(): void
+    /**
+     * @return array<string, array{0: list<UserRole>, 1: list<string>}>
+     */
+    public static function roleNameCases(): array
     {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::PHOTOGRAPHER);
-
-        $this->assertTrue($this->service->hasRole($user, 'admin', 'photographer'));
-        $this->assertFalse($this->service->hasRole($user, 'admin', 'power_user'));
+        return [
+            'assigned roles' => [[UserRole::ADMIN, UserRole::PHOTOGRAPHER], ['admin', 'photographer']],
+            'no roles' => [[], []],
+        ];
     }
 
-    public function test_role_names_returns_assigned_role_names(): void
+    /**
+     * @param  list<UserRole>  $roles
+     * @param  list<string>  $expected
+     */
+    #[DataProvider('roleNameCases')]
+    public function test_role_names_returns_the_assigned_role_names(array $roles, array $expected): void
     {
         $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::ADMIN);
-        $this->assignRole($user, UserRole::PHOTOGRAPHER);
+        foreach ($roles as $role) {
+            $this->assignRole($user, $role);
+        }
 
-        $this->assertEqualsCanonicalizing(['admin', 'photographer'], $this->service->roleNames($user));
-    }
-
-    public function test_role_names_returns_empty_for_user_without_roles(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-
-        $this->assertSame([], $this->service->roleNames($user));
-    }
-
-    public function test_is_super_admin_true_when_role_assigned(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::SUPER_ADMIN);
-
-        $this->assertTrue($this->service->isSuperAdmin($user));
-    }
-
-    public function test_is_super_admin_false_without_role(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-
-        $this->assertFalse($this->service->isSuperAdmin($user));
-    }
-
-    public function test_is_admin_true_for_admin_and_super_admin(): void
-    {
-        $admin = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($admin, UserRole::ADMIN);
-
-        $superAdmin = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($superAdmin, UserRole::SUPER_ADMIN);
-
-        $this->assertTrue($this->service->isAdmin($admin));
-        $this->assertTrue($this->service->isAdmin($superAdmin));
-    }
-
-    public function test_is_admin_false_without_admin_role(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::PHOTOGRAPHER);
-
-        $this->assertFalse($this->service->isAdmin($user));
-    }
-
-    public function test_is_photographer_true_when_role_assigned(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::PHOTOGRAPHER);
-
-        $this->assertTrue($this->service->isPhotographer($user));
-    }
-
-    public function test_is_photographer_false_without_role(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::ADMIN);
-
-        $this->assertFalse($this->service->isPhotographer($user));
-    }
-
-    public function test_is_power_user_true_when_role_assigned(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::POWER_USER);
-
-        $this->assertTrue($this->service->isPowerUser($user));
-    }
-
-    public function test_is_power_user_false_without_role(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-
-        $this->assertFalse($this->service->isPowerUser($user));
-    }
-
-    public function test_is_org_admin_true_with_role_and_org(): void
-    {
-        $org = Org::factory()->create();
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::ORG_ADMIN);
-        $user->org_id = $org->id;
-        $user->save();
-
-        $this->assertTrue($this->service->isOrgAdmin($user));
-    }
-
-    public function test_is_org_admin_false_with_role_but_without_org(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::ORG_ADMIN);
-
-        $this->assertFalse($this->service->isOrgAdmin($user));
-    }
-
-    public function test_is_org_admin_false_with_org_but_without_role(): void
-    {
-        $org = Org::factory()->create();
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $user->org_id = $org->id;
-        $user->save();
-
-        $this->assertFalse($this->service->isOrgAdmin($user));
-    }
-
-    public function test_is_pending_true_for_plain_user(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-
-        $this->assertTrue($this->service->isPending($user));
-    }
-
-    public function test_is_pending_false_for_guest(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $user->guest_id = 'guest-pending';
-        $user->transient_galleries = [];
-
-        $this->assertFalse($this->service->isPending($user));
-    }
-
-    public function test_is_pending_false_when_role_assigned(): void
-    {
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $this->assignRole($user, UserRole::CLIENT);
-
-        $this->assertFalse($this->service->isPending($user));
-    }
-
-    public function test_is_pending_false_when_gallery_group_assigned(): void
-    {
-        $group = GalleryGroup::factory()->create();
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $user->galleryGroups()->attach($group);
-
-        $this->assertFalse($this->service->isPending($user));
-    }
-
-    public function test_is_pending_false_when_gallery_assigned(): void
-    {
-        $gallery = Gallery::factory()->create();
-        $user = User::factory()->create(['brand' => Brand::B2B]);
-        $user->galleries()->attach($gallery);
-
-        $this->assertFalse($this->service->isPending($user));
+        $this->assertEqualsCanonicalizing($expected, $this->service->roleNames($user));
     }
 
     // ──────────────────────────────────────────────

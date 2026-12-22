@@ -17,11 +17,13 @@ use Illuminate\Support\Facades\Storage;
 use Mockery;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\SeedsFiftyFileFtpInbox;
 use Tests\TestCase;
 
 class FtpImportTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsFiftyFileFtpInbox;
 
     protected function setUp(): void
     {
@@ -492,17 +494,8 @@ class FtpImportTest extends TestCase
     public function test_process_empties_a_fifty_file_inbox_in_three_batches_of_at_most_twenty(): void
     {
         [$user] = $this->createImportContext();
-        for ($index = 2; $index <= 50; $index++) {
-            $this->putSampleImage($user, sprintf('batch-%02d.jpg', $index));
-        }
-
-        $sampleBytes = $this->sampleImageBytes();
-        $this->mockFastImageProcessing(50);
-        config([
-            'ftp.import.max_files' => 20,
-            'ftp.import.max_file_bytes' => $sampleBytes,
-            'ftp.import.max_batch_bytes' => 50 * $sampleBytes,
-        ]);
+        $this->seedFiftyFileInbox($user);
+        $this->configureFiftyFileBatchLimits();
 
         foreach ([20, 20, 10] as $expected) {
             $this->processAs($user)

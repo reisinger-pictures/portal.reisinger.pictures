@@ -5,71 +5,44 @@ namespace Tests\Feature\Board;
 use App\Enums\Brand;
 use App\Enums\PhotoJobStatus;
 use App\Enums\ProjectStatus;
-use App\Models\Role;
 use App\Models\User;
 use App\Models\WorkflowItem;
-use App\Support\BrandRegistry;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Str;
-use Tests\Support\AuthTokenFactory;
-use Tests\TestCase;
 
-class ProjectHandoffTest extends TestCase
+/**
+ * Handoff Projekt → Foto (Test-Audit #500).
+ *
+ * Die gemeinsame Richtungs-Mechanik (nur Super-Admin, Brand-Scope, 401/403/404,
+ * zweiter Handoff) liegt in {@see HandoffDirectionTestCase}; hier bleibt die
+ * Aktivierung der Foto-Spur samt Positions-Normalisierung.
+ */
+class ProjectHandoffTest extends HandoffDirectionTestCase
 {
-    use RefreshDatabase;
-
-    private function createSuperAdmin(): User
+    protected function handoffUrlForId(string $id): string
     {
-        $user = User::factory()->create(['brand' => null]);
-        $role = Role::firstOrCreate(['name' => 'super_admin']);
-        $user->roles()->attach($role);
-
-        return $user;
+        return "/api/management/workflow/projects/{$id}/handoff";
     }
 
-    private function createAdmin(): User
+    protected function handoffItem(User $owner, array $attributes = []): WorkflowItem
     {
-        $user = User::factory()->create(['brand' => Brand::B2B->value]);
-        $role = Role::firstOrCreate(['name' => 'admin']);
-        $user->roles()->attach($role);
-
-        return $user;
+        return WorkflowItem::factory()->create(array_merge([
+            'brand' => Brand::B2B,
+            'owner_id' => $owner->id,
+            'name' => 'Testkunde',
+            'project_status' => ProjectStatus::BEAUFTRAGT->value,
+        ], $attributes));
     }
 
-    private function createPhotographer(): User
+    protected function handoffTargetColumn(): string
     {
-        $user = User::factory()->create(['brand' => Brand::B2B->value]);
-        $role = Role::firstOrCreate(['name' => 'photographer']);
-        $user->roles()->attach($role);
-
-        return $user;
-    }
-
-    private function authHeaders(User $user): array
-    {
-        $token = AuthTokenFactory::forUser($user);
-
-        return ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'];
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        BrandRegistry::set(Brand::B2B);
+        return 'photo_status';
     }
 
     public function test_super_admin_handoff_activates_photo_track_on_the_same_item(): void
     {
         $superAdmin = $this->createSuperAdmin();
-        $headers = $this->authHeaders($superAdmin);
-        $item = WorkflowItem::factory()->create([
-            'brand' => Brand::B2B,
-            'owner_id' => $superAdmin->id,
-            'name' => 'Testkunde',
-            'project_status' => ProjectStatus::BEAUFTRAGT->value,
-        ]);
+        $item = $this->handoffItem($superAdmin);
 
-        $response = $this->withHeaders($headers)->postJson("/api/management/workflow/projects/{$item->id}/handoff");
+        $response = $this->postHandoff($superAdmin, $item);
 
         $response->assertStatus(201);
         $response->assertJsonPath('photo_job.name', $item->name);
@@ -103,10 +76,9 @@ class ProjectHandoffTest extends TestCase
             'photo_status' => PhotoJobStatus::initial()->value,
             'photo_position' => 4,
         ]);
-        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $superAdmin->id]);
+        $project = $this->handoffItem($superAdmin);
 
-        $response = $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$project->id}/handoff");
+        $response = $this->postHandoff($superAdmin, $project);
 
         $response->assertStatus(201);
         $response->assertJsonPath('photo_job.position', 1);
@@ -153,9 +125,7 @@ class ProjectHandoffTest extends TestCase
             'project_position' => 2,
         ]);
 
-        $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$handoff->id}/handoff")
-            ->assertStatus(201);
+        $this->postHandoff($superAdmin, $handoff)->assertStatus(201);
 
         $positions = static fn (string $statusColumn, string $positionColumn): array => WorkflowItem::query()
             ->where('brand', Brand::B2B->value)
@@ -192,10 +162,9 @@ class ProjectHandoffTest extends TestCase
             'photo_status' => 'importiert',
             'photo_position' => 7,
         ]);
-        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $superAdmin->id]);
+        $project = $this->handoffItem($superAdmin);
 
-        $response = $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$project->id}/handoff");
+        $response = $this->postHandoff($superAdmin, $project);
 
         $response->assertStatus(201);
         $response->assertJsonPath('photo_job.position', 0);
@@ -205,15 +174,9 @@ class ProjectHandoffTest extends TestCase
     public function test_handoff_does_not_change_project_status(): void
     {
         $superAdmin = $this->createSuperAdmin();
-        $project = WorkflowItem::factory()->create([
-            'brand' => Brand::B2B,
-            'owner_id' => $superAdmin->id,
-            'project_status' => ProjectStatus::BEAUFTRAGT->value,
-        ]);
+        $project = $this->handoffItem($superAdmin);
 
-        $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$project->id}/handoff")
-            ->assertStatus(201);
+        $this->postHandoff($superAdmin, $project)->assertStatus(201);
 
         $this->assertDatabaseHas('workflow_items', [
             'id' => $project->id,
@@ -221,88 +184,17 @@ class ProjectHandoffTest extends TestCase
         ]);
     }
 
-    public function test_second_handoff_returns_422(): void
-    {
-        $superAdmin = $this->createSuperAdmin();
-        $item = WorkflowItem::factory()->create([
-            'brand' => Brand::B2B,
-            'owner_id' => $superAdmin->id,
-            'photo_status' => 'importiert',
-        ]);
-
-        $response = $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$item->id}/handoff");
-
-        $response->assertStatus(422);
-        $this->assertSame('already_handed_off', $response->json('message'));
-        $this->assertDatabaseCount('workflow_items', 1);
-    }
-
     public function test_handoff_rejects_a_completed_project(): void
     {
         $superAdmin = $this->createSuperAdmin();
-        $item = WorkflowItem::factory()->create([
-            'brand' => Brand::B2B,
-            'owner_id' => $superAdmin->id,
+        $item = $this->handoffItem($superAdmin, [
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
         ]);
 
-        $response = $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$item->id}/handoff");
+        $response = $this->postHandoff($superAdmin, $item);
 
         $response->assertStatus(422);
         $this->assertSame('photo_track_disabled', $response->json('message'));
         $this->assertDatabaseHas('workflow_items', ['id' => $item->id, 'photo_status' => null]);
-    }
-
-    public function test_admin_cannot_handoff(): void
-    {
-        $admin = $this->createAdmin();
-        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
-
-        $this->withHeaders($this->authHeaders($admin))
-            ->postJson("/api/management/workflow/projects/{$project->id}/handoff")
-            ->assertStatus(403);
-    }
-
-    public function test_photographer_cannot_handoff(): void
-    {
-        $photographer = $this->createPhotographer();
-        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B]);
-
-        $this->withHeaders($this->authHeaders($photographer))
-            ->postJson("/api/management/workflow/projects/{$project->id}/handoff")
-            ->assertStatus(403);
-    }
-
-    public function test_handoff_respects_brand_isolation(): void
-    {
-        $superAdmin = $this->createSuperAdmin();
-        $otherBrandItem = WorkflowItem::factory()->create(['brand' => 'othr']);
-
-        $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$otherBrandItem->id}/handoff")
-            ->assertStatus(404);
-
-        $this->assertDatabaseHas('workflow_items', ['id' => $otherBrandItem->id, 'photo_status' => null]);
-    }
-
-    public function test_handoff_rejects_a_null_brand_item(): void
-    {
-        $superAdmin = $this->createSuperAdmin();
-        $item = WorkflowItem::factory()->create(['brand' => null]);
-
-        $this->withHeaders($this->authHeaders($superAdmin))
-            ->postJson("/api/management/workflow/projects/{$item->id}/handoff")
-            ->assertStatus(404);
-
-        $this->assertDatabaseHas('workflow_items', ['id' => $item->id, 'photo_status' => null]);
-    }
-
-    public function test_unauthenticated_gets_401_on_handoff(): void
-    {
-        $id = (string) Str::uuid();
-
-        $this->postJson("/api/management/workflow/projects/{$id}/handoff")->assertStatus(401);
     }
 }

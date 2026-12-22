@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\SeedsFiftyFileFtpInbox;
 use Tests\TestCase;
 
 /**
@@ -37,6 +38,7 @@ use Tests\TestCase;
 class FtpImportBatchTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsFiftyFileFtpInbox;
 
     protected function setUp(): void
     {
@@ -49,17 +51,8 @@ class FtpImportBatchTest extends TestCase
     public function test_fifty_files_are_drained_in_three_batches_without_a_manual_call(): void
     {
         [$user] = $this->importContext();
-        for ($index = 2; $index <= 50; $index++) {
-            $this->putSampleImage($user, sprintf('batch-%02d.jpg', $index));
-        }
-
-        $sampleBytes = $this->sampleImageBytes();
-        $this->mockFastImageProcessing(50);
-        config([
-            'ftp.import.max_files' => 20,
-            'ftp.import.max_file_bytes' => $sampleBytes,
-            'ftp.import.max_batch_bytes' => 50 * $sampleBytes,
-        ]);
+        $this->seedFiftyFileInbox($user);
+        $this->configureFiftyFileBatchLimits();
 
         $batches = $this->drainChain($user);
 

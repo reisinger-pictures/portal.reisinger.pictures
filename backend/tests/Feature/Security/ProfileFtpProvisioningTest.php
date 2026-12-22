@@ -9,6 +9,7 @@ use App\Services\FtpCredentialService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
 
@@ -28,6 +29,9 @@ use Tests\TestCase;
  * - an unchanged, already-assigned slug is not a change. That path provisions
  *   nothing, so it must keep working for every account instead of making the
  *   profile form unsavable for clients.
+ *
+ * Die Rollen-/Datenvarianten derselben Slug-Regel laufen als Provider
+ * (Test-Audit #500); der volle Provisionierungs-Erfolg bleibt ein eigener Test.
  */
 class ProfileFtpProvisioningTest extends TestCase
 {
@@ -95,112 +99,60 @@ class ProfileFtpProvisioningTest extends TestCase
         return $this->withHeaders(['Authorization' => 'Bearer '.AuthTokenFactory::forUser($user)]);
     }
 
-    public function test_a_client_cannot_change_the_ftp_slug(): void
+    /**
+     * Wer darf den Slug ändern? Nur ein Fotograf; jede andere Rolle wird vom
+     * Rollen-Gate abgewiesen, ein ungültiger Slug eingeschlossen (die
+     * Autorisierung läuft vor der Validierung).
+     *
+     * @return array<string, array{0: array<int, UserRole>, 1: string, 2: bool}>
+     */
+    public static function slugChangeAuthorizationCases(): array
     {
-        $client = $this->account('max', [UserRole::CLIENT]);
-
-        $this->as($client)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Neuer Name',
-                'ftp_slug' => 'j-doe',
-            ])
-            ->assertForbidden()
-            ->assertJsonPath('error', 'Der FTP-Login kann nur von Fotografen geändert werden.');
-
-        $fresh = $client->fresh();
-        $this->assertSame('max', $fresh->ftp_slug);
-        $this->assertSame('Max Mustermann', $fresh->name, 'The same request must not persist the name change either.');
-        $this->assertSame(FtpCredentialService::STATUS_PENDING, $fresh->ftp_account_status);
-        $this->assertNull($fresh->ftp_provisioned_at);
-
-        Http::assertNothingSent();
-        $this->assertDirectoryDoesNotExist($this->inboxRoot.'/j-doe');
+        return [
+            'client' => [[UserRole::CLIENT], 'j-doe', false],
+            'power user' => [[UserRole::POWER_USER], 'j-doe', false],
+            'org admin' => [[UserRole::ORG_ADMIN], 'j-doe', false],
+            'admin without photographer' => [[UserRole::ADMIN], 'j-doe', false],
+            'client with an invalid slug' => [[UserRole::CLIENT], 'a/b', false],
+            'photographer' => [[UserRole::PHOTOGRAPHER], 'j-doe', true],
+            'admin with photographer' => [[UserRole::ADMIN, UserRole::PHOTOGRAPHER], 'j-doe', true],
+        ];
     }
 
-    public function test_a_power_user_cannot_change_the_ftp_slug(): void
+    /**
+     * @param  array<int, UserRole>  $roles
+     */
+    #[DataProvider('slugChangeAuthorizationCases')]
+    public function test_the_ftp_slug_change_is_gated_by_the_photographer_role(array $roles, string $slug, bool $allowed): void
     {
-        $powerUser = $this->account('max', [UserRole::POWER_USER]);
+        $user = $this->account('max', $roles);
 
-        $this->as($powerUser)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Max Mustermann',
-                'ftp_slug' => 'j-doe',
-            ])
-            ->assertForbidden();
-
-        $this->assertSame('max', $powerUser->fresh()->ftp_slug);
-        Http::assertNothingSent();
-    }
-
-    public function test_an_org_admin_cannot_change_the_ftp_slug(): void
-    {
-        $orgAdmin = $this->account('max', [UserRole::ORG_ADMIN]);
-
-        $this->as($orgAdmin)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Max Mustermann',
-                'ftp_slug' => 'j-doe',
-            ])
-            ->assertForbidden();
-
-        $this->assertSame('max', $orgAdmin->fresh()->ftp_slug);
-        Http::assertNothingSent();
-    }
-
-    public function test_an_admin_without_the_photographer_role_cannot_change_the_ftp_slug(): void
-    {
-        $admin = $this->account('max', [UserRole::ADMIN]);
-
-        $this->as($admin)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Max Mustermann',
-                'ftp_slug' => 'j-doe',
-            ])
-            ->assertForbidden();
-
-        $this->assertSame('max', $admin->fresh()->ftp_slug);
-        Http::assertNothingSent();
-    }
-
-    public function test_a_client_may_submit_the_already_assigned_slug_unchanged(): void
-    {
-        $client = $this->account('max', [UserRole::CLIENT]);
-
-        // The slug is untouched: no provisioning happens on this branch, so the
-        // role check must not turn the ordinary profile form into a dead end.
-        $this->as($client)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Maximilian Mustermann',
-                'ftp_slug' => 'max',
-            ])
-            ->assertOk()
-            ->assertJsonPath('success', true);
-
-        $this->assertSame('max', $client->fresh()->ftp_slug);
-        $this->assertSame('Maximilian Mustermann', $client->fresh()->name);
-        Http::assertNothingSent();
-    }
-
-    public function test_a_client_may_still_update_the_profile_without_a_slug(): void
-    {
-        $client = $this->account('max', [UserRole::CLIENT]);
-
-        $this->as($client)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Maximilian Mustermann',
-                'metadata_copyright' => 'Max Mustermann',
-            ])
-            ->assertOk();
-
-        $this->assertDatabaseHas('users', [
-            'id' => $client->id,
-            'name' => 'Maximilian Mustermann',
-            'ftp_slug' => 'max',
+        $response = $this->as($user)->putJson('/api/auth/profile', [
+            'name' => 'Neuer Name',
+            'ftp_slug' => $slug,
         ]);
-        Http::assertNothingSent();
+
+        if (! $allowed) {
+            $response->assertForbidden()
+                ->assertJsonPath('error', 'Der FTP-Login kann nur von Fotografen geändert werden.');
+
+            $fresh = $user->fresh();
+            $this->assertSame('max', $fresh->ftp_slug);
+            $this->assertSame('Max Mustermann', $fresh->name, 'The same request must not persist the name change either.');
+            $this->assertSame(FtpCredentialService::STATUS_PENDING, $fresh->ftp_account_status);
+            $this->assertNull($fresh->ftp_provisioned_at);
+
+            Http::assertNothingSent();
+            $this->assertDirectoryDoesNotExist($this->inboxRoot.'/j-doe');
+
+            return;
+        }
+
+        $response->assertOk();
+        $this->assertSame($slug, $user->fresh()->ftp_slug);
     }
 
-    public function test_a_photographer_can_still_change_the_ftp_slug(): void
+    public function test_a_photographer_slug_change_provisions_the_account(): void
     {
         $photographer = $this->account('max', [UserRole::PHOTOGRAPHER]);
 
@@ -226,35 +178,37 @@ class ProfileFtpProvisioningTest extends TestCase
             && (string) ($request->data()['username'] ?? '') === 'j-doe');
     }
 
-    public function test_an_admin_with_the_photographer_role_can_change_the_ftp_slug(): void
+    /**
+     * Ein nicht geänderter Slug ist keine Änderung: dieser Pfad provisioniert
+     * nichts und muss für jedes Konto offen bleiben, damit das Profilformular
+     * für Clients nicht zur Sackgasse wird.
+     *
+     * @return array<string, array{0: array<string, string>}>
+     */
+    public static function nonChangeProfileCases(): array
     {
-        $adminPhotographer = $this->account('max', [UserRole::ADMIN, UserRole::PHOTOGRAPHER]);
-
-        $this->as($adminPhotographer)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Max Mustermann',
-                'ftp_slug' => 'j-doe',
-            ])
-            ->assertOk();
-
-        $this->assertSame('j-doe', $adminPhotographer->fresh()->ftp_slug);
+        return [
+            'already assigned slug' => [['name' => 'Maximilian Mustermann', 'ftp_slug' => 'max']],
+            'no slug in the payload' => [['name' => 'Maximilian Mustermann', 'metadata_copyright' => 'Max Mustermann']],
+        ];
     }
 
-    public function test_an_invalid_slug_from_a_client_is_still_refused(): void
+    /**
+     * @param  array<string, string>  $payload
+     */
+    #[DataProvider('nonChangeProfileCases')]
+    public function test_a_profile_update_without_a_slug_change_is_allowed(array $payload): void
     {
         $client = $this->account('max', [UserRole::CLIENT]);
 
-        // Authorization is evaluated before validation, so a non-photographer is
-        // told the rule that applies to them (403), not a format error that
-        // suggests a compliant value would work.
         $this->as($client)
-            ->putJson('/api/auth/profile', [
-                'name' => 'Max Mustermann',
-                'ftp_slug' => 'a/b',
-            ])
-            ->assertForbidden();
+            ->putJson('/api/auth/profile', $payload)
+            ->assertOk()
+            ->assertJsonPath('success', true);
 
-        $this->assertSame('max', $client->fresh()->ftp_slug);
+        $fresh = $client->fresh();
+        $this->assertSame('max', $fresh->ftp_slug);
+        $this->assertSame('Maximilian Mustermann', $fresh->name);
         Http::assertNothingSent();
     }
 }
