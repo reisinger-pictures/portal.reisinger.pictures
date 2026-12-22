@@ -17,11 +17,13 @@ use App\Services\Mcp\McpToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /** Contract §5/D-140: project-management tools, direct enforcement and soft delete. */
 final class McpWorkflowBoardToolsTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     private const UNKNOWN_ID = '00000000-0000-4000-8000-000000000001';
@@ -146,7 +148,7 @@ final class McpWorkflowBoardToolsTest extends TestCase
         // not merely the token opt-in.
         [, $secret] = $this->issue($user, ['search.read']);
 
-        $this->rpcTool($secret, $tool, $arguments)->assertJsonPath('error.code', -32601);
+        $this->assertToolCallIsDenied($secret, $tool, $arguments);
     }
 
     public function test_plain_admin_is_denied_handoff_and_photo_job_tools(): void
@@ -158,7 +160,7 @@ final class McpWorkflowBoardToolsTest extends TestCase
 
         foreach ([...self::PHOTO_JOB_TOOLS, 'workflow.project.handoff'] as $tool) {
             $arguments = str_ends_with($tool, '.list') ? [] : ['id' => self::UNKNOWN_ID];
-            $this->rpcTool($secret, $tool, $arguments)->assertJsonPath('error.code', -32601);
+            $this->assertToolCallIsDenied($secret, $tool, $arguments);
         }
     }
 
@@ -303,7 +305,6 @@ final class McpWorkflowBoardToolsTest extends TestCase
 
         $denied = $this->userWithRole(UserRole::CLIENT);
         [, $deniedSecret] = $this->issue($denied, ['search.read']);
-        $this->rpcTool($deniedSecret, $tool, ['id' => self::UNKNOWN_ID], 2)
-            ->assertJsonPath('error.code', -32601);
+        $this->assertToolCallIsDenied($deniedSecret, $tool, ['id' => self::UNKNOWN_ID], 2);
     }
 }

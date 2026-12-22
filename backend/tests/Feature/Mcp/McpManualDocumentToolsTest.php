@@ -19,11 +19,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Monolog\Handler\TestHandler;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /** D-139: manual PDF tools return an embedded resource and persist nothing. */
 final class McpManualDocumentToolsTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     private const PERMISSION = 'invoice.manual_create';
@@ -188,7 +190,7 @@ final class McpManualDocumentToolsTest extends TestCase
         $arguments = $this->arguments('R-MCP-2026-002');
 
         foreach (['manual_invoice_create', 'manual_offer_create'] as $tool) {
-            $this->rpcTool($secret, $tool, $arguments)->assertJsonPath('error.code', -32601);
+            $this->assertToolCallIsDenied($secret, $tool, $arguments);
         }
     }
 

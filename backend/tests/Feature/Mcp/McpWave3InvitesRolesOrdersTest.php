@@ -118,9 +118,7 @@ final class McpWave3InvitesRolesOrdersTest extends TestCase
         [$token, $clientSecret] = $this->issue($client, ['search.read']);
         // Keep the opt-in in place so the denial proves the live role ceiling.
         $token->forceFill(['scopes' => ['invite.read']])->save();
-        $this->rpcTool($clientSecret, 'invite.list', ['id' => $gallery->id], 3)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($clientSecret, 'invite.list', ['id' => $gallery->id], 3);
 
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
@@ -144,9 +142,7 @@ final class McpWave3InvitesRolesOrdersTest extends TestCase
             [$token, $lowerSecret] = $this->issue($user, ['search.read']);
             $token->forceFill(['scopes' => ['role.read']])->save();
 
-            $this->rpcTool($lowerSecret, 'role.list', [], 2)
-                ->assertJsonPath('error.code', -32601)
-                ->assertJsonPath('error.message', 'Method not found');
+            $this->assertToolCallIsDenied($lowerSecret, 'role.list', [], 2);
         }
 
         Mail::assertNothingSent();
@@ -191,9 +187,7 @@ final class McpWave3InvitesRolesOrdersTest extends TestCase
             [$token, $secret] = $this->issue($user, ['search.read']);
             $token->forceFill(['scopes' => ['user.update']])->save();
 
-            $this->rpcTool($secret, 'user.update', ['id' => $target->id], 2)
-                ->assertJsonPath('error.code', -32601)
-                ->assertJsonPath('error.message', 'Method not found');
+            $this->assertToolCallIsDenied($secret, 'user.update', ['id' => $target->id], 2);
         }
 
         $this->assertSame([UserRole::CLIENT->value], $target->roles()->pluck('name')->all());

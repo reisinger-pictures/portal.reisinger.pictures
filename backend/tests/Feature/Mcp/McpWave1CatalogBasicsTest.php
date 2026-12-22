@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -32,6 +33,7 @@ use Tests\TestCase;
  */
 final class McpWave1CatalogBasicsTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     /** @var array<string, mixed> */
@@ -309,9 +311,7 @@ final class McpWave1CatalogBasicsTest extends TestCase
         $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
         [, $secret] = $this->issue($owner, ['search.read']);
 
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($secret, $tool, $arguments);
     }
 
     #[DataProvider('newPermissions')]
@@ -322,8 +322,6 @@ final class McpWave1CatalogBasicsTest extends TestCase
         // Keep the opt-in in place so the denial proves the live role ceiling.
         $token->forceFill(['scopes' => [$permission]])->save();
 
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($secret, $tool, $arguments);
     }
 }

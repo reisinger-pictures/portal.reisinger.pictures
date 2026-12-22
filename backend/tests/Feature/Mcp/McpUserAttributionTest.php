@@ -18,11 +18,13 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /** D-139: every tool call runs in the name of the issuing token owner. */
 final class McpUserAttributionTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     private const UNKNOWN_ID = '00000000-0000-4000-8000-000000000001';
@@ -118,11 +120,11 @@ final class McpUserAttributionTest extends TestCase
             default => [],
         };
 
-        $response = $this->rpcTool($secret, $tool, $arguments);
         if ($denied) {
-            $response->assertJsonPath('error.code', -32601);
+            $this->assertToolCallIsDenied($secret, $tool, $arguments);
         } else {
-            $response->assertJsonMissingPath('error')
+            $this->rpcTool($secret, $tool, $arguments)
+                ->assertJsonMissingPath('error')
                 ->assertJsonPath('result.structuredContent.status', 'ok');
         }
 

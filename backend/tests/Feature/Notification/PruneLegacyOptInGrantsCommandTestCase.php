@@ -96,6 +96,29 @@ abstract class PruneLegacyOptInGrantsCommandTestCase extends TestCase
         ]);
     }
 
+    public function test_a_selection_from_a_file_is_applied(): void
+    {
+        [$client, $related] = $this->candidateRow();
+
+        $file = tempnam(sys_get_temp_dir(), 'opt-in-');
+        file_put_contents($file, $client->id.':'.$related->id."\n");
+
+        try {
+            $this->assertSame(0, Artisan::call(sprintf(
+                '%s --only-ids=%s --apply',
+                $this->command(),
+                $file,
+            )));
+        } finally {
+            @unlink($file);
+        }
+
+        $this->assertDatabaseMissing($this->pivotTable(), [
+            'user_id' => $client->id,
+            $this->pivotForeignIdColumn() => $related->id,
+        ]);
+    }
+
     public function test_an_unselected_candidate_survives_the_apply_run(): void
     {
         [$selected, $selectedRelated] = $this->candidateRow();

@@ -16,11 +16,13 @@ use App\Services\Mcp\McpBruteForceGuard;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /** D-139 follow-ups: IP allowlist, token updates, telemetry, fail2ban, usage. */
 final class McpAccessControlTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -84,8 +86,7 @@ final class McpAccessControlTest extends TestCase
 
         $this->postJson('/api/mcp/'.$open, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])
             ->assertOk();
-        $this->postJson('/api/mcp/'.$narrow, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'initialize'])
-            ->assertUnauthorized();
+        $this->assertRpcIsUnauthenticated($narrow, 2);
     }
 
     public function test_ipv6_cidr_allows_a_matching_egress_address(): void
@@ -97,9 +98,8 @@ final class McpAccessControlTest extends TestCase
             ->postJson('/api/mcp/'.$secret, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])
             ->assertOk();
 
-        $this->withServerVariables(['REMOTE_ADDR' => '2001:db9::1'])
-            ->postJson('/api/mcp/'.$secret, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'initialize'])
-            ->assertUnauthorized();
+        $this->withServerVariables(['REMOTE_ADDR' => '2001:db9::1']);
+        $this->assertRpcIsUnauthenticated($secret, 2);
     }
 
     public function test_malformed_ip_range_is_a_422_field_error(): void
@@ -122,10 +122,7 @@ final class McpAccessControlTest extends TestCase
         [$token, $secret] = $this->issue($user, ['search.read']);
 
         $this->postJson('/api/mcp/'.$secret, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])->assertOk();
-        $this->postJson('/api/mcp/'.$secret, [
-            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
-            'params' => ['name' => 'contract.get', 'arguments' => ['id' => 1]],
-        ])->assertOk()->assertJsonPath('error.code', -32601);
+        $this->assertToolCallIsDenied($secret, 'contract.get', ['id' => 1], 2);
 
         $fresh = $token->fresh();
         $this->assertSame(2, (int) $fresh->usage_count);
@@ -164,12 +161,7 @@ final class McpAccessControlTest extends TestCase
             $this->assertNotContains($tool, $names, $tool.' listed for admin');
         }
 
-        $this->postJson('/api/mcp/'.$secret, [
-            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
-            'params' => ['name' => 'contract.get', 'arguments' => ['id' => $contract->id]],
-        ])->assertOk()
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($secret, 'contract.get', ['id' => $contract->id], 2);
 
         $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN->value);
         [, $superSecret] = $this->issue($superAdmin, [
@@ -199,9 +191,7 @@ final class McpAccessControlTest extends TestCase
         // `max_failures` is the tolerated guess count: the ninth miss still
         // answers 401, the tenth reaches the limit and is the first 429.
         for ($i = 0; $i < 9; $i++) {
-            $this->postJson('/api/mcp/'.$secret.str_repeat('x', $i + 1), [
-                'jsonrpc' => '2.0', 'id' => $i, 'method' => 'initialize',
-            ])->assertUnauthorized();
+            $this->assertRpcIsUnauthenticated($secret.str_repeat('x', $i + 1), $i);
         }
 
         $this->postJson('/api/mcp/'.$secret.str_repeat('x', 10), [

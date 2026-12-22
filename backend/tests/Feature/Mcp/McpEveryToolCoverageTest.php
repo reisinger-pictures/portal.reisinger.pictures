@@ -40,6 +40,7 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use RuntimeException;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -54,6 +55,7 @@ use Tests\TestCase;
  */
 final class McpEveryToolCoverageTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     /** @var array<string, mixed> */
@@ -695,9 +697,7 @@ final class McpEveryToolCoverageTest extends TestCase
         // Keep the token opt-in in place so the denial proves the live role.
         $token->forceFill(['scopes' => [$permission]])->save();
 
-        $this->rpcTool($secret, $tool, $this->arguments($tool, $client))
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($secret, $tool, $this->arguments($tool, $client));
         $this->assertArrayNotHasKey($tool, app(McpToolRegistry::class)->catalogFor($client));
     }
 
@@ -756,9 +756,7 @@ final class McpEveryToolCoverageTest extends TestCase
         foreach ($forbidden as $tool) {
             $this->assertNotContains($tool, $names);
             $this->assertNull(app(McpToolRegistry::class)->resolve($tool));
-            $this->rpcTool($secret, $tool, [], 2)
-                ->assertJsonPath('error.code', -32601)
-                ->assertJsonPath('error.message', 'Method not found');
+            $this->assertToolCallIsDenied($secret, $tool, [], 2);
         }
 
         $tools = (new ReflectionClass(McpToolRegistry::class))->getConstant('TOOLS');

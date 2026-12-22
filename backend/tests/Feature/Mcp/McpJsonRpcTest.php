@@ -9,11 +9,13 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /** D-139 / contract §2 and §4: protocol handshake and dispatcher enforcement. */
 final class McpJsonRpcTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -207,12 +209,7 @@ final class McpJsonRpcTest extends TestCase
         $user = $this->userWithRole(UserRole::ADMIN->value);
         [, $secret] = $this->issue($user, ['search.read']);
 
-        $this->postJson('/api/mcp/'.$secret, [
-            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
-            'params' => ['name' => 'contract.get', 'arguments' => ['id' => 1]],
-        ])->assertOk()
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($secret, 'contract.get', ['id' => 1]);
     }
 
     public function test_unknown_tool_and_invalid_arguments_use_the_jsonrpc_envelope(): void
@@ -220,10 +217,7 @@ final class McpJsonRpcTest extends TestCase
         $user = $this->userWithRole(UserRole::CLIENT->value);
         [, $secret] = $this->issue($user, ['search.read']);
 
-        $this->postJson('/api/mcp/'.$secret, [
-            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
-            'params' => ['name' => 'does.not.exist', 'arguments' => []],
-        ])->assertOk()->assertJsonPath('error.code', -32601);
+        $this->assertToolCallIsDenied($secret, 'does.not.exist');
 
         $this->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',

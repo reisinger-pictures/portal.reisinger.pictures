@@ -101,28 +101,6 @@ class PruneLegacyGroupOptInGrantsCommandTest extends PruneLegacyOptInGrantsComma
         ]);
     }
 
-    public function test_a_selection_from_a_file_is_applied(): void
-    {
-        [$client, $group] = $this->candidateRow();
-
-        $file = tempnam(sys_get_temp_dir(), 'group-opt-in-');
-        file_put_contents($file, $client->id.':'.$group->id."\n");
-
-        try {
-            $this->assertSame(0, Artisan::call(sprintf(
-                'notifications:prune-legacy-group-opt-in-grants --only-ids=%s --apply',
-                $file,
-            )));
-        } finally {
-            @unlink($file);
-        }
-
-        $this->assertDatabaseMissing('user_gallery_groups', [
-            'user_id' => $client->id,
-            'gallery_group_id' => $group->id,
-        ]);
-    }
-
     public function test_the_dry_run_prints_the_selection_pair_next_to_the_names(): void
     {
         // The names are for reading, the pair is for the selection: the

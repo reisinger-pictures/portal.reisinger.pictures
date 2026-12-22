@@ -316,9 +316,7 @@ final class McpWave4OrganizationsCustomersTest extends TestCase
         foreach ($excluded as $tool) {
             $this->assertNotContains($tool, $names);
             $this->assertNull($registry->resolve($tool));
-            $this->rpcTool($secret, $tool, [], 2)
-                ->assertJsonPath('error.code', -32601)
-                ->assertJsonPath('error.message', 'Method not found');
+            $this->assertToolCallIsDenied($secret, $tool, [], 2);
         }
 
         $tools = (new ReflectionClass(McpToolRegistry::class))->getConstant('TOOLS');

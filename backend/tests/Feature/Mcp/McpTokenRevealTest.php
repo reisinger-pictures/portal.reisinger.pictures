@@ -13,11 +13,13 @@ use App\Services\Mcp\McpAccessTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /** D-139: the owner may re-copy a URL; the secret stays hash-verified and audited. */
 final class McpTokenRevealTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -135,9 +137,7 @@ final class McpTokenRevealTest extends TestCase
         [$revoked, $revokedSecret] = $this->issue($user, ['search.read']);
         $this->deleteJson('/api/mcp/tokens/'.$revoked->id)->assertOk();
         $this->postJson('/api/mcp/tokens/'.$revoked->id.'/secret')->assertNotFound();
-        $this->postJson('/api/mcp/'.$revokedSecret, [
-            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize',
-        ])->assertUnauthorized();
+        $this->assertRpcIsUnauthenticated($revokedSecret);
 
         [$expired] = $this->issue($user, ['search.read']);
         $expired->forceFill(['expires_at' => now()->subMinute()])->save();

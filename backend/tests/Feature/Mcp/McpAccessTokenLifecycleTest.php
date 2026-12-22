@@ -12,11 +12,13 @@ use App\Services\Mcp\McpAccessTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /** D-139 / contract §3 and §7: token lifecycle, self-service and audit. */
 final class McpAccessTokenLifecycleTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -85,8 +87,7 @@ final class McpAccessTokenLifecycleTest extends TestCase
             ->assertOk()
             ->assertJsonPath('revoked', true);
 
-        $this->postJson('/api/mcp/'.$secret, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'initialize'])
-            ->assertUnauthorized();
+        $this->assertRpcIsUnauthenticated($secret, 2);
 
         // Revoke is idempotent and self-scoped: a foreign id is a 404.
         $other = $this->userWithRole(UserRole::CLIENT->value);
@@ -100,8 +101,7 @@ final class McpAccessTokenLifecycleTest extends TestCase
 
         [$expired, $expiredSecret] = $this->issue($user, ['search.read']);
         $expired->forceFill(['expires_at' => now()->subMinute()])->save();
-        $this->postJson('/api/mcp/'.$expiredSecret, ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'initialize'])
-            ->assertUnauthorized();
+        $this->assertRpcIsUnauthenticated($expiredSecret, 3);
     }
 
     public function test_role_ceiling_cannot_be_exceeded_at_creation_or_at_call_time(): void
@@ -123,10 +123,7 @@ final class McpAccessTokenLifecycleTest extends TestCase
 
         // A live role change must revoke the capability without reissuing the token.
         $photographer->roles()->detach();
-        $this->postJson('/api/mcp/'.$secret, [
-            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
-            'params' => ['name' => 'gallery.list_managed', 'arguments' => []],
-        ])->assertOk()->assertJsonPath('error.code', -32601);
+        $this->assertToolCallIsDenied($secret, 'gallery.list_managed', [], 2);
     }
 
     public function test_brand_binding_is_checked_on_every_request(): void
@@ -134,8 +131,7 @@ final class McpAccessTokenLifecycleTest extends TestCase
         $user = $this->userWithRole(UserRole::CLIENT->value);
         [, $secret] = $this->issue($user, ['search.read'], 'fremd');
 
-        $this->postJson('/api/mcp/'.$secret, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])
-            ->assertUnauthorized();
+        $this->assertRpcIsUnauthenticated($secret);
     }
 
     public function test_catalog_is_the_intersection_of_role_ceiling_and_definitions(): void

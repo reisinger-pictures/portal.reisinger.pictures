@@ -203,9 +203,7 @@ final class McpWave2SettingsReadTest extends TestCase
         $client = $this->userWithRole(UserRole::CLIENT);
         [$token, $clientSecret] = $this->issue($client, ['search.read']);
         $token->forceFill(['scopes' => ['settings.license_terms.read']])->save();
-        $this->rpcTool($clientSecret, 'settings.license_terms', [], 2)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($clientSecret, 'settings.license_terms', [], 2);
     }
 
     public function test_management_settings_tools_reach_their_handlers_without_secrets(): void
@@ -340,9 +338,7 @@ final class McpWave2SettingsReadTest extends TestCase
         $this->assertNotContains('stats.admin.read', app(McpToolRegistry::class)->permissionsFor($photographer));
         $this->assertArrayNotHasKey('stats.logs', app(McpToolRegistry::class)->catalogFor($photographer));
 
-        $this->rpcTool($secret, 'stats.logs', [])
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($secret, 'stats.logs');
 
         // Default deny also holds for a forced scope: the live role ceiling
         // never includes `stats.admin.read` for a photographer.
@@ -352,9 +348,7 @@ final class McpWave2SettingsReadTest extends TestCase
             'jsonrpc' => '2.0', 'id' => 5, 'method' => 'tools/list',
         ])->assertOk()->json('result.tools'), 'name');
         $this->assertNotContains('stats.logs', $forcedNames);
-        $this->rpcTool($forcedSecret, 'stats.logs', [], 6)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($forcedSecret, 'stats.logs', [], 6);
     }
 
     /** #366: the admin keeps the tool and the split id; the old scope alone is not enough. */
@@ -377,8 +371,6 @@ final class McpWave2SettingsReadTest extends TestCase
             'jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list',
         ])->assertOk()->json('result.tools'), 'name');
         $this->assertNotContains('stats.logs', $oldNames);
-        $this->rpcTool($oldToken, 'stats.logs', [], 4)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertToolCallIsDenied($oldToken, 'stats.logs', [], 4);
     }
 }

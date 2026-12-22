@@ -20,6 +20,7 @@ use App\Values\BrandConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BrowserSessionFactory;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -28,6 +29,7 @@ use Tests\TestCase;
  */
 final class McpBrandWriteAndCookieTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -106,9 +108,7 @@ final class McpBrandWriteAndCookieTest extends TestCase
         // A token bound to brand A is refused while brand B is active.
         $other = $this->userWithRole(UserRole::CLIENT, 'rp');
         [, $otherSecret] = $this->issue($other, ['search.read'], 'rp');
-        $this->postJson('/api/mcp/'.$otherSecret, [
-            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'initialize',
-        ])->assertUnauthorized();
+        $this->assertRpcIsUnauthenticated($otherSecret, 2);
     }
 
     public function test_write_tools_execute_with_minimal_valid_payloads(): void
