@@ -31,7 +31,7 @@ final class BrandSelectionTest extends TestCase
     public function test_an_unknown_id_is_refused_instead_of_falling_back(): void
     {
         $this->assertNull(BrandSelection::resolve('unknown'));
-        $this->assertNull(BrandSelection::resolve('srp'));
+        $this->assertNull(BrandSelection::resolve('unknown-brand'));
     }
 
     public function test_known_lists_every_selectable_id(): void

@@ -9,9 +9,11 @@ import {MailpitHelper} from './MailpitHelper';
  * The admin view and the desktop withdrawal form are only worth testing if the
  * row they act on came from the product and not from a seeded shortcut: this
  * fixture creates a consumer contract, opens it, joins and signs a signer,
- * asks the public lookup for the mailed signed link and returns it. Nothing is
- * mocked; the only external dependency is Mailpit, which the E2E stack already
- * uses for every magic-link spec.
+ * asks the public lookup for the mailed signed link and returns it. With
+ * `submit` it also opens that signed link and records the declaration, which
+ * is what creates the admin-visible request row. Nothing is mocked; the only
+ * external dependency is Mailpit, which the E2E stack already uses for every
+ * magic-link spec.
  */
 export interface ElectronicWithdrawalFixture {
     contractId: string;
@@ -20,6 +22,17 @@ export interface ElectronicWithdrawalFixture {
     signerEmail: string;
     /** The mailed frontend URL including the signed query string. */
     withdrawalLink: string;
+}
+
+export interface ElectronicWithdrawalFixtureOptions {
+    /**
+     * Submit the withdrawal after the lookup. A `ContractWithdrawalRequest`
+     * row is only created by the submit endpoint, and the admin list reads
+     * exclusively that table, so admin-facing specs need this step. The form
+     * spec deliberately leaves it off: it exercises the form and persistence
+     * itself.
+     */
+    submit?: boolean;
 }
 
 const uniqueSuffix = (): string =>
@@ -40,6 +53,7 @@ export async function createElectronicWithdrawal(
     request: APIRequestContext,
     helper: E2ESessionHelper,
     cookie: string,
+    options: ElectronicWithdrawalFixtureOptions = {},
 ): Promise<ElectronicWithdrawalFixture> {
     const suffix = uniqueSuffix();
     const roleName = `Widerruf-${suffix}`;
@@ -121,12 +135,29 @@ export async function createElectronicWithdrawal(
         /(https?:\/\/[^\s"'<>]*\/vertrag-widerrufen\/[0-9a-fA-F-]+\?[^\s"'<>]+)/,
     );
     if (!mailedLink) throw new Error(`No withdrawal link was mailed to ${signerEmail}`);
+    const withdrawalLink = mailedLink.replaceAll('&amp;', '&');
+
+    if (options.submit) {
+        // The signed query is bound to the relative API path, so the frontend
+        // URL can be forwarded byte-identically to the form endpoints.
+        const signedQuery = new URL(withdrawalLink).search;
+        const formPath = `/api/contracts/withdraw/${encodeURIComponent(contractId)}${signedQuery}`;
+
+        const showRes = await request.get(formPath, {headers: {Accept: 'application/json'}});
+        await requireOk(showRes, 'Opening the signed withdrawal link');
+
+        const submitRes = await request.post(formPath, {
+            data: {name: signerName, email: signerEmail, confirm: true},
+            headers: publicMutationHeaders,
+        });
+        await requireOk(submitRes, 'Submitting the withdrawal');
+    }
 
     return {
         contractId,
         contractNumber,
         signerName,
         signerEmail,
-        withdrawalLink: mailedLink.replaceAll('&amp;', '&'),
+        withdrawalLink,
     };
 }

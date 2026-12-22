@@ -1,16 +1,19 @@
 import {expect, test} from '@playwright/test';
 
 /**
- * Access through a configured non-default host (`rp.localhost`).
+ * Host smoke test for a configured non-default host (`rp.localhost`).
  *
  * `config/brands.php` lists `rp.localhost` as a hostname of the rp brand, and
- * the dev cookie rewrite is `.localhost` precisely so subdomains work. The
- * existing brand specs only open `localhost:4321`, so the host-to-brand
- * resolution had no browser-level proof on any other host.
+ * the dev cookie rewrite is `.localhost` precisely so subdomains work. This
+ * spec proves at browser level that such a host is accepted end to end: the
+ * page renders with rp brand context/assets and the host-bound brand config
+ * answers with rp.
  *
- * Named defect this test would catch: `getBrandFromHostname` (or the Vite host
- * handling) only accepts the default host, so `rp.localhost` renders without
- * brand context (`data-brand` missing/wrong) and with broken brand assets.
+ * It cannot detect a broken host-to-brand mapping: BrandRegistry falls back to
+ * rp for unknown hosts, so the rendered rp brand would look identical. That
+ * mapping (configured host resolves, unknown host falls back) is pinned by
+ * `backend/tests/Unit/BrandRegistryTest.php`; this file stays a smoke check of
+ * what the browser actually receives.
  */
 const NON_DEFAULT_HOST = 'http://rp.localhost:4321';
 

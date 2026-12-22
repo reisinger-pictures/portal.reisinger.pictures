@@ -32,6 +32,17 @@ class BrandRegistryTest extends TestCase
         $this->assertSame(Brand::B2B, BrandRegistry::fromHost('srp.localhost'));
     }
 
+    public function test_from_host_resolves_a_configured_host_and_keeps_the_documented_fallback(): void
+    {
+        $this->assertSame(Brand::B2B, BrandRegistry::fromHost('rp.localhost'));
+
+        // Unknown hosts deliberately resolve to the default B2B brand (rp), so
+        // host resolution alone cannot distinguish them from a configured rp
+        // host. The browser spec only proves that the non-default host is
+        // served; this assertion pins the mapping itself.
+        $this->assertSame(Brand::B2B, BrandRegistry::fromHost('unbekannt.example'));
+    }
+
     public function test_from_host_defaults_to_b2b_for_unknown_hosts(): void
     {
         $this->assertSame(Brand::B2B, BrandRegistry::fromHost('portal.reisinger.pictures'));

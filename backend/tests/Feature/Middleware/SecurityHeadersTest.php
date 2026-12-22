@@ -2,10 +2,15 @@
 
 namespace Tests\Feature\Middleware;
 
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class SecurityHeadersTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_api_response_includes_security_headers(): void
     {
         // The /up health route is a simple public route to inspect headers.
@@ -36,17 +41,27 @@ class SecurityHeadersTest extends TestCase
             '401 unauthenticated' => ['/api/management/galleries', 401],
             '404 unknown route' => ['/api/does-not-exist', 404],
         ] as $label => [$uri, $status]) {
-            $response = $this->getJson($uri);
-
-            $response->assertStatus($status);
-            $response->assertHeader('X-Content-Type-Options', 'nosniff');
-            $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
-            $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-            $this->assertCount(
-                1,
-                $response->headers->all('X-Frame-Options'),
-                "The backend must emit exactly one X-Frame-Options header on a {$label} response.",
-            );
+            $this->assertSecurityHeaders($this->getJson($uri), $status, $label);
         }
+
+        // 403: authenticated, but without the super_admin capability that the
+        // license-terms route requires; the middleware answers before the
+        // controller runs.
+        $forbidden = $this->actingAs(User::factory()->create(), 'api')
+            ->getJson('/api/settings/license-terms');
+        $this->assertSecurityHeaders($forbidden, 403, '403 forbidden');
+    }
+
+    private function assertSecurityHeaders(TestResponse $response, int $status, string $label): void
+    {
+        $response->assertStatus($status);
+        $response->assertHeader('X-Content-Type-Options', 'nosniff');
+        $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $this->assertCount(
+            1,
+            $response->headers->all('X-Frame-Options'),
+            "The backend must emit exactly one X-Frame-Options header on a {$label} response.",
+        );
     }
 }

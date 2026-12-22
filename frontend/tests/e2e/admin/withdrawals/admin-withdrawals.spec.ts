@@ -34,7 +34,10 @@ test.describe('Widerrufsverwaltung (/admin-withdrawals)', () => {
     }, async ({page, request}) => {
         const admin = await helper.createIsolatedUser('super_admin');
         const cookie = await helper.loginAs(admin.email);
-        const withdrawal = await createElectronicWithdrawal(request, helper, cookie);
+        // The admin list reads ContractWithdrawalRequest rows, which only the
+        // submit endpoint creates: the fixture must record the declaration
+        // before the admin opens the list.
+        const withdrawal = await createElectronicWithdrawal(request, helper, cookie, {submit: true});
 
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
