@@ -243,25 +243,12 @@ describe('usePdfExtraction', () => {
         expect(showToastMock).not.toHaveBeenCalledWith('success', expect.anything());
     });
 
-    it('handles empty items array', async () => {
+    it.each([
+        ['empty items array', { items: [] }],
+        ['null/missing items in response', {}],
+    ])('handles %s', async (_label, payload) => {
         const onDataExtracted = vi.fn();
-        mockFetch({ items: [] });
-
-        const { result } = renderHook(() => usePdfExtraction(onDataExtracted));
-
-        await act(async () => {
-            await result.current.processPdfFile(createMockFile());
-        });
-
-        expect(onDataExtracted).toHaveBeenCalledWith(expect.objectContaining({
-            items: [],
-            discounts: [],
-        }));
-    });
-
-    it('handles null/missing items in response', async () => {
-        const onDataExtracted = vi.fn();
-        mockFetch({});
+        mockFetch(payload);
 
         const { result } = renderHook(() => usePdfExtraction(onDataExtracted));
 

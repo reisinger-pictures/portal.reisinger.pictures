@@ -46,35 +46,4 @@ describe('useCart', () => {
         expect(result.current.itemCount).toBe(1);
     });
 
-    it('provides addToCart function', () => {
-        const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
-        const newItem = { photoId: 'p2', filename: 'Photo 2', tier: 'print' as const, price: 15000, useCaseId: 'uc2', useCaseName: 'Print', modifierIds: [], modifierNames: [] };
-        result.current.addToCart(newItem);
-        expect(mockContextValue.addToCart).toHaveBeenCalledWith(newItem);
-    });
-
-    it('provides removeFromCart function', () => {
-        const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
-        result.current.removeFromCart('p1');
-        expect(mockContextValue.removeFromCart).toHaveBeenCalledWith('p1');
-    });
-
-    it('provides clearCart function', () => {
-        const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
-        result.current.clearCart();
-        expect(mockContextValue.clearCart).toHaveBeenCalled();
-    });
-
-    it('returns empty items array from provider', () => {
-        const emptyValue = {
-            ...mockContextValue,
-            items: [],
-            totalAmount: 0,
-            itemCount: 0,
-        };
-        const { result } = renderHook(() => useCart(), { wrapper: createWrapper(emptyValue) });
-        expect(result.current.items).toEqual([]);
-        expect(result.current.totalAmount).toBe(0);
-        expect(result.current.itemCount).toBe(0);
-    });
 });

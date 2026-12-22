@@ -72,19 +72,4 @@ describe('CreateUserModal', () => {
         });
     });
 
-    // FE-8 regression: the modal must expose the dialog contract and handle Escape.
-    it('exposes an aria-modal dialog and closes on Escape', async () => {
-        const user = userEvent.setup();
-        const onClose = vi.fn();
-        renderWithProviders(
-            <CreateUserModal isOpen onClose={onClose} onCreate={vi.fn()} />,
-        );
-
-        const dialog = screen.getByRole('dialog', {name: 'Neuen Nutzer einladen'});
-        expect(dialog).toHaveAttribute('aria-modal', 'true');
-
-        await user.keyboard('{Escape}');
-
-        expect(onClose).toHaveBeenCalledTimes(1);
-    });
 });

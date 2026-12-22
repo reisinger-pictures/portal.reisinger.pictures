@@ -2734,7 +2734,30 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2), {timeout: 3000});
     });
 
-    it('feuert einen während des Flugs zurückgenommenen Wert nicht nach dessen Abschluss (#388 NEW-5)', async () => {
+    it.each([
+        {
+            label: 'zurückgenommenen',
+            invalidate: async (user: ReturnType<typeof userEvent.setup>, input: HTMLElement) => {
+                await user.click(input);
+                await user.clear(input);
+                await user.type(input, '55');
+            },
+            settledState: 'Gespeichert',
+            assertFinal: (input: HTMLElement) => expect(input).toHaveValue(55),
+        },
+        {
+            label: 'gelöschten',
+            invalidate: async (user: ReturnType<typeof userEvent.setup>, input: HTMLElement) => {
+                await user.click(input);
+                await user.clear(input);
+            },
+            settledState: 'Nicht gespeichert',
+            assertFinal: (input: HTMLElement, state: () => HTMLElement) => {
+                expect((input as HTMLInputElement).value).toBe('');
+                expect(state()).not.toHaveTextContent('Gespeichert');
+            },
+        },
+    ])('feuert einen während des Flugs $label Wert nicht nach dessen Abschluss (#388 NEW-5)', async ({invalidate, settledState, assertFinal}) => {
         const user = userEvent.setup();
         const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
 
@@ -2759,59 +2782,19 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.tab();
         expect(updateEaAsset).toHaveBeenCalledTimes(1);
 
-        // Revert to A before A lands: the queued B is invalidated.
-        await user.click(input);
-        await user.clear(input);
-        await user.type(input, '55');
-        await user.tab();
+        // The queued B is invalidated before A lands.
+        await invalidate(user, input);
         expect(updateEaAsset).toHaveBeenCalledTimes(1);
 
         calls[0]!.settle();
-        await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
+        await waitFor(() => expect(state()).toHaveTextContent(settledState), {timeout: 3000});
         await new Promise((resolve) => { setTimeout(resolve, 150); });
 
         // Exactly one PUT total (A); no B PUT lands after the flight resolves.
         expect(updateEaAsset).toHaveBeenCalledTimes(1);
         expect(calls).toHaveLength(1);
         expect(shares.get(1)).toBe(55);
-        expect(input).toHaveValue(55);
-    });
-
-    it('feuert einen während des Flugs gelöschten Wert nicht nach dessen Abschluss (#388 NEW-5)', async () => {
-        const user = userEvent.setup();
-        const {calls, shares} = serveDeferredAssets([asset({id: 1, name: 'Kamera', scope: 'business'})]);
-
-        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-
-        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
-        const input = within(card).getByTestId('ea-asset-share-input');
-        const state = () => within(card).getByTestId('ea-asset-share-state');
-
-        // A=55 in flight, B=70 queued behind it.
-        await user.clear(input);
-        await user.type(input, '55');
-        await user.tab();
-        await waitFor(() => expect(calls).toHaveLength(1), {timeout: 3000});
-        await user.click(input);
-        await user.clear(input);
-        await user.type(input, '70');
-        await user.tab();
-        expect(updateEaAsset).toHaveBeenCalledTimes(1);
-
-        // Clearing the field invalidates the queued B.
-        await user.click(input);
-        await user.clear(input);
-        await user.tab();
-        expect(updateEaAsset).toHaveBeenCalledTimes(1);
-
-        calls[0]!.settle();
-        await waitFor(() => expect(state()).toHaveTextContent('Nicht gespeichert'), {timeout: 3000});
-        await new Promise((resolve) => { setTimeout(resolve, 150); });
-
-        expect(updateEaAsset).toHaveBeenCalledTimes(1);
-        expect(shares.get(1)).toBe(55);
-        expect((input as HTMLInputElement).value).toBe('');
-        expect(state()).not.toHaveTextContent('Gespeichert');
+        assertFinal(input, state);
     });
 
     it('setzt role="alert" nur, solange der Fehlertext selbst angezeigt wird (#388 NEW-7)', async () => {

@@ -178,17 +178,4 @@ describe('semantic colour tokens (#163-#166)', () => {
     it('keeps error out of body text in the EA panels (#165)', () => {
         expect(bareUtilityOffenders('error')).toEqual([]);
     });
-
-    it('reports the measured ratios', () => {
-        const lines = ['measured contrast (WCAG 2.x)'];
-        for (const theme of themes) {
-            const tokens = themeTokens(theme.name);
-            for (const name of ['warning', 'success', 'error'] as const) {
-                lines.push(`${theme.name} text ${name}: ${contrastRatio(tokens[`--ea-${name}-strong`]!, tokens['--color-base-100']!).toFixed(2)}:1 on base-100`);
-                lines.push(`${theme.name} filled ${name} pill: ${contrastRatio(tokens[`--color-${name}-content`]!, tokens[`--color-${name}`]!).toFixed(2)}:1`);
-            }
-            lines.push(`${theme.name} disabled primary: ${contrastRatio(tokens['--ea-disabled-primary-text']!, tokens['--ea-disabled-primary-bg']!).toFixed(2)}:1`);
-        }
-        console.info(lines.join('\n'));
-    });
 });

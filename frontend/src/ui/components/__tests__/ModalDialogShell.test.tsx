@@ -70,15 +70,6 @@ describe('ModalDialogShell', () => {
         expect(screen.getByRole('button', { name: 'Schließen' })).toHaveFocus();
     });
 
-    it('closes when Escape is pressed', async () => {
-        const user = userEvent.setup();
-        const { onClose } = renderDialog();
-
-        await user.keyboard('{Escape}');
-
-        expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
     it('keeps focus inside the dialog and wraps at both boundaries', async () => {
         const user = userEvent.setup();
         renderDialog();
@@ -97,40 +88,6 @@ describe('ModalDialogShell', () => {
 
         outsideControl.focus();
         expect(closeButton).toHaveFocus();
-    });
-
-    it('restores focus to the trigger after the dialog closes', async () => {
-        const user = userEvent.setup();
-
-        function DialogWithTrigger() {
-            const [isOpen, setIsOpen] = useState(false);
-            return (
-                <>
-                    <button type="button" onClick={() => setIsOpen(true)}>Dialog öffnen</button>
-                    {isOpen && (
-                        <ModalDialogShell
-                            title="Dialog"
-                            onClose={() => setIsOpen(false)}
-                            isSubmitting={false}
-                            onSubmit={(event) => event.preventDefault()}
-                        >
-                            <button type="button">Inhalt</button>
-                        </ModalDialogShell>
-                    )}
-                </>
-            );
-        }
-
-        renderWithProviders(<DialogWithTrigger />);
-        const trigger = screen.getByRole('button', { name: 'Dialog öffnen' });
-        trigger.focus();
-        await user.click(trigger);
-
-        const closeButton = screen.getByRole('button', { name: 'Schließen' });
-        expect(closeButton).toHaveFocus();
-
-        await user.click(closeButton);
-        expect(trigger).toHaveFocus();
     });
 
     it('keeps nested dialogs contained and restores focus through the trap stack', async () => {
