@@ -382,6 +382,42 @@ services:
       # scheitern lassen, weil er denselben Platz beansprucht.
       webnet:
 
+  # Statische Auslieferung der SPA (Owner-Entscheidung #501). Der Edge-Caddy
+  # terminiert TLS, routet /api und /up zum Backend und setzt alle
+  # Security-Header; dieser Container liefert nur die gebauten Dateien und die
+  # Cache-Metadaten. Image aus .github/workflows/frontend-image.yml.
+  frontend:
+    image: ghcr.io/reisinger-pictures/portal-frontend:latest
+    container_name: portal_frontend
+    restart: unless-stopped
+    # Owner decision (#501): :latest is consumed deliberately so Watchtower can
+    # update it; every deploy pulls it anyway.
+    pull_policy: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: "30s"
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Nur webnet: dort erreicht der Edge portal_frontend. Der akzeptierte
+    # Trade-off ist, dass dieser Container auf demselben Edge-Netz auch
+    # portal_backend:9000 (FastCGI) erreichen könnte; er läuft aber ohne
+    # Proxy-Pfad, non-root, read-only und ohne Capabilities (#501).
+    networks:
+      - webnet
+
   # Interner HTTP-Pfad fuer das SFTPGo-Upload-Event (OPS-1).
   # backend spricht nur PHP-FPM/FastCGI auf Port 9000; SFTPGo haengt nur an
   # portal_internal und erreicht den Host-Caddy auf webnet nicht. Das
@@ -598,7 +634,8 @@ services:
       # gepinnte Adresse bricht den Deploy mit "no configured subnet contains IP
       # address". Auf portal_internal wird nichts gepinnt — der Dienstname
       # `sftpgo` loest per Docker-DNS auf, eine feste IP wird nicht gebraucht.
-      # Der Backend pinnt seine IP nur auf webnet, weil Caddy darauf routet.
+      # Auch Backend und Frontend pinnen keine IP: Caddy erreicht sie auf
+      # webnet ueber ihre Container-Namen `portal_backend` und `portal_frontend`.
       - portal_internal
     # Non-root wie der Backend (verify-image-nonroot.sh ist CI-Gate) und mit
     # derselben Identitaet wie der Baum: 1002:82 (D-1 in

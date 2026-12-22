@@ -1,18 +1,28 @@
 # Image pin freshness policy (INFRA-10)
 
-The two container images consumed by this repository are built outside the
+The container images consumed by this repository are built outside the
 application pipelines and published as **mutable tags**:
 
 | Image | Published tags | Built by | Consumed by |
 |-------|----------------|----------|-------------|
 | `portal-base` | `8.5`, `latest` | `.github/workflows/base-image.yml` (push to `main`, nightly cron, manual) | `deployment/docker-compose.yml` (production) and `.github/workflows/ci.yml` (backend job) |
 | `portal-e2e` | `<playwright-version>`, `latest` | `.github/workflows/e2e-image.yml` (push to `main`, weekly cron, manual) | `.github/workflows/ci.yml` (e2e job `container:`) |
+| `portal-frontend` | `latest`, `<git-sha>` | `.github/workflows/frontend-image.yml` (push to `main` under `frontend/**`, manual) | `deployment/docker-compose.yml` (production) |
 
 Per `features/infrastructure/29-production-operations-runbook.md` the consumers
 pin a **concrete tag** (`portal-base:8.5`, `portal-e2e:<playwright-version>`)
 and never `latest`. The earlier `@sha256` digest pin was dropped: a digest froze
 and required a manual update for every patch release, so a base-image security
 fix stayed on the tag while the repository kept booting the older digest.
+
+`portal-frontend` is the one documented exception: it is consumed through
+`:latest` on purpose (owner decision #501) so Watchtower can update it and every
+deploy pulls the current build; `:<git-sha>` is published next to it for a
+manual rollback. `verify-image-freshness.sh` therefore deliberately does **not**
+inspect it (it rejects `latest` by policy). That is a recorded decision, not a
+covered case: a silently stale `portal-frontend` would not be caught by the
+gate, so the green `frontend-image` workflow run is the only freshness proof.
+The gate stays out until a decision changes it.
 
 ## The gap this policy closes
 
@@ -83,5 +93,6 @@ refreshes the artifact every consumer follows:
   `bash tests/infrastructure/verify-image-nonroot.sh` and
   `bash tests/infrastructure/verify-image-freshness.sh`.
 
-`provenance: true` and `sbom: true` are set on both build-push steps so each
-published artifact carries a signed provenance attestation and an SBOM.
+`provenance: true` and `sbom: true` are set on all three build-push steps
+(`base-image.yml`, `e2e-image.yml`, `frontend-image.yml`) so each published
+artifact carries a signed provenance attestation and an SBOM.

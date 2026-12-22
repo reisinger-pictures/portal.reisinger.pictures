@@ -13,9 +13,13 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
 
     /**
      * Concrete tag pinning is the accepted pattern. `latest` and bare floating
-     * tags (e.g. `nginx` without a tag) are rejected; `@sha256:` digest pins
-     * are deliberately not required because they freeze an image to one build
-     * and need a manual update per patch release.
+     * tags (e.g. `nginx` without a tag) are rejected; the one documented
+     * exception is `portal-frontend:latest`, consumed deliberately under owner
+     * decision #501 so Watchtower can update it (the assertion in
+     * test_deployment_and_ci_container_images_are_digest_pinned enforces that
+     * it stays the only one). `@sha256:` digest pins are deliberately not
+     * required because they freeze an image to one build and need a manual
+     * update per patch release.
      */
     private const TAG_PINNED_PATTERN = '/^[a-z0-9][\w.\/-]*:[a-z0-9][\w.-]*$/i';
 
@@ -125,7 +129,7 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
             );
         }
 
-        foreach (['deployment/Dockerfile', 'deployment/Dockerfile.e2e'] as $dockerfile) {
+        foreach (['deployment/Dockerfile', 'deployment/Dockerfile.e2e', 'frontend/Dockerfile'] as $dockerfile) {
             $contents = $this->read($dockerfile);
             preg_match_all('/^FROM\s+(\S+)/m', $contents, $fromMatches);
             preg_match_all('/^COPY\s+--from=(\S+)/m', $contents, $copyMatches);
@@ -138,12 +142,26 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
             // deliberately not required: it freezes an image to one build and
             // requires a manual update for every patch release. On a server with
             // a running workload that is the worse trade. The guard still rejects
-            // `latest` and any unpinned floating tag.
+            // `latest` and any unpinned floating tag, except for the documented
+            // portal-frontend exception below.
             //
             // Build-args (e.g. `php:${PHP_VERSION}-fpm`) are resolved at build time
             // and are therefore treated as tag-pinned: the tag is concrete by the
             // time the image is pulled.
             if (str_contains($reference, '${PHP_VERSION}') || str_contains($reference, '${BASE_PIN}')) {
+                continue;
+            }
+            if (str_ends_with($reference, ':latest')) {
+                // Owner decision #501: the frontend delivery image is consumed
+                // through :latest on purpose so Watchtower can update it; the
+                // :<git-sha> tag next to it is the rollback pin. Every other
+                // image must stay on a concrete tag.
+                $this->assertSame(
+                    'ghcr.io/'.self::IMAGE_NAMESPACE.'/portal-frontend:latest',
+                    $reference,
+                    'portal-frontend is the only image allowed to float on :latest'
+                );
+
                 continue;
             }
             $this->assertMatchesRegularExpression(
@@ -272,6 +290,37 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
     }
 
     /**
+     * The frontend delivery image (owner decision #501) serves the whole SPA,
+     * so its runtime user is the same kind of security boundary as the base
+     * image's: the unprivileged nginx image runs as uid 101, and an accidental
+     * `USER root` would silently serve the site as root. Only the *last*
+     * `USER` instruction reaches the image config, so that is what counts.
+     */
+    public function test_frontend_image_source_declares_a_numeric_non_root_runtime_user(): void
+    {
+        $dockerfile = $this->read('frontend/Dockerfile');
+        preg_match_all('/^[ \t]*USER[ \t]+(\S+)/mi', $dockerfile, $matches);
+
+        $this->assertNotEmpty(
+            $matches[1],
+            'frontend/Dockerfile must declare a runtime user, otherwise the image runs as root'
+        );
+
+        $users = array_map('strtolower', $matches[1]);
+        $this->assertSame(
+            [],
+            array_values(array_intersect(['root', '0', '0.0', '0:0', 'root:root'], $users)),
+            'no stage of the frontend image may switch the runtime user back to root'
+        );
+        $this->assertMatchesRegularExpression(
+            '/^[1-9][0-9]*(?::[1-9][0-9]*)?$/',
+            (string) end($users),
+            'the effective (last) USER instruction of frontend/Dockerfile must be a numeric non-root uid; '
+                .'a USER after it would silently override the non-root runtime'
+        );
+    }
+
+    /**
      * The artifact half is only a gate while it is wired into a job that has no
      * image dependency, and while the pin it inspects is the pin production
      * boots. This asserts both: the script exists, fails closed (no `|| true`
@@ -336,7 +385,7 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
 
     public function test_image_publishing_workflows_derive_the_owner_from_the_repository(): void
     {
-        foreach (['.github/workflows/base-image.yml', '.github/workflows/e2e-image.yml'] as $workflow) {
+        foreach (['.github/workflows/base-image.yml', '.github/workflows/e2e-image.yml', '.github/workflows/frontend-image.yml'] as $workflow) {
             $contents = $this->read($workflow);
 
             $this->assertStringContainsString(
@@ -592,9 +641,9 @@ PHP;
             'sync.sh must apply its declared tree owner to every transfer, otherwise a root-owned file lands unwritable for the app'
         );
         $this->assertSame(
-            4,
+            3,
             substr_count($sync, '"$CHOWN"'),
-            'every rsync step of sync.sh (backend, frontend, Caddyfile, runtime trees) must pass "$CHOWN"'
+            'every rsync step of sync.sh (backend, Caddyfile, runtime trees) must pass "$CHOWN"'
         );
 
         $backendUser = $this->composeService('backend');
@@ -864,7 +913,7 @@ PHP;
     {
         $files = array_merge(
             self::COMPOSE_FILES,
-            ['deployment/Dockerfile', 'deployment/Dockerfile.e2e'],
+            ['deployment/Dockerfile', 'deployment/Dockerfile.e2e', 'frontend/Dockerfile'],
             array_map(
                 static fn (string $path): string => '.github/workflows/'.basename($path),
                 $this->workflowFiles()

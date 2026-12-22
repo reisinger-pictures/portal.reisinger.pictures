@@ -369,7 +369,10 @@ if grep -qE '^[[:space:]]*env_file:' "$COMPOSE"; then
     fail 'compose declares env_file; production values come from /opt/stacks/portal-reisinger-pictures/.env'
 fi
 
-# Every image reference carries an explicit, non-floating tag (P1-M37).
+# Every image reference carries an explicit tag (P1-M37), and no image floats
+# on `latest` - except portal-frontend, whose :latest is the deliberate
+# delivery channel (owner decision #501: Watchtower updates it, the
+# :<git-sha> tag is the rollback pin).
 while IFS= read -r line; do
     stripped="${line#"${line%%[![:space:]]*}"}"
     [[ "$stripped" == \#* ]] && continue
@@ -379,8 +382,34 @@ while IFS= read -r line; do
     [[ "$reference" == *:* || "$reference" == *@* ]] \
         || fail "image reference carries no explicit tag: $line"
     if [[ "$reference" == *:latest ]]; then
-        fail "image reference uses the mutable 'latest' tag: $line"
+        [[ "$reference" == 'ghcr.io/reisinger-pictures/portal-frontend:latest' ]] \
+            || fail "image reference uses the mutable 'latest' tag: $line"
     fi
 done <"$COMPOSE"
+
+# The frontend delivery container (owner decision #501) is only hardened if
+# the Compose stanza carries the flags; the container contract test sets them
+# on its own `docker run` and cannot see their removal here.
+frontend_service="$(awk '
+    /^  frontend:$/ { in_service = 1; next }
+    in_service && /^  [^ #]/ { in_service = 0 }
+    in_service { print }
+' "$COMPOSE")"
+[[ -n "$frontend_service" ]] || fail 'compose has no frontend service'
+assert_block_contains '    image: ghcr.io/reisinger-pictures/portal-frontend:latest' "$frontend_service" \
+    'the frontend service must consume the documented portal-frontend:latest image'
+assert_block_contains '    pull_policy: always' "$frontend_service" \
+    'the frontend service must pull :latest on every deploy'
+assert_block_contains '    read_only: true' "$frontend_service" \
+    'the frontend container must run with a read-only root filesystem'
+assert_block_contains '      - ALL' "$frontend_service" \
+    'the frontend container must drop all capabilities'
+assert_block_contains '      - no-new-privileges:true' "$frontend_service" \
+    'the frontend container must not gain privileges'
+assert_block_contains '      - webnet' "$frontend_service" \
+    'the frontend container must join webnet so the edge can reach it'
+if grep -qE '^    ports:' <<< "$frontend_service"; then
+    fail 'the frontend container must not publish a port; the edge reaches it on webnet'
+fi
 
 printf 'PASS: compose entrypoint contract (command-block lines=%d)\n' "$(wc -l <<<"$CMD_BLOCK" | tr -d ' ')"

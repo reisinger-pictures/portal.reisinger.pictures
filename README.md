@@ -79,9 +79,10 @@ beiden Docker-Run-Configs automatisch gestartet. Starte ihn bei Bedarf mit
 
 Der Run-Config **`🚀 [Deploy] Sync Only`** führt `sync.sh` aus. Das Script
 verwendet `set -euo pipefail`: Der Backend-Sync (inklusive
-`rsync-backend-exclude.txt`) und der Frontend-`dist`-Sync müssen beide
-erfolgreich abgeschlossen sein, bevor der Erfolg ausgegeben wird. Ein
-fehlgeschlagener `rsync`-Aufruf beendet den Vorgang mit einem Fehlerstatus.
+`rsync-backend-exclude.txt`) muss erfolgreich abgeschlossen sein, bevor der
+Erfolg ausgegeben wird. Ein fehlgeschlagener `rsync`-Aufruf beendet den
+Vorgang mit einem Fehlerstatus. Das Frontend wird seit #501 nicht mehr
+gesynct – es kommt als Image aus der CI (siehe `deployment/README.md`).
 Der Transport ist `rsync` über `ssh root@reisinger.pictures` (seit 2026-09-26;
 zuvor `rclone` über ein SFTP-Remote). `./sync.sh --dry-run` zeigt den
 Änderungsumfang ohne Schreibzugriff. Nach einem Backend-Deploy ist zusätzlich

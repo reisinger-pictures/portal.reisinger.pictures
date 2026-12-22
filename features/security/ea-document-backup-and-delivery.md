@@ -114,8 +114,10 @@ No `StrictHostKeyChecking=no` or host-key bypass was used at any point.
   A future S2S integration needs its own decision and contract. There is no mTLS
   endpoint to measure, so this gate stays open until such a service and contract
   exist.
-- **Deployment order:** build the frontend (`pnpm lint:fix && pnpm build`),
-  `./sync.sh` (backend + `dist`), `composer install` on the host when
+- **Deployment order:** the frontend is delivered from the CI image
+  `portal-frontend:latest` by the compose service `frontend` (owner decision
+  #501) - it is no longer built or synced on the host. `./sync.sh` (backend),
+  `composer install` on the host when
   `composer.lock` changed (the `composer_init` service), restart `backend`
   (runs `migrate --force`), then health check (`/api/ping`) and a request
   exercising the changed routes. Details in

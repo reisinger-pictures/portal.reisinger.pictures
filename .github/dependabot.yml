@@ -87,6 +87,17 @@ updates:
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
+  # The frontend delivery image (owner decision #501): keeps the nginx base
+  # image in frontend/Dockerfile current. The minor-series tag already follows
+  # patch releases; this entry proposes the remaining tag moves.
+  - package-ecosystem: docker
+    directory: "/frontend"
+    schedule: {interval: "weekly"}
+    open-pull-requests-limit: 8
+    labels: ["dependencies"]
+    groups:
+      docker-images:
+        applies-to: version-updates
   - package-ecosystem: docker
     directory: "/"
     schedule: {interval: "weekly"}
