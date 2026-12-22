@@ -70,5 +70,8 @@ describe('WithdrawalLookupView', () => {
 
         await waitFor(() => expect(screen.getByText('Netzwerkfehler')).toBeInTheDocument());
         expect(screen.getByText(/Versuche es erneut/)).toBeInTheDocument();
+        expect(screen.queryByTestId('withdrawal-lookup-confirmation')).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Vertragsnummer')).toHaveValue('RF-2026-0007');
+        expect(screen.getByRole('button', { name: 'Bestätigungslink anfordern' })).toBeEnabled();
     });
 });

@@ -102,6 +102,8 @@ describe.each(SCOPES)('Coupon-Tab ($name)', ({ renderTab, endpoint, scopeType, s
         expect(row('FIX1050').getByText(/10,50\s*€/)).toBeInTheDocument();
         expect(row('PCT125').getByText('12,5 %')).toBeInTheDocument();
         expect(row('PKG').getByText(/10 Fotos \/ 40,00\s*€/)).toBeInTheDocument();
+        // Raw cents must never leak as the displayed amount.
+        expect(row('FIX1050').queryByText('1050')).not.toBeInTheDocument();
     });
 
     it('postet neue Coupons mit scope_type und scope_id des Tabs', async () => {

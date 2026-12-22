@@ -114,6 +114,7 @@ describe('PhotographerProductionBoard', () => {
 
         renderWithProviders(<PhotographerProductionBoard />);
         expect(screen.getByText('Gemeinsamer Auftragsname')).toBeInTheDocument();
+        expect(screen.queryByText('Hochzeit Sommer')).not.toBeInTheDocument();
     });
 
     it('does not invent a photo name from the retired title column', () => {
@@ -145,6 +146,7 @@ describe('PhotographerProductionBoard', () => {
 
         renderWithProviders(<PhotographerProductionBoard />);
         expect(screen.getByText('2026-08')).toBeInTheDocument();
+        expect(screen.getByText('2026-08').closest('.badge')).not.toBeNull();
     });
 
     it('hides the catalog name for foreign catalogs', () => {
@@ -202,6 +204,7 @@ describe('PhotographerProductionBoard', () => {
         } as never);
         renderWithProviders(<PhotographerProductionBoard />);
         expect(screen.getByText(/Kein Zugriff/i)).toBeInTheDocument();
+        expect(screen.queryByText('Bildbearbeitung')).not.toBeInTheDocument();
     });
 
     it('renders the Lightroom catalog as a badge when it belongs to the viewer', () => {

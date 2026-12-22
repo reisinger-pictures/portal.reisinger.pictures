@@ -31,6 +31,7 @@ describe('B5 regression: users?.filter crash (SWR undefined response)', () => {
 
         expect(screen.getByText('Name')).toBeInTheDocument();
         expect(screen.getByText((c) => c.includes('Keine Nutzer gefunden'))).toBeInTheDocument();
+        expect(screen.queryByText('Fotograf')).not.toBeInTheDocument();
     });
 
     it('renders user rows when users is provided', () => {
@@ -78,5 +79,6 @@ describe('B5 regression: users?.filter crash (SWR undefined response)', () => {
         expect(screen.getByText('Alice')).toBeInTheDocument();
         expect(screen.getByText('Bob')).toBeInTheDocument();
         expect(screen.getByText('Fotograf')).toBeInTheDocument();
+        expect(screen.queryByText((c) => c.includes('Keine Nutzer gefunden'))).not.toBeInTheDocument();
     });
 });

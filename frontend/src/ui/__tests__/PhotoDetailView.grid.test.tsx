@@ -168,6 +168,7 @@ describe('PhotoDetailView action grid', () => {
         renderWithProviders(<PhotoDetailView />);
 
         expect(screen.getByLabelText('Zusätzlicher Kontext für KI')).toBeInTheDocument();
+        expect(screen.getByLabelText('Zusätzlicher Kontext für KI')).toHaveAttribute('id', 'photo-ai-context');
     });
 
     // FS-18/FS-07: the main image keeps its alt text and loads eagerly with
@@ -261,6 +262,7 @@ describe('PhotoDetailView action grid', () => {
         renderWithProviders(<PhotoDetailView />);
 
         expect(screen.getByTestId('license-selector-marker')).toBeInTheDocument();
+        expect(screen.queryByText(/Auswahl-Galerie/)).not.toBeInTheDocument();
     });
 
     // FS-03: prev/next buttons and arrow keys step within the gallery;

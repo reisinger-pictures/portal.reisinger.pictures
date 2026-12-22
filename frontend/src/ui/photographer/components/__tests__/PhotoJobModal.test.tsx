@@ -116,6 +116,8 @@ describe('PhotoJobModal', () => {
         expect(within(select).getByRole('option', { name: 'Kein Katalog' })).toBeInTheDocument();
         expect(within(select).getByRole('option', { name: '2026-08' })).toBeInTheDocument();
         expect(within(select).getByRole('option', { name: '2026-07' })).toBeInTheDocument();
+        expect(within(select).getAllByRole('option')).toHaveLength(3);
+        expect(select).toHaveValue('');
     });
 
     it('renders only the empty option and a visible error when the catalogs request errors', () => {
@@ -217,7 +219,9 @@ describe('PhotoJobModal', () => {
         );
 
         for (const label of ['Titel', 'Lightroom-Katalog', 'Ziel-Galerie', 'Bilder gesamt', 'Bilder selektiert', 'Zuständig', 'Status', 'Notiz']) {
-            expect(screen.getByLabelText(label)).toBeInTheDocument();
+            const field = screen.getByLabelText(label);
+            expect(field).toBeInTheDocument();
+            expect(field).toBeEnabled();
         }
     });
 

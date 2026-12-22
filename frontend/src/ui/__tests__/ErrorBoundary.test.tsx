@@ -32,6 +32,7 @@ describe('ErrorBoundary', () => {
 
         expect(screen.getByTestId('custom-fallback')).toBeInTheDocument();
         expect(screen.getByText('Custom Error')).toBeInTheDocument();
+        expect(screen.queryByText('Ein unerwarteter Fehler ist aufgetreten')).not.toBeInTheDocument();
         vi.mocked(console.error).mockRestore();
     });
 
@@ -67,6 +68,7 @@ describe('ErrorBoundary', () => {
         );
 
         expect(screen.getByText('Erneut versuchen')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
         vi.mocked(console.error).mockRestore();
     });
 
@@ -93,6 +95,7 @@ describe('ErrorBoundary', () => {
 
         expect(screen.getByTestId('recovered')).toBeInTheDocument();
         expect(screen.getByText('Recovered')).toBeInTheDocument();
+        expect(screen.queryByText('Ein unerwarteter Fehler ist aufgetreten')).not.toBeInTheDocument();
         vi.mocked(console.error).mockRestore();
     });
 });

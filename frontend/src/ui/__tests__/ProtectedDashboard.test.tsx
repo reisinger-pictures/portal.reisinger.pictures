@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ProtectedDashboard from '../ProtectedDashboard';
 import { useAuth } from '../../logic/useAuth';
 import { usePermissions } from '../../logic/usePermissions';
@@ -64,6 +64,16 @@ function renderProtectedDashboard() {
         <MemoryRouter>
             <ProtectedDashboard />
         </MemoryRouter>,
+    );
+}
+
+function OrdersLanding() {
+    const location = useLocation();
+    return (
+        <>
+            <p>Bestellungen geöffnet</p>
+            <p data-testid="orders-location">{`${location.pathname}${location.search}${location.hash}`}</p>
+        </>
     );
 }
 
@@ -222,12 +232,14 @@ describe('ProtectedDashboard', () => {
             }]}>
                 <Routes>
                     <Route path="/" element={<ProtectedDashboard />} />
-                    <Route path="/orders" element={<p>Bestellungen geöffnet</p>} />
+                    <Route path="/orders" element={<OrdersLanding />} />
                 </Routes>
             </MemoryRouter>,
         );
 
         expect(screen.getByText('Bestellungen geöffnet')).toBeInTheDocument();
+        expect(screen.getByTestId('orders-location')).toHaveTextContent('/orders?page=2#latest');
+        expect(screen.queryByTestId('client-dashboard')).not.toBeInTheDocument();
     });
 
     it('does not navigate to an external URL from forged location state', () => {

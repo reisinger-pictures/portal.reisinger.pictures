@@ -624,5 +624,6 @@ describe('ManagementEaView EAR completion UI', () => {
         renderView('/steuern?dialog=ausfuellhilfe');
 
         expect(screen.getByRole('dialog', {name: 'Werte für FinanzOnline'})).toBeInTheDocument();
+        expect(screen.getByTestId('location-search')).toHaveTextContent('dialog=ausfuellhilfe');
     });
 });

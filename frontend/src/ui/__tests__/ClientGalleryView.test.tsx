@@ -161,6 +161,7 @@ describe('ClientGalleryView', () => {
 
         renderClientGalleryView();
         expect(screen.getByTestId('error-message')).toBeInTheDocument();
+        expect(screen.getByTestId('error-message')).toHaveTextContent('Galerie nicht gefunden oder Zugriff verweigert.');
         expect(screen.getByText('Galerie nicht gefunden oder Zugriff verweigert.')).toBeInTheDocument();
     });
 

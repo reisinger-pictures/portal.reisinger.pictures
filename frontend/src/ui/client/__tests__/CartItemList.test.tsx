@@ -57,6 +57,7 @@ describe('CartItemList', () => {
         expect(screen.getByText('Deine Lizenzen')).toBeInTheDocument();
         expect(screen.getByText('Gesamtsumme')).toBeInTheDocument();
         expect(screen.getByText('0,00 €')).toBeInTheDocument();
+        expect(screen.queryByAltText('Vorschau')).not.toBeInTheDocument();
     });
 
     it('renders cart items with thumbnails and names', () => {
@@ -74,6 +75,7 @@ describe('CartItemList', () => {
         renderList({ items: mockItems, totalAmount: 4000 });
 
         expect(screen.getByText('40,00 €')).toBeInTheDocument();
+        expect(screen.queryByText('4.000,00 €')).not.toBeInTheDocument();
     });
 
     it('calls removeFromCart when delete button is clicked', async () => {
@@ -162,6 +164,7 @@ describe('CartItemList', () => {
 
         expect(screen.getByText('Mengenrabatt')).toBeInTheDocument();
         expect(screen.getByText(/Noch 10.*er.*bis 20 Bilder \(20 €\)/)).toBeInTheDocument();
+        expect(screen.queryByText('Bester Rabatt aktiv')).not.toBeInTheDocument();
     });
 
     it('shows "Bester Rabatt aktiv" when max tier is active', () => {
@@ -182,6 +185,7 @@ describe('CartItemList', () => {
         });
 
         expect(screen.getByText('Bester Rabatt aktiv')).toBeInTheDocument();
+        expect(screen.getByTestId('cart-total')).toHaveTextContent('40,00 €');
     });
 
     it('shows per-item volume price instead of individual price', () => {
@@ -225,6 +229,7 @@ describe('CartItemList', () => {
         });
 
         expect(screen.getByText(/2 Bilder × 30,00 € \(Staffel 1\)/)).toBeInTheDocument();
+        expect(screen.getByTestId('cart-total')).toHaveTextContent('60,00 €');
     });
 
     it('hides volume banner when not in volume licensing mode', () => {
@@ -248,12 +253,14 @@ describe('CartItemList', () => {
         renderList({ items: itemsWithModifiers, totalAmount: 2000 });
 
         expect(screen.getByText('Exklusivrecht, Weltweit')).toBeInTheDocument();
+        expect(screen.getByTestId('cart-total')).toHaveTextContent('20,00 €');
     });
 
     it('shows "Deine Lizenzen & Anfragen" when hasQuotes is true', () => {
         renderList({ items: mockItems, hasQuotes: true, totalAmount: 4000 });
 
         expect(screen.getByText('Deine Lizenzen & Anfragen')).toBeInTheDocument();
+        expect(screen.queryByText('Deine Lizenzen')).not.toBeInTheDocument();
     });
 
     it('mixed cart: explains that the whole order becomes a quote request and shows no "--- €" (KK-04)', () => {
@@ -334,6 +341,7 @@ describe('CartItemList', () => {
         renderList({ items: mockItems, hasQuotes: false, totalAmount: 4000 });
 
         expect(screen.getByText('Deine Lizenzen')).toBeInTheDocument();
+        expect(screen.queryByText('Deine Lizenzen & Anfragen')).not.toBeInTheDocument();
     });
 
     it('shows custom prices for two volume groups and keeps scope prices separate', () => {
@@ -444,5 +452,7 @@ describe('CartItemList', () => {
         renderList();
 
         expect(screen.getByText(/Steuerfrei gem/)).toBeInTheDocument();
+        expect(screen.getByText(/Steuerfrei gem/))
+            .toHaveTextContent('Steuerfrei gem. Kleinunternehmerregelung § 6 Abs. 1 Z 27 UStG.');
     });
 });

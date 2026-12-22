@@ -72,6 +72,9 @@ describe('ModelContactSheetShareView', () => {
 
         expect(screen.getByTestId('contact-sheet-share-download')).toBeInTheDocument();
         expect(screen.getByTestId('contact-sheet-share-expiry')).toBeInTheDocument();
+        expect(screen.getByTestId('contact-sheet-share-download')).toBeEnabled();
+        expect(screen.getByTestId('contact-sheet-share-expiry'))
+            .toHaveTextContent(/Der Link ist gültig bis \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}/);
     });
 
     /**

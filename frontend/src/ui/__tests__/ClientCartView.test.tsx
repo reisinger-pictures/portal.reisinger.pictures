@@ -569,6 +569,7 @@ describe('ClientCartView', () => {
 
         expect(screen.getByText('Lade Rechnungsdaten …')).toBeInTheDocument();
         expect(screen.getByText('Dein Warenkorb ist leer.')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Lade Rechnungsdaten …');
     });
 
     // ------------------------------------------------------------------
@@ -730,6 +731,10 @@ describe('ClientCartView', () => {
         expect(
             screen.getByText(/widerrufsrecht/i),
         ).toBeInTheDocument();
+        const agb = screen.getByRole('checkbox', { name: /allgemeinen geschäftsbedingungen/i });
+        expect(agb).toBeRequired();
+        expect(agb).not.toBeChecked();
+        expect(screen.getByRole('checkbox', { name: /widerrufsrecht/i })).not.toBeChecked();
     });
 
     // ------------------------------------------------------------------

@@ -302,6 +302,9 @@ describe('Sidebar', () => {
 
         expect(screen.getByText('3')).toBeInTheDocument();
         expect(screen.getByText('3').closest('.badge')).toBeInTheDocument();
+        const cartLink = screen.getByRole('link', { name: /Warenkorb/ });
+        expect(cartLink).toHaveAttribute('href', '/cart');
+        expect(cartLink).toContainElement(screen.getByText('3'));
     });
 
     it('does not render a cart badge when itemCount is 0', () => {
@@ -539,6 +542,7 @@ describe('Sidebar', () => {
             renderSidebar();
 
             expect(screen.getByText('Meine Abrechnungen')).toBeInTheDocument();
+            expect(screen.getByRole('link', { name: 'Meine Abrechnungen' })).toHaveAttribute('href', '/my-payouts');
         });
     });
 });
@@ -581,6 +585,7 @@ describe('Marketing admin navigation', () => {
 
         expect(screen.getByText('Gutscheincode')).toBeInTheDocument();
         expect(screen.getByText('Marketing')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Gutscheincode' })).toHaveAttribute('href', '/admin-coupons');
     });
 
     it('hides "Gutscheincode" link when isAdmin is false', () => {

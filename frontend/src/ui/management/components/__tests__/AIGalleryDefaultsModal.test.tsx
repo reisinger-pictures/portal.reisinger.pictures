@@ -77,6 +77,7 @@ describe('AIGalleryDefaultsModal', () => {
         await vi.waitFor(() => {
             expect(screen.getByText(/AI Title/)).toBeInTheDocument();
         });
+        expect(mockGenerateMetadataFromText).toHaveBeenCalledWith('Wedding in Vienna');
     });
 
     it('preview shows title, description, keywords, location from mock', async () => {
@@ -102,6 +103,9 @@ describe('AIGalleryDefaultsModal', () => {
             expect(screen.getByText('prev, kw')).toBeInTheDocument();
             expect(screen.getByText('Berlin')).toBeInTheDocument();
         });
+        expect(screen.getByText('Preview Title').parentElement).toHaveTextContent('Titel: Preview Title');
+        expect(screen.getByText('Berlin').parentElement).toHaveTextContent('Ort: Berlin');
+        expect(screen.getByRole('button', { name: 'Vorschlag übernehmen' })).toBeEnabled();
     });
 
     it('click Vorschlag übernehmen calls onApply with correct data', async () => {

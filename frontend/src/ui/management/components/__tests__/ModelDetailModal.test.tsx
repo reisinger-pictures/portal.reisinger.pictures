@@ -129,6 +129,8 @@ describe('ModelDetailModal contact sheet actions', () => {
         expect(screen.getByTestId('model-contact-sheet-internal')).toBeInTheDocument();
         expect(screen.getByTestId('model-contact-sheet-external')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Contact Sheet (intern)' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Contact Sheet (intern)' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Contact Sheet (extern)' })).toBeEnabled();
     });
 
     it('hides the contact-sheet actions for a non-admin', () => {

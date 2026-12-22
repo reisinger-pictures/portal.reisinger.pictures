@@ -76,12 +76,14 @@ describe('ManagementFtpInbox quarantine visibility', () => {
         renderInbox(1, '/incoming');
 
         expect(screen.getByText('/photographer/incoming/_quarantine', { exact: true })).toBeInTheDocument();
+        expect(screen.queryByText('/photographer/_quarantine', { exact: true })).not.toBeInTheDocument();
     });
 
     it('uses the account home path when the upload path is unavailable', () => {
         renderInbox(1, null);
 
         expect(screen.getByText('/photographer/_quarantine', { exact: true })).toBeInTheDocument();
+        expect(screen.queryByText('/photographer/incoming/_quarantine', { exact: true })).not.toBeInTheDocument();
     });
 
     it('uses the plural warning when multiple files are quarantined', () => {

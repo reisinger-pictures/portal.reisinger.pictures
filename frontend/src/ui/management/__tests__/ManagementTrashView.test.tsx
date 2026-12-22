@@ -152,6 +152,7 @@ describe('ManagementTrashView', () => {
         expect(within(screen.getByRole('main')).getByText(
             'Einträge werden 30 Tage nach dem Löschen automatisch endgültig entfernt. Bis dahin kannst du sie wiederherstellen.',
         )).toBeInTheDocument();
+        expect(within(screen.getByRole('main')).queryByTestId('trash-row')).not.toBeInTheDocument();
     });
 
     it('offers retry when the trash list fails to load', async () => {

@@ -253,10 +253,15 @@ describe('LicenseSelectorCard', () => {
         expect(radioButtons[1]).toBeChecked();
     });
 
-    it('shows modifiers section when catalog has modifiers', () => {
+    it('shows modifiers section when catalog has modifiers', async () => {
+        const user = userEvent.setup();
         renderCard();
         expect(screen.getByText('Titelseite')).toBeInTheDocument();
         expect(screen.getByText(/100%/)).toBeInTheDocument();
+        const modifier = screen.getByRole('checkbox');
+        expect(modifier).not.toBeChecked();
+        await user.click(modifier);
+        expect(modifier).toBeChecked();
     });
 
     it('adds item to cart when In den Warenkorb is clicked', async () => {
@@ -320,12 +325,16 @@ describe('LicenseSelectorCard', () => {
 
         renderCard();
         expect(screen.getByText('Admin Download')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Admin Download/ }))
+            .toHaveAttribute('href', '/api/photos/p1/download?tier=original');
     });
 
     it('shows Sonderanfrage section for users who can buy', () => {
         renderCard();
         expect(screen.getByText('Sonderanfrage (Angebot)')).toBeInTheDocument();
         expect(screen.getByText('Als Angebot anfragen')).toBeInTheDocument();
+        expect(screen.getByRole('textbox')).toBeEnabled();
+        expect(screen.getByRole('button', { name: /Als Angebot anfragen/ })).toBeEnabled();
     });
 
     it('hides Sonderanfrage section for blocked clients', () => {

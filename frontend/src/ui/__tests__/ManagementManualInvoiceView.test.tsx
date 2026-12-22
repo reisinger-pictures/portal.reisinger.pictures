@@ -161,6 +161,7 @@ describe('ManagementManualInvoiceView', () => {
         renderView();
         expect(screen.getByTestId('error-message')).toBeInTheDocument();
         expect(screen.getByText('Keine Berechtigung.')).toBeInTheDocument();
+        expect(screen.queryByTestId('invoice-items-table')).not.toBeInTheDocument();
     });
 
     it('renders invoice form with all sections for super admin', () => {
@@ -181,6 +182,7 @@ describe('ManagementManualInvoiceView', () => {
 
         renderView({ type: 'offer' });
         expect(screen.getByText('Angebotstext (Einleitung)')).toBeInTheDocument();
+        expect(screen.queryByText('Zusatztexte / Sonderkonditionen')).not.toBeInTheDocument();
     });
 
     it('asks whether to restore or discard a saved draft before showing the form', async () => {
@@ -208,11 +210,13 @@ describe('ManagementManualInvoiceView', () => {
     it('renders additional terms WysiwygEditor when type is invoice', () => {
         renderView({ type: 'invoice' });
         expect(screen.getByText('Zusatztexte / Sonderkonditionen')).toBeInTheDocument();
+        expect(screen.queryByText('Angebotstext (Einleitung)')).not.toBeInTheDocument();
     });
 
     it('shows calculator modal when Paket-Kalkulator button is clicked', async () => {
         const user = userEvent.setup();
         renderView();
+        expect(screen.queryByTestId('calculator-modal')).not.toBeInTheDocument();
         await user.click(screen.getByText('Paket-Kalkulator'));
         expect(screen.getByTestId('calculator-modal')).toBeInTheDocument();
     });

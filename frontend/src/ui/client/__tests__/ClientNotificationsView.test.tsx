@@ -47,6 +47,8 @@ describe('ClientNotificationsView', () => {
 
         expect(screen.getByRole('checkbox', { name: 'Benachrichtigungen für Ordner Hochzeiten' })).toBeInTheDocument();
         expect(screen.getByRole('checkbox', { name: 'Benachrichtigungen für Galerie Portraits' })).toBeInTheDocument();
+        expect(screen.getByRole('checkbox', { name: 'Benachrichtigungen für Ordner Hochzeiten' })).toBeChecked();
+        expect(screen.getByRole('checkbox', { name: 'Benachrichtigungen für Galerie Portraits' })).not.toBeChecked();
     });
 
     it('allows a notification preference to be changed with the keyboard', async () => {

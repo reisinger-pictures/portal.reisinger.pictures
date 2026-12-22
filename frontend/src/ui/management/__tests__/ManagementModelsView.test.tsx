@@ -145,9 +145,12 @@ describe('ManagementModelsView selection toolbar', () => {
         renderView();
         expect(screen.getByText('Contact Sheet')).toBeInTheDocument();
         expect(screen.getByRole('checkbox', { name: 'Model für den Contact Sheet auswählen' })).toBeInTheDocument();
+        expect(screen.queryByTestId('model-selection-toolbar')).not.toBeInTheDocument();
         selectModel();
 
-        expect(screen.getByTestId('model-selection-toolbar')).toBeInTheDocument();
+        const toolbar = screen.getByTestId('model-selection-toolbar');
+        expect(toolbar).toBeInTheDocument();
+        expect(within(toolbar).getAllByRole('button').length).toBeGreaterThanOrEqual(3);
         expect(screen.getByTestId('model-bulk-contact-sheet-internal')).toBeInTheDocument();
         expect(screen.getByTestId('model-bulk-contact-sheet-external')).toBeInTheDocument();
         expect(screen.getByTestId('model-bulk-contact-sheet-share')).toBeInTheDocument();

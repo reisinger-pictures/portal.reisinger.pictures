@@ -91,6 +91,7 @@ describe('ApiTokensCard', () => {
         renderWithProviders(<ApiTokensCard />);
 
         expect(screen.getByText('Noch keine API-Tokens erstellt.')).toBeInTheDocument();
+        expect(screen.queryByText('Lightroom Plugin')).not.toBeInTheDocument();
     });
 
     it('announces the loading state on the table', () => {

@@ -153,6 +153,8 @@ describe('ContractSignView stale detection', () => {
         act(() => { onStale(); });
 
         expect(screen.getByText('Vertrag wurde geändert')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Vertrag wurde geändert');
+        expect(screen.getByRole('button', { name: 'Seite neu laden' })).toBeEnabled();
     });
 
     it('disables sign button when stale', async () => {
@@ -251,6 +253,7 @@ describe('ContractSignView stale detection', () => {
         // "10%" here via the contract-side formatBasisPointsAsPercent.
         expect(screen.getByText('10,00 %')).toBeInTheDocument();
         expect(screen.getByText('90,00 €')).toBeInTheDocument();
+        expect(screen.getByText('Gesamtbetrag').closest('tr')).toHaveTextContent('90,00 €');
     });
 
     it('displays the authoritative fixed-discount total', async () => {
@@ -284,6 +287,7 @@ describe('ContractSignView stale detection', () => {
         await waitFor(() => expect(screen.getByText('Gesamtbetrag')).toBeInTheDocument());
         expect(screen.getByText('5,00 €')).toBeInTheDocument();
         expect(screen.getByText('95,00 €')).toBeInTheDocument();
+        expect(screen.getByText('Gesamtbetrag').closest('tr')).toHaveTextContent('95,00 €');
     });
 
     it('uses ordered percentage and fixed discounts only for valid legacy snapshots without a total', async () => {
@@ -318,6 +322,7 @@ describe('ContractSignView stale detection', () => {
         await waitFor(() => expect(screen.getByText('Gesamtbetrag')).toBeInTheDocument());
         // 10000 - round(10000 × 1000 / 10000) = 9000; 9000 - 500 = 8500
         expect(screen.getByText('85,00 €')).toBeInTheDocument();
+        expect(screen.getByText('Gesamtbetrag').closest('tr')).toHaveTextContent('85,00 €');
     });
 
     // VT-03: the signer must reach the legal texts from the sign page and the

@@ -65,6 +65,15 @@ describe('BillingDetailsCard', () => {
         expect(screen.getByLabelText('IBAN')).toBeInTheDocument();
         expect(screen.getByLabelText('BIC')).toBeInTheDocument();
         expect(screen.getByLabelText('Branchenkennzahl')).toBeInTheDocument();
+
+        // The labels are associated with fields prefilled from the server data.
+        expect(screen.getByLabelText('Firmenname / Kontoinhaber')).toHaveValue(BILLING_DETAILS.bank_holder);
+        expect(screen.getByLabelText('Straße & Hausnummer')).toHaveValue(BILLING_DETAILS.company_street);
+        expect(screen.getByLabelText('PLZ')).toHaveValue(BILLING_DETAILS.company_zip);
+        expect(screen.getByLabelText('Stadt')).toHaveValue(BILLING_DETAILS.company_city);
+        expect(screen.getByLabelText('IBAN')).toHaveValue(BILLING_DETAILS.bank_iban);
+        expect(screen.getByLabelText('BIC')).toHaveValue(BILLING_DETAILS.bank_bic);
+        expect(screen.getByLabelText('Branchenkennzahl')).toHaveValue(BILLING_DETAILS.branchenkennzahl);
     });
 
     // PJ-04: an empty required field shows its German message instead of an

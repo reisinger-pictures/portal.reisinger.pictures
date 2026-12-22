@@ -315,6 +315,9 @@ describe('ManagementUserView delegation boundary', () => {
         expect(within(dialog).getByRole('checkbox', { name: 'Delivery A' })).toBeInTheDocument();
         expect(within(dialog).getByRole('checkbox', { name: 'Delivery B' })).toBeInTheDocument();
         expect(within(dialog).getByRole('checkbox', { name: 'Root C' })).toBeInTheDocument();
+        for (const name of ['Print', 'Hochzeit', 'Delivery A', 'Delivery B', 'Root C']) {
+            expect(within(dialog).getByRole('checkbox', { name })).toBeEnabled();
+        }
     });
 });
 

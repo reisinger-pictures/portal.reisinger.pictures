@@ -74,6 +74,9 @@ describe('ManualDocumentHeader · Nummernzustand (RE-10)', () => {
         renderHeader('invoice', {previewFailed: true});
 
         expect(screen.getByText('Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert.')).toBeInTheDocument();
+        expect(screen.queryByText('Die Nummer ist ein Vorschlag des Servers und wird erst beim Generieren reserviert.')).not.toBeInTheDocument();
+        expect(screen.queryByText('Diese Nummer wurde beim Generieren reserviert und ist fest.')).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Belegnummer')).not.toHaveAttribute('readonly');
     });
 
     it('zeigt eine reservierte Nummer als fest und schützt das Feld', () => {

@@ -106,6 +106,7 @@ describe('ManagementOrdersView', () => {
 
         renderView();
         expect(screen.getByText('Fehler beim Laden der Bestellungen.')).toBeInTheDocument();
+        expect(screen.queryByText('Noch keine Bestellungen im System.')).not.toBeInTheDocument();
     });
 
     it('shows empty state when no orders exist', () => {
@@ -118,6 +119,7 @@ describe('ManagementOrdersView', () => {
 
         renderView();
         expect(screen.getByText('Noch keine Bestellungen im System.')).toBeInTheDocument();
+        expect(screen.queryByText('Max Mustermann')).not.toBeInTheDocument();
     });
 
     it('renders orders table with correct data', () => {
@@ -156,6 +158,8 @@ describe('ManagementOrdersView', () => {
 
         expect(screen.getByText('Angebot kalkulieren & senden')).toBeInTheDocument();
         expect(screen.getByText('Keine generelle Nachricht')).toBeInTheDocument();
+        expect(screen.getByRole('dialog')).toHaveTextContent('Angebot kalkulieren & senden');
+        expect(screen.getByRole('button', { name: 'Kalkulieren & E-Mail senden' })).toBeDisabled();
     });
 
     it('send quote calls apiMutate and shows success toast', async () => {

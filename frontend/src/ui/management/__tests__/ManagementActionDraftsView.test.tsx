@@ -175,6 +175,7 @@ describe('ManagementActionDraftsView (action drafts)', () => {
 
         const main = within(screen.getByRole('main'));
         expect(main.getByText('Bereite eine fachliche Aktion vor, ohne sie bereits auszuführen.')).toBeInTheDocument();
+        expect(main.queryByTestId('action-draft-create-dialog')).not.toBeInTheDocument();
         await user.click(main.getAllByRole('button', { name: 'Entwurf erstellen' })[1]);
         expect(main.getByTestId('action-draft-create-dialog')).toBeInTheDocument();
     });

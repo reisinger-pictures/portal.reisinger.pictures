@@ -121,6 +121,7 @@ describe('LightroomCatalogsProfileCard', () => {
 
         renderWithProviders(<LightroomCatalogsProfileCard />);
         expect(screen.getByText('Noch keine Lightroom-Kataloge angelegt.')).toBeInTheDocument();
+        expect(screen.queryByText('2026-08')).not.toBeInTheDocument();
     });
 
     it('adds a new catalog via input and button', async () => {

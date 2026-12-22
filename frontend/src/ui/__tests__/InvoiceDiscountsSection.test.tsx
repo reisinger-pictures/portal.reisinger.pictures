@@ -138,6 +138,9 @@ describe('InvoiceDiscountsSection German value input (RE-15)', () => {
         expect(screen.getByRole('button', {name: 'Rabatt 1 nach unten verschieben'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Rabatt 1 „Festpreisrabatt“ löschen'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Rabatt 2 „Erster Prozentsatz“ löschen'})).toBeInTheDocument();
+        // Row order affordances: the first row cannot move up, the last cannot move down.
+        expect(screen.getByRole('button', {name: 'Rabatt 1 nach oben verschieben'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Rabatt 3 nach unten verschieben'})).toBeDisabled();
     });
 
     // RE-13: Rabatt-Zeilenaktionen halten 44 px auf Touch.

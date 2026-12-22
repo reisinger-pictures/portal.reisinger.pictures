@@ -28,6 +28,9 @@ describe('DaisyUIRatingBridge (FS-04)', () => {
         expect(screen.getByRole('radio', { name: '1 Stern' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: '2 Sterne' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: '5 Sterne' })).toBeInTheDocument();
+        expect(screen.getAllByRole('radio')).toHaveLength(6);
+        expect(screen.getByRole('radio', { name: 'Nicht bewerten' })).toBeChecked();
+        expect(screen.getByRole('radio', { name: '1 Stern' })).not.toBeChecked();
     });
 
     it('labels the comment field for this photo and saves it on blur', async () => {

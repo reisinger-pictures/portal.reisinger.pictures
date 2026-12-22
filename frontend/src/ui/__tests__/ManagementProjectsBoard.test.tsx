@@ -161,6 +161,8 @@ describe('ManagementProjectsBoard', () => {
     it('renders a handoff button for super admins when the project is not linked', () => {
         renderWithProviders(<ManagementProjectsBoard />);
         expect(screen.getByText('In Bildbearbeitung übernehmen')).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /in Bildbearbeitung übernehmen/i })).toHaveLength(1);
+        expect(screen.getByRole('button', { name: /in Bildbearbeitung übernehmen/i })).toBeEnabled();
     });
 
     // #400: der Angebots-Drop braucht einen sichtbaren, beschrifteten
@@ -188,6 +190,7 @@ describe('ManagementProjectsBoard', () => {
     it('renders the Übernommen badge when other_track_status is set', () => {
         renderWithProviders(<ManagementProjectsBoard />);
         expect(screen.getByText('Übernommen')).toBeInTheDocument();
+        expect(screen.getByText('Übernommen').closest('.badge')).not.toBeNull();
     });
 
     it('calls handoff and shows a success toast when the handoff button is clicked', async () => {
@@ -241,6 +244,7 @@ describe('ManagementProjectsBoard', () => {
         renderWithProviders(<ManagementProjectsBoard />);
 
         expect(screen.getByText('Gemeinsamer Projektname')).toBeInTheDocument();
+        expect(screen.queryByText('Muster GmbH')).not.toBeInTheDocument();
     });
 
     it('does not invent a project name from the retired client_name column', () => {

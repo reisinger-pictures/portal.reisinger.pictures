@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test-setup';
 import { MemoryRouter } from 'react-router-dom';
 import DeliveryView from '../client/DeliveryView';
@@ -208,6 +209,7 @@ describe('DeliveryView', () => {
 
         renderDeliveryView();
         expect(screen.getByText('Alle herunterladen (.zip)')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Alle herunterladen/ })).toBeEnabled();
     });
 
     // KK-09: with several covered tiers the trigger is a real menu button and
@@ -270,6 +272,7 @@ describe('DeliveryView', () => {
         renderDeliveryView(emptyData);
         expect(screen.getByText('Noch keine Bilder vorhanden')).toBeInTheDocument();
         expect(screen.getByText('Der Fotograf hat noch keine Bilder für diese Galerie freigegeben.')).toBeInTheDocument();
+        expect(screen.queryByAltText('Photo 1')).not.toBeInTheDocument();
     });
 
     it('shows "Mehr laden" button when more photos available', () => {
@@ -281,9 +284,11 @@ describe('DeliveryView', () => {
 
         renderDeliveryView(paginatedData);
         expect(screen.getByText('Mehr laden')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Mehr laden' })).toBeEnabled();
     });
 
-    it('shows notification toggle for authenticated user', () => {
+    it('shows notification toggle for authenticated user', async () => {
+        const user = userEvent.setup();
         vi.mocked(useAuth).mockReturnValue({
             user: mockUser,
             isLoading: false,
@@ -294,5 +299,9 @@ describe('DeliveryView', () => {
 
         renderDeliveryView();
         expect(screen.getByText('E-Mail Updates')).toBeInTheDocument();
+        const toggle = screen.getByRole('checkbox', { name: /E-Mail Updates/ });
+        expect(toggle).not.toBeChecked();
+        await user.click(toggle);
+        expect(baseGalleryData.toggleOptIn).toHaveBeenCalledWith('g1', true);
     });
 });

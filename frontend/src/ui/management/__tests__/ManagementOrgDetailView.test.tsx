@@ -671,6 +671,8 @@ describe('ManagementOrgDetailView', () => {
 
         expect(within(main).getByRole('checkbox', { name: 'Print' })).toBeInTheDocument();
         expect(within(main).getByRole('checkbox', { name: /Hochzeit/ })).toBeInTheDocument();
+        expect(within(main).getByRole('checkbox', { name: 'Print' })).toBeEnabled();
+        expect(within(main).getByRole('checkbox', { name: /Hochzeit/ })).toBeEnabled();
     });
 
     it('prefills the invite email from an org draft and creates a copyable link without mail', async () => {

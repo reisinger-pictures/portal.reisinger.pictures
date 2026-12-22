@@ -55,6 +55,9 @@ describe('CouponFormDrawer', () => {
         await userEvent.selectOptions(typeSelect, 'percentage');
 
         expect(screen.getByPlaceholderText('leer = auf gesamten Warenkorb')).toBeInTheDocument();
+        const maxItems = screen.getByLabelText('Auf X günstigste Bilder beschränken');
+        expect(maxItems).toHaveAttribute('type', 'number');
+        expect(maxItems).toBeEnabled();
     });
 
     it('hides max_items input when type=fixed', async () => {

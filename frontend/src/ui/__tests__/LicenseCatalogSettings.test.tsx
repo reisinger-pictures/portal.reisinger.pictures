@@ -96,6 +96,7 @@ describe('LicenseCatalogSettings', () => {
 
         renderWithProviders(<LicenseCatalogSettings />);
         expect(screen.getByText('Noch keine Grundhonorare angelegt.')).toBeInTheDocument();
+        expect(screen.queryByText('Web-Nutzung')).not.toBeInTheDocument();
     });
 
     it('shows empty state when no modifiers exist', () => {
@@ -112,6 +113,7 @@ describe('LicenseCatalogSettings', () => {
 
         renderWithProviders(<LicenseCatalogSettings />);
         expect(screen.getByText('Noch keine Zuschläge angelegt.')).toBeInTheDocument();
+        expect(screen.queryByText('Titelseite')).not.toBeInTheDocument();
     });
 
     it('adds a new use case via form', async () => {
@@ -240,6 +242,7 @@ describe('LicenseCatalogSettings', () => {
         await waitFor(() => {
             expect(screen.getByDisplayValue('Server-aktualisiert')).toBeInTheDocument();
         });
+        expect(screen.queryByDisplayValue('Lokaler Entwurf')).not.toBeInTheDocument();
     });
 
     it('resets a modifier draft when its SWR row changes', async () => {
@@ -278,6 +281,7 @@ describe('LicenseCatalogSettings', () => {
         await waitFor(() => {
             expect(screen.getByDisplayValue('Aktualisierter Zuschlag')).toBeInTheDocument();
         });
+        expect(screen.queryByDisplayValue('Ungespeicherter Titel')).not.toBeInTheDocument();
     });
 
     it('refreshes an active modifier editor when its SWR row changes', async () => {

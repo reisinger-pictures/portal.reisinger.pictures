@@ -156,7 +156,7 @@ describe('WysiwygEditor', () => {
     it('calls onChange when editor content changes', () => {
         const mockOnChange = vi.fn();
 
-        vi.mocked(useEditor).mockReturnValue({
+        const editorMock = {
             chain: () => ({
                 focus: () => ({
                     toggleBold: () => ({ run: vi.fn() }),
@@ -181,10 +181,15 @@ describe('WysiwygEditor', () => {
             on: vi.fn(),
             off: vi.fn(),
             destroy: vi.fn(),
-        } as never);
+        } as never;
+        vi.mocked(useEditor).mockReturnValue(editorMock);
 
         renderWithProviders(<WysiwygEditor value="" onChange={mockOnChange} />);
         expect(screen.getByTestId('editor-content')).toBeInTheDocument();
+
+        const editorOptions = vi.mocked(useEditor).mock.calls.at(-1)?.[0];
+        editorOptions?.onUpdate?.({ editor: editorMock } as never);
+        expect(mockOnChange).toHaveBeenCalledWith('<p>updated</p>');
     });
 
     it('renders a resizable scroll container with toolbar and footer as siblings', () => {

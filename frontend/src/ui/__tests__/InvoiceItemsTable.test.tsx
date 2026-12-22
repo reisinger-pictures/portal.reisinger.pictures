@@ -149,6 +149,9 @@ describe('InvoiceItemsTable German euro price (RE-15)', () => {
         expect(screen.getByRole('button', {name: 'Position 1 nach oben verschieben'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Position 1 nach unten verschieben'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Position 1 „Teilstunde“ löschen'})).toBeInTheDocument();
+        // With a single row both reorder affordances are at their boundary.
+        expect(screen.getByRole('button', {name: 'Position 1 nach oben verschieben'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Position 1 nach unten verschieben'})).toBeDisabled();
     });
 
     // RE-13: die Zeilen-Aktionen unterschreiten auf Touch kein 44-px-Ziel.

@@ -120,6 +120,7 @@ describe('CouponInput', () => {
         expect(screen.getByText('SAVE10')).toBeInTheDocument();
         expect(screen.getByText(/−/)).toBeInTheDocument();
         expect(screen.getByText('Entfernen')).toBeInTheDocument();
+        expect(screen.getByTestId('coupon-discount')).toHaveTextContent('10,00 €');
     });
 
     it('uses the current cart-priced discount instead of a stale sample amount', () => {
@@ -140,6 +141,7 @@ describe('CouponInput', () => {
         }));
 
         expect(screen.getByRole('alert')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Rabattcode nicht gefunden.');
         expect(screen.getByText('Rabattcode nicht gefunden.')).toBeInTheDocument();
     });
 
@@ -272,8 +274,9 @@ describe('CouponInput additional', () => {
         }));
 
         expect(screen.getByRole('alert')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Netzwerkfehler: Rabattcode konnte nicht geprüft werden.');
         expect(screen.getByText('Netzwerkfehler: Rabattcode konnte nicht geprüft werden.')).toBeInTheDocument();
-        expect(screen.getByLabelText('Rabattcode')).toBeInTheDocument();
+        expect(screen.getByLabelText('Rabattcode')).toBeEnabled();
     });
 });
 

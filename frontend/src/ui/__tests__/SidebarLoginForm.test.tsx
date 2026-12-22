@@ -75,12 +75,14 @@ describe('SidebarLoginForm', () => {
         renderForm(['/?sso_error=account_exists']);
 
         expect(screen.getByText(/Für diese E-Mail-Adresse existiert bereits ein Konto/, { selector: '#sidebar-sso-error' })).toBeInTheDocument();
+        expect(screen.getByText(/Für diese E-Mail-Adresse existiert bereits ein Konto/, { selector: '#sidebar-sso-error' })).toHaveAttribute('role', 'alert');
     });
 
     it('shows a mapped SSO error for an expired flow', () => {
         renderForm(['/?sso_error=invalid_state']);
 
         expect(screen.getByText('Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen.', { selector: '#sidebar-sso-error' })).toBeInTheDocument();
+        expect(screen.getByText('Die SSO-Anmeldung ist abgelaufen. Bitte erneut versuchen.', { selector: '#sidebar-sso-error' })).toHaveAttribute('role', 'alert');
     });
 
     it.each(['discovery_failed', 'token_exchange_failed'])(
@@ -89,6 +91,7 @@ describe('SidebarLoginForm', () => {
             renderForm([`/?sso_error=${code}`]);
 
             expect(screen.getByText(/Der Identity-Provider ist nicht erreichbar/, { selector: '#sidebar-sso-error' })).toBeInTheDocument();
+            expect(screen.queryByText('SSO-Anmeldung fehlgeschlagen. Bitte erneut versuchen.')).not.toBeInTheDocument();
         },
     );
 

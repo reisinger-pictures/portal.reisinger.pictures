@@ -217,6 +217,7 @@ describe('BrandSettingsCard', () => {
         renderWithProviders(<BrandSettingsCard />);
 
         expect(screen.getByText('Aktiv: Mengen-Lizenzierung (DB-Einstellung)')).toBeInTheDocument();
+        expect(screen.queryByText(/Aktiv: .*\(Standard\)/)).not.toBeInTheDocument();
     });
 
     it('shows the brand overlay as the source of the effective mode', () => {

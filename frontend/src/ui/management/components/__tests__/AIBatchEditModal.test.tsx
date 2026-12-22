@@ -68,6 +68,8 @@ describe('AIBatchEditModal', () => {
 
         expect(screen.getByText('KI Beschriftung')).toBeInTheDocument();
         expect(screen.getByText('Alle generieren (leere)')).toBeInTheDocument();
+        expect(screen.getAllByLabelText(/Titel für /)).toHaveLength(3);
+        expect(screen.getByLabelText('Titel für p3.jpg')).toBeInTheDocument();
     });
 
     it('KI Generieren button disabled when !isAvailable', () => {
@@ -85,6 +87,8 @@ describe('AIBatchEditModal', () => {
         renderWithProviders(<AIBatchEditModal isOpen={true} onClose={vi.fn()} photos={mockPhotos} galleryId="g1" />);
 
         expect(screen.getByText('Nicht verfügbar')).toBeInTheDocument();
+        expect(screen.getByText('Nicht verfügbar')).toHaveClass('badge-error');
+        expect(screen.queryByText(/Server:/)).not.toBeInTheDocument();
     });
 
     it('badge shows "Server: gpt-4o" when mode=server', () => {
@@ -93,6 +97,8 @@ describe('AIBatchEditModal', () => {
         renderWithProviders(<AIBatchEditModal isOpen={true} onClose={vi.fn()} photos={mockPhotos} galleryId="g1" />);
 
         expect(screen.getByText(/Server: gpt-4o/)).toBeInTheDocument();
+        expect(screen.getByText(/Server: gpt-4o/)).toHaveTextContent('Server: gpt-4o');
+        expect(screen.queryByText('Nicht verfügbar')).not.toBeInTheDocument();
     });
 
     it('click KI Generieren on one row with empty context fills fields', async () => {
@@ -339,6 +345,15 @@ describe('AIBatchEditModal', () => {
         expect(screen.getByLabelText('Beschreibung für p3.jpg')).toBeInTheDocument();
         expect(screen.getByLabelText('Ort/Gebäude für p1.jpg')).toBeInTheDocument();
         expect(screen.getByLabelText('Stadt für p2.jpg')).toBeInTheDocument();
+        for (const file of ['p1.jpg', 'p2.jpg', 'p3.jpg']) {
+            for (const prefix of ['Spezifischer Bild-Kontext für', 'Titel für', 'Keywords für', 'Beschreibung für', 'Ort/Gebäude für', 'Stadt für']) {
+                expect(screen.getByLabelText(`${prefix} ${file}`)).toBeInTheDocument();
+            }
+        }
+        expect(screen.getAllByLabelText(/Titel für /)).toHaveLength(3);
+        expect(screen.getByLabelText('Globaler Kontext (Für alle Bilder)')).toHaveAttribute('id', 'ai-batch-global-context');
+        expect(screen.getByLabelText('Titel für p1.jpg')).toHaveValue('');
+        expect(screen.getByLabelText('Beschreibung für p1.jpg')).toHaveValue('');
     });
 
     // FS-11: closing with unsaved (generated/edited) rows asks first; cancelling

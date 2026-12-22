@@ -75,6 +75,11 @@ describe('ManagementPayoutsView', () => {
         expect(screen.getByLabelText('Monat')).toBeInTheDocument();
         expect(screen.getByLabelText('Jahr')).toBeInTheDocument();
         expect(screen.getByLabelText('Flatrate')).toBeInTheDocument();
+        const month = screen.getByLabelText('Monat');
+        expect(month).toHaveAttribute('type', 'number');
+        expect(month).toBeRequired();
+        expect(screen.getByLabelText('Jahr')).toBeRequired();
+        expect(screen.getByLabelText('Flatrate')).toHaveAttribute('inputmode', 'decimal');
     });
 
     // PJ-16: clearing a field keeps it empty while typing; validation runs

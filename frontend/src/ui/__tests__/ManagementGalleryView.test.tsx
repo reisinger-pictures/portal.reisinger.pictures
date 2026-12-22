@@ -286,7 +286,9 @@ describe('ManagementGalleryView', () => {
 
         renderView();
         expect(screen.getByTestId('error-message')).toBeInTheDocument();
+        expect(screen.getByTestId('error-message')).toHaveTextContent('Galerie nicht gefunden.');
         expect(screen.getByText('Galerie nicht gefunden.')).toBeInTheDocument();
+        expect(screen.queryByTestId('gallery-header')).not.toBeInTheDocument();
     });
 
     it('renders gallery with photos', () => {
@@ -308,6 +310,7 @@ describe('ManagementGalleryView', () => {
     it('shows empty state when no photos exist', () => {
         renderView();
         expect(screen.getByText('Noch keine Bilder vorhanden')).toBeInTheDocument();
+        expect(screen.queryByText('Photo 1')).not.toBeInTheDocument();
     });
 
     it('shows Mehr laden button when not reaching end', () => {
@@ -322,6 +325,7 @@ describe('ManagementGalleryView', () => {
 
         renderView();
         expect(screen.getByText('Mehr laden')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Mehr laden' })).toBeEnabled();
     });
 
     it('prefills the composer from a matching gallery mail draft and completes it after sending', () => {

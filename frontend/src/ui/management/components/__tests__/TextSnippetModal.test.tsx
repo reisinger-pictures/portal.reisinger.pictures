@@ -76,10 +76,17 @@ describe('TextSnippetModal', () => {
     });
 
     // PR-09: labels are associated (htmlFor/id), so AT and clicking find them.
-    it('finds title and shortcut by their labels', () => {
+    it('finds title and shortcut by their labels', async () => {
+        const user = userEvent.setup();
         renderSnippet(vi.fn());
-        expect(screen.getByLabelText('Titel (Intern)')).toBeInTheDocument();
-        expect(screen.getByLabelText('Kürzel (Shortcut)')).toBeInTheDocument();
+        const title = screen.getByLabelText('Titel (Intern)');
+        const shortcut = screen.getByLabelText('Kürzel (Shortcut)');
+        expect(title).toBeEnabled();
+        expect(shortcut).toBeEnabled();
+        await user.type(title, 'Datenschutz');
+        await user.type(shortcut, 'ds');
+        expect(title).toHaveValue('Datenschutz');
+        expect(shortcut).toHaveValue('ds');
     });
 
     // PR-10 regression: a dirty snippet modal asks before discarding via the
