@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\PayoutCalculationService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -10,7 +11,8 @@ use PHPUnit\Framework\TestCase;
  *
  * Framework-/DB-frei (PHPUnit\Framework\TestCase, NICHT Tests\TestCase).
  * Der match()-Default-Zweig deckt alle nicht explizit genannten Tiers ab
- * (inkl. null, leerer String, unbekannte Werte) → default => 1.
+ * (inkl. null, leerer String, unbekannte Werte) → default => 1. Die exakten
+ * Tier-Werte (4/2/1) belegen zugleich die Hierarchie original > print > web.
  */
 class PayoutShareMultiplierTest extends TestCase
 {
@@ -37,31 +39,18 @@ class PayoutShareMultiplierTest extends TestCase
         $this->assertSame(1, $this->service->getShareMultiplier('web'));
     }
 
-    public function test_unknown_tier_falls_back_to_default_1(): void
+    #[DataProvider('unlistedTierProvider')]
+    public function test_unlisted_tier_falls_back_to_default_1(?string $tier): void
     {
-        $this->assertSame(1, $this->service->getShareMultiplier('ultra'));
+        $this->assertSame(1, $this->service->getShareMultiplier($tier));
     }
 
-    public function test_null_tier_falls_back_to_default_1(): void
+    public static function unlistedTierProvider(): array
     {
-        $this->assertSame(1, $this->service->getShareMultiplier(null));
-    }
-
-    public function test_empty_string_tier_falls_back_to_default_1(): void
-    {
-        $this->assertSame(1, $this->service->getShareMultiplier(''));
-    }
-
-    public function test_multiplier_ordering_original_greater_print_greater_web(): void
-    {
-        // Explizite Hierarchie-Dokumentation: original (4) > print (2) > web (1).
-        $this->assertGreaterThan(
-            $this->service->getShareMultiplier('print'),
-            $this->service->getShareMultiplier('original')
-        );
-        $this->assertGreaterThan(
-            $this->service->getShareMultiplier('web'),
-            $this->service->getShareMultiplier('print')
-        );
+        return [
+            'unknown tier' => ['ultra'],
+            'null tier' => [null],
+            'empty string tier' => [''],
+        ];
     }
 }

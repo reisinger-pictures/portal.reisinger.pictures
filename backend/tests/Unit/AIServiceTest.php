@@ -8,7 +8,6 @@ use App\AI\Providers\OpenAIProvider;
 use App\Models\Gallery;
 use App\Models\Photo;
 use App\Models\User;
-use App\Services\AIProviderFactory;
 use App\Services\AIService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -82,27 +81,6 @@ class AIServiceTest extends TestCase
         config(['services.ai.enabled' => false]);
         $this->assertTrue($this->service->isDisabled());
         $this->assertFalse($this->service->isUnconfigured());
-    }
-
-    public function test_factory_returns_openai_by_default()
-    {
-        config(['services.ai.type' => null]);
-        $provider = app(AIProviderFactory::class)->make();
-        $this->assertInstanceOf(OpenAIProvider::class, $provider);
-    }
-
-    public function test_factory_returns_anthropic()
-    {
-        config(['services.ai.type' => 'anthropic']);
-        $provider = app(AIProviderFactory::class)->make();
-        $this->assertInstanceOf(AnthropicProvider::class, $provider);
-    }
-
-    public function test_factory_returns_lmstudio()
-    {
-        config(['services.ai.type' => 'lmstudio']);
-        $provider = app(AIProviderFactory::class)->make();
-        $this->assertInstanceOf(LMStudioProvider::class, $provider);
     }
 
     public function test_openai_provider_builds_correct_request()

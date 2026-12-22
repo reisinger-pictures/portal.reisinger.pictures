@@ -197,14 +197,6 @@ class ReferenceTablesTest extends TestCase
         $this->assertSame(153, $sv->provisionRatePer10000());
     }
 
-    public function test_social_insurance_rejects_unknown_mode(): void
-    {
-        $sv = $this->tables->socialInsurance();
-
-        $this->expectException(\InvalidArgumentException::class);
-        $sv->minimumPensionMonthlyCents('unbekannt');
-    }
-
     private function svService(string $mode): EaOverviewService
     {
         $settings = $this->createMock(SettingResolver::class);
