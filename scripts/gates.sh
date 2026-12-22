@@ -87,6 +87,7 @@ case "$mode" in
         [ "$#" -eq 0 ] || fail "security accepts no arguments"
         bash tests/infrastructure/ci-security-contract.sh
         bash tests/infrastructure/compose-entrypoint-contract.sh
+        bash tests/infrastructure/frontend-container-contract.sh
         bash tests/infrastructure/verify-playwright-version.sh
         bash tests/infrastructure/rsync-sync-regression.sh
         bash tests/infrastructure/sync-permissions-contract.sh
