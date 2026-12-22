@@ -1,3 +1,19 @@
+/**
+ * Hosted-checkout success path (why this spec can skip by default).
+ *
+ * Completing a real hosted payment needs a Mollie test account: creating the
+ * payment requires `MOLLIE_KEY`, a non-empty `MOLLIE_PAYMENT_METHODS` and an
+ * HTTPS `MOLLIE_WEBHOOK_URL` that Mollie can reach. This repository is public,
+ * so no CI workflow sets those values (`backend/.env.ci` deliberately carries
+ * empty ones) and a CI run cannot host a publicly reachable webhook. The tests
+ * below therefore stub only the provider page and call
+ * `test.skip(!mollieCheckoutConfigured(), MOLLIE_PROVIDER_SKIP_REASON)`; a
+ * locally exported configuration or a configured `.env.e2e` activates them
+ * without a code change (features/infrastructure/30-mollie-payments.md,
+ * "Cutover and operations"). The paid return branch stays covered by
+ * `CheckoutReturnView.test.tsx` and the backend suites until such an account
+ * runs in CI.
+ */
 import {expect, test} from '@playwright/test';
 import {E2ESessionHelper} from '../helpers/E2ESessionHelper';
 import {PRICING_STRATEGY_SETTINGS_LOCK, withGlobalSettingsLock} from '../helpers/GlobalSettingsLock';
