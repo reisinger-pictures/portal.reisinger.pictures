@@ -39,39 +39,9 @@ CI_WORKFLOW="$ROOT_DIR/.github/workflows/ci.yml"
 BASE_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile"
 E2E_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile.e2e"
 
-readonly DEFAULT_REGISTRY_BASE_URL='https://ghcr.io'
-readonly HTTP_TIMEOUT_SECONDS=30
-readonly MANIFEST_ACCEPT='application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'
-
-# Test seam: pointing this at a local fixture registry exercises the full
-# token -> manifest -> config -> user path without weakening the default, which
-# always inspects the real registry anonymously. Every non-default run announces
-# itself so a fixture result can never be mistaken for a real artifact result.
-REGISTRY_BASE_URL="${IMAGE_REGISTRY_BASE_URL:-$DEFAULT_REGISTRY_BASE_URL}"
-
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verify-image-nonroot.XXXXXX")"
-trap 'rm -rf "$WORK_DIR"' EXIT
-BODY_FILE="$WORK_DIR/body"
-HEADER_FILE="$WORK_DIR/headers"
-HTTP_STATUS=''
-anonymous_token=''
-current_image=''
-
-fail() {
-    printf 'FAIL: %s\n' "$*" >&2
-    exit 1
-}
-
-require_file() {
-    local file="$1"
-    [[ -f "$file" ]] || fail "required file is missing: $file"
-}
-
-require_command() {
-    local command_name="$1"
-    command -v "$command_name" >/dev/null 2>&1 \
-        || fail "required command is not available: $command_name"
-}
+REGISTRY_WORK_DIR_PREFIX='verify-image-nonroot'
+# shellcheck source=lib/registry.sh
+source "$ROOT_DIR/tests/infrastructure/lib/registry.sh"
 
 # uid 0 is root regardless of how it is spelled. "root", "0", "0:0" and
 # "root:root" are the forms a Dockerfile or a registry config can produce.
@@ -80,38 +50,6 @@ is_root_identity() {
     local uid="${user%%:*}"
 
     [[ "$uid" == 'root' || "$uid" == '0' || "$uid" == '0.0' ]]
-}
-
-# $1: url, remaining arguments: extra curl arguments. Stores the response in
-# $BODY_FILE / $HEADER_FILE and the status in $HTTP_STATUS.
-http_get() {
-    local url="$1"
-    shift
-
-    : >"$BODY_FILE"
-    : >"$HEADER_FILE"
-    if ! HTTP_STATUS="$(curl --silent --show-error --location \
-        --max-time "$HTTP_TIMEOUT_SECONDS" \
-        --dump-header "$HEADER_FILE" \
-        --output "$BODY_FILE" \
-        --write-out '%{http_code}' \
-        "$@" "$url")"; then
-        fail "the registry request failed: $url"
-    fi
-}
-
-# Same request, replayed with the anonymous token once the registry has issued
-# one for the public pull scope. Kept as its own call site so a token can
-# never leak into a request that must stay unauthenticated first.
-http_get_with_token() {
-    local url="$1"
-    shift
-
-    if [[ -n "$anonymous_token" ]]; then
-        http_get "$url" -H "Authorization: Bearer $anonymous_token" "$@"
-    else
-        http_get "$url" "$@"
-    fi
 }
 
 # The package exists but is not readable without credentials. Anonymous
@@ -131,32 +69,6 @@ while the source already said 'USER www-data'). Set the org packages \
 ${current_image} (and both portal-base and portal-e2e) to 'public' in the GHCR \
 package settings. Treat this as a real failure: the non-root property of the \
 pinned image is UNVERIFIED until an anonymous inspect succeeds."
-}
-
-# Resolves the single pinned tag for $1 from the remaining files.
-# Emits the tag (e.g. "8.5") on stdout; fails closed on zero or on a
-# disagreement. Reads the repository's own pins, never a second hardcoded copy.
-resolve_pin() {
-    local image_name="$1"
-    shift
-
-    local tags=()
-    local tag
-    while IFS= read -r tag; do
-        [[ -n "$tag" ]] || continue
-        tags+=("$tag")
-    done < <(
-        grep -ohE "ghcr\.io/[A-Za-z0-9._-]+/${image_name}:[^[:space:]\"'@]+" "$@" \
-            | sed -E 's/.*:([^[:space:]@]+)$/\1/' \
-            | sort -u
-    )
-
-    ((${#tags[@]} > 0)) \
-        || fail "no tag-pinned ${image_name} reference found in the consumer files: $*"
-    ((${#tags[@]} == 1)) \
-        || fail "the pinned ${image_name} tags disagree, this gate cannot pick one: ${tags[*]}"
-
-    printf '%s' "${tags[0]}"
 }
 
 # Verifies one consumed image: expected runtime user (from source), the
@@ -325,24 +237,6 @@ not match the reviewed source; rebuild and republish from the current Dockerfile
 
     printf 'artifact: %s built %s\n' "$pinned_tag" "$image_created"
     printf 'PASS: pinned %s artifact runs as the non-root user %s\n' "$image_name" "$actual_user"
-}
-
-# Resolves the config digest from the manifest currently in $BODY_FILE.
-resolve_manifest_config() {
-    python3 -c \
-        'import json, sys
-manifest = json.load(sys.stdin)
-media_type = manifest.get("mediaType", "")
-if "image.index" in media_type or "manifest.list" in media_type:
-    for entry in manifest.get("manifests") or []:
-        platform = entry.get("platform") or {}
-        if platform.get("os") == "linux" and platform.get("architecture") == "amd64":
-            print("index", entry["digest"])
-            break
-    else:
-        sys.exit("the image index has no linux/amd64 manifest")
-else:
-    print("manifest", manifest["config"]["digest"])' <"$BODY_FILE"
 }
 
 require_command curl

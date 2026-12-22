@@ -181,37 +181,23 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
         await expect(reloadedModal.locator('.form-control').filter({ hasText: 'Zuständig' }).locator('select')).toHaveValue('');
     });
 
-    test('Admin verschiebt einen Auftrag semantisch in die Bearbeitung-Spalte', { tag: ['@regression', '@feature:kanban'] }, async ({ page }) => {
-        const superAdmin = await helper.createIsolatedUser('super_admin');
-        const { kanban } = await setup(page, superAdmin);
-        const title = `Status Auftrag ${Math.random().toString(36).substring(2, 8)}`;
+    for (const target of ['Bearbeitung', 'Abgebrochen'] as const) {
+        test(`Admin verschiebt einen Auftrag semantisch in die ${target}-Spalte`, { tag: ['@regression', '@feature:kanban'] }, async ({ page }) => {
+            const superAdmin = await helper.createIsolatedUser('super_admin');
+            const { kanban } = await setup(page, superAdmin);
+            const title = `Status ${target} ${Math.random().toString(36).substring(2, 8)}`;
 
-        await kanban.openCreateModal('Importiert', 'Neuer Auftrag');
-        await kanban.fillField('Titel', title);
-        await submitAndAwaitCreate(kanban);
-        await expect(page.locator('main').getByText(title, { exact: false }).first()).toBeVisible();
+            await kanban.openCreateModal('Importiert', 'Neuer Auftrag');
+            await kanban.fillField('Titel', title);
+            await submitAndAwaitCreate(kanban);
+            await expect(page.locator('main').getByText(title, { exact: false }).first()).toBeVisible();
 
-        await kanban.selectCardStatus(title, 'Bearbeitung');
+            await kanban.selectCardStatus(title, target);
 
-        await kanban.expectColumn('Bearbeitung');
-        await expect(page.locator('main').getByText(title, { exact: false }).first()).toBeVisible();
-    });
-
-    test('Admin verschiebt einen Auftrag semantisch in die Abgebrochen-Spalte', { tag: ['@regression', '@feature:kanban'] }, async ({ page }) => {
-        const superAdmin = await helper.createIsolatedUser('super_admin');
-        const { kanban } = await setup(page, superAdmin);
-        const title = `Abbruch ${Math.random().toString(36).substring(2, 8)}`;
-
-        await kanban.openCreateModal('Importiert', 'Neuer Auftrag');
-        await kanban.fillField('Titel', title);
-        await submitAndAwaitCreate(kanban);
-        await expect(page.locator('main').getByText(title, { exact: false }).first()).toBeVisible();
-
-        await kanban.selectCardStatus(title, 'Abgebrochen');
-
-        await kanban.expectColumn('Abgebrochen');
-        await expect(page.locator('main').getByText(title, { exact: false }).first()).toBeVisible();
-    });
+            await kanban.expectColumn(target);
+            await expect(page.locator('main').getByText(title, { exact: false }).first()).toBeVisible();
+        });
+    }
 
     test('Admin löscht einen abgebrochenen Auftrag', { tag: ['@regression', '@feature:kanban'] }, async ({ page }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
@@ -241,6 +227,8 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
     });
 
     test('Mobile: Karten-Status-Select verschiebt einen Auftrag zwischen Spalten (Mobile-Fallback)', { tag: ['@mobile', '@feature:kanban'] }, async ({ page }) => {
+        test.skip(test.info().project.name !== 'Mobile Chrome',
+            'Der Karten-Status-Select ist der Mobile-Fallback; der Desktop-Projektlauf wiederholt denselben Fall.');
         const superAdmin = await helper.createIsolatedUser('super_admin');
         const { kanban } = await setup(page, superAdmin);
         const title = `Select Auftrag ${Math.random().toString(36).substring(2, 8)}`;
@@ -249,6 +237,12 @@ test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'},
         await kanban.fillField('Titel', title);
         await submitAndAwaitCreate(kanban);
         await expect(page.locator('main').getByText(title, { exact: false }).first()).toBeVisible();
+
+        // The card's select is the mobile affordance (no drag); assert it
+        // before the helper drives it.
+        await expect(page.locator('main').getByText(title, { exact: false }).first()
+            .locator('xpath=ancestor::div[contains(@class,"card")][1]')
+            .getByLabel(/Status (für Auftrag .+ )?ändern/)).toBeVisible();
 
         await kanban.selectCardStatus(title, 'Culling');
 

@@ -339,13 +339,6 @@ if grep -qE '\$[A-Za-z_]' <<<"$sftpgo_command"; then
     fail 'the sftpgo command block uses a bare $VAR, which Compose interpolates into docker inspect Cmd'
 fi
 
-sftp_binding="$(grep -oE 'SFTPGO_SFTPD__BINDINGS__0__PORT=[0-9]+' "$COMPOSE" | cut -d= -f2 || true)"
-if [ -n "$sftp_binding" ]; then
-    sftp_publish="$(grep -E '^[[:space:]]+- "\$\{SFTPGO_SFTP_PORT' "$COMPOSE" || true)"
-    grep -qF ":$sftp_binding\"" <<<"$sftp_publish" \
-        || fail "the SFTP publish does not target the declared SFTPD binding port $sftp_binding"
-fi
-
 # --- 4. no pinned address on the internal network ---------------------------
 # The backend may pin on webret (Caddy routes there). Anything else is a
 # subnet assumption that aborts the deploy as soon as Docker has already

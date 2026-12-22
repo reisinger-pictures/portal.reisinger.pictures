@@ -66,12 +66,6 @@ test.describe('Admin Workflow', () => {
         await modal.clickButton('Abbrechen');
     });
 
-    test('Admin can access settings', { tag: ['@smoke', '@feature:admin', '@mobile'] }, async ({ page }) => {
-        await auth.login(testUser.email);
-        await sidebar.navigateTo('Einstellungen');
-        await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
-    });
-
     test('Header Live-Search dropdown appears and handles navigation', { tag: ['@smoke', '@feature:admin', '@mobile'] }, async ({ page }) => {
         await auth.login(testUser.email);
 

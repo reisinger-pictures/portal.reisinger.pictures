@@ -160,18 +160,15 @@ ENV
     export PORTAL_BACKUP_DIR="$case_root/backups"
     export PORTAL_STATE_DIR="$case_root/state"
     export FAKE_DOCKER_LOG="$case_root/docker.log"
-    export FAKE_DOCKER_STATE="$case_root/docker-state"
     export FAKE_DF_LOG="$case_root/df.log"
     export FAKE_DB_DATA_DIR="$case_root/db-data"
     export FAKE_PG_DATA_DIR="$case_root/pg-data"
     export FAKE_PG_MOUNTED_VOLUME_NAME='cutover-test_db_pg_data'
     export FAKE_PG_CONTAINER_EXISTS=true
-    export FAKE_DOCKER_VOLUMES_DIR="$create_docker_volumes_dir"
     export FAKE_COMPOSE_VOLUME_MODE=local
     export FAKE_DOCKER_ROOT_DIR="$case_root/docker-root"
     export FAKE_TARGET_FREE_KIB=1048576
     export REAL_DF="$original_df"
-    mkdir -p "$FAKE_DOCKER_STATE"
 }
 
 assert_lock_released() {

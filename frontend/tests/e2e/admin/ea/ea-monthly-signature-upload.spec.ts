@@ -157,6 +157,14 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             await main.getByTestId('ea-month-sign').click();
             const dialog = openDialog(main);
             await expect(dialog).toBeVisible();
+            // The dialog is capped at max-w-2xl and must never overflow the
+            // viewport; on the 390 px phone project this is the former
+            // dedicated mobile-width check.
+            const viewport = page.viewportSize();
+            expect(viewport).not.toBeNull();
+            const box = await dialog.boundingBox();
+            expect(box).not.toBeNull();
+            expect(box!.width).toBeLessThanOrEqual(Math.min(672, viewport!.width));
             await expect(dialog.getByRole('button', {name: 'Aktuellen Monatsbericht herunterladen'})).toBeVisible();
             await expect(dialog.getByRole('button', {name: 'Signierte PDF hochladen'})).toBeVisible();
             await expect(dialog.getByTestId('ea-monthly-signature-source-hint'))
@@ -491,28 +499,4 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             await expect(page.locator('[role="alert"].toast-global')).toContainText(success);
             await expect(main.getByTestId('ea-intake-preview-dialog')).toHaveCount(0);
         });
-
-    test.describe('mobil (390 px)', () => {
-        test.use({viewport: {width: 390, height: 844}});
-
-        test('beide Aktionen bleiben auf dem Telefon bedienbar',
-            {tag: ['@feature:ea-signature-upload', '@mobile'], lock: 'ea-month-2026-08'}, async ({page}, testInfo) => {
-                test.skip(testInfo.project.name !== 'Mobile Chrome', 'nur das Telefon-Projekt rendert 390 px');
-                const headers = await login(page);
-                const year = 2026;
-                const month = 8;
-                await completeMonth(page, headers, year, month);
-                const main = await openMonth(page, year, month);
-
-                await main.getByTestId('ea-month-sign').click();
-                const dialog = openDialog(main);
-                await expect(dialog).toBeVisible();
-                await expect(dialog.getByRole('button', {name: 'Aktuellen Monatsbericht herunterladen'}))
-                    .toBeVisible();
-                await expect(dialog.getByRole('button', {name: 'Signierte PDF hochladen'})).toBeVisible();
-                const box = await dialog.boundingBox();
-                expect(box).not.toBeNull();
-                expect(box?.width).toBeLessThanOrEqual(390);
-            });
-    });
 });

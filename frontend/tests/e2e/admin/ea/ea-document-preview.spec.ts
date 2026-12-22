@@ -256,20 +256,16 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
         await expect(ocrDialog).toHaveCount(0);
     }
 
-    test.describe('Desktop', () => {
-        test.use({viewport: {width: 1280, height: 800}});
-
-        test('Scroll-Hinweis und alle Aktionen erreichbar (#229)',
-            {tag: ['@regression']}, async ({page}) => {
-                await assertScrollAffordance(page);
-            });
-    });
-
-    test.describe('Mobil', () => {
+    // #229: the flow runs once per configured viewport. The viewport is pinned
+    // with test.use(), so the project's own device would only repeat the same
+    // measurement: one pinned test, run in the mobile project.
+    test.describe('Scroll-Affordance (390 px)', () => {
         test.use({viewport: {width: 390, height: 844}});
 
         test('Scroll-Hinweis und alle Aktionen erreichbar (#229)',
             {tag: ['@regression', '@mobile']}, async ({page}) => {
+                test.skip(test.info().project.name !== 'Mobile Chrome',
+                    'The viewport is pinned to 390×844; the Desktop run would duplicate the same measurement.');
                 await assertScrollAffordance(page);
             });
     });

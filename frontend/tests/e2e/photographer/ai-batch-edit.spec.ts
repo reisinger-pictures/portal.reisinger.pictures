@@ -25,19 +25,6 @@ test.describe('AI Batch Edit Modal (Server-Side)', () => {
         if (helper) await helper.teardown();
     });
 
-    test('shows AI Batch-Edit button for photographer in delivery gallery', { tag: ['@feature:photographer:ai'] }, async ({page}) => {
-        const auth = new AuthHelper(page);
-        await auth.login(testUser.email);
-
-        const galleryHelper = new GalleryHelper(page, helper);
-        await galleryHelper.createAndOpenDeliveryGallery(`AI Test ${Math.random().toString(36).substring(2, 8)}`);
-
-        const aiButton = page.getByRole('button', {name: 'KI Beschriftung'});
-        // This test validates real backend integration — AI must be enabled
-        // in the test environment for the button to appear.
-        await expect(aiButton).toBeVisible();
-    });
-
     test('opens AI Batch-Edit modal when button is clicked', { tag: ['@feature:photographer:ai'] }, async ({page}) => {
         const auth = new AuthHelper(page);
         await auth.login(testUser.email);

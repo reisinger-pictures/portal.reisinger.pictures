@@ -90,26 +90,6 @@ test.describe('Audit Logs (Download Logs)', () => {
         return galleryName;
     }
 
-    test('Download by client is recorded in audit log, visible to photographer', { tag: ['@feature:admin:audit'] }, async ({ page, request }) => {
-        const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-
-        const galleryName = await setupGalleryWithDownload(page, request);
-
-        await auth.login(photogUser.email);
-
-        await sidebar.navigateTo('Auswertungen');
-        await expect(page.locator('h1:has-text("Statistiken & Audit-Logs")')).toBeVisible({ timeout: 10000 });
-        await page.reload();
-
-        const table = page.locator('main table');
-        await expect(table).toBeVisible();
-
-        const tableBody = table.locator('tbody');
-        await expect(tableBody.locator('tr').first()).toBeVisible({ timeout: 15000 });
-        await expect(page.locator('main table td').filter({ hasText: galleryName }).first()).toBeVisible({ timeout: 15000 });
-    });
-
     test('Resolution filter updates audit stats without hiding the matching download', { tag: ['@feature:admin:audit'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

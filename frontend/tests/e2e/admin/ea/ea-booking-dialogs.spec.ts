@@ -210,6 +210,8 @@ test.describe('EA booking dialogs', () => {
             test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
             test('#303: Buchungsdialoge mit Beleg-Abschnitt sind gleich breit', { tag: ['@regression', '@feature:ea-booking-dialogs'] }, async ({ page }) => {
+                test.skip(test.info().project.name !== 'Desktop Chrome',
+                    'Der Viewport steht in test.use(); der Mobile-Projektlauf würde dieselbe Messung wiederholen.');
                 await new AuthHelper(page).login(superAdmin.email);
                 await new SidebarHelper(page).navigateTo('EA Rechnung');
 

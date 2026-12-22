@@ -44,6 +44,8 @@ done
 FIXTURE_REPO="$TMP_ROOT/repo"
 mkdir -p "$FIXTURE_REPO/tests/infrastructure" "$FIXTURE_REPO/deployment" "$FIXTURE_REPO/.github/workflows"
 cp "$FRESHNESS_GATE" "$FIXTURE_REPO/tests/infrastructure/verify-image-freshness.sh"
+# The gate sources the shared registry helpers; the isolated fixture needs them too.
+cp -R "$ROOT_DIR/tests/infrastructure/lib" "$FIXTURE_REPO/tests/infrastructure/"
 
 cat > "$FIXTURE_REPO/deployment/docker-compose.yml" <<'YAML'
 services:

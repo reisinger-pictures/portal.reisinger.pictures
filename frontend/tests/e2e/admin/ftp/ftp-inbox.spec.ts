@@ -80,20 +80,6 @@ test.describe('G1: FTP Inbox Feature', () => {
         if (helper) await helper.teardown();
     });
 
-    test('FTP Inbox is visible for photographers on Dashboard', { tag: ['@feature:admin:ftp'] }, async ({ page, request }) => {
-        helper = new E2ESessionHelper(request);
-        const testUser = await helper.createIsolatedUser('photographer');
-        const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-
-        await auth.login(testUser.email);
-        await sidebar.navigateTo('Dashboard');
-
-        const main = page.locator('main');
-        await expect(main.locator('h2', { hasText: 'FTP Inbox' })).toBeVisible();
-        await expect(main.locator('code.font-bold.font-mono')).toBeVisible();
-    });
-
     test('FTP Inbox shows quarantined files and their SFTP folder', { tag: ['@feature:admin:ftp'] }, async ({ page, request }) => {
         helper = new E2ESessionHelper(request);
         const testUser = await helper.createIsolatedUser('photographer');

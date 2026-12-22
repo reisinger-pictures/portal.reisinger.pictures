@@ -65,43 +65,59 @@ test.describe('Metadata & Detail View Workflow', () => {
     // metadata mutation. Its read-only formatting is covered by the
     // IptcMetadataEditor component regression test.
 
-    test('Photographer can add keywords', { tag: ['@feature:delivery:metadata'] }, async ({ page }) => {
-        const galleryHelper = new GalleryHelper(page, helper);
-        await galleryHelper.createAndOpenDeliveryGallery(galleryName + ' Keywords');
-        const upload = new UploadHelper(page);
-        await upload.uploadSampleImage();
+    // One case per editable metadata field, each with the same persistence
+    // oracle: fill, save, leave the detail view, re-open and read it back.
+    const metadataFields = [
+        {
+            label: 'Beschreibung',
+            value: 'Eine ausführliche Beschreibung für den E2E Test.',
+            fill: async (page: Page, value: string) => {
+                await page.getByRole('main').locator('div.form-control')
+                    .filter({ hasText: 'Beschreibung' }).locator('textarea').fill(value);
+            },
+            expectPersisted: async (page: Page, value: string) => {
+                await expect(page.getByRole('main').locator('div.form-control')
+                    .filter({ hasText: 'Beschreibung' }).locator('textarea')).toHaveValue(value);
+            },
+        },
+        {
+            label: 'Schlagwörter',
+            value: 'e2e-persist',
+            fill: async (page: Page, value: string) => {
+                const input = page.getByRole('main').locator('.form-control')
+                    .filter({ hasText: 'Schlagwörter' }).locator('input[type="text"]').first();
+                await input.fill(value);
+                await input.press('Enter');
+            },
+            expectPersisted: async (page: Page, value: string) => {
+                // A committed keyword renders as a badge with its remove action.
+                await expect(page.getByRole('main').locator('.form-control')
+                    .filter({ hasText: 'Schlagwörter' })
+                    .getByRole('button', { name: `Schlagwort ${value} entfernen` })).toBeVisible();
+            },
+        },
+    ];
 
-        await openMetadataEditor(page);
+    for (const field of metadataFields) {
+        test(`Photographer can add and persist ${field.label}`, { tag: ['@feature:delivery:metadata'] }, async ({ page }) => {
+            const galleryHelper = new GalleryHelper(page, helper);
+            await galleryHelper.createAndOpenDeliveryGallery(`${galleryName} ${field.label}`);
+            const upload = new UploadHelper(page);
+            await upload.uploadSampleImage();
 
-        const keywordInput = page.getByRole('main').locator('.form-control').filter({ hasText: 'Schlagwörter' }).locator('input[type="text"]').first();
-        await keywordInput.fill('test, e2e, playwright');
-        // Press Enter to commit keywords
-        await keywordInput.press('Enter');
+            await openMetadataEditor(page);
 
-        await page.getByRole('main').getByRole('button', { name: 'Speichern' }).click();
-        await expect(page.getByRole('main').getByRole('button', { name: 'Speichern' })).toBeEnabled();
-    });
+            await field.fill(page, field.value);
 
-    test('Photographer can add description', { tag: ['@feature:delivery:metadata'] }, async ({ page }) => {
-        const galleryHelper = new GalleryHelper(page, helper);
-        await galleryHelper.createAndOpenDeliveryGallery(galleryName + ' Description');
-        const upload = new UploadHelper(page);
-        await upload.uploadSampleImage();
+            await page.getByRole('main').getByRole('button', { name: 'Speichern' }).click();
+            await expect(page.getByRole('main').getByRole('button', { name: 'Speichern' })).toBeEnabled();
 
-        await openMetadataEditor(page);
-
-        const descInput = page.getByRole('main').locator('div.form-control').filter({ hasText: 'Beschreibung' }).locator('textarea');
-        const testDescription = 'Eine ausführliche Beschreibung für den E2E Test.';
-        await descInput.fill(testDescription);
-
-        await page.getByRole('main').getByRole('button', { name: 'Speichern' }).click();
-        await expect(page.getByRole('main').getByRole('button', { name: 'Speichern' })).toBeEnabled();
-
-        // Navigate back and re-open to verify persistence
-        await page.locator('main button:has(span.mdi--arrow-left)').click();
-        await openMetadataEditor(page);
-        await expect(descInput).toHaveValue(testDescription);
-    });
+            // Navigate back and re-open to verify persistence
+            await page.locator('main button:has(span.mdi--arrow-left)').click();
+            await openMetadataEditor(page);
+            await field.expectPersisted(page, field.value);
+        });
+    }
 
     test('Photographer can add copyright', { tag: ['@feature:delivery:metadata'] }, async ({ page }) => {
         const galleryHelper = new GalleryHelper(page, helper);

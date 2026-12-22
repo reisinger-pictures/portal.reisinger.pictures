@@ -140,9 +140,10 @@ test.describe('Contract identity upload gate', () => {
     });
 
     // Austrian FAGG: a consumer contract no longer blocks signing on an
-    // early-performance declaration. Both declarations are optional and the
-    // sign POST carries their actual state. The sign POST itself is stubbed
-    // (the server is the audit boundary); the checkbox UI is real.
+    // early-performance declaration. Both declarations are optional. The sign
+    // POST itself is stubbed (the server is the audit boundary); the checkbox
+    // UI is real. The sign-payload contract is owned by
+    // contracts-withdrawal.spec.ts, not repeated here.
     test('Consumer contract: signing works without any declaration', { tag: ['@feature:contracts'] }, async ({ page, request }) => {
         const admin = await helper.createIsolatedUser('super_admin');
         const cookie = await helper.loginAs(admin.email);
@@ -179,10 +180,8 @@ test.describe('Contract identity upload gate', () => {
         const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
         expect(personalToken).toBeDefined();
 
-        let signPayload: unknown = null;
         await page.route('**/api/contracts/sign/**', async route => {
             if (route.request().method() === 'POST') {
-                signPayload = route.request().postDataJSON() as unknown;
                 await route.fulfill({
                     status: 200,
                     contentType: 'application/json',
@@ -214,10 +213,5 @@ test.describe('Contract identity upload gate', () => {
         await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
         await expect(main.getByTestId('contract-signed-next-step'))
             .toContainText('Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an');
-        expect(signPayload).toMatchObject({
-            accept_contract: true,
-            early_performance_requested: false,
-            early_performance_acknowledged: false,
-        });
     });
 });

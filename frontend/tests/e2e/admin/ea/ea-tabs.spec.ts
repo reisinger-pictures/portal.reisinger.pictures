@@ -262,7 +262,11 @@ test.describe('EAR cockpit navigation', () => {
             }
         });
 
-    test('Monat zeigt den 💡-Kopfhinweis (EUE-116)', { tag: ['@feature:ea'] }, async ({ page }) => {
+    // The panel headings are already pinned by the Vitest component tests
+    // (EaMonthPanel, EaAnalyticsMatricesPanel) and the tab walk above mounts
+    // every tab; this keeps only what those cannot prove in the real app: the
+    // API-provided month hint and the matrices panel heading.
+    test('Monat und Auswertungen zeigen ihre Panel-Hinweise', { tag: ['@feature:ea', '@feature:ea-analytics'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
@@ -271,26 +275,10 @@ test.describe('EAR cockpit navigation', () => {
 
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Monat', exact: true }).click();
+        await expect(main.getByText(/Rechenaufwendige Kalkulation/)).toBeVisible({ timeout: 20_000 });
 
-        await expect(main.getByRole('heading', { name: 'Monatsabschluss' })).toBeVisible({timeout: 20_000});
-        await expect(main.getByText(/Rechenaufwendige Kalkulation/)).toBeVisible();
-    });
-
-    test('Auswertungen zeigen BE-ART, BA-ART und ZA als sichtbare Matrizen', { tag: ['@feature:ea-analytics'] }, async ({ page }) => {
-        const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-
-        await auth.login(superAdmin.email);
-        await sidebar.navigateTo('EA Rechnung');
-
-        const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Auswertungen', exact: true }).click();
-
-        // D-10: alle Panel-Inhalte bleiben auf das main-Landmark gescopt.
         await expect(main.getByRole('heading', { name: /Auswertungsmatrizen/ })).toBeVisible({ timeout: 20_000 });
-        await expect(main.getByRole('heading', { name: 'Einnahmen nach Art (BE-ART)' })).toBeVisible();
-        await expect(main.getByRole('heading', { name: 'Ausgaben nach Art (BA-ART)' })).toBeVisible();
-        await expect(main.getByRole('heading', { name: 'Zahlungsart (ZA)' })).toBeVisible();
     });
 
     test('ZA zeigt SOLL und Abweichung getrennt für Einnahmen und Ausgaben', { tag: ['@feature:ea-za-soll'] }, async ({ page }) => {

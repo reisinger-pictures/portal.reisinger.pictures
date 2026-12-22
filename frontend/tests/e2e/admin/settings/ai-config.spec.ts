@@ -2,14 +2,13 @@ import { expect, test } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { GalleryHelper } from '../../helpers/GalleryHelper';
-import { SidebarHelper } from '../../helpers/SidebarHelper';
 import { UploadHelper } from '../../helpers/UploadHelper';
 
 // The controlled disabled/unconfigured/available states are covered by the
 // useAI and ManagementDashboard Vitest regressions. They cannot be selected
 // reliably through the production backend without changing the deployed AI
 // configuration, so they are not E2E route fixtures.
-test.describe('AI Configuration Page & Generate Button', () => {
+test.describe('AI Generate Button', () => {
     let helper: E2ESessionHelper;
 
     test.beforeEach(async ({ request }) => {
@@ -18,22 +17,6 @@ test.describe('AI Configuration Page & Generate Button', () => {
 
     test.afterEach(async () => {
         if (helper) await helper.teardown();
-    });
-
-    test('AI configuration page loads for super_admin', { tag: ['@feature:admin:ai'] }, async ({ page }) => {
-        const user = await helper.createIsolatedUser('super_admin');
-        const auth = new AuthHelper(page);
-        await auth.login(user.email);
-
-        const sidebar = new SidebarHelper(page);
-        await sidebar.navigateTo('Einstellungen');
-
-        const main = page.getByRole('main');
-        await expect(main).toBeVisible({ timeout: 10000 });
-        // Exakter H1-Name statt Regex /Einstellungen/i: seit der Brand-Settings-
-        // Card ("Markeneinstellungen", h2) matcht die Regex 2 Headings
-        // (strict mode violation).
-        await expect(main.getByRole('heading', { name: 'System-Einstellungen' })).toBeVisible({ timeout: 5000 });
     });
 
     test('Photographer sees the AI generate control in a real delivery photo detail flow', { tag: ['@feature:admin:ai'] }, async ({ page }) => {

@@ -16,31 +16,6 @@ test.describe('Watermark Configuration', () => {
         if (helper) await helper.teardown();
     });
 
-    test('Admin can see and interact with watermark settings', { tag: ['@feature:admin:watermark'] }, async ({ page }) => {
-        const auth = new AuthHelper(page);
-        const sidebar = new SidebarHelper(page);
-
-        await auth.login(testUser.email);
-        await sidebar.navigateTo('Einstellungen');
-
-        await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
-
-        const watermarkCard = page.locator('main').locator('h2:has-text("Bildschutz")');
-        await expect(watermarkCard).toBeVisible();
-
-        const slider = page.locator('main input[type="range"]');
-        await expect(slider).toBeVisible();
-
-        const opacityLabel = page.locator('main .font-mono').first();
-        await expect(opacityLabel).toBeVisible();
-
-        const preview = page.locator('main img[alt="Wasserzeichen-Vorschau"]');
-        await expect(preview).toBeVisible({ timeout: 10000 });
-
-        const submitBtn = page.getByRole('button', { name: 'Wasserzeichen generieren & anwenden' });
-        await expect(submitBtn).toBeVisible();
-    });
-
     test('Admin can jump to a settings section from the section navigation', { tag: ['@regression', '@feature:admin:watermark'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
@@ -66,6 +41,9 @@ test.describe('Watermark Configuration', () => {
 
         const slider = page.locator('main input[type="range"]');
         await expect(slider).toBeVisible();
+
+        // The preview is the visible watermark output, not only the slider state.
+        await expect(page.locator('main img[alt="Wasserzeichen-Vorschau"]')).toBeVisible({ timeout: 10000 });
 
         await slider.evaluate((el: HTMLInputElement) => {
             const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
