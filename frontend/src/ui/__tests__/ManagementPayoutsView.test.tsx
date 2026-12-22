@@ -179,7 +179,10 @@ describe('ManagementPayoutsView', () => {
 
         fireEvent.click(screen.getAllByRole('button', {name: 'Als Bezahlt markieren'})[0]);
 
-        await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
+        await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Als bezahlt markieren?',
+            confirmColor: 'warning',
+        })));
         const confirmOptions = mocks.confirm.mock.calls[0]?.[0] as {message: string};
         expect(confirmOptions.message).toContain('Ada Fotografin');
         expect(confirmOptions.message).toContain('ST-2026-07-XYZ789');

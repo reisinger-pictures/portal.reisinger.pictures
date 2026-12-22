@@ -123,7 +123,11 @@ describe('ManagementCouponsView', () => {
 
         await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 
-        await waitFor(() => expect(apiMutateMock).toHaveBeenCalled());
+        await waitFor(() => expect(apiMutateMock).toHaveBeenCalledWith(
+            '/api/management/coupons',
+            'POST',
+            expect.objectContaining({ code: 'DUPLICATE' }),
+        ));
         expect(screen.getByPlaceholderText('z.B. SOMMER2026')).toHaveValue('DUPLICATE');
         expect(screen.getByRole('heading', { name: 'Neuen Gutscheincode anlegen' })).toBeInTheDocument();
     });

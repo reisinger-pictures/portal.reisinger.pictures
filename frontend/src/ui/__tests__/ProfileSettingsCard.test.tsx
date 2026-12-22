@@ -162,7 +162,7 @@ describe('ProfileSettingsCard', () => {
         expect(await screen.findByText('Neues Kamera-Passwort')).toBeInTheDocument();
         expect(screen.getByText(password)).toBeInTheDocument();
         expect(screen.getByText(notice)).toBeInTheDocument();
-        expect(mutateUser).toHaveBeenCalled();
+        expect(mutateUser).toHaveBeenCalledTimes(1);
         expect(showToast).toHaveBeenCalledWith('success', 'Profil aktualisiert');
 
         await user.click(screen.getByRole('button', {name: 'Verstanden, ausblenden'}));

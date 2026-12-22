@@ -663,7 +663,11 @@ describe('EaAssetEditDialog (#84)', () => {
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
         // Der Hinweis im Label erweitert dessen zugänglichen Namen.
         const category = within(dialog).getByTestId('ea-asset-category');
-        expect(fetchEaComparison).toHaveBeenCalled();
+        expect(fetchEaComparison).toHaveBeenCalledWith(expect.objectContaining({
+            cost_cents: 149560,
+            useful_life_years: 7,
+            acquisition_month: 6,
+        }));
 
         await waitFor(() => expect(category).toHaveValue('Kamera'));
         expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled();

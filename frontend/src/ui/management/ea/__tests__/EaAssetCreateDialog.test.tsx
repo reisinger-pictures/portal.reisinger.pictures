@@ -285,7 +285,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             purchase_date: '2026-01-01',
             is_used: false,
         })));
-        expect(onCreated).toHaveBeenCalled();
+        expect(onCreated).toHaveBeenCalledWith(null, 0);
     });
 
     // AN-13 + AN-12: die mitgebrachte Intake-Datei ist im Dialog sichtbar

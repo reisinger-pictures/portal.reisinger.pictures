@@ -159,7 +159,7 @@ describe('GalleryAccessModal user list affordances', () => {
             { user_id: 'u2', action: 'attach' },
         ));
         await waitFor(() => expect(showToastMock).toHaveBeenCalledWith('success', 'Zugriff erteilt'));
-        expect(mutateMock).toHaveBeenCalled();
+        expect(mutateMock).toHaveBeenCalledTimes(1);
     });
 
     it('entzieht einen bestehenden Zugriff (detach)', async () => {
@@ -174,7 +174,7 @@ describe('GalleryAccessModal user list affordances', () => {
             { user_id: 'u1', action: 'detach' },
         ));
         await waitFor(() => expect(showToastMock).toHaveBeenCalledWith('success', 'Zugriff entzogen'));
-        expect(mutateMock).toHaveBeenCalled();
+        expect(mutateMock).toHaveBeenCalledTimes(1);
     });
 
     it('offers the client assignment for a delivery gallery only', () => {

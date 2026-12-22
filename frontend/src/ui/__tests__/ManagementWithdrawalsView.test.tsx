@@ -204,7 +204,7 @@ describe('ManagementWithdrawalsView', () => {
 
         await waitFor(() => expect(updateWithdrawalStatus).toHaveBeenCalledWith('withdrawal-1', 'in_review'));
         expect(showToast).toHaveBeenCalledWith('success', 'Widerruf in Prüfung gesetzt.');
-        expect(mutateList).toHaveBeenCalled();
+        expect(mutateList).toHaveBeenCalledTimes(1);
     });
 
     it('records a refund from German euro input as whole cents', async () => {
@@ -255,7 +255,7 @@ describe('ManagementWithdrawalsView', () => {
 
         await user.click(screen.getByRole('button', { name: 'Mehr laden' }));
 
-        expect(loadMore).toHaveBeenCalled();
+        expect(loadMore).toHaveBeenCalledTimes(1);
     });
 
     it('resets the refund form when another withdrawal is selected', async () => {

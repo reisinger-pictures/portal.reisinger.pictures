@@ -771,7 +771,12 @@ describe('EaEntryEditDialog · Buchung ohne Belegnummer (#393)', () => {
         expect(alert).toHaveTextContent('Der neue Beleg (Dokument 99) wurde bereits hochgeladen');
         expect(alert).toHaveTextContent('der bisherige Beleg bleibt erhalten');
         expect(alert).not.toHaveTextContent('Der Beleg wurde ersetzt');
-        expect(uploadEaDocument).toHaveBeenCalled();
+        expect(uploadEaDocument).toHaveBeenCalledWith({
+            file: expect.any(File),
+            year: 2026,
+            month: 5,
+            receipt_no: 'R-7',
+        });
         expect(updateEaEntry).toHaveBeenCalledTimes(1);
         expect(deleteEaDocument).not.toHaveBeenCalled();
     });

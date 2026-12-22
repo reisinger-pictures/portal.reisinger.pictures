@@ -125,7 +125,9 @@ describe('UploadHelper.uploadSampleImage', () => {
 
         const failure = await failureOf(new UploadHelper(page).uploadSampleImage());
 
-        expect(fileInput.setInputFiles).toHaveBeenCalled();
+        expect(fileInput.setInputFiles).toHaveBeenCalledWith(
+            expect.stringMatching(/backend[\\/]tests[\\/]Fixtures[\\/]sample\.jpg$/),
+        );
 
         // Status and body — the diagnostics that are real, because the response
         // exists. This is the whole point of keeping the body read.
@@ -182,7 +184,7 @@ describe('UploadHelper.uploadSampleImage', () => {
         const ok = uploadPage(() => Promise.resolve(response({ ok: true, status: 201 })));
         await expect(new UploadHelper(ok.page).uploadSampleImage()).rejects.toThrow(DOM_ASSERTIONS_REACHED);
         expect(playwrightExpect).toHaveBeenCalledWith(true, expect.any(String));
-        expect(toBeVisible).toHaveBeenCalled();
+        expect(toBeVisible).toHaveBeenCalledWith({timeout: 10000});
 
         // 2. answered and not ok — the assertion is the report.
         playwrightExpect.mockClear();

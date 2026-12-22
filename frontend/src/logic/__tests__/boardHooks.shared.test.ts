@@ -103,7 +103,7 @@ describe.each(boards)('$label shared board skeleton', ({
         const { result } = renderHook(() => hook());
         await result.current.create(createInput);
         expect(apiMutate).toHaveBeenCalledWith(endpoint, 'POST', createInput);
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('move patches status and position', async () => {
@@ -120,7 +120,7 @@ describe.each(boards)('$label shared board skeleton', ({
         expect(apiMutate).toHaveBeenCalledWith(
             `${endpoint}/${id}/move`, 'PATCH', { status: moveStatus, position: movePosition },
         );
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('update puts and remove deletes', async () => {

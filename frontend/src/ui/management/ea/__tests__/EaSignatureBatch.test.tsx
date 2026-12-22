@@ -229,7 +229,7 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(prepareEaClosing).toHaveBeenCalledWith(2026);
         expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
             .toBeLessThan(vi.mocked(signAllEaSignatures).mock.invocationCallOrder[0]);
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(screen.queryByTestId('ea-signature-batch-dialog')).not.toBeInTheDocument());
 
         const result = screen.getByTestId('ea-signature-batch-result');

@@ -311,7 +311,10 @@ describe('ManagementProjectsBoard', () => {
         renderWithProviders(<ManagementProjectsBoard />);
         await user.click(screen.getByRole('button', { name: 'Projekt Muster GmbH löschen' }));
 
-        expect(confirm).toHaveBeenCalled();
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Projekt löschen?',
+            confirmColor: 'error',
+        }));
         expect(remove).not.toHaveBeenCalled();
     });
 

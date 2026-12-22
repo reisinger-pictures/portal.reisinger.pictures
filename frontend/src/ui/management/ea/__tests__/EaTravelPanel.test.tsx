@@ -537,7 +537,7 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
             receipt_no: 'RE-2026-3',
         }));
         expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: RE-2026-3.')).toBeVisible();
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     // #448: a supplied number that a loaded trip already carries blocks the
@@ -668,7 +668,7 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
         expect(options.message).toContain('Jänner 2026');
         expect(nativeConfirm).not.toHaveBeenCalled();
         expect(deleteEaTravelTrip).toHaveBeenCalledWith(7);
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('zeigt Bestandsreisen ohne Aufteilung als Aggregatzeile (#285)', () => {
@@ -716,7 +716,10 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
         await user.click(within(screen.getByTestId('ea-travel-trip-card-7'))
             .getByRole('button', {name: 'Reise RE-1 löschen'}));
 
-        expect(confirmMock).toHaveBeenCalled();
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Reise löschen?',
+            message: expect.stringContaining('RE-1'),
+        }));
         expect(deleteEaTravelTrip).not.toHaveBeenCalled();
         expect(within(screen.getByTestId('ea-travel-trip-card-7')).getByText('RE-1')).toBeVisible();
     });

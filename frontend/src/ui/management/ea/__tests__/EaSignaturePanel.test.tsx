@@ -138,7 +138,7 @@ describe('EaSignaturePanel (#91)', () => {
             provider: 'signaturdienst',
             status: 'signed',
         })));
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(screen.queryByTestId('ea-signature-dialog')).not.toBeInTheDocument());
     });
 });

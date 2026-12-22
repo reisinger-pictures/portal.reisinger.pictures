@@ -112,7 +112,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         await user.click(within(panel).getByRole('button', {name: 'Gruppe anlegen'}));
 
         expect(createEaAssetGroup).toHaveBeenCalledWith({name: 'Kamera-Set', business_share: 75});
-        expect(revalidateEa).toHaveBeenCalled();
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
         expect(within(panel).getByRole('status')).toHaveTextContent(/Kamera-Set/);
     });
 
@@ -193,7 +193,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         await user.click(within(panel).getByRole('button', {name: 'Zuordnen'}));
 
         expect(assignEaAssetToGroup).toHaveBeenCalledWith(1, 2);
-        expect(revalidateEa).toHaveBeenCalled();
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
         expect(within(panel).getByRole('status')).toHaveTextContent(/zugeordnet/);
     });
 
@@ -321,7 +321,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         await user.click(within(target).getByRole('button', {name: 'Zuordnen'}));
 
         expect(assignEaAssetToGroup).toHaveBeenCalledWith(2, 10);
-        expect(revalidateEa).toHaveBeenCalled();
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
     });
 
     it('löst ein Mitglied aus der Gruppe', async () => {
@@ -336,7 +336,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         await user.click(within(panel).getByRole('button', {name: 'Entfernen'}));
 
         expect(unassignEaAssetFromGroup).toHaveBeenCalledWith(1, 1);
-        expect(revalidateEa).toHaveBeenCalled();
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
         expect(within(panel).getByRole('status')).toHaveTextContent(/einzeln abgerechnet/);
     });
 
@@ -360,7 +360,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
             message: expect.stringContaining('von 100 % auf 75 %'),
         }));
         expect(updateEaAssetGroup).toHaveBeenCalledWith(1, {name: 'Kamera-Set', business_share: 75});
-        expect(revalidateEa).toHaveBeenCalled();
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
         expect(within(panel).getByRole('status')).toHaveTextContent(/75 %/);
     });
 
@@ -436,7 +436,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
             message: expect.stringContaining('1 Anlagegüter'),
         }));
         expect(deleteEaAssetGroup).toHaveBeenCalledWith(1);
-        expect(revalidateEa).toHaveBeenCalled();
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
         expect(within(panel).getByRole('status')).toHaveTextContent(/gelöscht/);
     });
 
@@ -450,7 +450,10 @@ describe('EaAssetGroupsPanel (#57)', () => {
 
         await user.click(within(panel).getByRole('button', {name: 'Gruppe löschen'}));
 
-        expect(confirmMock).toHaveBeenCalled();
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Gruppe löschen?',
+            message: expect.stringContaining('Kamera-Set'),
+        }));
         expect(deleteEaAssetGroup).not.toHaveBeenCalled();
         expect(revalidateEa).not.toHaveBeenCalled();
         expect(within(panel).queryByRole('status')).not.toBeInTheDocument();

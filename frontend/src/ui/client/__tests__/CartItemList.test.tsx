@@ -138,7 +138,9 @@ describe('CartItemList', () => {
         const textarea = screen.getByPlaceholderText(/Beschreibe deine speziellen Nutzungsanforderungen/);
         await user.type(textarea, 'New request');
 
-        expect(handleUpdateItem).toHaveBeenCalled();
+        // The textarea is controlled, so every keystroke reports the item and the
+        // field plus the character the user typed; pin the first one exactly.
+        expect(handleUpdateItem).toHaveBeenNthCalledWith(1, quoteItems[0], 'notes', 'N');
     });
 
     it('renders volume licensing banner when enabled', () => {

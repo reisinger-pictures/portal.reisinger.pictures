@@ -192,7 +192,9 @@ describe('loadCartItems', () => {
         const result = loadCartItems(JSON.stringify([{invalid: 'data', price: 'no'}]));
         expect(result.error).toBe('schema');
         expect(result.items).toEqual([]);
-        expect(warnSpy).toHaveBeenCalled();
+        expect(warnSpy).toHaveBeenCalledWith('LocalStorage Cart Mismatch:', expect.objectContaining({
+            issues: expect.any(Array),
+        }));
     });
 
     it('loads validated items for a schema-conforming cart', () => {
@@ -258,7 +260,9 @@ describe('quote-aware cart persistence', () => {
         localStorage.setItem(key, unsafe);
 
         expect(loadCartState(key)).toEqual({items: [], quoteToken: null, error: 'schema'});
-        expect(warnSpy).toHaveBeenCalled();
+        expect(warnSpy).toHaveBeenCalledWith('LocalStorage Cart Mismatch:', expect.objectContaining({
+            issues: expect.arrayContaining([expect.objectContaining({code: 'unrecognized_keys'})]),
+        }));
     });
 
     it('strips unknown item fields before serializing the quote cart', () => {

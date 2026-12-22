@@ -127,7 +127,7 @@ describe('ApiTokensCard', () => {
 
         expect(screen.getByText('API-Tokens konnten nicht geladen werden.')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
-        expect(mutateMock).toHaveBeenCalled();
+        expect(mutateMock).toHaveBeenCalledTimes(1);
     });
 
     it('creates a token, shows the plaintext once, focuses it and copies it', async () => {
@@ -149,7 +149,7 @@ describe('ApiTokensCard', () => {
         expect(apiMutate).toHaveBeenCalledWith('/api/auth/tokens', 'POST', { name: 'Mein Plugin' });
         expect(await screen.findByText('tok-3|super-secret')).toBeInTheDocument();
         expect(screen.getByText(/wird nur einmal angezeigt/)).toBeInTheDocument();
-        expect(mutateMock).toHaveBeenCalled();
+        expect(mutateMock).toHaveBeenCalledTimes(1);
 
         const copyButton = screen.getByRole('button', { name: 'Token kopieren' });
         // Focus moves to the one-time secret heading, not the copy button:
@@ -241,7 +241,7 @@ describe('ApiTokensCard', () => {
             confirmColor: 'error',
         }));
         expect(apiMutate).toHaveBeenCalledWith('/api/auth/tokens/tok-1', 'DELETE');
-        expect(mutateMock).toHaveBeenCalled();
+        expect(mutateMock).toHaveBeenCalledTimes(1);
         // The focused trigger was disabled and the row may unmount: focus is
         // parked on the card heading and the result is announced politely.
         expect(screen.getByRole('heading', { name: 'API-Tokens' })).toHaveFocus();

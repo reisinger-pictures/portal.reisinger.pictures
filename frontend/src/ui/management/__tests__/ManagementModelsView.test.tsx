@@ -415,7 +415,7 @@ describe('ManagementModelsView invite draft prefill', () => {
         expect(within(dialog).getByLabelText('Name / Notiz')).toHaveValue('');
 
         fireEvent.click(within(dialog).getByRole('button', { name: 'Einladung erstellen' }));
-        await waitFor(() => expect(createInvite).toHaveBeenCalled());
+        await waitFor(() => expect(createInvite).toHaveBeenCalledWith({ email: '', label: '' }));
         expect(completeActionDraft).not.toHaveBeenCalled();
     });
 

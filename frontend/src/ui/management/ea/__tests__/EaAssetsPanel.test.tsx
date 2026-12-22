@@ -848,7 +848,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         await user.click(assetCards().getByRole('button', {name: 'Löschen'}));
 
-        expect(confirmMock).toHaveBeenCalled();
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Anlagegut löschen?',
+            message: expect.stringContaining('Altes Gut'),
+            confirmColor: 'error',
+        }));
         expect(deleteEaAsset).not.toHaveBeenCalled();
     });
 
@@ -2985,7 +2989,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(alert).toBeVisible();
         expect(alert).toHaveTextContent(/konnten nicht geladen werden/);
         await user.click(screen.getByTestId('ea-assets-load-retry'));
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     // AN-05: Beleg-Load-Fehler und GWG-Referenzfehler werden benannt statt
@@ -3455,7 +3459,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         await waitFor(() => expect(switchEaAssetDirectory).toHaveBeenCalledWith(1, 'Die Nutzung wechselt zum Betrieb.'));
         expect(screen.queryByTestId('ea-directory-switch-dialog')).not.toBeInTheDocument();
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('ea-assets-panel'))
             .toHaveTextContent('Der Verzeichniswechsel-Beleg entsteht mit der Abschlussvorbereitung.');
         expect(screen.getByTestId('ea-assets-panel')).not.toHaveTextContent('WECHSEL-2026-001');

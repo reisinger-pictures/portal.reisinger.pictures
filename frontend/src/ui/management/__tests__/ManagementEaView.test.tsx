@@ -1827,7 +1827,7 @@ describe('ManagementEaView Shell-Tabs und Ladezustand (NAV)', () => {
         const banner = screen.getByTestId('ea-shell-load-error');
         expect(banner).toBeVisible();
         await userEvent.click(within(banner).getByRole('button', {name: 'Erneut laden'}));
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 });
 

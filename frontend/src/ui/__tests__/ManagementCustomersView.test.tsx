@@ -117,7 +117,10 @@ describe('ManagementCustomersView', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Kunde Müller GmbH löschen' }));
 
-        await waitFor(() => expect(confirm).toHaveBeenCalled());
+        await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Kunde löschen?',
+            confirmColor: 'error',
+        })));
         expect(apiMutate).not.toHaveBeenCalled();
     });
 
@@ -130,7 +133,7 @@ describe('ManagementCustomersView', () => {
             expect(apiMutate).toHaveBeenCalledWith('/api/management/customers/c1', 'DELETE');
         });
         expect(showToast).toHaveBeenCalledWith('success', 'Kunde gelöscht');
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('routes a save from the edit modal to PUT and from create to POST', async () => {

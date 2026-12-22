@@ -482,10 +482,13 @@ describe('ClientCartView', () => {
     it('preserves dirty billing and consent fields during auth revalidation', () => {
         const view = renderCartView();
         expect(mockReset).toHaveBeenCalledTimes(1);
+        // The mount reset is a real field write, so the negative assertion below
+        // is not vacuous: it would see any reset that carries the revalidated data.
+        expect(mockReset).toHaveBeenCalledWith(expect.objectContaining({billing_name: 'Test User'}));
 
         mockFormState.isDirty = true;
         vi.mocked(useAuth).mockReturnValue({
-            user: {...mockUser},
+            user: {...mockUser, billing_name: 'Revalidated Name', billing_city: 'Revalidated City'},
             isLoading: false,
             isError: undefined,
             logout: vi.fn(),
@@ -498,7 +501,11 @@ describe('ClientCartView', () => {
             </MemoryRouter>,
         );
 
+        // A reset during revalidation would overwrite the billing and consent
+        // values the customer already typed.
         expect(mockReset).toHaveBeenCalledTimes(1);
+        expect(mockReset).not.toHaveBeenCalledWith(expect.objectContaining({billing_name: 'Revalidated Name'}));
+        expect(mockReset).not.toHaveBeenCalledWith(expect.objectContaining({billing_city: 'Revalidated City'}));
     });
 
     it('ignores a stale quote decode response after the URL token changes', async () => {

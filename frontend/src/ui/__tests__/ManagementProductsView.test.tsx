@@ -120,7 +120,10 @@ describe('ManagementProductsView batch save (PR-03)', () => {
 
         await userEvent.click(screen.getAllByRole('button', {name: 'Löschen: Teilstunde'})[0]);
 
-        await waitFor(() => expect(confirm).toHaveBeenCalled());
+        await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Eintrag löschen?',
+            confirmColor: 'error',
+        })));
         await waitFor(() => expect(apiMutateMock).toHaveBeenCalledWith('/api/management/products/p1', 'DELETE'));
         expect(showToastMock).toHaveBeenCalledWith('success', 'Eintrag gelöscht');
     });
@@ -131,7 +134,10 @@ describe('ManagementProductsView batch save (PR-03)', () => {
 
         await userEvent.click(screen.getAllByRole('button', {name: 'Löschen: Teilstunde'})[0]);
 
-        await waitFor(() => expect(confirm).toHaveBeenCalled());
+        await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Eintrag löschen?',
+            confirmColor: 'error',
+        })));
         expect(apiMutateMock).not.toHaveBeenCalledWith('/api/management/products/p1', 'DELETE');
     });
 

@@ -102,7 +102,7 @@ describe('EaHoursPanel (#119/D-116, #145, D-104)', () => {
             project: 'Website',
             description: null,
         });
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
         expect(screen.getByLabelText('Stunden')).toHaveValue('');
         expect((screen.getByLabelText('Datum') as HTMLInputElement).value).toMatch(/^2026-03-\d{2}$/);
     });

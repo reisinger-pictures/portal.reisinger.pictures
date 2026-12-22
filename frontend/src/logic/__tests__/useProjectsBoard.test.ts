@@ -60,7 +60,7 @@ describe('useProjectsBoard', () => {
         const { result } = renderHook(() => useProjectsBoard());
         await result.current.handoff('p1');
         expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/projects/p1/handoff', 'POST', {});
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('handoff propagates api errors and does not reload', async () => {

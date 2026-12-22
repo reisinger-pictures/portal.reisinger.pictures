@@ -71,7 +71,7 @@ describe('useVolumePresets', () => {
             name: 'Werbung',
             tiers: [{ min_quantity: 0, price_cents: 5000 }],
         });
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('update sends the full preset payload', async () => {
@@ -90,7 +90,7 @@ describe('useVolumePresets', () => {
             name: 'Neu',
             tiers: [{ min_quantity: 0, price_cents: 1000 }],
         });
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('setDefault posts to the default endpoint', async () => {
@@ -105,6 +105,6 @@ describe('useVolumePresets', () => {
         const { result } = renderHook(() => useVolumePresets());
         await result.current.setDefaultPreset(1);
         expect(apiMutate).toHaveBeenCalledWith('/api/management/settings/volume-presets/1/default', 'POST', {});
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 });

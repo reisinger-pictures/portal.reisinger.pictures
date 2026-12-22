@@ -52,7 +52,7 @@ describe('useLightroomCatalogs', () => {
         const { result } = renderHook(() => useLightroomCatalogs());
         await result.current.create('2026-09');
         expect(apiMutate).toHaveBeenCalledWith('/api/management/lightroom-catalogs', 'POST', { name: '2026-09' });
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('update puts name and reloads', async () => {
@@ -67,7 +67,7 @@ describe('useLightroomCatalogs', () => {
         const { result } = renderHook(() => useLightroomCatalogs());
         await result.current.update('c1', '2026-08');
         expect(apiMutate).toHaveBeenCalledWith('/api/management/lightroom-catalogs/c1', 'PUT', { name: '2026-08' });
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('remove deletes and reloads', async () => {
@@ -82,7 +82,7 @@ describe('useLightroomCatalogs', () => {
         const { result } = renderHook(() => useLightroomCatalogs());
         await result.current.remove('c1');
         expect(apiMutate).toHaveBeenCalledWith('/api/management/lightroom-catalogs/c1', 'DELETE');
-        expect(mutate).toHaveBeenCalled();
+        expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('create propagates api errors and does not reload', async () => {
