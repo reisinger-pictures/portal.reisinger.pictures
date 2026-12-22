@@ -452,22 +452,54 @@ ausdrücklich **nicht** abgedeckt ist, stehen in
 
 ## 4. Deploy
 
-### Sync und der Container-Neustart (Pflicht)
+### Frontend: Image aus CI (kein Build, kein Sync)
 
-Das Frontend wird **vor** dem Sync gebaut. Der Build braucht **keinen**
-Zahlungsanbieter-Key: `MOLLIE_KEY` ist serverseitig, das Frontend navigiert nur
-auf Mollies gehostete Checkout-Seite. Prüfzeile direkt nach dem Build — sie muss
-leer bleiben, also weder einen Provider-Key noch einen Live-Credential-Wert im
-Bundle zeigen:
+Das Frontend wird seit #501 als Container `portal_frontend` ausgeliefert
+(`frontend/Dockerfile`, nginx-unprivileged, Port 8080). Image und Tags
+veröffentlicht `.github/workflows/frontend-image.yml` auf `main`:
+`portal-frontend:latest` und `portal-frontend:<git-sha>`. Auf dem Host wird
+nichts gebaut und nichts per rsync übertragen.
 
-```bash
-cd frontend && pnpm lint:fix && pnpm build
-grep -rIlE 'MOLLIE_KEY|pk_live_|sk_live_|rk_live_|whsec_' dist | head   # muss leer sein
-```
+1. Merge auf `main`; im Actions-Lauf prüfen, dass der Image-Push erfolgreich war.
+2. `./deployment/deploy.sh` — überträgt das Compose-Deck (inkl. `frontend`) und
+   zieht `:latest` (`pull_policy: always`).
+3. Nur beim ersten Umstieg (oder einer Routing-Änderung): in der externen
+   `caddyfile`-Repo (`~/dev/caddyfile`, nicht Teil dieses Checkouts) `/api*`
+   und `/up` zum Backend sowie alles andere als
+   `reverse_proxy portal_frontend:8080` konfigurieren, validieren und reloaden.
+   Danach die Header-Ownership prüfen: der Edge darf kein `Cache-Control`
+   setzen (Caddy-`header` überschreibt Upstream-Werte) und muss CSP,
+   X-Frame-Options, HSTS und Referrer-Policy weiter liefern:
+
+   ```bash
+   curl -sI https://portal.reisinger.pictures/ \
+     | grep -iE '^(cache-control|content-security-policy|x-frame-options|strict-transport-security|referrer-policy):'
+   ```
+
+Ein neues Frontend-Image braucht **keinen** Container-Neustart: statische
+Inhalte werden mit dem `up -d` aus `deploy.sh` ausgetauscht. Watchtower darf
+`:latest` ebenfalls aktualisieren (Owner-Entscheidung #501).
+
+**Rollback Frontend:** `portal-frontend:<git-sha>` in
+`deployment/docker-compose.yml` pinnen und `./deployment/deploy.sh` erneut
+ausführen; danach den Pin bewusst auf `:latest` zurücknehmen oder lassen.
+Einen `:<git-sha>`-Tag gibt es nur für erfolgreich veröffentlichte Läufe:
+`:latest` zeigt immer auf den letzten abgeschlossenen Publish, der aktuell
+ausgelieferte Stand hat also einen Tag. Wurde ein älterer Lauf durch einen
+neueren Push abgebrochen (`concurrency`), vor dem Rollback den alten
+Actions-Lauf erneut ausführen.
+
+Die `:<git-sha>`-Tags sammeln sich in GHCR; es gibt keine automatische
+Retention – alte Tags bei Bedarf manuell aufräumen.
+
+Der Secret-Grep bleibt Qualitäts-/CI-Gate: der Image-Workflow prüft `dist/` auf
+`MOLLIE_KEY`/Live-Credentials und bricht den Push bei einem Treffer ab.
+
+### Backend-Sync und der Container-Neustart (Pflicht)
 
 `sync.sh` kopiert Code, nichts mehr. **Nach jedem Sync mit PHP-Änderungen
-muss `portal_backend` neu gestartet werden.** Bei jedem Deploy ist vor dem
-Restart `composer_init` auszuführen — auch ohne `composer.lock`-Änderung;
+muss `portal_backend` neu gestartet werden.** Bei jedem Backend-Deploy ist vor
+dem Restart `composer_init` auszuführen — auch ohne `composer.lock`-Änderung;
 die verbindliche Reihenfolge steht in [`AGENTS.md`](AGENTS.md).
 
 ```bash
@@ -482,7 +514,6 @@ im Speicher — das Backend führt dann teils den neuen, teils den alten Code
 aus, und das sieht aus wie ein inkonsistenter Zustand, nicht wie ein
 Caching-Problem. Steht als STRICT-Regel in `AGENTS.md` §12.
 
-Der Frontend-Sync braucht keinen Neustart (`dist/` ist statisch), und
 Migrationen laufen nicht mit — die gehören bewusst und getrennt dazu.
 
 **Bei einer Änderung an `composer.lock` zuerst `vendor/` auf dem Host

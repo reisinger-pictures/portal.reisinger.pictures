@@ -15,6 +15,8 @@ default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-s
 
 The authoritative copy is [`deployment/content-security-policy.txt`](../../deployment/content-security-policy.txt) — the file, not this prose. The canonical source stays the Caddy volume of `proxy-stack`; this repository holds a **readable mirror** plus a drift check (see below).
 
+The frontend delivery container (`portal-frontend`, #501) deliberately sets **no** security header of its own: the edge Caddy stays the single authoritative source for CSP, X-Frame-Options, HSTS and Referrer-Policy. `tests/infrastructure/frontend-container-contract.sh` asserts their absence in the container's responses.
+
 ## What each directive means for this application
 
 | Directive | Why the application needs it |

@@ -163,11 +163,11 @@ grep -Fq -- 'CHOWN="--chown=${TREE_OWNER}"' "$SYNC_SCRIPT" \
 
 rsync_invocations="$(grep -cE '^"\$RSYNC_BIN" ' "$SYNC_SCRIPT" || true)"
 chown_uses="$(grep -cF '"$CHOWN"' "$SYNC_SCRIPT" || true)"
-[[ "$rsync_invocations" == '4' ]] \
-    || fail "sync.sh must have four rsync steps (backend, frontend, Caddyfile, runtime trees), found: $rsync_invocations"
+[[ "$rsync_invocations" == '3' ]] \
+    || fail "sync.sh must have three rsync steps (backend, Caddyfile, runtime trees), found: $rsync_invocations"
 [[ "$chown_uses" == "$rsync_invocations" ]] \
     || fail "every rsync step must pass \"\$CHOWN\" (steps: $rsync_invocations, chown uses: $chown_uses)"
-pass "sync.sh applies one tree owner (${tree_owner}) to all four rsync steps"
+pass "sync.sh applies one tree owner (${tree_owner}) to all three rsync steps"
 
 # --- 3. the 2775 step touches only the runtime trees ------------------------
 runtime_block="$(rsync_block "$SYNC_SCRIPT" '"$RSYNC_BIN" ./backend/./storage/')"

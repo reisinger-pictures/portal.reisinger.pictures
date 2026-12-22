@@ -141,13 +141,11 @@ mkdir -p \
     "$PROJECT/backend/storage/logs" \
     "$PROJECT/backend/bootstrap/cache" \
     "$PROJECT/backend/out" \
-    "$PROJECT/frontend/dist/assets" \
     "$PROJECT/deployment" \
     "$DEST/api-portal.reisinger.pictures/app" \
     "$DEST/api-portal.reisinger.pictures/storage/app/private/model-age-proofs/destination-only" \
     "$DEST/api-portal.reisinger.pictures/vendor/pkg" \
-    "$DEST/api-portal.reisinger.pictures/storage/logs" \
-    "$DEST/web-portal.reisinger.pictures/dist/assets"
+    "$DEST/api-portal.reisinger.pictures/storage/logs"
 
 cp "$SYNC_SCRIPT" "$EXCLUDE_FILE" "$PROJECT/"
 
@@ -165,9 +163,7 @@ printf 'source-cache\n'        > "$PROJECT/backend/bootstrap/cache/config.php"
 printf 'source-out\n'          > "$PROJECT/backend/out/build.txt"
 printf 'source-database\n'     > "$PROJECT/backend/database.sqlite"
 printf 'source-sqlite3\n'      > "$PROJECT/backend/foo.sqlite3"
-printf 'frontend-index\n'      > "$PROJECT/frontend/dist/index.html"
-printf 'frontend-asset\n'      > "$PROJECT/frontend/dist/assets/app-NEW.js"
-# Einzeldatei-Ziel des dritten Schritts. Bewusst kleiner, erkennbarer Inhalt.
+# Einzeldatei-Ziel des zweiten Schritts. Bewusst kleiner, erkennbarer Inhalt.
 printf ':8080 {\n\trespond 404\n}\n' > "$PROJECT/deployment/Caddyfile.ftp-events"
 
 # Ziel (was schon auf dem Server liegt)
@@ -177,12 +173,10 @@ printf 'destination-log\n'     > "$DEST/api-portal.reisinger.pictures/storage/lo
 printf 'destination-db\n'      > "$DEST/api-portal.reisinger.pictures/database.sqlite"
 printf 'destination-sqlite3\n' > "$DEST/api-portal.reisinger.pictures/foo.sqlite3"
 printf 'stale-app\n'           > "$DEST/api-portal.reisinger.pictures/app/stale.txt"
-printf 'stale-asset\n'         > "$DEST/web-portal.reisinger.pictures/dist/assets/app-OLD.js"
 
 cd "$PROJECT"
 
 API_OUT="$TMP_ROOT/api.out"
-WEB_OUT="$TMP_ROOT/web.out"
 CADDY_OUT="$TMP_ROOT/caddy.out"
 
 # WICHTIG: die KOPIE im Fixture ausfuehren, nicht $SYNC_SCRIPT. sync.sh macht
@@ -196,19 +190,16 @@ CADDY_OUT="$TMP_ROOT/caddy.out"
 # Im --dry-run wird ohnehin kein chown ausgefuehrt.
 RSYNC_BIN="$RSYNC_BIN" \
 PORTAL_API_DEST="$DEST/api-portal.reisinger.pictures/" \
-PORTAL_WEB_DEST="$DEST/web-portal.reisinger.pictures/dist/" \
 PORTAL_CADDY_DEST="$DEST/caddy/Caddyfile.ftp-events" \
     bash "$PROJECT/sync.sh" --dry-run --itemize-changes > "$TMP_ROOT/full.out" 2>&1 \
     || fail "sync.sh --dry-run exited non-zero:
 $(tail -20 "$TMP_ROOT/full.out")"
 
 # Trenne die rsync-Aufrufe anhand der Itemize-Zeilen an den Echo-Markern.
-# Der Backend-Lauf referenziert backend/, der Frontend-Lauf frontend/dist/,
-# der dritte Lauf genau eine Datei (deployment/Caddyfile.ftp-events).
-sed -n '/Synchronisiere/,/^$/!p' /dev/null 2>/dev/null || true
-awk '/📦 Sync: API-Ordner/,/🎨 Sync: Frontend/'        "$TMP_ROOT/full.out" | grep -E '^([<>*.]|c|h)' > "$API_OUT" || true
-awk '/🎨 Sync: Frontend/,/🔐 Sync: Caddyfile/'         "$TMP_ROOT/full.out" | grep -E '^([<>*.]|c|h)' > "$WEB_OUT" || true
-awk '/🔐 Sync: Caddyfile/,0'                           "$TMP_ROOT/full.out" | grep -E '^([<>*.]|c|h)' > "$CADDY_OUT" || true
+# Der Backend-Lauf referenziert backend/, der zweite Lauf genau eine Datei
+# (deployment/Caddyfile.ftp-events).
+awk '/📦 Sync: API-Ordner/,/🔐 Sync: Caddyfile/'        "$TMP_ROOT/full.out" | grep -E '^([<>*.]|c|h)' > "$API_OUT" || true
+awk '/🔐 Sync: Caddyfile/,0'                            "$TMP_ROOT/full.out" | grep -E '^([<>*.]|c|h)' > "$CADDY_OUT" || true
 
 # --- 3. Secrets / Abhaengigkeiten werden NICHT uebertragen -------------------
 assert_not_transferred() {
@@ -254,10 +245,7 @@ pass 'storage/app/private is neither uploaded nor deleted (destination-only data
 grep -qF 'deleting   app/stale.txt' "$API_OUT" \
     || fail 'stale file outside excludes was not deleted (mirror semantics lost):
 '"$(cat "$API_OUT")"
-grep -qF 'deleting   assets/app-OLD.js' "$WEB_OUT" \
-    || fail 'stale hashed asset was not deleted (mirror semantics lost):
-'"$(cat "$WEB_OUT")"
-pass 'stale files and stale hashed assets are deleted (mirror semantics preserved)'
+pass 'stale files are deleted (mirror semantics preserved)'
 
 # --- 7. destination-only Vendor/Logs bleiben erhalten -----------------------
 if grep -qF 'vendor/pkg/autoload.php' "$API_OUT"; then
@@ -273,8 +261,6 @@ grep -qF 'index.php' "$API_OUT" \
     || fail 'backend source file index.php was not selected'
 grep -qF 'app/keep.txt' "$API_OUT" \
     || fail 'backend source file app/keep.txt was not selected'
-grep -qF 'index.html' "$WEB_OUT" \
-    || fail 'frontend index.html was not selected'
 pass 'ordinary source files are selected for transfer'
 
 # --- 8. Caddyfile des ftp-events-Seitendienstes: genau eine Datei -----------
@@ -315,13 +301,12 @@ pass 'caddy file is transferred as a single file, --mkpath covers the missing di
 # pruefbar, ohne root zu sein: was immer der Sync als Baumeigentuemer einsetzt,
 # muss auf JEDER Datei und JEDEM Verzeichnis ankommen.
 REAL_DEST="$TMP_ROOT/real-destination"
-mkdir -p "$REAL_DEST/web-portal.reisinger.pictures"
+mkdir -p "$REAL_DEST"
 TEST_OWNER="$(id -u):$(id -g)"
 
 RSYNC_BIN="$RSYNC_BIN" \
 PORTAL_TREE_OWNER="$TEST_OWNER" \
 PORTAL_API_DEST="$REAL_DEST/api-portal.reisinger.pictures/" \
-PORTAL_WEB_DEST="$REAL_DEST/web-portal.reisinger.pictures/dist/" \
 PORTAL_CADDY_DEST="$REAL_DEST/caddy/Caddyfile.ftp-events" \
     bash "$PROJECT/sync.sh" > "$TMP_ROOT/real.out" 2>&1 \
     || fail "the real (non-dry-run) sync exited non-zero:
@@ -346,8 +331,7 @@ $(tail -20 "$TMP_ROOT/real.out")"
 # verify-image-nonroot.sh; `stat` ist zwischen BSD und GNU nicht portabel, und
 # das setgid-Bit taucht in `stat -f %Lp` auf macOS nicht auf.
 python3 - "$TEST_OWNER" \
-    "$REAL_DEST/api-portal.reisinger.pictures" \
-    "$REAL_DEST/web-portal.reisinger.pictures/dist" <<'PY' \
+    "$REAL_DEST/api-portal.reisinger.pictures" <<'PY' \
     || fail 'the modes or ownership the sync produced are not the OPS-3 contract'
 import os
 import stat

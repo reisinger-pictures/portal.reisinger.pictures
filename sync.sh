@@ -10,13 +10,14 @@
 #   ./sync.sh              echter Deploy
 #   ./sync.sh --dry-run    nur anzeigen, nichts aendern (empfohlen zuerst)
 #
-# Was uebertragen wird: 1) Backend (API), 2) Frontend-Build (dist/),
-# 3) die Caddyfile des internen FTP-Event-Listeners (Einzeldatei),
-# 4) die Rechte der Laufzeit-Baeume im Backend (nur Metadaten, kein Inhalt).
+# Was uebertragen wird: 1) Backend (API), 2) die Caddyfile des internen
+# FTP-Event-Listeners (Einzeldatei), 3) die Rechte der Laufzeit-Baeume im
+# Backend (nur Metadaten, kein Inhalt). Das Frontend ist seit #501 ein
+# Compose-Image (portal-frontend) und wird nicht mehr per Sync ausgeliefert.
 #
 # Warum rsync und nicht scp: rclone sync war ein MIRROR (inkl. Loeschen). Der
-# Frontend-Build erzeugt content-hashed Assets, jeder Deploy muss den alten
-# Hash entfernen — scp -r hat kein --delete und wuerde die Dateien liegen lassen.
+# Backend-Baum braucht --delete, damit entfernte Dateien nicht liegen bleiben;
+# scp -r hat kein --delete.
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -46,7 +47,6 @@ unset _rsync_version
 SITES="${PORTAL_SITES:-/home/webadmin/websites}"
 SSH_TARGET="${PORTAL_SSH_TARGET:-root@reisinger.pictures}"
 API_DEST="${PORTAL_API_DEST:-${SSH_TARGET}:${SITES}/api-portal.reisinger.pictures/}"
-WEB_DEST="${PORTAL_WEB_DEST:-${SSH_TARGET}:${SITES}/web-portal.reisinger.pictures/dist/}"
 # Die Caddyfile des ftp-events-Seitendienstes liegt NICHT im websites-Baum,
 # sondern unter einem festen Host-Pfad. Ein relatives Bind-Ziel in
 # deployment/docker-compose.yml würde relativ zum Stack-Verzeichnis
@@ -110,20 +110,7 @@ echo "📦 Sync: API-Ordner..."
   --rsh="ssh $SSH_OPTS" \
   ${RSYNC_EXTRA[@]+"${RSYNC_EXTRA[@]}"}
 
-# --- 2. Web Bereich (Frontend Dist) ----------------------------------------
-# Reines Build-Artefakt: keine Excludes noetig, der Ordner enthaelt nur
-# Vite-Output. --delete ist hier unbedenklich UND noetig (Hash-Assets).
-echo "🎨 Sync: Frontend (dist)..."
-"$RSYNC_BIN" ./frontend/dist/ "$WEB_DEST" \
-  --archive \
-  --delete \
-  "$CHOWN" \
-  "$CHMOD" \
-  --info=progress2 \
-  --rsh="ssh $SSH_OPTS" \
-  ${RSYNC_EXTRA[@]+"${RSYNC_EXTRA[@]}"}
-
-# --- 3. Caddyfile des internen FTP-Event-Listeners (OPS-1) -----------------
+# --- 2. Caddyfile des internen FTP-Event-Listeners (OPS-1) -----------------
 # Einzeldatei, kein Mirror: kein --delete (das Ziel IST die Datei). --mkpath
 # ist Pflicht, weil /home/webadmin/portal/caddy auf einem frischen Host noch
 # nicht existiert; ohne das Flag bricht rsync mit "No such file or directory"
@@ -139,7 +126,7 @@ echo "🔐 Sync: Caddyfile fuer den internen FTP-Event-Listener..."
   --rsh="ssh $SSH_OPTS" \
   ${RSYNC_EXTRA[@]+"${RSYNC_EXTRA[@]}"}
 
-# --- 4. Rechte der Laufzeit-Baeume (OPS-3) ---------------------------------
+# --- 3. Rechte der Laufzeit-Baeume (OPS-3) ---------------------------------
 # storage/ und bootstrap/cache/ sind die einzigen Baeume, die Laravel (und der
 # FTP-Import) zur Laufzeit beschreibt. Beide stehen in
 # rsync-backend-exclude.txt, damit lokale Logs, kompilierte Views und private

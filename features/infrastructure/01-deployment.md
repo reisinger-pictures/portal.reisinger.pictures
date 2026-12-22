@@ -20,15 +20,19 @@ status: active
 - Production SMTP requires `MAIL_MAILER=smtp`, `MAIL_SCHEME=smtp|smtps`, `MAIL_REQUIRE_TLS=true`, a host/port, credentials, and a real `MAIL_FROM_ADDRESS`/`MAIL_FROM_NAME`. `MAIL_ENCRYPTION` is ignored by Laravel 13/Symfony and is not a TLS control. Local Mailpit and CI fixtures are intentionally exempt because the policy is production-only.
 
 ## 3. Frontend & Routing
-- The frontend is built statically (`pnpm build`) and served **directly by Caddy** (kein nginx-Container mehr, seit 2026-07-31).
-- Caddy (zentraler Reverse Proxy) handles the routing:
-  - `/api/*` -> `portal_backend` (PHP-FPM via FastCGI auf Port 9000)
-  - `/*` -> statische `dist/` via `spa`-Snippet (Root: `/srv/websites/web-portal.reisinger.pictures/dist`, Symlink auf `/home/webadmin/websites/web-portal.reisinger.pictures`)
+- Since #501 the SPA is delivered by its own container `portal_frontend` (`frontend/Dockerfile`, image `ghcr.io/reisinger-pictures/portal-frontend`), built and published by `.github/workflows/frontend-image.yml` on every push to `main` under `frontend/**` (tags `:latest` and `:<git-sha>`). One container serves all static artifacts: SPA shell, hashed assets, service workers and PWA manifests.
+- The edge Caddy (external `caddyfile` repository, not part of this checkout) terminates TLS and routes:
+  - `/api*` and `/up` -> `portal_backend` (PHP-FPM via FastCGI on port 9000)
+  - everything else -> `reverse_proxy portal_frontend:8080`
+- **Header-Ownership (Owner-Entscheidung #501, D3):** der Edge setzt CSP, X-Frame-Options, HSTS und Referrer-Policy. Der Frontend-Container setzt keinen davon; `tests/infrastructure/frontend-container-contract.sh` prüft ihre Abwesenheit. Die Header bleiben eine einzige Quelle am Edge.
+- **Cache-Vertrag (D4, Kompression bleibt am Edge):** `/` und jeder SPA-Fallback sind `no-store`; `/sw.js` und `/steuern/sw.js` sind `no-cache`; `/assets/*` ist `public, max-age=31536000, immutable`; übrige öffentliche Dateien (Favicon, robots.txt, Webmanifest, Demo-Videos, ...) sind `public, max-age=3600`. Eine fehlende statische Datei aus der ausgelieferten Typ-Allowlist (und alles unter `/assets/`) ist ein 404, nie die SPA-Shell; eine fehlende Route fällt auf die Shell zurück. `/steuern` und `/steuern/` liefern die Shell mit `no-store`, weil `dist/steuern/` ohne `index.html` existiert (sonst 403). Der Container komprimiert nicht (im Contract geprüft); Kompression macht der Edge.
+- **Verfügbarkeit:** Fällt `portal_frontend` aus oder startet neu, liefert der Edge für alle Nicht-API-Pfade 502, bis der Container wieder antwortet; `/api*` bleibt erreichbar. Der Edge fragt keinen Health-Endpoint ab, der Docker-Healthcheck markiert den Container nur als `unhealthy` (Docker startet ihn deshalb nicht neu) – ein Ausfall wird über Monitoring/Alarm am 502 sichtbar, nicht über einen Edge-Healthcheck.
+- **Rollout-Reihenfolge:** Image veröffentlichen (Workflow auf `main`) -> `./deployment/deploy.sh` (Compose zieht `:latest`) -> erst dann am Edge in der externen `caddyfile`-Repo auf `portal_frontend:8080` routen. **Rollback:** `portal-frontend:<git-sha>` in `deployment/docker-compose.yml` pinnen, `./deployment/deploy.sh` erneut; das Edge-Routing bleibt unverändert.
 - **CSP & X-Frame-Options** werden im Caddyfile gesetzt (Block `portal.reisinger.pictures`). Das Brand-Favicon-Script ist eine statische Datei unter `/brand-favicon-rewrite.js` (siehe `frontend/public/brand-favicon-rewrite.js`), die über `script-src 'self'` abgedeckt ist — der früher nötige `sha256`-Hash des Inline-Scripts kann aus dem Caddyfile entfernt werden. Der Header wird nur noch geändert, wenn sich die übrige CSP-Policy ändert.
 
 ## 4. Caddy + PHP-FPM Architektur (Apache abgelöst)
 - **Basis-Image:** `ghcr.io/reisinger-pictures/portal-base:8.5` (Spezial-Image, gebaut per Cron aus diesem Repo — siehe `.github/workflows/base-image.yml`). Der Workflow publiziert über `OWNER: ${{ github.repository_owner }}` in den **Org-Namespace `ghcr.io/reisinger-pictures/`**; alle Verbraucher (Compose, `ci.yml`, `Dockerfile.e2e`, Doku) müssen denselben Namespace pinnen, sonst steht der gepinnte Tag auf einem Image, das nicht mehr neu gebaut wird. Gepinnt wird seit der Owner-Entscheidung 2026-09-26 über einen **konkreten Tag**, nicht über `@sha256` — ein Digest friert ein Image auf einen Build ein und bräuchte für jeden Patch-Release eine manuelle Aktualisierung (siehe `deployment/image-pin-freshness.md`, INFRA-10). Der verbleibende Sicherheitsnetz ist deshalb das Alter des Artefakts: `tests/infrastructure/verify-image-freshness.sh` löst den konsumierten Tag auf und schlägt fehl, sobald das Artefakt dahinter älter als `MAX_IMAGE_PIN_AGE_DAYS` (dokumentiert 14 Tage) ist.
-- **GHCR-Paket-ACL:** `packages: write` im Workflow ist nur eine Token-Fähigkeit; zusätzlich muss das jeweilige GHCR-Paket dem Repo unter *Package settings → Manage Actions access* **Write** gewähren. Das gilt für `portal-base` **und** `portal-e2e`. Die paketbezogene Verknüpfung übersteht keine Repository-Neuanlage oder keinen Transfer; fehlt sie, scheitert der Push mit `permission_denied: write_package`, obwohl Build und Registry-Login erfolgreich sind. Der Grant ist nur in der GitHub-Oberfläche setzbar (nicht über die REST-API) und ist nach einer Neuanlage/erneut zu prüfen.
+- **GHCR-Paket-ACL:** `packages: write` im Workflow ist nur eine Token-Fähigkeit; zusätzlich muss das jeweilige GHCR-Paket dem Repo unter *Package settings → Manage Actions access* **Write** gewähren. Das gilt für `portal-base`, `portal-e2e` **und** `portal-frontend` (seit #501 aus `frontend-image.yml`). Die paketbezogene Verknüpfung übersteht keine Repository-Neuanlage oder keinen Transfer; fehlt sie, scheitert der Push mit `permission_denied: write_package`, obwohl Build und Registry-Login erfolgreich sind. Der Grant ist nur in der GitHub-Oberfläche setzbar (nicht über die REST-API) und ist nach einer Neuanlage/erneut zu prüfen.
 - **Webserver:** PHP-FPM statt Apache – Caddy spricht via FastCGI-Protokoll mit dem Backend
 - **File Delivery:** `X-Accel-Redirect` statt `X-Sendfile` – Caddy fängt den Header via `handle_response` ab und serviert Dateien direkt von der Festplatte
 - **Pfad-Mapping:** Der `PROXY_DELIVERY_HEADER` ist fest auf `X-Accel-Redirect` gesetzt. Der Pfad `/var/www/photos/...` wird in Caddy via `handle_path` auf das gemountete Volume `/srv/photos` umgeschrieben
@@ -36,9 +40,9 @@ status: active
 - **Vorteil:** Kein Apache mehr – einheitliche PHP-FPM-Images für alle Projekte (form2email + portal)
 
 ## 5. Deployment-Pfade (Server-Dateisystem)
-- **Pfad-Trennung:** Das Backend liegt unter `/home/webadmin/websites/api-portal.reisinger.pictures`, das Frontend unter `/home/webadmin/websites/web-portal.reisinger.pictures`.
+- **Pfad-Trennung:** Das Backend liegt unter `/home/webadmin/websites/api-portal.reisinger.pictures`. Das Frontend hat seit #501 **keinen Deploy-Pfad mehr auf dem Host**: es wird als Container `portal_frontend` aus GHCR ausgeliefert, weil der Deploy-Weg nur das Compose-Deck ausrollen kann, keine Dateien. `sync.sh` beschreibt den früheren Pfad `/home/webadmin/websites/web-portal.reisinger.pictures/dist` nicht mehr.
 - **Hinweis:** `api-portal.reisinger.pictures` ist lediglich ein Deployment-Pfad auf dem Server-Dateisystem und **keine DNS-Subdomain** — die API wird same-origin unter `portal.reisinger.pictures/api/*` ausgeliefert.
-- **Caddy Routing:** Caddy routet `/api*` per FastCGI an `portal_backend:9000`
+- **Caddy Routing:** Caddy routet `/api*` und `/up` per FastCGI an `portal_backend:9000` und alles andere per Reverse Proxy an `portal_frontend:8080`.
 
 ## 6. Externer FTP-Mount & Pfad-Konfiguration
 - **Storage:** Der FTP-Ordner liegt außerhalb der App-Verzeichnisse unter `/home/webadmin/websites/ftp`.
@@ -142,8 +146,9 @@ All sensitive config is read strictly via `env(...)` with **no hardcoded fallbac
   aber kein `$$(`).
 - **Keine `ipv4_address` auf `portal_internal`:** Das Netz existiert bereits aus
   dem Stack und hat `172.21.0.0/16`; eine dort gepinnte Adresse bricht den Deploy
-  mit `no configured subnet contains IP address`. Gepinnt wird nur `webnet`, weil
-  Caddy auf die Backend-Adresse routet.
+  mit `no configured subnet contains IP address`. Auf keinem Netz wird eine
+  Adresse gepinnt: Caddy erreicht Backend und Frontend auf `webnet` über ihre
+  Container-Namen `portal_backend` und `portal_frontend`.
 - **AI-Session-Config-Guard:** Nichtleere `AI_SESSION_HEADER` dürfen nur
   Buchstaben, Ziffern und Bindestriche enthalten; `AI_SESSION_PREFIX` darf leer
   sein oder nur Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich
@@ -236,24 +241,24 @@ Das `app:search-rebuild`-Command flushed alle 5 Indizes (Photo, Gallery, Locatio
 
 - `sync.sh` copies files only: it does not build, restart, migrate or seed.
 - Every deploy installs its dependencies — even without a `composer.lock`
-  change and on a frontend-only deploy. `sync.sh` transfers no `vendor/` and a
-  restart installs no packages, so the order is binding: `./sync.sh`, then
+  change. `sync.sh` transfers no `vendor/` and a restart installs no packages,
+  so the order is binding: `./sync.sh`, then
   `docker compose -f compose.yaml run --rm composer_init`, then
   `restart backend`. `composer_init` runs as `1002:82`, installs exactly the
   locked versions into the mounted website tree and is repeatable (`Nothing to
   install, update or remove`); never `composer update` or a manual
   `composer require` on the host. The same order applies after a recreate or
   when the website tree on the host was replaced.
-- Frontend: install the frozen lockfile after a lockfile change, then run
-  `pnpm lint:fix && pnpm build`. `sync.sh` transfers the existing `dist/`, so
-  `dist/index.html` must be newer than the latest frontend commit (compare in
-  one timezone or as epoch values). A bundle hash proves transfer integrity,
-  not freshness; after a runtime dependency change, verify the bundle reflects
-  it.
-- Frontend `dist/` is static and needs no restart. After PHP changes restart
-  `portal_backend` so OPcache and the route/config caches load the new files.
-  Recreate instead of restart after Compose runtime changes (`command`,
-  `entrypoint`, `environment`, `volumes`, `user`).
+- Frontend: the SPA is delivered as the `portal-frontend` container image. A
+  push to `main` under `frontend/**` publishes `:latest` and `:<git-sha>`;
+  `./deployment/deploy.sh` pulls `:latest` (`pull_policy: always`). No `dist/`
+  transfer and no build on the host. Watchtower may also update `:latest`
+  (owner decision #501); the `:<git-sha>` tag is the rollback pin.
+- Frontend content is static: a new image needs no restart, only the compose
+  rollout from `deploy.sh`. After PHP changes restart `portal_backend` so
+  OPcache and the route/config caches load the new files. Recreate instead of
+  restart after Compose runtime changes (`command`, `entrypoint`,
+  `environment`, `volumes`, `user`).
 - Deploy order: sync → required restart/recreate → health check and a request
   exercising the changed behavior. Require green full CI for the exact pushed
   head; the matching-tree exception for auto-merged Dependabot heads is

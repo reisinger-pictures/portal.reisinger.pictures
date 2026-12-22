@@ -33,7 +33,7 @@ fi
 if grep -Eq '\|\|[[:space:]]*true' "$FRESHNESS_GATE"; then
     fail 'the freshness gate must fail closed, not degrade to a no-op'
 fi
-for workflow in base-image e2e-image; do
+for workflow in base-image e2e-image frontend-image; do
     grep -Fq -- '          provenance: true' "$ROOT_DIR/.github/workflows/$workflow.yml" \
         || fail "$workflow.yml must attach build provenance"
     grep -Fq -- '          sbom: true' "$ROOT_DIR/.github/workflows/$workflow.yml" \
