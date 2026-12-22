@@ -91,7 +91,10 @@ case "$mode" in
         bash tests/infrastructure/rsync-sync-regression.sh
         bash tests/infrastructure/sync-permissions-contract.sh
         bash tests/infrastructure/verify-image-nonroot.sh
+        bash tests/infrastructure/verify-image-nonroot-regression.sh
         bash tests/infrastructure/plugin-harness-fail-closed.sh
+        bash tests/infrastructure/deploy-script-contract.sh
+        bash tests/scripts/ftp-transport-test/self-test.sh
         sudo apt-get update -qq
         sudo apt-get install -y -qq lua5.4
         if ! command -v lua >/dev/null 2>&1; then sudo ln -sf "$(command -v lua5.4)" /usr/local/bin/lua; fi
