@@ -32,12 +32,6 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
         Storage::fake('local');
     }
 
-    /** @return array<string, string> */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     public function test_upload_without_a_month_is_rejected(): void
     {
         $token = $this->tokenFor();

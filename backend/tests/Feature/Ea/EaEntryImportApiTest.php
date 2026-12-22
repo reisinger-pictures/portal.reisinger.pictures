@@ -14,14 +14,6 @@ use Illuminate\Testing\TestResponse;
 /** Portal #31 — CSV-Import mit deutscher Kopfzeile und Zeilenfehlern. */
 class EaEntryImportApiTest extends EaBookkeepingTestCase
 {
-    /**
-     * @return array<string, string>
-     */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     public function test_import_creates_only_valid_rows_and_reports_skipped_lines(): void
     {
         $token = $this->tokenFor();

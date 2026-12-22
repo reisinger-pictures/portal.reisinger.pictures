@@ -25,12 +25,6 @@ use RuntimeException;
  */
 class EaDocumentOcrApiTest extends EaBookkeepingTestCase
 {
-    /** Symfony 8 setzt bei Test-Uploads keinen Multipart-Content-Type mehr. */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     protected function setUp(): void
     {
         parent::setUp();

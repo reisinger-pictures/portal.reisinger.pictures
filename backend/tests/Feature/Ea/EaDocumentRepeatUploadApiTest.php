@@ -33,12 +33,6 @@ class EaDocumentRepeatUploadApiTest extends EaBookkeepingTestCase
         FileEncrypter::clearResolvedInstances();
     }
 
-    /** @return array<string, string> */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     /**
      * @param  array<string, mixed>  $overrides
      */

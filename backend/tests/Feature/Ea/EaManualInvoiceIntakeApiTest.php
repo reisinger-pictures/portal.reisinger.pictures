@@ -341,12 +341,6 @@ class EaManualInvoiceIntakeApiTest extends EaBookkeepingTestCase
         $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
-    /** Symfony 8 setzt bei Test-Uploads keinen Multipart-Content-Type mehr. */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     private function postFile(string $path, string $token, string $bytes): TestResponse
     {
         return $this->withHeaders($this->uploadHeaders($token))->post($path, [

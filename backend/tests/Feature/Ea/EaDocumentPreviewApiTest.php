@@ -31,12 +31,6 @@ class EaDocumentPreviewApiTest extends EaBookkeepingTestCase
         FileEncrypter::clearResolvedInstances();
     }
 
-    /** @return array<string, string> */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     public function test_preview_returns_the_exact_plaintext_inline_without_caching(): void
     {
         $token = $this->tokenFor();

@@ -26,14 +26,6 @@ class EaDocumentEncryptionApiTest extends EaBookkeepingTestCase
         FileEncrypter::clearResolvedInstances();
     }
 
-    /**
-     * @return array<string, string>
-     */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     public function test_upload_stores_ciphertext_and_download_returns_the_exact_plaintext(): void
     {
         $token = $this->tokenFor();

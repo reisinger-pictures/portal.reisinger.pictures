@@ -30,14 +30,6 @@ class EaDuplicateDocumentApiTest extends EaBookkeepingTestCase
         ));
     }
 
-    /**
-     * @return array<string, string>
-     */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     private function uploadDocument(string $token, string $bytes, string $name, string $receiptNo): int
     {
         $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents/ocr', [

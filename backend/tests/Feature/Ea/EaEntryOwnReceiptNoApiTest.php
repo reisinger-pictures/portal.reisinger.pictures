@@ -24,12 +24,6 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
         Storage::fake('local');
     }
 
-    /** Symphony 8 sends no multipart content type for test uploads. */
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     /** @param array<string, mixed> $overrides @return array<string, mixed> */
     private function payload(array $overrides = []): array
     {

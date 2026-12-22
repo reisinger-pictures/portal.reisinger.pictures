@@ -91,11 +91,6 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         ], $overrides);
     }
 
-    private function uploadHeaders(string $token): array
-    {
-        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
-    }
-
     private function uploadDocument(string $token, int $year, int $month, string $receiptNo): int
     {
         $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [

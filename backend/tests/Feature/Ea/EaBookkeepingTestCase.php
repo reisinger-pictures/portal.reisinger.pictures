@@ -78,6 +78,19 @@ abstract class EaBookkeepingTestCase extends TestCase
     }
 
     /**
+     * Header für Multipart-Uploads mit festem Boundary.
+     *
+     * Symfony 8 setzt bei Test-Uploads keinen Multipart-Content-Type mehr,
+     * daher wird er hier explizit gesetzt.
+     *
+     * @return array<string, string>
+     */
+    protected function uploadHeaders(string $token): array
+    {
+        return array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']);
+    }
+
+    /**
      * D-124: die signierte Monatsfassung ist die Vorbedingung des echten
      * Monatsabschlusses. Der Test legt den bestehenden Nachweis an — das
      * Berichtigungs-PDF des Monats mit gespeicherter signierter Fassung — ohne
