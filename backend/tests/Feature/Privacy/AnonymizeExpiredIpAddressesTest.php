@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -144,6 +145,35 @@ final class AnonymizeExpiredIpAddressesTest extends TestCase
         $this->assertSame('198.51.100.51', DB::table('mcp_access_tokens')->where('id', $freshTokenId)->value('last_used_ip'));
         $this->assertSame('198.51.100.71', DB::table('ftp_password_resets')->where('id', $freshFtpResetId)->value('ip'));
         $this->assertSame('198.51.100.11', $freshOrder->fresh()->ip_address);
+    }
+
+    /**
+     * The cutoff is exclusive: a row exactly N days old is not yet "older
+     * than N days" and stays, one second past it is anonymised. 89/91 alone
+     * cannot tell `<` from `<=` or a cutoff of 89.
+     */
+    public function test_the_exact_retention_boundary_day_is_kept_and_one_second_older_is_anonymised(): void
+    {
+        $this->travelTo(Carbon::parse('2026-06-15 12:00:00'));
+
+        $exactly90 = $this->agedContractAuditLog(90, '198.51.100.81');
+        $justPast90 = $this->agedContractAuditLog(90, '198.51.100.82');
+        DB::table('contract_audit_logs')->where('id', $justPast90->id)
+            ->update(['created_at' => now()->subDays(90)->subSecond()]);
+
+        $exactly365 = $this->agedOrder(365, '198.51.100.83');
+        $justPast365 = $this->agedOrder(365, '198.51.100.84');
+        DB::table('orders')->where('id', $justPast365->id)
+            ->update(['created_at' => now()->subDays(365)->subSecond()]);
+
+        $this->artisan('privacy:anonymize-ips')->assertSuccessful();
+
+        $this->assertSame('198.51.100.81', $exactly90->fresh()->ip_address,
+            'exactly 90 days is not yet past the 90-day audit retention');
+        $this->assertNull($justPast90->fresh()->ip_address);
+        $this->assertSame('198.51.100.83', $exactly365->fresh()->ip_address,
+            'exactly 365 days is not yet past the 365-day order retention');
+        $this->assertNull($justPast365->fresh()->ip_address);
     }
 
     public function test_second_run_anonymises_nothing(): void

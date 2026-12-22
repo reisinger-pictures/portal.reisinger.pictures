@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -93,6 +94,27 @@ class PurgeSoftDeletedTest extends TestCase
                 && str_contains($message, 'actor=42')
                 && ! str_contains($message, 'do-not-log-this');
         }))->once();
+    }
+
+    /**
+     * The 30-day grace period is exclusive: a row exactly 30 days in the
+     * trash stays (not yet "past" the period), one second more is purged.
+     * 29/31 alone cannot tell `<` from `<=` or a 29-day cutoff.
+     */
+    public function test_the_exact_grace_boundary_day_is_kept_and_one_second_older_is_purged(): void
+    {
+        $this->travelTo(Carbon::parse('2026-06-15 12:00:00'));
+
+        $exactly30 = $this->doc();
+        $this->trash($exactly30, 30);
+        $justPast30 = $this->doc();
+        DB::table('purge_test_docs')->where('id', $justPast30->getKey())
+            ->update(['deleted_at' => now()->subDays(30)->subSecond()]);
+
+        $this->artisan('app:purge-soft-deleted')->assertSuccessful();
+
+        $this->assertTrue($this->exists($exactly30), 'exactly 30 days in the trash is not yet past the grace period');
+        $this->assertFalse($this->exists($justPast30));
     }
 
     public function test_dry_run_leaves_the_row_and_exits_zero(): void

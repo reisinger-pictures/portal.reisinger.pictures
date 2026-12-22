@@ -23,4 +23,30 @@ class SecurityHeadersTest extends TestCase
 
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     }
+
+    /**
+     * The middleware wraps every response, not only successful ones. An error
+     * response without the headers is exactly the response an attacker gets
+     * to control the rendering of (e.g. a JSON error echoed into a page), so
+     * the 401/403/404 paths are pinned separately from the /up happy path.
+     */
+    public function test_error_responses_carry_the_security_headers(): void
+    {
+        foreach ([
+            '401 unauthenticated' => ['/api/management/galleries', 401],
+            '404 unknown route' => ['/api/does-not-exist', 404],
+        ] as $label => [$uri, $status]) {
+            $response = $this->getJson($uri);
+
+            $response->assertStatus($status);
+            $response->assertHeader('X-Content-Type-Options', 'nosniff');
+            $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+            $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+            $this->assertCount(
+                1,
+                $response->headers->all('X-Frame-Options'),
+                "The backend must emit exactly one X-Frame-Options header on a {$label} response.",
+            );
+        }
+    }
 }

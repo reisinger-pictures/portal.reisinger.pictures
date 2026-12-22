@@ -3,6 +3,7 @@
 namespace Tests\Feature\Middleware;
 
 use App\Enums\UserRole;
+use App\Models\Org;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,5 +46,39 @@ class ManagementMiddlewareTest extends TestCase
             ->getJson('/api/management/galleries');
 
         $response->assertStatus(200);
+    }
+
+    public function test_photographer_is_allowed_on_gallery_routes_but_not_on_user_admin(): void
+    {
+        // The photographer prefix list is an allow-list, not "any management
+        // route": galleries belong to the job, user administration does not.
+        $photographer = User::factory()->create();
+        $photographer->roles()->attach(Role::firstOrCreate(['name' => UserRole::PHOTOGRAPHER->value]));
+        $token = AuthTokenFactory::forUser($photographer);
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson('/api/management/galleries')
+            ->assertStatus(200);
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson('/api/management/users')
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'Zutritt verweigert. Keine ausreichenden Berechtigungen.');
+    }
+
+    public function test_org_admin_is_allowed_on_user_admin_but_not_on_galleries(): void
+    {
+        // isOrgAdmin() also requires an org: a role without one is not an org admin.
+        $orgAdmin = User::factory()->create(['org_id' => Org::factory()->create()->id]);
+        $orgAdmin->roles()->attach(Role::firstOrCreate(['name' => UserRole::ORG_ADMIN->value]));
+        $token = AuthTokenFactory::forUser($orgAdmin);
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson('/api/management/users')
+            ->assertStatus(200);
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson('/api/management/galleries')
+            ->assertStatus(403);
     }
 }

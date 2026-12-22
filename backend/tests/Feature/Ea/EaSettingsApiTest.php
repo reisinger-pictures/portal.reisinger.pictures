@@ -38,4 +38,85 @@ class EaSettingsApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('sv_mode', 'jungunternehmer')
             ->assertJsonPath('kv_rate_hidden', true);
     }
+
+    /**
+     * Every validated field of PUT /settings has a rejection case, and a
+     * rejected request writes nothing: validation runs before the resolver.
+     */
+    public function test_update_rejects_every_invalid_field_with_422_and_writes_nothing(): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+        $valid = [
+            'default_business_share' => 50,
+            'sv_mode' => 'gsvg',
+            'kleinunternehmer' => false,
+        ];
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/settings', $valid)
+            ->assertOk();
+
+        $cases = [
+            'share missing' => [[], 'default_business_share'],
+            'share not an integer' => [['default_business_share' => 'abc'], 'default_business_share'],
+            'share below zero' => [['default_business_share' => -5], 'default_business_share'],
+            'share above hundred' => [['default_business_share' => 105], 'default_business_share'],
+            'share not a multiple of five' => [['default_business_share' => 7], 'default_business_share'],
+            'sv mode missing' => [['sv_mode' => null], 'sv_mode'],
+            'sv mode outside the enum' => [['sv_mode' => 'unknown-mode'], 'sv_mode'],
+            'kleinunternehmer missing' => [[], 'kleinunternehmer'],
+            'kleinunternehmer not a boolean' => [['kleinunternehmer' => 'ja'], 'kleinunternehmer'],
+        ];
+
+        foreach ($cases as $label => [$override, $field]) {
+            $payload = array_merge($valid, $override);
+            if ($override === []) {
+                // "missing" is only meaningful for the field the case names.
+                unset($payload[$field]);
+            }
+
+            $this->withHeaders($this->bearer($token))
+                ->putJson('/api/management/ea/settings', $payload)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($field);
+        }
+
+        // None of the rejected payloads may have overwritten the stored state.
+        $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/settings')
+            ->assertOk()
+            ->assertJsonPath('default_business_share', 50)
+            ->assertJsonPath('sv_mode', 'gsvg')
+            ->assertJsonPath('kleinunternehmer', false);
+    }
+
+    public function test_update_accepts_the_share_boundaries_and_every_sv_mode(): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+
+        foreach ([0, 100] as $share) {
+            $this->withHeaders($this->bearer($token))
+                ->putJson('/api/management/ea/settings', [
+                    'default_business_share' => $share,
+                    'sv_mode' => 'gsvg',
+                    'kleinunternehmer' => false,
+                ])
+                ->assertOk();
+        }
+
+        foreach (['gsvg', 'ns_gsvg', 'fsvg', 'uv_only', 'jungunternehmer'] as $mode) {
+            $this->withHeaders($this->bearer($token))
+                ->putJson('/api/management/ea/settings', [
+                    'default_business_share' => 100,
+                    'sv_mode' => $mode,
+                    'kleinunternehmer' => true,
+                ])
+                ->assertOk();
+
+            $this->withHeaders($this->bearer($token))
+                ->getJson('/api/management/ea/settings')
+                ->assertJsonPath('sv_mode', $mode)
+                ->assertJsonPath('kleinunternehmer', true);
+        }
+    }
 }
