@@ -4,17 +4,17 @@ import userEvent from '@testing-library/user-event';
 import type { McpCreateResponse, McpToken } from '../../api';
 import { copyTextToClipboard } from '../../logic/modelContactSheet';
 import { renderWithProviders } from '../../test-setup';
-import McpAccessView from '../../ui/McpAccessView';
-import { useAuth } from '../useAuth';
-import { useMcpAccess } from '../useMcpAccess';
+import McpAccessView from '../McpAccessView';
+import { useAuth } from '../../logic/useAuth';
+import { useMcpAccess } from '../../logic/useMcpAccess';
 
 vi.mock('../../logic/modelContactSheet', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../logic/modelContactSheet')>();
     return { ...actual, copyTextToClipboard: vi.fn() };
 });
-vi.mock('../useAuth', () => ({ useAuth: vi.fn() }));
-vi.mock('../useMcpAccess', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../useMcpAccess')>();
+vi.mock('../../logic/useAuth', () => ({ useAuth: vi.fn() }));
+vi.mock('../../logic/useMcpAccess', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../logic/useMcpAccess')>();
     return { ...actual, useMcpAccess: vi.fn() };
 });
 vi.mock('../../ui/components/PageLayout', () => ({

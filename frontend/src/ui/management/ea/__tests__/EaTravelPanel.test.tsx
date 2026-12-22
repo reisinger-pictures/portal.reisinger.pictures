@@ -12,7 +12,6 @@ import {
 import {
     createEaTravelTrip,
     deleteEaTravelTrip,
-    isDuplicateTravelReceiptNo,
     useEaTravelTrips,
     type EaTravelTrip,
 } from '../../../../logic/eaTravelApi';
@@ -569,19 +568,6 @@ describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
 
         await user.click(saveButton);
         expect(createEaTravelTrip).not.toHaveBeenCalled();
-    });
-
-    it('erlaubt die eigene Belegnummer beim Bearbeiten, blockiert fremde Duplikate (#448)', () => {
-        const trips = [
-            savedTrip({id: 7, receipt_no: 'RE-1'}),
-            savedTrip({id: 8, receipt_no: 'RE-2'}),
-        ];
-
-        expect(isDuplicateTravelReceiptNo('RE-1', trips, 7)).toBe(false);
-        expect(isDuplicateTravelReceiptNo('RE-1', trips, null)).toBe(true);
-        expect(isDuplicateTravelReceiptNo('  RE-1  ', trips, 8)).toBe(true);
-        expect(isDuplicateTravelReceiptNo('RE-9', trips, null)).toBe(false);
-        expect(isDuplicateTravelReceiptNo('', trips, null)).toBe(false);
     });
 
     it('bietet bei einer Übernachtung einen eigenen Beleg an und bucht ihn getrennt (#97)', async () => {

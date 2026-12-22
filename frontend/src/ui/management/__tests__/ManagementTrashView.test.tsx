@@ -1,24 +1,24 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TrashItem } from '../../api';
-import { renderWithProviders } from '../../test-setup';
-import ManagementTrashView from '../../ui/management/ManagementTrashView';
-import { usePermissions } from '../usePermissions';
-import { useTrash } from '../useTrash';
+import type { TrashItem } from '../../../api';
+import { renderWithProviders } from '../../../test-setup';
+import ManagementTrashView from '../ManagementTrashView';
+import { usePermissions } from '../../../logic/usePermissions';
+import { useTrash } from '../../../logic/useTrash';
 
 const toasts = vi.hoisted(() => ({ showToast: vi.fn() }));
 const actions = vi.hoisted(() => ({ restoreItem: vi.fn(), reload: vi.fn() }));
 
-vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
-vi.mock('../useTrash', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../useTrash')>();
+vi.mock('../../../logic/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../../logic/useTrash', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../logic/useTrash')>();
     return { ...actual, useTrash: vi.fn() };
 });
-vi.mock('../../ui/components/PageLayout', () => ({
+vi.mock('../../components/PageLayout', () => ({
     default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
-vi.mock('../../ui/components/UIContext', () => ({ useUI: () => ({ showToast: toasts.showToast }) }));
+vi.mock('../../components/UIContext', () => ({ useUI: () => ({ showToast: toasts.showToast }) }));
 
 const item: TrashItem = {
     id: 42,

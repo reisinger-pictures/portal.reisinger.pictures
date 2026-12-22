@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import useSWR from 'swr';
 import { apiMutate } from '../../api';
 import { revalidateEa } from '../useEa';
-import { createEaTravelTrip, deleteEaTravelTrip, useEaTravelTrips } from '../eaTravelApi';
+import {
+    createEaTravelTrip,
+    deleteEaTravelTrip,
+    isDuplicateTravelReceiptNo,
+    useEaTravelTrips,
+    type EaTravelTrip,
+} from '../eaTravelApi';
 
 /**
  * #240 — `eaTravelApi` lief bisher nur als Mock in den Panel-Tests. Der
@@ -57,6 +63,22 @@ describe('deleteEaTravelTrip (#240)', () => {
 
         expect(apiMutate).toHaveBeenCalledWith('/api/management/ea/travel/42', 'DELETE');
         expect(revalidateEa).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('isDuplicateTravelReceiptNo (#448)', () => {
+    // Nur id und Belegnummer sind für die Dublettenprüfung relevant.
+    const trips = [
+        { id: 7, receipt_no: 'RE-1' },
+        { id: 8, receipt_no: 'RE-2' },
+    ] as EaTravelTrip[];
+
+    it('erlaubt die eigene Belegnummer beim Bearbeiten, blockiert fremde Duplikate (#448)', () => {
+        expect(isDuplicateTravelReceiptNo('RE-1', trips, 7)).toBe(false);
+        expect(isDuplicateTravelReceiptNo('RE-1', trips, null)).toBe(true);
+        expect(isDuplicateTravelReceiptNo('  RE-1  ', trips, 8)).toBe(true);
+        expect(isDuplicateTravelReceiptNo('RE-9', trips, null)).toBe(false);
+        expect(isDuplicateTravelReceiptNo('', trips, null)).toBe(false);
     });
 });
 

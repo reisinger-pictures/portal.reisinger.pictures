@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { gen, property } from '@anomaly/tear/pbt';
+import { propTest } from '@anomaly/tear/pbt/vitest';
 import { euroTextToCents, isCalendarIsoDate } from '../eaInputGuards';
+
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+const isoDate = (year: number, month: number, day: number): string =>
+    `${year}-${pad2(month)}-${pad2(day)}`;
 
 /**
  * #240 — die Buchungs- und Anlagegut-Dialoge teilen Betrag und Datum. Die
@@ -58,4 +64,22 @@ describe('isCalendarIsoDate (#240)', () => {
         expect(isCalendarIsoDate('2025-02-29')).toBe(false);
         expect(isCalendarIsoDate('2024-02-29')).toBe(true);
     });
+});
+
+describe('isCalendarIsoDate Tear properties', () => {
+    propTest(
+        'isCalendarIsoDate: day 1..28 is always a calendar date and Feb 30 / day 31 of a 30-day month never is',
+        property(
+            gen.int({min: 2000, max: 2030}),
+            gen.int({min: 1, max: 12}),
+            gen.constantFrom(2, 4, 6, 9, 11),
+            gen.int({min: 1, max: 28}),
+            (year, validMonth, invalidMonth, validDay) => {
+                expect(isCalendarIsoDate(isoDate(year, validMonth, validDay))).toBe(true);
+                const invalidDay = invalidMonth === 2 ? 30 : 31;
+                expect(isCalendarIsoDate(isoDate(year, invalidMonth, invalidDay))).toBe(false);
+                expect(isCalendarIsoDate(isoDate(year, validMonth, 0))).toBe(false);
+            },
+        ),
+    );
 });

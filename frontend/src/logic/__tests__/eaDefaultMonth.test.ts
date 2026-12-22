@@ -1,4 +1,6 @@
 import {describe, expect, it} from 'vitest';
+import {gen, property} from '@anomaly/tear/pbt';
+import {propTest} from '@anomaly/tear/pbt/vitest';
 import {
     eaDefaultMonthSelection,
     type EaClosedMonth,
@@ -182,4 +184,39 @@ describe('eaDefaultMonthSelection (#430)', () => {
             legacyMonth: 1,
         })).toEqual({year: 2026, month: 1});
     });
+});
+
+describe('eaDefaultMonthSelection Tear properties', () => {
+    propTest(
+        'eaDefaultMonthSelection: a valid requestedMonth always wins with the provisional year',
+        property(
+            gen.int({min: 2024, max: 2030}),
+            gen.int({min: 1, max: 12}),
+            gen.int({min: 1, max: 12}),
+            gen.constantFrom<number | null>(null, 2026, 2027, 2028),
+            gen.constantFrom(2026, 2027),
+            gen.int({min: 1, max: 12}),
+            gen.array(gen.record({
+                year: gen.int({min: 2024, max: 2030}),
+                month: gen.int({min: 1, max: 12}),
+            }), {minLength: 0, maxLength: 6}),
+            (nowYear, nowMonth, requestedMonth, requestedYear, fallbackYear, legacyMonth, closedMonths) => {
+                const visibleYears: readonly number[] = [2026, 2027];
+                const expectedYear =
+                    requestedYear !== null && visibleYears.includes(requestedYear)
+                        ? requestedYear
+                        : fallbackYear;
+                expect(eaDefaultMonthSelection({
+                    now: new Date(nowYear, nowMonth - 1, 15),
+                    closedMonths,
+                    earliestBookableYear: 2026,
+                    visibleYears,
+                    requestedYear,
+                    requestedMonth,
+                    fallbackYear,
+                    legacyMonth,
+                })).toEqual({year: expectedYear, month: requestedMonth});
+            },
+        ),
+    );
 });

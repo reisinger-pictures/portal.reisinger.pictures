@@ -2,11 +2,11 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { ActionDraftDetail, ActionDraftPreview } from '../../api';
-import { renderWithProviders } from '../../test-setup';
-import ManagementActionDraftDetailView from '../../ui/management/ManagementActionDraftDetailView';
-import { useActionDraftDetail } from '../useActionDraftDetail';
-import { usePermissions } from '../usePermissions';
+import type { ActionDraftDetail, ActionDraftPreview } from '../../../api';
+import { renderWithProviders } from '../../../test-setup';
+import ManagementActionDraftDetailView from '../ManagementActionDraftDetailView';
+import { useActionDraftDetail } from '../../../logic/useActionDraftDetail';
+import { usePermissions } from '../../../logic/usePermissions';
 
 const mocks = vi.hoisted(() => ({
     completeActionDraft: vi.fn(),
@@ -14,15 +14,15 @@ const mocks = vi.hoisted(() => ({
     showToast: vi.fn(),
 }));
 const reloads = vi.hoisted(() => ({ detail: vi.fn(), preview: vi.fn() }));
-vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
-vi.mock('../../ui/components/UIContext', () => ({
+vi.mock('../../../logic/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../components/UIContext', () => ({
     useUI: () => ({ showToast: mocks.showToast }),
 }));
-vi.mock('../useActionDraftDetail', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../useActionDraftDetail')>();
+vi.mock('../../../logic/useActionDraftDetail', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../logic/useActionDraftDetail')>();
     return { ...actual, useActionDraftDetail: vi.fn() };
 });
-vi.mock('../../ui/components/PageLayout', () => ({
+vi.mock('../../components/PageLayout', () => ({
     default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
 

@@ -2,21 +2,21 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import type { ActionDraft } from '../../api';
-import { renderWithProviders } from '../../test-setup';
-import ManagementActionDraftsView from '../../ui/management/ManagementActionDraftsView';
-import { useActionDrafts } from '../useActionDrafts';
-import { usePermissions } from '../usePermissions';
+import type { ActionDraft } from '../../../api';
+import { renderWithProviders } from '../../../test-setup';
+import ManagementActionDraftsView from '../ManagementActionDraftsView';
+import { useActionDrafts } from '../../../logic/useActionDrafts';
+import { usePermissions } from '../../../logic/usePermissions';
 
-vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
-vi.mock('../useActionDrafts', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../useActionDrafts')>();
+vi.mock('../../../logic/usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../../logic/useActionDrafts', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../logic/useActionDrafts')>();
     return { ...actual, useActionDrafts: vi.fn() };
 });
-vi.mock('../../ui/components/PageLayout', () => ({
+vi.mock('../../components/PageLayout', () => ({
     default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
-vi.mock('../../ui/components/UIContext', () => ({ useUI: () => ({ showToast: vi.fn() }) }));
+vi.mock('../../components/UIContext', () => ({ useUI: () => ({ showToast: vi.fn() }) }));
 
 const draft: ActionDraft = {
     id: 'draft-1',

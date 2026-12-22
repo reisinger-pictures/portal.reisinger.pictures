@@ -1,5 +1,18 @@
 import {describe, it, expect} from 'vitest';
-import {RES_RANKS, getRequiredTerm, getRequiredMultiplier, isCovered, calculateUpgradePrice, PricingTerms} from '../pricingLogic';
+import {gen, property} from '@anomaly/tear/pbt';
+import {propTest} from '@anomaly/tear/pbt/vitest';
+import {
+    RES_RANKS,
+    getRequiredTerm,
+    getRequiredMultiplier,
+    isCovered,
+    calculateUpgradePrice,
+    PricingTerms,
+    type DurationTier,
+    type ResolutionTier,
+    type TerritoryTier,
+    type UsageTier,
+} from '../pricingLogic';
 
 // Beispiel-Terms (handgerechnet, Integer — die Logik parst ALLE Faktoren via parseInt):
 //   price_print − price_web = 1500;
@@ -158,4 +171,77 @@ describe('calculateUpgradePrice', () => {
         };
         expect(calculateUpgradePrice(decimalTerms, 'web', 'web', 'commercial', '1_year', 'national')).toBe(500);
     });
+});
+
+const RESOLUTION_TIERS: readonly ResolutionTier[] = ['web', 'print', 'original'];
+const userLevelGen = gen.constantFrom(undefined, 'none', 'web', 'print', 'original', 'foo');
+const userRank = (userLevel: string | undefined): number => RES_RANKS[userLevel || 'none'] || 0;
+
+describe('pricingLogic Tear properties', () => {
+    propTest(
+        'pricingLogic: a covered request costs 0 and coverage implies editorial 1_year national at sufficient rank',
+        property(
+            userLevelGen,
+            gen.constantFrom<ResolutionTier>('web', 'print', 'original'),
+            gen.constantFrom<UsageTier>('editorial', 'commercial'),
+            gen.constantFrom<DurationTier>('1_year', 'unlimited'),
+            gen.constantFrom<TerritoryTier>('national', 'international'),
+            (userLevel, reqRes, reqUsage, reqDuration, reqTerritory) => {
+                if (!isCovered(userLevel, reqRes, reqUsage, reqDuration, reqTerritory)) return;
+                expect(reqUsage).toBe('editorial');
+                expect(reqDuration).toBe('1_year');
+                expect(reqTerritory).toBe('national');
+                expect(userRank(userLevel)).toBeGreaterThanOrEqual(RES_RANKS[reqRes] || 0);
+                // Covered returns before any term is read (pricingLogic.ts:53).
+                expect(calculateUpgradePrice(null, userLevel, reqRes, reqUsage, reqDuration, reqTerritory)).toBe(0);
+            },
+        ),
+    );
+
+    propTest(
+        'pricingLogic: upgrade price is never negative, never exceeds the full required price, and is monotone in resolution rank',
+        property(
+            gen.int({min: 0, max: 3000}),
+            gen.int({min: 0, max: 3000}),
+            gen.int({min: 0, max: 3000}),
+            gen.int({min: 1, max: 3}),
+            gen.int({min: 1, max: 3}),
+            gen.int({min: 1, max: 3}),
+            userLevelGen,
+            gen.constantFrom<UsageTier>('editorial', 'commercial'),
+            gen.constantFrom<DurationTier>('1_year', 'unlimited'),
+            gen.constantFrom<TerritoryTier>('national', 'international'),
+            (webPrice, printIncrement, originalIncrement, multCommercial, multUnlimited,
+                multInternational, userLevel, reqUsage, reqDuration, reqTerritory) => {
+                // Ordered base prices make the requested price monotone in the
+                // resolution tier for fixed multipliers (all multipliers >= 1).
+                const prices: Record<ResolutionTier, number> = {
+                    web: webPrice,
+                    print: webPrice + printIncrement,
+                    original: webPrice + printIncrement + originalIncrement,
+                };
+                const terms: PricingTerms = {
+                    price_web: String(prices.web),
+                    price_print: String(prices.print),
+                    price_original: String(prices.original),
+                    mult_commercial: String(multCommercial),
+                    mult_unlimited: String(multUnlimited),
+                    mult_international: String(multInternational),
+                };
+                const multiplierProduct =
+                    (reqUsage === 'commercial' ? multCommercial : 1) *
+                    (reqDuration === 'unlimited' ? multUnlimited : 1) *
+                    (reqTerritory === 'international' ? multInternational : 1);
+                const upgradePrices = RESOLUTION_TIERS.map((tier) =>
+                    calculateUpgradePrice(terms, userLevel, tier, reqUsage, reqDuration, reqTerritory));
+                RESOLUTION_TIERS.forEach((tier, index) => {
+                    const fullRequiredPrice = prices[tier] * multiplierProduct;
+                    expect(upgradePrices[index]).toBeGreaterThanOrEqual(0);
+                    expect(upgradePrices[index]).toBeLessThanOrEqual(fullRequiredPrice);
+                });
+                expect(upgradePrices[1]).toBeGreaterThanOrEqual(upgradePrices[0] ?? 0);
+                expect(upgradePrices[2]).toBeGreaterThanOrEqual(upgradePrices[1] ?? 0);
+            },
+        ),
+    );
 });

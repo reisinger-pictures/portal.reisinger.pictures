@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test-setup';
-import { RegistrationForm } from '../../ui/ModelRegistrationView';
-import { MAX_PERSONS_PER_REGISTRATION, type ModelRegistrationCheck } from '../modelRegistration';
+import { RegistrationForm } from '../ModelRegistrationView';
+import { MAX_PERSONS_PER_REGISTRATION, type ModelRegistrationCheck } from '../../logic/modelRegistration';
 
 const catalog: ModelRegistrationCheck = {
     brand: 'rp',

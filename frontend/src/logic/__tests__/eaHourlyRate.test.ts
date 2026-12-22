@@ -1,4 +1,6 @@
 import {describe, expect, it} from 'vitest';
+import {gen, property} from '@anomaly/tear/pbt';
+import {propTest} from '@anomaly/tear/pbt/vitest';
 import {formatEaHourlyRate} from '../eaHourlyRate';
 
 const NBSP = '\u00A0';
@@ -17,4 +19,24 @@ describe('formatEaHourlyRate', () => {
     it('keeps the sign in front of the euros for negative results', () => {
         expect(formatEaHourlyRate(-27)).toBe(`-16,20${NBSP}€/h`);
     });
+});
+
+describe('formatEaHourlyRate Tear properties', () => {
+    propTest(
+        'formatEaHourlyRate: output parses back to abs(centsPerMinute * 60) with the sign in front',
+        property(gen.int({min: -10000, max: 10000}), (centsPerMinute) => {
+            const formatted = formatEaHourlyRate(centsPerMinute);
+            const suffix = `${NBSP}€/h`;
+            expect(formatted.endsWith(suffix)).toBe(true);
+            expect(formatted.startsWith('-')).toBe(centsPerMinute < 0);
+            const body = formatted.slice(0, formatted.length - suffix.length);
+            const unsigned = body.startsWith('-') ? body.slice(1) : body;
+            const parts = unsigned.split(',');
+            expect(parts).toHaveLength(2);
+            expect(parts[1]).toMatch(/^\d{2}$/);
+            const wholeDigits = (parts[0] ?? '').replaceAll('.', '');
+            const reconstructedCents = Number(wholeDigits) * 100 + Number(parts[1] ?? 0);
+            expect(reconstructedCents).toBe(Math.abs(centsPerMinute * 60));
+        }),
+    );
 });

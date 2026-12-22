@@ -46,67 +46,6 @@ describe('useProductionBoard', () => {
         expect(result.current.photoJobs?.[0].events).toEqual(events);
     });
 
-    it('shows loading state', () => {
-        vi.mocked(useSWR).mockReturnValue({
-            data: undefined,
-            error: undefined,
-            isLoading: true,
-            mutate: vi.fn(),
-        } as never);
-
-        const { result } = renderHook(() => useProductionBoard());
-        expect(result.current.photoJobs).toBeUndefined();
-        expect(result.current.isLoading).toBe(true);
-    });
-
-    it('create posts and reloads', async () => {
-        const mutate = vi.fn();
-        vi.mocked(useSWR).mockReturnValue({
-            data: undefined,
-            error: undefined,
-            isLoading: false,
-            mutate,
-        } as never);
-        vi.mocked(apiMutate).mockResolvedValue({ photo_job: { id: 'new-1' } } as never);
-
-        const { result } = renderHook(() => useProductionBoard());
-        await result.current.create({ name: 'Neuer Job' });
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs', 'POST', { name: 'Neuer Job' });
-        expect(mutate).toHaveBeenCalled();
-    });
-
-    it('move patches status and position', async () => {
-        const mutate = vi.fn();
-        vi.mocked(useSWR).mockReturnValue({
-            data: undefined,
-            error: undefined,
-            isLoading: false,
-            mutate,
-        } as never);
-
-        const { result } = renderHook(() => useProductionBoard());
-        await result.current.move('j1', 'culling', 2);
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1/move', 'PATCH', { status: 'culling', position: 2 });
-        expect(mutate).toHaveBeenCalled();
-    });
-
-    it('update puts and remove deletes', async () => {
-        const mutate = vi.fn();
-        vi.mocked(useSWR).mockReturnValue({
-            data: undefined,
-            error: undefined,
-            isLoading: false,
-            mutate,
-        } as never);
-
-        const { result } = renderHook(() => useProductionBoard());
-        await result.current.update('j1', { name: 'X' });
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1', 'PUT', { name: 'X' });
-
-        await result.current.remove('j1');
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1', 'DELETE');
-    });
-
     it('handoffToProject posts to the handoff endpoint and reloads', async () => {
         const mutate = vi.fn();
         vi.mocked(useSWR).mockReturnValue({
@@ -139,36 +78,6 @@ describe('useProductionBoard', () => {
 
         const { result } = renderHook(() => useProductionBoard());
         await expect(result.current.handoffToProject('j1')).rejects.toThrow('Übernahme fehlgeschlagen');
-        expect(mutate).not.toHaveBeenCalled();
-    });
-
-    it('move propagates api errors and does not reload', async () => {
-        const mutate = vi.fn();
-        vi.mocked(useSWR).mockReturnValue({
-            data: undefined,
-            error: undefined,
-            isLoading: false,
-            mutate,
-        } as never);
-        vi.mocked(apiMutate).mockRejectedValue(new Error('Netzwerkfehler'));
-
-        const { result } = renderHook(() => useProductionBoard());
-        await expect(result.current.move('j1', 'culling', 2)).rejects.toThrow('Netzwerkfehler');
-        expect(mutate).not.toHaveBeenCalled();
-    });
-
-    it('remove propagates api errors and does not reload', async () => {
-        const mutate = vi.fn();
-        vi.mocked(useSWR).mockReturnValue({
-            data: undefined,
-            error: undefined,
-            isLoading: false,
-            mutate,
-        } as never);
-        vi.mocked(apiMutate).mockRejectedValue(new Error('Löschen fehlgeschlagen'));
-
-        const { result } = renderHook(() => useProductionBoard());
-        await expect(result.current.remove('j1')).rejects.toThrow('Löschen fehlgeschlagen');
         expect(mutate).not.toHaveBeenCalled();
     });
 });

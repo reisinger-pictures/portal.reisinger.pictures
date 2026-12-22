@@ -1,4 +1,6 @@
 import {describe, it, expect, vi} from 'vitest';
+import {gen, property} from '@anomaly/tear/pbt';
+import {propTest} from '@anomaly/tear/pbt/vitest';
 import {
     formatMoney,
     formatDateToDE,
@@ -21,6 +23,41 @@ import {formatEuro} from '../formatCurrency';
  * space — spelled out so an expectation cannot be satisfied by a normal space.
  */
 const NBSP = '\u00A0';
+
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+const isoDate = (year: number, month: number, day: number): string =>
+    `${year}-${pad2(month)}-${pad2(day)}`;
+
+const groupLeafGen = gen.record({
+    id: gen.int({min: 0, max: 20}),
+    isPublic: gen.option(gen.bool()),
+}).map(({id, isPublic}): GalleryGroup => ({
+    id: String(id),
+    name: `g${id}`,
+    parent_id: null,
+    is_public: isPublic,
+}));
+
+const groupGen = gen.recursive<GalleryGroup>(groupLeafGen, (self) => gen.record({
+    id: gen.int({min: 0, max: 20}),
+    isPublic: gen.option(gen.bool()),
+    children: gen.array(self, {minLength: 0, maxLength: 2}),
+}).map(({id, isPublic, children}): GalleryGroup => ({
+    id: String(id),
+    name: `g${id}`,
+    parent_id: null,
+    is_public: isPublic,
+    children,
+})), {maxDepth: 3});
+
+const preorderGroups = (
+    groups: readonly GalleryGroup[],
+    depth = 0,
+): Array<{id: string; name: string; depth: number; is_public: boolean | null}> =>
+    groups.flatMap((group) => [
+        {id: group.id, name: group.name, depth, is_public: group.is_public ?? null},
+        ...(group.children ? preorderGroups(group.children, depth + 1) : []),
+    ]);
 
 describe('formatMoney', () => {
     it('formats cents to euro with 2 decimals and a comma as decimal separator', () => {
@@ -382,4 +419,67 @@ describe('toSlug', () => {
     it('returns an empty string when nothing survives transliteration', () => {
         expect(toSlug('///')).toBe('');
     });
+});
+
+describe('utils Tear properties', () => {
+    propTest(
+        'utils move: up/down round-trip for valid indices, no-op outside, and the input is never mutated',
+        property(
+            gen.array(gen.int({min: 0, max: 9}), {minLength: 0, maxLength: 6})
+                .flatMap((arr) => gen.int({min: -1, max: arr.length}).map((index) => ({arr, index}))),
+            ({arr, index}) => {
+                const snapshot = [...arr];
+                if (index >= 1 && index < arr.length) {
+                    expect(moveArrayItemDown(moveArrayItemUp(arr, index), index - 1)).toEqual(snapshot);
+                } else if (index === 0) {
+                    expect(moveArrayItemUp(arr, 0)).toEqual(snapshot);
+                    expect(moveArrayItemUp(moveArrayItemDown(arr, 0), 1)).toEqual(snapshot);
+                } else {
+                    expect(moveArrayItemUp(arr, index)).toEqual(snapshot);
+                    expect(moveArrayItemDown(arr, index)).toEqual(snapshot);
+                }
+                expect(arr).toEqual(snapshot);
+            },
+        ),
+    );
+
+    propTest(
+        'utils flattenGroups: preserves pre-order, depth, name and is_public for generated trees',
+        property(gen.array(groupGen, {minLength: 0, maxLength: 3}), (groups) => {
+            const flattened = flattenGroups(groups);
+            expect(flattened).toEqual(preorderGroups(groups));
+            expect(flattened).toHaveLength(preorderGroups(groups).length);
+        }),
+    );
+
+    propTest(
+        'utils toSlug: output matches lowercase slug charset, has no leading hyphen, and is idempotent',
+        property(
+            gen.array(
+                gen.constantFrom('a', 'B', 'Z', '1', '9', ' ', '-', '_', 'ä', 'Ä', 'ö', 'ü', 'ß', '/', '.', 'x'),
+                {minLength: 1, maxLength: 12},
+            ),
+            (chars) => {
+                const slug = toSlug(chars.join(''));
+                expect(slug).toMatch(/^[a-z0-9-]*$/);
+                expect(slug.startsWith('-')).toBe(false);
+                expect(toSlug(slug)).toBe(slug);
+            },
+        ),
+    );
+
+    propTest(
+        'utils formatDateToDE: generated ISO dates render as DD.MM.YYYY with any time suffix ignored',
+        property(
+            gen.int({min: 1000, max: 9999}),
+            gen.int({min: 1, max: 12}),
+            gen.int({min: 1, max: 28}),
+            gen.constantFrom('', 'T00:00:00Z', 'T12:34:56+01:00'),
+            (year, month, day, suffix) => {
+                const formatted = formatDateToDE(`${isoDate(year, month, day)}${suffix}`);
+                expect(formatted).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
+                expect(formatted).toBe(`${pad2(day)}.${pad2(month)}.${year}`);
+            },
+        ),
+    );
 });
