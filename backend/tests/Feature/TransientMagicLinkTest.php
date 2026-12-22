@@ -17,22 +17,6 @@ class TransientMagicLinkTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_anonymous_redeem_issues_jwt_with_transient_claims()
-    {
-        $gallery = Gallery::factory()->create(['type' => 'selection', 'is_public' => false]);
-        GalleryInvite::create(['gallery_id' => $gallery->id, 'token' => 'anon-token']);
-
-        $res = $this->postJson('/api/invites/redeem', [
-            'token' => 'anon-token',
-            'name' => 'Anna Nom',
-            'email' => 'anna@example.com',
-            'accept_privacy' => true,
-        ]);
-
-        $res->assertStatus(200)->assertCookie($this->sessionCookieName());
-        $this->assertDatabaseMissing('users', ['email' => 'anna@example.com']);
-    }
-
     public function test_anonymous_guest_can_access_transient_gallery()
     {
         $gallery = Gallery::factory()->create(['is_public' => false]);

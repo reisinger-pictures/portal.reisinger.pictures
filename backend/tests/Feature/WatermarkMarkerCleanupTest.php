@@ -17,6 +17,10 @@ use Tests\TestCase;
  * provenance marker. The photo-delete job and the derivative cleanup command
  * used to remove only the images, so every manual delete left the marker
  * siblings behind as a permanent disk leak.
+ *
+ * AIS-2: the same delete must stay a no-op when the files are already gone, so
+ * each test runs the delete twice and asserts the disk state after the second
+ * run instead of trusting a bare exit code.
  */
 class WatermarkMarkerCleanupTest extends TestCase
 {
@@ -48,11 +52,18 @@ class WatermarkMarkerCleanupTest extends TestCase
             Storage::disk('photos')->put($path, 'derivative-bytes');
         }
 
-        (new DeletePhotoFilesJob($galleryId, $filename, $photoId))->handle();
+        $job = new DeletePhotoFilesJob($galleryId, $filename, $photoId);
+        $job->handle();
 
         foreach ($paths as $path) {
             Storage::disk('photos')->assertMissing($path);
         }
+
+        // Second run over already-deleted paths: must not throw and must leave
+        // no image or marker behind.
+        $job->handle();
+
+        $this->assertSame([], Storage::disk('photos')->allFiles());
     }
 
     public function test_cleanup_derivatives_removes_watermark_markers_of_stale_photos(): void
@@ -77,6 +88,11 @@ class WatermarkMarkerCleanupTest extends TestCase
         foreach ($paths as $path) {
             Storage::disk('photos')->assertMissing($path);
         }
+
+        // Second sweep over the same stale photo: nothing left to delete.
+        $this->artisan('app:cleanup-derivatives')->assertExitCode(0);
+
+        $this->assertSame([], Storage::disk('photos')->allFiles());
     }
 
     /**

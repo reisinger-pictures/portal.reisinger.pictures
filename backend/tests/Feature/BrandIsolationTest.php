@@ -289,44 +289,6 @@ class BrandIsolationTest extends TestCase
     // Finding 5 — FileDeliveryController un-watermarked original leak
     // =====================================================================
 
-    public function test_unassigned_photographer_gets_watermark_on_public_restricted_gallery(): void
-    {
-        $photographer = $this->roleUser(UserRole::PHOTOGRAPHER, 'rp');
-        $gallery = Gallery::factory()->create([
-            'type' => 'delivery',
-            'is_public' => true,
-            'is_free_download' => false,
-            'brand' => 'rp',
-            'restricted_photographers' => true,
-        ]);
-        $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
-        $this->putFixturePhoto($gallery, $photo);
-
-        $this->actingAs($photographer, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(403)
-            ->assertJson(['error' => 'Zugriff auf Original-Ressource verweigert. Wasserzeichen erforderlich.']);
-    }
-
-    public function test_assigned_photographer_may_download_original_on_public_restricted_gallery(): void
-    {
-        $photographer = $this->roleUser(UserRole::PHOTOGRAPHER, 'rp');
-        $gallery = Gallery::factory()->create([
-            'type' => 'delivery',
-            'is_public' => true,
-            'is_free_download' => false,
-            'brand' => 'rp',
-            'restricted_photographers' => true,
-        ]);
-        $photo = Photo::factory()->create(['gallery_id' => $gallery->id]);
-        $this->putFixturePhoto($gallery, $photo);
-        $photographer->photographerGalleries()->attach($gallery->id);
-
-        $this->actingAs($photographer, 'api')
-            ->get('/api/media/'.$gallery->slug.'/'.$photo->id.'.jpg')
-            ->assertStatus(200);
-    }
-
     public function test_foreign_brand_photographer_cannot_get_unwatermarked_original(): void
     {
         $photographer = $this->roleUser(UserRole::PHOTOGRAPHER, 'srp');

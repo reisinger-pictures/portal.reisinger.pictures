@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Services\InvoiceMailDispatcher;
 use App\Support\ProductionOperationsPolicy;
 use Illuminate\Support\Facades\Artisan;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -22,14 +23,6 @@ class ProductionOperationsPolicyTest extends TestCase
         );
 
         $this->assertSame([], $violations);
-    }
-
-    public function test_internal_ftp_event_url_passes_the_policy(): void
-    {
-        $this->assertSame(
-            [],
-            $this->policy()->violations($this->validConfig(), 60, 5, true),
-        );
     }
 
     public function test_missing_or_empty_ftp_event_url_is_a_violation(): void
@@ -49,32 +42,26 @@ class ProductionOperationsPolicyTest extends TestCase
         }
     }
 
-    public function test_public_app_url_derived_ftp_event_url_is_a_violation(): void
+    /**
+     * Any FTP event URL that is not the internal listener leaks the upload-event
+     * secret outside the Docker network.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function nonInternalFtpEventUrls(): array
     {
-        $config = $this->validConfig();
-        $config['ftp']['events']['url'] = 'https://portal.example.test/api/internal/ftp/upload-event';
-
-        $this->assertContains(
-            'FTP_EVENT_URL must be the internal event listener ('.ProductionOperationsPolicy::FTP_EVENT_URL.'); the upload-event secret must not leave the Docker network.',
-            $this->policy()->violations($config, 60, 5, true),
-        );
+        return [
+            'public app url' => ['https://portal.example.test/api/internal/ftp/upload-event'],
+            'foreign host' => ['http://events.example.invalid/api/internal/ftp/upload-event'],
+            'https listener' => ['https://ftp-events:8080/api/internal/ftp/upload-event'],
+        ];
     }
 
-    public function test_foreign_host_ftp_event_url_is_a_violation(): void
+    #[DataProvider('nonInternalFtpEventUrls')]
+    public function test_non_internal_ftp_event_url_is_a_violation(string $url): void
     {
         $config = $this->validConfig();
-        $config['ftp']['events']['url'] = 'http://events.example.invalid/api/internal/ftp/upload-event';
-
-        $this->assertContains(
-            'FTP_EVENT_URL must be the internal event listener ('.ProductionOperationsPolicy::FTP_EVENT_URL.'); the upload-event secret must not leave the Docker network.',
-            $this->policy()->violations($config, 60, 5, true),
-        );
-    }
-
-    public function test_https_ftp_event_listener_url_is_a_violation(): void
-    {
-        $config = $this->validConfig();
-        $config['ftp']['events']['url'] = 'https://ftp-events:8080/api/internal/ftp/upload-event';
+        $config['ftp']['events']['url'] = $url;
 
         $this->assertContains(
             'FTP_EVENT_URL must be the internal event listener ('.ProductionOperationsPolicy::FTP_EVENT_URL.'); the upload-event secret must not leave the Docker network.',

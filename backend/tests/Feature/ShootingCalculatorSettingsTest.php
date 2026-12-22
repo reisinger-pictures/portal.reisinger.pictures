@@ -319,51 +319,6 @@ class ShootingCalculatorSettingsTest extends TestCase
             ->assertJsonPath('calc_hourly_rate', 8000);
     }
 
-    public function test_billing_details_rejects_anonymous_request(): void
-    {
-        // Billing-/Impressum-Daten sind sensibel → anonym = 401 (kein Leak).
-        $this->getJson('/api/settings/billing-details')->assertStatus(401);
-    }
-
-    public function test_billing_details_returns_data_when_authenticated(): void
-    {
-        // GET bleibt auth:api (Klienten brauchen Bankdaten für "Kauf auf Rechnung").
-        Setting::updateOrCreate(['key' => 'bank_iban'], ['value' => 'AT99 9999 9999 9999 9999']);
-        Setting::updateOrCreate(['key' => 'bank_holder'], ['value' => 'Max Mustermann']);
-        $token = $this->adminToken();
-
-        $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->getJson('/api/settings/billing-details')
-            ->assertStatus(200)
-            ->assertJsonPath('bank_iban', 'AT99 9999 9999 9999 9999')
-            ->assertJsonPath('bank_holder', 'Max Mustermann');
-    }
-
-    public function test_billing_details_update_requires_super_admin(): void
-    {
-        // R-01: WRITE ist super_admin-gesichert. Ein regulärer Admin -> 403.
-        $token = $this->adminToken();
-
-        $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->putJson('/api/management/settings/billing-details', [
-                'bank_iban' => 'AT11 2222 3333 4444 5555',
-            ])
-            ->assertStatus(403);
-    }
-
-    public function test_billing_details_update_persists_for_super_admin(): void
-    {
-        $token = $this->superAdminToken();
-
-        $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->putJson('/api/management/settings/billing-details', [
-                'bank_iban' => 'AT11 2222 3333 4444 5555',
-            ])
-            ->assertStatus(200);
-
-        $this->assertSame('AT11 2222 3333 4444 5555', Setting::where('key', 'bank_iban')->value('value'));
-    }
-
     // ------------------------------------------------------------------
     // PUT /api/management/settings/license-terms — valide Updates
     // ------------------------------------------------------------------

@@ -10,10 +10,13 @@ use App\Models\InvoiceSnapshot;
 use App\Models\Order;
 use App\Models\Org;
 use App\Models\Role;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\InvoiceService;
 use App\Support\BrandRegistry;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
 use Tests\TestCase;
 
 class BrandLeakTest extends TestCase
@@ -159,11 +162,19 @@ class BrandLeakTest extends TestCase
     }
 
     /**
-     * B-01 F2: an SRP order downloaded via a B2B request host must still render SRP bank
-     * details. Also covers the $get regression (downloadInvoice must not 500).
+     * B-01 F2: the invoice download renders the order brand, not the request host.
+     * Also covers the $get regression (downloadInvoice must not 500).
+     *
+     * The assertion goes through the rendered document: the view data handed to
+     * dompdf and the rendered HTML must carry the bank details resolved for the
+     * order brand, not just leave the registry in the expected state.
      */
     public function test_download_invoice_uses_order_brand_not_request_host(): void
     {
+        Setting::updateOrCreate(['key' => 'bank_holder', 'brand' => Brand::B2B->value], ['value' => 'Reisinger Pictures GmbH']);
+        Setting::updateOrCreate(['key' => 'bank_iban', 'brand' => Brand::B2B->value], ['value' => 'AT61 1904 3002 3457 3201']);
+        Setting::updateOrCreate(['key' => 'bank_bic', 'brand' => Brand::B2B->value], ['value' => 'RZOOAT2L']);
+
         $user = User::factory()->create();
         $order = Order::create([
             'user_id' => $user->id,
@@ -181,41 +192,34 @@ class BrandLeakTest extends TestCase
             'tax_rate' => 0,
         ]);
 
-        $response = $this->actingAs($user, 'api')
-            ->getJson("/api/orders/{$order->id}/invoice");
+        $viewData = null;
+        $pdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $pdf->shouldReceive('download')
+            ->once()
+            ->with('P-2026-0010.pdf')
+            ->andReturn(response('%PDF-1.4', 200, ['Content-Type' => 'application/pdf']));
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('pdf.invoice', Mockery::on(function (array $data) use (&$viewData): bool {
+                $viewData = $data;
 
-        $response->assertOk();
-        $this->assertSame(Brand::B2B, BrandRegistry::current());
-    }
+                return true;
+            }))
+            ->andReturn($pdf);
 
-    /**
-     * Inverse case: B2B order rendered through any host stays B2B.
-     */
-    public function test_download_invoice_b2b_order_renders_b2b(): void
-    {
-        $user = User::factory()->create();
-        $order = Order::create([
-            'user_id' => $user->id,
-            'status' => 'invoice_created',
-            'brand' => Brand::B2B->value,
-            'total_amount' => 1000,
-        ]);
-        InvoiceSnapshot::create([
-            'order_id' => $order->id,
-            'invoice_number' => 'P-2026-0011',
-            'brand' => Brand::B2B->value,
-            'customer_details' => ['name' => 'Test', 'items' => []],
-            'total_net' => 1000,
-            'total_gross' => 1000,
-            'tax_rate' => 0,
-        ]);
+        $this->actingAs($user, 'api')
+            ->get("/api/orders/{$order->id}/invoice")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
 
-        $response = $this->actingAs($user, 'api')
-            ->getJson("/api/orders/{$order->id}/invoice");
+        $this->assertNotNull($viewData);
+        $this->assertSame(Brand::B2B->prefix(), $viewData['pfx']);
+        $this->assertSame('AT61 1904 3002 3457 3201', $viewData['bankIban']);
 
-        $response->assertOk();
-        // Brand context is preserved — verify request-level brand is unchanged.
-        $this->assertSame(Brand::B2B, BrandRegistry::current());
+        $html = view('pdf.invoice', $viewData)->render();
+        $this->assertStringContainsString('Reisinger Pictures GmbH', $html);
+        $this->assertStringContainsString('AT61 1904 3002 3457 3201', $html);
+        $this->assertStringContainsString('RZOOAT2L', $html);
     }
 
     public function test_super_admin_sees_brand_scoped_coupons(): void

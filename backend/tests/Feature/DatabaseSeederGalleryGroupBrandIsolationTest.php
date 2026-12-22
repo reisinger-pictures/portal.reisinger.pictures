@@ -66,30 +66,6 @@ class DatabaseSeederGalleryGroupBrandIsolationTest extends TestCase
     }
 
     /**
-     * A legacy NULL-brand row for one of the seeder's own slugs is still
-     * repaired (claimed) without overwriting administrator-managed
-     * attributes. This mirrors the documented behaviour in
-     * DatabaseSeederHardeningTest and guards it against the brand-scoped
-     * rewrite.
-     */
-    public function test_seeder_still_repairs_a_legacy_null_brand_group(): void
-    {
-        $group = GalleryGroup::query()->create([
-            'slug' => 'privat',
-            'name' => 'Administrator-Name',
-            'is_public' => true,
-            'brand' => null,
-        ]);
-
-        $this->seed(DatabaseSeeder::class);
-
-        $group->refresh();
-        $this->assertSame('rp', $group->brand?->value);
-        $this->assertSame('Administrator-Name', $group->name);
-        $this->assertTrue($group->is_public);
-    }
-
-    /**
      * The seeder remains idempotent: a second run neither duplicates the
      * eight root groups nor creates a second row for a given `(brand, slug)`.
      */

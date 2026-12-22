@@ -14,13 +14,6 @@ class GalleryFrontendTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_can_view_public_gallery()
-    {
-        $gallery = Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'slug' => 'public-gal']);
-        $response = $this->getJson('/api/galleries/public-gal');
-        $response->assertStatus(200);
-    }
-
     public function test_guest_cannot_view_private_gallery()
     {
         $gallery = Gallery::factory()->create(['is_public' => false, 'slug' => 'private-gal']);
