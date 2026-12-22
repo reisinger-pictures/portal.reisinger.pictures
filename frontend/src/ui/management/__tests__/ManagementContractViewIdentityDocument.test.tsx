@@ -181,11 +181,11 @@ describe('ManagementContractView identity document switch', () => {
         expect(screen.getByTestId('identity-document-required')).toBeChecked();
     });
 
-    it('shows the German lock message when saving the flag fails', async () => {
+    it('shows the German finality message when saving the flag fails', async () => {
         const user = userEvent.setup();
         mocks.contracts = [draftContract];
         mocks.updateContract.mockRejectedValue(new Error(
-            'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
+            'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.',
         ));
 
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
@@ -196,7 +196,7 @@ describe('ManagementContractView identity document switch', () => {
 
         await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(
             'error',
-            'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
+            'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.',
         ));
         expect(mocks.updateContract).toHaveBeenCalledWith(
             CONTRACT_ID,
@@ -204,23 +204,23 @@ describe('ManagementContractView identity document switch', () => {
         );
     });
 
-    // VT-13: the period must not start without a contract text (draft saving
-    // stays free), and the editor says so at the terms field.
-    it('blocks starting the period without a contract text before confirmation (VT-13)', async () => {
+    // VT-13: the signing phase must not start without a contract text (draft
+    // saving stays free), and the editor says so at the terms field.
+    it('blocks opening the contract without a contract text before confirmation (VT-13)', async () => {
         const user = userEvent.setup();
         mocks.contracts = [{...draftContract, terms_html: ''}];
         mocks.confirm.mockResolvedValue(true);
 
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
-        expect(screen.getByTestId('contract-terms-hint')).toHaveTextContent('Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden.');
+        expect(screen.getByTestId('contract-terms-hint')).toHaveTextContent('Ohne Vertragstext kann der Vertrag nicht zur Unterschrift geöffnet werden.');
         expect(screen.getByTestId('contract-terms-missing-hint')).toHaveTextContent('Noch kein Vertragstext hinterlegt.');
 
-        await user.click(screen.getByRole('button', {name: /Vertragsperiode starten/}));
+        await user.click(screen.getByRole('button', {name: /Vertrag jetzt unterzeichnen/}));
 
         await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(
             'error',
-            'Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest.',
+            'Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du den Vertrag zur Unterschrift öffnest.',
         ));
         expect(mocks.confirm).not.toHaveBeenCalled();
     });
@@ -333,7 +333,6 @@ describe('ManagementContractView identity document switch', () => {
                 name: 'Anna Verbraucherin',
                 email: 'anna@example.test',
                 roles: ['Model'],
-                personal_token: 'token',
                 status: 'signed',
                 signed_at: '2026-01-02T00:00:00Z',
                 created_at: '2026-01-01T00:00:00Z',

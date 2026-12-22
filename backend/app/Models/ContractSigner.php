@@ -6,6 +6,7 @@ use App\Exceptions\ContractIdentityException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Throwable;
 
 class ContractSigner extends Model
@@ -15,6 +16,40 @@ class ContractSigner extends Model
     public const IDENTITY_UNIQUE_INDEX = 'contract_signers_scope_normalized_email_unique';
 
     public const DUPLICATE_JOIN_ERROR = 'Für diese E-Mail besteht bereits ein Vertrag.';
+
+    /**
+     * Canonical role names for the studio/photographer party. Contract roles
+     * are free text, so matching is case-insensitive.
+     *
+     * @var list<string>
+     */
+    public const SELF_ROLE_SYNONYMS = ['fotograf', 'fotografin', 'photographer', 'studio'];
+
+    public const SELF_ROLE_FALLBACK = 'Fotograf';
+
+    /**
+     * Resolve the signing role for the authenticated studio user.
+     *
+     * An existing studio role keeps its spelling; otherwise the canonical
+     * fallback is appended so the role list stays consistent with the signer.
+     *
+     * @param  list<string>  $availableRoles
+     * @return array{0: string, 1: list<string>}
+     */
+    public static function resolveSelfRole(array $availableRoles): array
+    {
+        $available = array_values($availableRoles);
+
+        foreach ($available as $role) {
+            if (in_array(mb_strtolower(trim((string) $role)), self::SELF_ROLE_SYNONYMS, true)) {
+                return [(string) $role, $available];
+            }
+        }
+
+        $available[] = self::SELF_ROLE_FALLBACK;
+
+        return [self::SELF_ROLE_FALLBACK, array_values(array_unique($available))];
+    }
 
     protected $fillable = [
         'contract_id', 'name', 'email', 'normalized_email', 'join_scope_key', 'roles',
@@ -82,6 +117,39 @@ class ContractSigner extends Model
         return str_contains($message, 'unique constraint failed')
             && str_contains($message, 'contract_signers.join_scope_key')
             && str_contains($message, 'normalized_email');
+    }
+
+    /**
+     * True when a contract edit discarded this party's signature and the
+     * current version still awaits their re-signature. The audit trail is the
+     * durable marker: no schema column is needed, and a later `signed` row
+     * clears the state.
+     */
+    public function hasPendingContentResign(): bool
+    {
+        if ($this->status === 'signed') {
+            return false;
+        }
+
+        $logs = $this->relationLoaded('auditLogs')
+            ? $this->getRelation('auditLogs')
+            : $this->auditLogs()
+                ->whereIn('action', ['signed', 'resign_deadline_restarted'])
+                ->get();
+
+        $lastContentRestart = $logs
+            ->where('action', 'resign_deadline_restarted')
+            ->filter(static fn (ContractAuditLog $log): bool => ($log->details['reason_code'] ?? null) === 'content_changed')
+            ->max('created_at');
+
+        if ($lastContentRestart === null) {
+            return false;
+        }
+
+        $lastSigned = $logs->where('action', 'signed')->max('created_at');
+
+        return $lastSigned === null
+            || Carbon::parse($lastContentRestart)->greaterThanOrEqualTo(Carbon::parse($lastSigned));
     }
 
     private function prepareIdentityForWrite(): void

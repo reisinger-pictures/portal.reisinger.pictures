@@ -274,6 +274,13 @@ class ContractJoinController extends Controller
                     BrandRegistry::resolveFromContract($lockedContract)->value,
                 ) ?? BrandRegistry::configOrDefault();
 
+                // Signer-scoped display reason (#345, #506): an invalidated
+                // document asks for a new one, an edited contract asks for a
+                // re-read of the current version. The 410 stays authoritative.
+                $resignReason = $this->identityVerification->hasCurrentInvalidatedDocument($lockedSigner)
+                    ? 'identity'
+                    : ($lockedSigner->hasPendingContentResign() ? 'content' : null);
+
                 return [
                     'status' => 200,
                     'error' => null,
@@ -338,9 +345,13 @@ class ContractJoinController extends Controller
                             'roles' => $lockedSigner->roles,
                             'status' => $lockedSigner->status,
                             // Signer-scoped display flag (#345): only the signer
-                            // whose document was invalidated sees the re-sign
-                            // hint. The 410 itself stays authoritative.
-                            'resign_required' => $this->identityVerification->hasInvalidatedDocument($lockedSigner),
+                            // whose document was invalidated (or whose
+                            // signature a contract edit discarded) sees the
+                            // re-sign hint. The 410 itself stays authoritative.
+                            // The reason picks the hint text: an edited contract
+                            // never asks for a new identity document.
+                            'resign_required' => $resignReason !== null,
+                            'resign_reason' => $resignReason,
                         ],
                     ],
                 ];
@@ -749,7 +760,10 @@ class ContractJoinController extends Controller
                         ->whereKey($lockedSigner->getKey())
                         ->where('contract_id', $lockedContract->getKey())
                         ->where('personal_token', $personalToken)
-                        ->where('status', 'joined')
+                        // Staff-created parties are stored as `invited`
+                        // (no mail was sent); following the personal link is
+                        // what `joined` means, so both states may sign.
+                        ->whereIn('status', ['joined', 'invited'])
                         ->whereHas('contract', function (Builder $query) use ($validated, $ignorePeriodDeadlines): void {
                             $query->where('content_version', (int) $validated['content_version']);
                             if ($ignorePeriodDeadlines) {
@@ -1157,7 +1171,9 @@ class ContractJoinController extends Controller
 
         // Only the signer whose document was invalidated is asked to re-upload.
         // A different, still-joined signer of the same contract keeps the normal
-        // signing window and must not inherit this deadline (#345).
+        // signing window and must not inherit this deadline (#345). A signer
+        // reset by a contract edit falls back to the normal period once the
+        // content window has passed; the window only extends, never locks.
         if (! $this->identityVerification->hasInvalidatedDocument($signer)) {
             return null;
         }
@@ -1166,16 +1182,19 @@ class ContractJoinController extends Controller
     }
 
     /**
-     * The invalidated signer may read, upload and sign inside the explicit
+     * An unsigned signer may read, upload and sign inside the explicit
      * 48-hour window even when the contract's original signing period already
-     * ended: the window is the authoritative envelope for that signer (#345).
+     * ended: the window is the authoritative envelope (#345). It is set by
+     * identity invalidation and by content invalidation after an edit, so the
+     * check must not depend on an invalidated identity document.
      */
     private function signerInResignWindow(Contract $contract, ContractSigner $signer, CarbonInterface $now): bool
     {
         return $contract->resign_deadline_at !== null
             && $contract->resign_deadline_at->isAfter($now)
             && $signer->status !== 'signed'
-            && $this->identityVerification->hasInvalidatedDocument($signer);
+            && ($this->identityVerification->hasInvalidatedDocument($signer)
+                || $signer->hasPendingContentResign());
     }
 
     private function availabilityResponse(Contract $contract, ?ContractSigner $signer = null): ?JsonResponse

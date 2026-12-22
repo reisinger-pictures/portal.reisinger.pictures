@@ -27,7 +27,11 @@ class ContractResignRequestMail extends AbstractBrandAwareMailable
 
     public string $deadlineLabel;
 
-    public function __construct(Contract $contract, ContractSigner $signer, CarbonInterface $deadline)
+    /**
+     * @param  string  $reason  `identity` (invalidated document) or
+     *                          `content_changed` (contract edited after signing)
+     */
+    public function __construct(Contract $contract, ContractSigner $signer, CarbonInterface $deadline, public string $reason = 'identity')
     {
         $this->contract = $contract;
         $this->signer = $signer;
@@ -52,8 +56,12 @@ class ContractResignRequestMail extends AbstractBrandAwareMailable
             $this->applyBrandFrom();
 
             $subject = 'Bitte unterschreiben Sie den Vertrag erneut';
+            $contentChanged = $this->reason === 'content_changed';
+
             $customBody = '<p>Guten Tag,</p>'
-                .'<p>Ihr Ausweisdokument wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie den Vertrag erneut bis '
+                .($contentChanged
+                    ? '<p>Der Vertrag wurde geändert, nachdem Sie ihn unterschrieben haben. Bitte prüfen Sie den aktuellen Vertragsinhalt und unterschreiben Sie erneut bis '
+                    : '<p>Ihr Ausweisdokument wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie den Vertrag erneut bis ')
                 .htmlspecialchars($this->deadlineLabel, ENT_QUOTES, 'UTF-8').'.</p>'
                 .'<p>Sie verwenden weiterhin Ihren persönlichen Link: '
                 .'<a href="'.htmlspecialchars($this->signUrl, ENT_QUOTES, 'UTF-8').'">'
@@ -61,7 +69,9 @@ class ContractResignRequestMail extends AbstractBrandAwareMailable
 
             // #367: the reason for this mail is the identity check, so the
             // warning is always part of the body (the PDF carries it too).
-            $customBody .= view('emails.partials.contract_identity_warning')->render();
+            if (! $contentChanged) {
+                $customBody .= view('emails.partials.contract_identity_warning')->render();
+            }
 
             return $this->subject($subject)
                 ->bcc($this->brandBcc())

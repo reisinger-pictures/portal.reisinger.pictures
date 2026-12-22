@@ -1500,6 +1500,10 @@ msgstr "Alle offenen Monate als signiert erfassen"
 msgid "Alle Organisationen / Eigene"
 msgstr "Alle Organisationen / Eigene"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Alle Parteien haben unterschrieben – der Vertrag ist endgültig."
+msgstr "Alle Parteien haben unterschrieben – der Vertrag ist endgültig."
+
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Alle Projekte"
 msgstr "Alle Projekte"
@@ -1654,6 +1658,7 @@ msgid "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. D
 msgstr "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
+#: src/ui/management/ManagementContractView.tsx
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Änderungen speichern"
 msgstr "Änderungen speichern"
@@ -4439,8 +4444,12 @@ msgid "Bitte hinterlege deine Firmendaten in den"
 msgstr "Bitte hinterlege deine Firmendaten in den"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest."
-msgstr "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest."
+msgid "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du den Vertrag zur Unterschrift öffnest."
+msgstr "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du den Vertrag zur Unterschrift öffnest."
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest."
+#~ msgstr "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Bitte korrigiere die folgenden Angaben:"
@@ -6183,6 +6192,10 @@ msgstr "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wur
 msgid "Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat."
 msgstr "Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat."
 
+#: src/ui/ContractSignView.tsx
+msgid "Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis {resignDeadline}."
+msgstr "Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis {resignDeadline}."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 msgstr "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
@@ -6969,6 +6982,10 @@ msgstr "Die Reisekosten konnten nicht berechnet werden. Prüfen Sie Fahrzeug, La
 msgid "Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden."
 msgstr "Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Die Rolle wird automatisch als Fotograf vergeben."
+msgstr "Die Rolle wird automatisch als Fotograf vergeben."
+
 #: src/ui/management/ManagementUserView.tsx
 msgid "Die Rollen wurden inzwischen geändert. Der Dialog wurde geschlossen – bitte erneut öffnen und die Rechte erneut speichern."
 msgstr "Die Rollen wurden inzwischen geändert. Der Dialog wurde geschlossen – bitte erneut öffnen und die Rechte erneut speichern."
@@ -7411,6 +7428,10 @@ msgid "Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt und hinterlege 
 msgstr "Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt und hinterlege ihn im Lightroom-Plugin – später kann er nicht erneut angezeigt werden."
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben."
+msgstr "Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben."
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 msgstr "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 
@@ -7606,6 +7627,10 @@ msgstr "Du verwaltest nur Nutzer deiner Organisation."
 #: src/ui/client/ClientCartView.tsx
 msgid "Du wirst zur sicheren Zahlungsseite unseres Zahlungsdienstleisters weitergeleitet und kehrst danach hierher zurück."
 msgstr "Du wirst zur sicheren Zahlungsseite unseres Zahlungsdienstleisters weitergeleitet und kehrst danach hierher zurück."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Du wurdest als Unterzeichner hinzugefügt."
+msgstr "Du wurdest als Unterzeichner hinzugefügt."
 
 #: src/ui/OrgInviteView.tsx
 msgid "Du wurdest eingeladen, der Organisation <0>{orgName}</0> beizutreten."
@@ -8640,8 +8665,12 @@ msgstr "Erfolgreich generiert!"
 #~ msgstr "Erfolgreich registriert"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
-msgstr "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
+#~ msgid "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
+#~ msgstr "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Erforderlich, bevor du den Vertrag zur Unterschrift öffnest: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann der Vertrag nicht zur Unterschrift geöffnet werden."
+msgstr "Erforderlich, bevor du den Vertrag zur Unterschrift öffnest: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann der Vertrag nicht zur Unterschrift geöffnet werden."
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 msgid "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss eine interne Ausgabe für Ausgaben ohne externe Rechnung."
@@ -8939,6 +8968,10 @@ msgstr "Es wird der vorhandene Beleg verwendet; es wird keine zweite Datei gespe
 #~ msgid "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 #~ msgstr "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Es wird keine E-Mail versendet. Der Link funktioniert erst, sobald die Vertragsperiode aktiv ist."
+msgstr "Es wird keine E-Mail versendet. Der Link funktioniert erst, sobald die Vertragsperiode aktiv ist."
+
 #: src/ui/client/ClientCartView.tsx
 msgid "Es wird keine Zahlung abgebucht – der gesamte Warenkorb wird als unverbindliche Angebotsanfrage übermittelt."
 msgstr "Es wird keine Zahlung abgebucht – der gesamte Warenkorb wird als unverbindliche Angebotsanfrage übermittelt."
@@ -9130,6 +9163,14 @@ msgstr "Fehler beim Freigeben"
 msgid "Fehler beim Generieren (Bitte Eingaben prüfen)."
 msgstr "Fehler beim Generieren (Bitte Eingaben prüfen)."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Fehler beim Hinzufügen als Unterzeichner."
+msgstr "Fehler beim Hinzufügen als Unterzeichner."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Fehler beim Hinzufügen des Unterzeichners."
+msgstr "Fehler beim Hinzufügen des Unterzeichners."
+
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Fehler beim Hochladen des Ausweisdokuments"
 msgstr "Fehler beim Hochladen des Ausweisdokuments"
@@ -9203,6 +9244,10 @@ msgstr "Fehler beim Laden der Sidebar."
 #: src/ui/management/ManagementTextSnippetsView.tsx
 msgid "Fehler beim Laden der Textbausteine."
 msgstr "Fehler beim Laden der Textbausteine."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Fehler beim Laden des Links."
+msgstr "Fehler beim Laden des Links."
 
 #: src/ui/management/ManagementProductsView.tsx
 msgid "Fehler beim Laden."
@@ -11775,8 +11820,16 @@ msgid "Keine Rolle"
 msgstr "Keine Rolle"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann."
-msgstr "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann."
+#~ msgid "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann."
+#~ msgstr "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann."
+msgstr "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Keine Rollen definiert. Ohne Rolle kann kein Unterzeichner hinzugefügt werden."
+msgstr "Keine Rollen definiert. Ohne Rolle kann kein Unterzeichner hinzugefügt werden."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Keine Rollen definiert. Unterzeichner können ohne Rollenzuweisung beitreten."
@@ -12151,6 +12204,10 @@ msgstr "Kunde aktualisiert"
 msgid "Kunde angelegt"
 msgstr "Kunde angelegt"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Kunde für Unterzeichner suchen"
+msgstr "Kunde für Unterzeichner suchen"
+
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Kunde gelöscht"
 msgstr "Kunde gelöscht"
@@ -12162,6 +12219,10 @@ msgstr "Kunde löschen?"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Kunde oder Modell suchen"
 msgstr "Kunde oder Modell suchen"
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Kunde suchen"
+#~ msgstr "Kunde suchen"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Kunden"
@@ -12464,6 +12525,10 @@ msgstr "Linear anlegen"
 msgid "Linear vollständig abgeschrieben im Jahr {completedYear}."
 msgstr "Linear vollständig abgeschrieben im Jahr {completedYear}."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Link anzeigen"
+msgstr "Link anzeigen"
+
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Link einfügen"
 msgstr "Link einfügen"
@@ -12471,6 +12536,10 @@ msgstr "Link einfügen"
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Link erzeugen"
 msgstr "Link erzeugen"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Link für {name} anzeigen"
+msgstr "Link für {name} anzeigen"
 
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
@@ -12807,6 +12876,10 @@ msgid "Mehrere Rollen pro Unterzeichner erlauben"
 msgstr "Mehrere Rollen pro Unterzeichner erlauben"
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
+msgstr "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Mehrere Unterzeichner auf einem Vertrag"
 msgstr "Mehrere Unterzeichner auf einem Vertrag"
 
@@ -12949,6 +13022,10 @@ msgstr "Metadaten-Vorgaben gespeichert"
 #~ msgid "Methode"
 #~ msgstr "Methode"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Mich als Unterzeichner hinzufügen"
+msgstr "Mich als Unterzeichner hinzufügen"
+
 #. placeholder {0}: results.galleries.length
 #. placeholder {0}: results.photos.length
 #: src/ui/SearchView.tsx
@@ -13029,8 +13106,12 @@ msgid "Mindestens eine Preisstaffel erforderlich"
 msgstr "Mindestens eine Preisstaffel erforderlich"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest."
-msgstr "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest."
+msgid "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest."
+msgstr "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest."
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest."
+#~ msgstr "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
@@ -13432,8 +13513,12 @@ msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder u
 msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?"
-msgstr "Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?"
+msgid "Nach dem Start beginnt die Signaturphase. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
+msgstr "Nach dem Start beginnt die Signaturphase. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?"
+#~ msgstr "Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Nach dem Start kann die Vorlage über den Join-Link von mehreren Personen signiert werden. Jeder Unterzeichner erhält eine eigene Vertragsinstanz. Fortfahren?"
@@ -15187,9 +15272,21 @@ msgstr "Person(en) erfasst"
 msgid "Persönliche Zugangstokens für das Lightroom-Plugin und andere API-Zugriffe. Behandle einen Token wie ein Passwort."
 msgstr "Persönliche Zugangstokens für das Lightroom-Plugin und andere API-Zugriffe. Behandle einen Token wie ein Passwort."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Persönlichen Link kopieren"
+msgstr "Persönlichen Link kopieren"
+
 #: src/ui/management/components/InviteModal.tsx
 msgid "Persönlicher Link (Einzelperson)"
 msgstr "Persönlicher Link (Einzelperson)"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Persönlicher Link für {signerLinkPanelSignerName}"
+msgstr "Persönlicher Link für {signerLinkPanelSignerName}"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Persönlicher Unterschrifts-Link"
+msgstr "Persönlicher Unterschrifts-Link"
 
 #: src/ui/ModelProfileAccessView.tsx
 #~ msgid "Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB."
@@ -17114,8 +17211,8 @@ msgid "Standardrolle für neue Mitglieder"
 msgstr "Standardrolle für neue Mitglieder"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Starten"
-msgstr "Starten"
+#~ msgid "Starten"
+#~ msgstr "Starten"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Startsaldi speichern"
@@ -18155,9 +18252,17 @@ msgstr "Unterschrieben am"
 #~ msgid "Unterschrift:"
 #~ msgstr "Unterschrift:"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Unterschrifts-Link"
+msgstr "Unterschrifts-Link"
+
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Unterstrichen"
 msgstr "Unterstrichen"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Unterzeichnen"
+msgstr "Unterzeichnen"
 
 #: src/ui/ContractSignView.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -18165,8 +18270,16 @@ msgid "Unterzeichner"
 msgstr "Unterzeichner"
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Unterzeichner hinzufügen"
+msgstr "Unterzeichner hinzufügen"
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
 msgstr "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Unterzeichner wurde hinzugefügt."
+msgstr "Unterzeichner wurde hinzugefügt."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Unverbindlich anfragen"
@@ -18445,6 +18558,10 @@ msgid "Vertrag erstellen"
 msgstr "Vertrag erstellen"
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Vertrag jetzt unterzeichnen"
+msgstr "Vertrag jetzt unterzeichnen"
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Vertrag öffnen"
 msgstr "Vertrag öffnen"
 
@@ -18491,6 +18608,10 @@ msgstr "Vertrag wurde geändert"
 msgid "Vertrag wurde geschlossen."
 msgstr "Vertrag wurde geschlossen."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Vertrag wurde zur Unterzeichnung geöffnet."
+msgstr "Vertrag wurde zur Unterzeichnung geöffnet."
+
 #: src/ui/components/Sidebar.tsx
 msgid "Verträge"
 msgstr "Verträge"
@@ -18531,12 +18652,12 @@ msgid "Vertragsperiode"
 msgstr "Vertragsperiode"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Vertragsperiode starten"
-msgstr "Vertragsperiode starten"
+#~ msgid "Vertragsperiode starten"
+#~ msgstr "Vertragsperiode starten"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Vertragsperiode wurde gestartet."
-msgstr "Vertragsperiode wurde gestartet."
+#~ msgid "Vertragsperiode wurde gestartet."
+#~ msgstr "Vertragsperiode wurde gestartet."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertragstyp"
@@ -18869,6 +18990,10 @@ msgstr "Vorzeitiger Leistungsbeginn"
 #: src/ui/client/SelectionView.tsx
 msgid "Wähle deine Favoriten aus."
 msgstr "Wähle deine Favoriten aus."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Wähle einen Kunden und die Rollen für die Einladung. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
+msgstr "Wähle einen Kunden und die Rollen für die Einladung. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
 
 #: src/ui/components/McpPermissionPicker.tsx
 msgid "Wähle nur die Operationen, die der Assistent wirklich braucht. Weniger ist sicherer."
@@ -19242,6 +19367,10 @@ msgstr "Wir warten auf die Bestätigung des Zahlungsdienstleisters. Das dauert i
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Wird automatisch befüllt..."
 msgstr "Wird automatisch befüllt..."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist."
+msgstr "Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist."
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Wird durch die übergeordnete Galerie erzwungen."

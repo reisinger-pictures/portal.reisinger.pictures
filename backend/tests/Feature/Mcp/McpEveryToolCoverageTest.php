@@ -9,6 +9,7 @@ use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
 use App\Models\ActionDraft;
 use App\Models\Contract;
+use App\Models\ContractSigner;
 use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\EaAsset;
@@ -392,6 +393,52 @@ final class McpEveryToolCoverageTest extends TestCase
                     'open_contract',
                     fn (): Contract => Contract::factory()->draft()->create(['brand' => 'rp']),
                 )->id];
+            case 'contract.signer.add':
+                return [
+                    'id' => $this->fixture(
+                        'signer_contract',
+                        fn (): Contract => Contract::factory()->draft()->create([
+                            'brand' => 'rp',
+                            'available_roles' => ['Kunde'],
+                        ]),
+                    )->id,
+                    'customer_id' => $this->fixture(
+                        'signer_customer',
+                        fn (): Customer => Customer::factory()->create([
+                            'brand' => 'rp',
+                            'name' => 'MCP Unterzeichner',
+                            'email' => 'mcp-signer@example.test',
+                        ]),
+                    )->id,
+                    'roles' => ['Kunde'],
+                ];
+            case 'contract.signer.add_self':
+                return ['id' => $this->fixture(
+                    'self_signer_contract',
+                    fn (): Contract => Contract::factory()->draft()->create([
+                        'brand' => 'rp',
+                        'available_roles' => ['Model'],
+                    ]),
+                )->id];
+            case 'contract.signer.link':
+                $linkContract = $this->fixture(
+                    'link_contract',
+                    fn (): Contract => Contract::factory()->draft()->create([
+                        'brand' => 'rp',
+                        'available_roles' => ['Model'],
+                    ]),
+                );
+
+                return [
+                    'id' => $linkContract->id,
+                    'signer_id' => $this->fixture(
+                        'link_signer',
+                        fn (): ContractSigner => ContractSigner::factory()->create([
+                            'contract_id' => $linkContract->id,
+                            'email' => 'mcp-link@example.test',
+                        ]),
+                    )->id,
+                ];
             case 'gallery.group.delete':
                 return ['id' => $this->fixture('group', fn (): GalleryGroup => GalleryGroup::factory()->create(['brand' => 'rp']))->id];
             case 'product.delete':

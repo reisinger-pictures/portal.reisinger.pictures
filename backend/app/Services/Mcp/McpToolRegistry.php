@@ -392,7 +392,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.create_draft',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Vertragsentwurf an.',
+                'description' => 'Legt einen Vertragsentwurf an. Bei direkten Verträgen wird der angemeldete Ersteller implizit als Unterzeichner mit der Rolle Fotograf angelegt; die Antwort enthält creator_sign_link.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
@@ -408,7 +408,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.update_draft',
                 'capability' => 'super_admin',
-                'description' => 'Ändert einen Vertragsentwurf.',
+                'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'id' => 'string', 'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
@@ -452,6 +452,35 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/open', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'contract.signer.add' => [
+            [
+                'name' => 'contract.signer.add',
+                'capability' => 'super_admin',
+                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an und liefert den persönlichen Signaturlink; es wird keine Mail versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'customer_id' => 'string', 'roles' => 'json'],
+                'required' => ['id', 'customer_id', 'roles'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers', 'route' => ['id'], 'query' => [], 'body' => ['customer_id', 'roles']],
+            ],
+            [
+                'name' => 'contract.signer.add_self',
+                'capability' => 'super_admin',
+                'description' => 'Legt den angemeldeten Benutzer als Unterzeichner an und liefert dessen persönlichen Signaturlink. Die Rolle wird automatisch bestimmt (bestehende Studio-/Fotografen-Rolle, sonst Fotograf); es wird keine Mail versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers/self', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'contract.signer.link',
+                'capability' => 'super_admin',
+                'description' => 'Gibt den persönlichen Signaturlink eines Unterzeichners zurück. Der Link ist ein Zugangs-Credential und wird weder geloggt noch auditiert.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string', 'signer_id' => 'string'],
+                'required' => ['id', 'signer_id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers/{signer_id}/link', 'route' => ['id', 'signer_id'], 'query' => [], 'body' => []],
             ],
         ],
         'order.read' => [

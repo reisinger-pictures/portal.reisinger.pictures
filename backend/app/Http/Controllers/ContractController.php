@@ -8,9 +8,13 @@ use App\Http\Controllers\Concerns\SerializesContracts;
 use App\Http\Requests\StoreContractRequest;
 use App\Http\Requests\UpdateContractRequest;
 use App\Models\Contract;
+use App\Models\ContractSigner;
 use App\Models\Customer;
+use App\Models\User;
+use App\Services\Contract\ContractContentInvalidationService;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\Contract\ContractNumberService;
+use App\Services\Contract\ContractPartyService;
 use App\Services\Contract\WithdrawalInstructionService;
 use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
@@ -40,6 +44,8 @@ class ContractController extends Controller
         private ContractNumberService $contractNumbers,
         ContractIdentityVerificationService $identityVerificationService,
         WithdrawalPeriodService $withdrawalPeriodService,
+        private ContractPartyService $parties,
+        private ContractContentInvalidationService $contentInvalidation,
     ) {
         $this->contractAuditService = $contractAuditService;
         $this->contractCloseService = $contractCloseService;
@@ -101,11 +107,31 @@ class ContractController extends Controller
         $data['legal_classification'] = $classification;
         $data['is_consumer_contract'] = ContractLegalClassification::isConsumer($classification);
 
-        $contract = Contract::create($data);
+        $result = DB::transaction(function () use ($data, $request): array {
+            $contract = Contract::create($data);
+            $creator = $request->user('api');
+
+            // The studio party is implicit: every direct contract gets its
+            // creator as an invited signer. Templates cannot carry signers
+            // before an instance exists (signerJoinScopeKey rejects them).
+            $signer = null;
+            if ($creator instanceof User && $contract->type === 'contract') {
+                $added = $this->parties->addStudioSigner($contract, $creator, lock: false);
+                $signer = $added['signer'] ?? null;
+            }
+
+            return ['contract' => $contract, 'signer' => $signer];
+        });
+
+        /** @var Contract $contract */
+        $contract = $result['contract'];
+        /** @var ContractSigner|null $signer */
+        $signer = $result['signer'] ?? null;
 
         return response()->json([
             'success' => true,
             'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
+            'creator_sign_link' => $signer === null ? null : $this->parties->link($contract, $signer),
         ], 201);
     }
 
@@ -129,8 +155,6 @@ class ContractController extends Controller
         }
 
         $flagRequested = $request->has('identity_document_required');
-        $flagChanged = $flagRequested
-            && $request->boolean('identity_document_required') !== (bool) $contract->identity_document_required;
 
         if ($request->has('type') && $request->input('type') !== $contract->type) {
             return response()->json(['error' => 'Der Vertragstyp kann nach der Erstellung nicht mehr geändert werden'], 422);
@@ -175,50 +199,84 @@ class ContractController extends Controller
         // the old version, pass the staleness check, and bind to terms the
         // signer never saw.
         //
-        // The lifecycle checks run under the same row lock. The identity-document
-        // flag is the one field staff may still change after the contract has
-        // started, but never after the first signature: without the lock a
-        // signature landing between the check and the write would let the flag
-        // change after it. The order is part of the contract — the flag-specific
-        // 422 (semantic validation failure) wins over the generic 403 that
-        // protects every other field once a signature exists.
-        $rejection = DB::transaction(function () use ($contract, $data, $request, $flagChanged): ?array {
+        // The lifecycle checks run under the same row lock. An active contract
+        // stays editable while its signing period runs and not every party has
+        // signed; an edit past that point would change what already-executed
+        // signatures stand for. Once every party signed, the contract is final.
+        // A content change after signatures discards those signatures and
+        // starts a 48-hour re-sign window (ContractContentInvalidationService).
+        $rejection = DB::transaction(function () use ($contract, $data, $request): ?array {
             $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
-
-            if ($flagChanged && $locked->signers()->where('status', 'signed')->exists()) {
-                return [
-                    'status' => 422,
-                    'error' => 'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
-                ];
-            }
 
             if ($locked->status !== 'draft' && $locked->status !== 'active') {
                 return [
                     'status' => 403,
-                    'error' => 'Nur Entwürfe oder aktive Verträge ohne Unterschriften können bearbeitet werden',
+                    'error' => 'Nur Entwürfe oder aktive Verträge können bearbeitet werden',
                 ];
             }
 
-            if ($locked->status === 'active' && $locked->signers()->where('status', 'signed')->exists()) {
-                return [
-                    'status' => 403,
-                    'error' => 'Vertrag kann nicht mehr bearbeitet werden, da bereits Unterschriften vorliegen',
-                ];
+            if ($locked->status === 'active') {
+                $availabilityError = $locked->publicAvailabilityError();
+                if ($availabilityError !== null || ! $locked->isPubliclyAvailableAtDatabaseTime()) {
+                    return [
+                        'status' => 403,
+                        'error' => $availabilityError ?? 'Die Signaturphase ist beendet',
+                    ];
+                }
+
+                $signers = $locked->signers()->count();
+                $signed = $locked->signers()->where('status', 'signed')->count();
+                if ($signers > 0 && $signed === $signers) {
+                    return [
+                        'status' => 403,
+                        'error' => 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.',
+                    ];
+                }
             }
 
-            $contract->update($data);
+            $before = $locked->getRawOriginal();
+            $locked->update($data);
 
-            if ($contract->wasChanged() && $contract->status === 'active') {
-                $contract->increment('content_version');
+            // `updated_at` is always dirty, and the signing-period bounds are
+            // not signed content: neither may discard signatures. Empty
+            // billing details (`null` vs. an all-empty object) and `null` vs.
+            // empty contract text are the editor echoing defaults back, not an
+            // edit. Everything else (text, items, roles, flags) is content.
+            $contentChanged = false;
+            foreach (array_keys($locked->getChanges()) as $attribute) {
+                if (in_array($attribute, ['updated_at', 'closes_at', 'expires_at'], true)) {
+                    continue;
+                }
+
+                $old = $before[$attribute] ?? null;
+                $new = $locked->getAttributes()[$attribute] ?? null;
+
+                if ($attribute === 'billing_details'
+                    && $this->normalizeBillingDetails($old) === $this->normalizeBillingDetails($new)) {
+                    continue;
+                }
+
+                if ($attribute === 'terms_html'
+                    && (string) $old === '' && (string) $new === '') {
+                    continue;
+                }
+
+                $contentChanged = true;
+                break;
+            }
+
+            if ($contentChanged && $locked->status === 'active') {
+                $locked->increment('content_version');
                 // `action` is a DB enum/check constraint on contract_audit_logs;
                 // this admin change therefore uses the existing `modified`
                 // action (with the admin IP), like every other active edit.
                 $this->contractAuditService->log(
-                    $contract->id,
+                    $locked->id,
                     null,
                     'modified',
                     $request
                 );
+                $this->contentInvalidation->invalidateForContentChange($locked, $request);
             }
 
             return null;
@@ -227,6 +285,10 @@ class ContractController extends Controller
         if ($rejection !== null) {
             return response()->json(['error' => $rejection['error']], $rejection['status']);
         }
+
+        // The locked instance inside the transaction carried the authoritative
+        // state (content, version, resign deadline); mirror it for the response.
+        $contract->refresh();
 
         return response()->json([
             'success' => true,
@@ -474,6 +536,25 @@ class ContractController extends Controller
         // also migrates a legacy mixed row without clearing an omitted field.
         $data['items'] = $snapshot['items'];
         $data['discounts'] = $snapshot['discounts'];
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function normalizeBillingDetails(mixed $value): array
+    {
+        $data = is_string($value) ? json_decode($value, true) : $value;
+        if (! is_array($data)) {
+            return [];
+        }
+
+        $data = array_filter(
+            $data,
+            static fn (mixed $entry): bool => $entry !== null && $entry !== '',
+        );
+        ksort($data);
 
         return $data;
     }

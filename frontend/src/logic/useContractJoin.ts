@@ -103,6 +103,7 @@ export interface SignContractSigner {
      * payloads omit it; the re-sign hint must then stay hidden.
      */
     resign_required?: boolean;
+    resign_reason?: 'identity' | 'content' | null;
 }
 
 export interface SignContractResponse {

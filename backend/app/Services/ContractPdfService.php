@@ -83,6 +83,10 @@ class ContractPdfService
                 && EmailNormalizer::normalize((string) $signer->email) === $recipientFilter);
         }
         $signers = $signers->values();
+        // The parties block follows the same minimisation boundary: the
+        // recipient-scoped mail lists only the recipient, the archive all
+        // parties (including invited ones that have not signed yet).
+        $partySigners = $scopeSignersToRecipient ? $signers : $contract->signers->values();
         $identityPages = $this->identityPages($contract, $recipientFilter);
         $identityAudits = array_values(array_filter(array_column($identityPages, 'audit')));
         $identityImages = array_values(array_filter(array_column($identityPages, 'image')));
@@ -101,6 +105,7 @@ class ContractPdfService
             'bankIban' => $bankDetails['iban'],
             'bankBic' => $bankDetails['bic'],
             'signers' => $signers,
+            'partySigners' => $partySigners,
             'identityPages' => $identityPages,
             'identityAudits' => $identityAudits,
             'identityImages' => $identityImages,

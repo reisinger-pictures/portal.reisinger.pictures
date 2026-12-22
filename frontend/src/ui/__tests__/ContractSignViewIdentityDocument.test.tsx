@@ -233,6 +233,25 @@ describe('ContractSignView identity document gate', () => {
         expect(screen.getByTestId('identity-upload')).toBeInTheDocument();
     });
 
+    it('shows the content-change hint without asking for a new identity document', async () => {
+        const deadline = '2026-12-10T10:00:00+00:00';
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...baseData,
+            contract: {
+                ...baseData.contract,
+                resign_deadline_at: deadline,
+            },
+            signer: {...baseData.signer, resign_required: true, resign_reason: 'content'},
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        const hint = await screen.findByTestId('resign-deadline-hint');
+        expect(hint).toHaveTextContent('Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis');
+        expect(hint).not.toHaveTextContent('Ausweis');
+        expect(hint).toHaveTextContent(new Date(deadline).toLocaleString('de-DE'));
+    });
+
     it('does not show the re-sign hint to an unaffected signer', async () => {
         vi.mocked(fetchSignContract).mockResolvedValueOnce({
             ...baseData,

@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class StoreContractSignerRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        // Route middleware and the controller enforce the role and brand
+        // boundary; validation only checks the shape of the request body.
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'customer_id' => 'required|uuid',
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'required|string|max:255',
+        ];
+    }
+}

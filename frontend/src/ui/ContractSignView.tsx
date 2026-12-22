@@ -189,6 +189,8 @@ function ContractSignTokenView({ token }: { token: string }) {
     const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
         ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
         : null;
+    // Older payloads carry no reason; the identity hint is the established one.
+    const resignReason = data?.signer.resign_reason ?? 'identity';
 
     return (
         <PublicPageLayout>
@@ -228,7 +230,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div role="status" data-testid="resign-deadline-hint" className="alert alert-warning mt-4">
                                 <span className="iconify mdi--alert-circle text-xl"></span>
                                 <span>
-                                    <Trans>Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}.</Trans>
+                                    {resignReason === 'content'
+                                        ? <Trans>Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis {resignDeadline}.</Trans>
+                                        : <Trans>Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}.</Trans>}
                                 </span>
                             </div>
                         )}

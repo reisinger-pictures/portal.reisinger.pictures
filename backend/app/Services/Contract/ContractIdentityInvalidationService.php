@@ -137,6 +137,11 @@ final class ContractIdentityInvalidationService
                 $documents,
             );
             $deadline = $now->copy()->addHours(self::RESIGN_HOURS);
+            // A later running window (for example from a content edit, #506)
+            // is never shortened by an identity invalidation.
+            if ($previousDeadline !== null && $previousDeadline->greaterThan($deadline)) {
+                $deadline = $previousDeadline;
+            }
             // Only an existing window can be restarted: an explicit `restart`
             // on the first invalidation starts the deadline but is not an
             // audit-visible restart of a previous one. A new document inside a
