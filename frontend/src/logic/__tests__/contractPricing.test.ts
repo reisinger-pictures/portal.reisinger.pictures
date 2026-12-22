@@ -473,6 +473,12 @@ describe('calculateEditorSubtotal', () => {
         expect(calculateEditorSubtotal([])).toBe(0);
     });
 
+    it('ignores a stale row_total', () => {
+        // 2 x 50.00 EUR; a cached row_total of 1 cent must not win. The editor
+        // path is separate from calculateContractTotal, so it pins this itself.
+        expect(calculateEditorSubtotal([{ ...item(2, 50), row_total: 1 }])).toBe(10_000);
+    });
+
     it('is never lower than the total once a discount applies', () => {
         // The relationship the invoice UI relies on: a discount reduces the
         // total and can never raise it.
