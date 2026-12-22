@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -31,6 +32,7 @@ use Tests\TestCase;
  */
 final class McpWave2SettingsWriteTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     /** Clearly fake sentinels — never real bank data. */
@@ -316,26 +318,14 @@ final class McpWave2SettingsWriteTest extends TestCase
     #[DataProvider('writeTools')]
     public function test_token_without_the_permission_is_denied(string $tool): void
     {
-        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
-        [, $secret] = $this->issue($owner, ['search.read']);
-
-        $this->rpcTool($secret, $tool, [])
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertPermissionlessTokenIsDenied($tool);
     }
 
     #[DataProvider('writeTools')]
     public function test_user_without_the_live_super_admin_capability_is_denied(string $tool): void
     {
         foreach ([UserRole::ADMIN, UserRole::CLIENT] as $role) {
-            $user = $this->userWithRole($role, 'rp');
-            [$token, $secret] = $this->issue($user, ['search.read']);
-            // Keep the opt-in in place so the denial proves the live role ceiling.
-            $token->forceFill(['scopes' => ['settings.write']])->save();
-
-            $this->rpcTool($secret, $tool, [])
-                ->assertJsonPath('error.code', -32601)
-                ->assertJsonPath('error.message', 'Method not found');
+            $this->assertLiveCapabilityIsDenied('settings.write', $tool, $role);
         }
     }
 }

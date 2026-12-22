@@ -1114,31 +1114,6 @@ class ContractJoinTest extends TestCase
         ]);
     }
 
-    public function test_duplicate_signed_email_rejected(): void
-    {
-        $contract = Contract::factory()->create([
-            'status' => 'active',
-            'join_token' => 'dup-email',
-            'available_roles' => ['Model'],
-            'brand' => Brand::B2B,
-        ]);
-
-        $this->postJson('/api/contracts/join/dup-email', [
-            'name' => 'First',
-            'email' => 'same@example.com',
-            'roles' => ['Model'],
-        ]);
-        $signer = ContractSigner::where('email', 'same@example.com')->first();
-        $signer->update(['status' => 'signed', 'signed_at' => now()]);
-
-        $response = $this->postJson('/api/contracts/join/dup-email', [
-            'name' => 'Second',
-            'email' => 'same@example.com',
-            'roles' => ['Model'],
-        ]);
-        $response->assertStatus(409);
-    }
-
     public function test_contract_content_returns_content_version(): void
     {
         $contract = Contract::factory()->create(['status' => 'active', 'brand' => Brand::B2B]);

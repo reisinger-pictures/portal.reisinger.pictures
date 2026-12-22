@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -32,6 +33,7 @@ use Tests\TestCase;
  */
 final class McpWave3InvitesRolesOrdersTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     /** Clearly fake credential sentinels — never real invite links. */
@@ -308,12 +310,7 @@ final class McpWave3InvitesRolesOrdersTest extends TestCase
     #[DataProvider('newTools')]
     public function test_token_without_the_permission_is_denied(string $tool, array $arguments): void
     {
-        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
-        [, $secret] = $this->issue($owner, ['search.read']);
-
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertPermissionlessTokenIsDenied($tool, $arguments);
     }
 
     /**
@@ -336,14 +333,7 @@ final class McpWave3InvitesRolesOrdersTest extends TestCase
     #[DataProvider('capabilityDenials')]
     public function test_user_without_the_live_capability_is_denied(string $permission, string $tool, UserRole $role): void
     {
-        $user = $this->userWithRole($role);
-        [$token, $secret] = $this->issue($user, ['search.read']);
-        // Keep the opt-in in place so the denial proves the live role ceiling.
-        $token->forceFill(['scopes' => [$permission]])->save();
-
         $arguments = $tool === 'role.list' ? [] : ['id' => 'test'];
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertLiveCapabilityIsDenied($permission, $tool, $role, $arguments);
     }
 }

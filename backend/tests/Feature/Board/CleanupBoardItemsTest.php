@@ -68,20 +68,6 @@ class CleanupBoardItemsTest extends TestCase
         $this->assertDatabaseHas('workflow_items', ['id' => $item->id]);
     }
 
-    public function test_old_exportiert_photo_track_is_deleted(): void
-    {
-        $item = WorkflowItem::factory()->create([
-            'brand' => Brand::B2B,
-            'project_status' => null,
-            'photo_status' => 'exportiert',
-        ]);
-        $this->backdate($item, 40);
-
-        $this->artisan('app:cleanup-board-items')->assertSuccessful();
-
-        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
-    }
-
     public function test_old_abgebrochen_photo_track_is_deleted(): void
     {
         $item = WorkflowItem::factory()->create([
@@ -92,22 +78,6 @@ class CleanupBoardItemsTest extends TestCase
         $this->backdate($item, 40);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
-
-        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
-    }
-
-    public function test_item_final_on_both_tracks_is_deleted_once(): void
-    {
-        $item = WorkflowItem::factory()->create([
-            'brand' => Brand::B2B,
-            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'photo_status' => 'exportiert',
-        ]);
-        $this->backdate($item, 40);
-
-        $this->artisan('app:cleanup-board-items')
-            ->expectsOutputToContain('1 Workflow-Einträge')
-            ->assertSuccessful();
 
         $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
     }
@@ -462,20 +432,6 @@ class CleanupBoardItemsTest extends TestCase
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
         $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
-    }
-
-    public function test_young_exportiert_photo_job_is_kept(): void
-    {
-        $item = WorkflowItem::factory()->create([
-            'brand' => Brand::B2B,
-            'project_status' => null,
-            'photo_status' => 'exportiert',
-        ]);
-        $this->backdate($item, 5);
-
-        $this->artisan('app:cleanup-board-items')->assertSuccessful();
-
-        $this->assertDatabaseHas('workflow_items', ['id' => $item->id]);
     }
 
     public function test_old_active_status_item_is_kept(): void

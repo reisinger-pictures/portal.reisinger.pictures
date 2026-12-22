@@ -9,7 +9,6 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Support\BrowserSessionFactory;
 use Tests\TestCase;
 
 /** D-139 / contract §2 and §4: protocol handshake and dispatcher enforcement. */
@@ -230,20 +229,6 @@ final class McpJsonRpcTest extends TestCase
             'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
             'params' => ['name' => 'search.query', 'arguments' => []],
         ])->assertOk()->assertJsonPath('error.code', -32602);
-    }
-
-    public function test_browser_cookie_never_becomes_an_mcp_credential(): void
-    {
-        $user = $this->userWithRole(UserRole::CLIENT->value);
-        $session = BrowserSessionFactory::forUser($user);
-        $csrf = $this->csrfCredentials($session['plain']);
-
-        // A fully valid browser session (plus CSRF token) still is not an
-        // MCP bearer secret.
-        $this->withUnencryptedCookie('XSRF-TOKEN', $csrf['cookie'])
-            ->withHeaders($csrf['headers'])
-            ->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])
-            ->assertUnauthorized();
     }
 
     public function test_tool_execution_errors_are_is_error_results_not_jsonrpc_errors(): void

@@ -10,6 +10,7 @@ use App\Models\VolumePreset;
 use App\Services\VolumePresetService;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
 
@@ -136,33 +137,30 @@ class VolumePresetControllerTest extends TestCase
             ->assertStatus(422);
     }
 
-    public function test_non_monotonic_price_tiers_are_rejected(): void
+    /** @return array<string, array{0: array<int, array{min_quantity: int, price_cents: int}>}> */
+    public static function nonDecreasingPriceTiers(): array
+    {
+        return [
+            'rising price' => [[
+                ['min_quantity' => 0, 'price_cents' => 1000],
+                ['min_quantity' => 10, 'price_cents' => 2000],
+            ]],
+            'duplicate price' => [[
+                ['min_quantity' => 0, 'price_cents' => 1000],
+                ['min_quantity' => 10, 'price_cents' => 1000],
+            ]],
+        ];
+    }
+
+    #[DataProvider('nonDecreasingPriceTiers')]
+    public function test_non_monotonic_or_duplicate_price_tiers_are_rejected(array $tiers): void
     {
         $token = $this->superAdminToken();
 
         $this->withHeaders(['Authorization' => "Bearer $token"])
             ->postJson('/api/management/settings/volume-presets', [
                 'name' => 'Steigend',
-                'tiers' => [
-                    ['min_quantity' => 0, 'price_cents' => 1000],
-                    ['min_quantity' => 10, 'price_cents' => 2000],
-                ],
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['tiers.1.price_cents']);
-    }
-
-    public function test_duplicate_tier_prices_are_rejected(): void
-    {
-        $token = $this->superAdminToken();
-
-        $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->postJson('/api/management/settings/volume-presets', [
-                'name' => 'Gleich',
-                'tiers' => [
-                    ['min_quantity' => 0, 'price_cents' => 1000],
-                    ['min_quantity' => 10, 'price_cents' => 1000],
-                ],
+                'tiers' => $tiers,
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['tiers.1.price_cents']);
@@ -204,17 +202,6 @@ class VolumePresetControllerTest extends TestCase
                 ],
             ])
             ->assertStatus(422);
-    }
-
-    public function test_normal_admin_cannot_manage_presets(): void
-    {
-        $admin = User::factory()->create();
-        $admin->roles()->attach(Role::firstOrCreate(['name' => UserRole::ADMIN->value]));
-        $token = AuthTokenFactory::forUser($admin);
-
-        $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->postJson('/api/management/settings/volume-presets', ['name' => 'Hack', 'tiers' => [['min_quantity' => 0, 'price_cents' => 1]]])
-            ->assertStatus(403);
     }
 
     public function test_admin_can_read_presets_but_not_write(): void

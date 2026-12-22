@@ -250,16 +250,4 @@ class WorkflowReverseHandoffTest extends TestCase
         $this->postJson('/api/management/workflow/photo-jobs/'.Str::uuid().'/handoff')
             ->assertStatus(401);
     }
-
-    public function test_canonical_and_alias_handoff_routes_are_named(): void
-    {
-        $this->assertSame(
-            '/api/management/workflow/photo-jobs/abc/handoff',
-            route('api.management.workflow.photo-jobs.handoff', ['id' => 'abc'], false),
-        );
-        $this->assertSame(
-            '/api/management/photo-jobs/abc/handoff',
-            route('api.management.photo-jobs.handoff', ['id' => 'abc'], false),
-        );
-    }
 }

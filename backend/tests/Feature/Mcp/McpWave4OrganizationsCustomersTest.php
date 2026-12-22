@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 final class McpWave4OrganizationsCustomersTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     /** Clearly fake records — no real names, addresses or email addresses. */
@@ -263,12 +265,7 @@ final class McpWave4OrganizationsCustomersTest extends TestCase
     #[DataProvider('newTools')]
     public function test_token_without_the_permission_is_denied(string $tool, array $arguments): void
     {
-        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
-        [, $secret] = $this->issue($owner, ['search.read']);
-
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertPermissionlessTokenIsDenied($tool, $arguments);
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
     }
@@ -295,15 +292,7 @@ final class McpWave4OrganizationsCustomersTest extends TestCase
     #[DataProvider('capabilityDenials')]
     public function test_user_without_the_live_capability_is_denied(string $permission, string $tool, UserRole $role): void
     {
-        $user = $this->userWithRole($role);
-        [$token, $secret] = $this->issue($user, ['search.read']);
-        // Keep the opt-in in place so the denial proves the live role ceiling.
-        $token->forceFill(['scopes' => [$permission]])->save();
-
-        $arguments = self::newTools()[$tool][1];
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertLiveCapabilityIsDenied($permission, $tool, $role, self::newTools()[$tool][1]);
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
     }

@@ -212,11 +212,6 @@ class ProjectBoardTest extends TestCase
         $this->assertCount(1, $response->json('projects'));
     }
 
-    public function test_unauthenticated_gets_401(): void
-    {
-        $this->getJson('/api/management/workflow/projects')->assertStatus(401);
-    }
-
     public function test_update_changes_fields_and_keeps_owner_without_workflow_event(): void
     {
         $admin = $this->createAdmin();

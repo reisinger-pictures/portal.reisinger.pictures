@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -33,6 +34,7 @@ use Tests\TestCase;
  */
 final class McpWave4ModelToolsTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     /** Clearly fake records — no real names, addresses or email addresses. */
@@ -263,12 +265,7 @@ final class McpWave4ModelToolsTest extends TestCase
     #[DataProvider('newTools')]
     public function test_token_without_the_permission_is_denied(string $tool, array $arguments): void
     {
-        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
-        [, $secret] = $this->issue($owner, ['search.read']);
-
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertPermissionlessTokenIsDenied($tool, $arguments);
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
     }
@@ -304,14 +301,7 @@ final class McpWave4ModelToolsTest extends TestCase
         UserRole $role,
         array $arguments,
     ): void {
-        $user = $this->userWithRole($role);
-        [$token, $secret] = $this->issue($user, ['search.read']);
-        // Keep the opt-in in place so the denial proves the live role ceiling.
-        $token->forceFill(['scopes' => [$permission]])->save();
-
-        $this->rpcTool($secret, $tool, $arguments)
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertLiveCapabilityIsDenied($permission, $tool, $role, $arguments);
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
     }

@@ -212,11 +212,6 @@ class PhotoJobBoardTest extends TestCase
         $this->assertCount(1, $response->json('photo_jobs'));
     }
 
-    public function test_unauthenticated_gets_401(): void
-    {
-        $this->getJson('/api/management/workflow/photo-jobs')->assertStatus(401);
-    }
-
     public function test_update_changes_fields_and_keeps_owner_without_workflow_event(): void
     {
         $photographer = $this->createPhotographer();

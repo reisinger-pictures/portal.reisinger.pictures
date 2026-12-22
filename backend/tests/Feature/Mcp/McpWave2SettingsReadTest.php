@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\McpDenialScaffold;
 use Tests\TestCase;
 
 /**
@@ -29,6 +30,7 @@ use Tests\TestCase;
  */
 final class McpWave2SettingsReadTest extends TestCase
 {
+    use McpDenialScaffold;
     use RefreshDatabase;
 
     /** Clearly fake sentinels — never real credentials. */
@@ -306,12 +308,7 @@ final class McpWave2SettingsReadTest extends TestCase
     #[DataProvider('newPermissions')]
     public function test_token_without_the_permission_is_denied(string $permission, string $tool, string $capability): void
     {
-        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
-        [, $secret] = $this->issue($owner, ['search.read']);
-
-        $this->rpcTool($secret, $tool, [])
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertPermissionlessTokenIsDenied($tool);
     }
 
     #[DataProvider('newPermissions')]
@@ -325,14 +322,7 @@ final class McpWave2SettingsReadTest extends TestCase
             $this->markTestSkipped('Capability all is granted to every eligible token owner.');
         }
 
-        $client = $this->userWithRole(UserRole::CLIENT);
-        [$token, $secret] = $this->issue($client, ['search.read']);
-        // Keep the opt-in in place so the denial proves the live role ceiling.
-        $token->forceFill(['scopes' => [$permission]])->save();
-
-        $this->rpcTool($secret, $tool, [])
-            ->assertJsonPath('error.code', -32601)
-            ->assertJsonPath('error.message', 'Method not found');
+        $this->assertLiveCapabilityIsDenied($permission, $tool, UserRole::CLIENT);
     }
 
     /** #366: the list must not advertise an admin tool to a photographer. */
