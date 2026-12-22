@@ -30,6 +30,11 @@ class PhotoJobBoardTest extends BoardTrackTestCase
         return 'photo_jobs';
     }
 
+    protected function boardItemResponseKey(): string
+    {
+        return 'photo_job';
+    }
+
     protected function boardTrack(): string
     {
         return 'photo';

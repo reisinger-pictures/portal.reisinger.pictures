@@ -37,6 +37,9 @@ abstract class BoardTrackTestCase extends TestCase
     /** Der Response-Key der Liste, z. B. `projects`. */
     abstract protected function boardResponseKey(): string;
 
+    /** Der Response-Key eines einzelnen Eintrags, z. B. `project`. */
+    abstract protected function boardItemResponseKey(): string;
+
     /** Der Track-Name in `workflow_events.track`, z. B. `project`. */
     abstract protected function boardTrack(): string;
 
@@ -150,8 +153,8 @@ abstract class BoardTrackTestCase extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $response->assertJsonPath($this->boardResponseKey().'.owner.id', $user->id);
-        $response->assertJsonPath($this->boardResponseKey().'.status', $this->boardInitialStatus());
+        $response->assertJsonPath($this->boardItemResponseKey().'.owner.id', $user->id);
+        $response->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardInitialStatus());
         $this->assertDatabaseHas('workflow_items', [
             'brand' => Brand::B2B->value,
             'owner_id' => $user->id,
@@ -170,7 +173,7 @@ abstract class BoardTrackTestCase extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $response->assertJsonPath($this->boardResponseKey().'.notes', 'Erste interne Notiz');
+        $response->assertJsonPath($this->boardItemResponseKey().'.notes', 'Erste interne Notiz');
         $this->assertDatabaseHas('workflow_items', [
             'name' => 'Testkunde',
             'notes' => 'Erste interne Notiz',
@@ -186,7 +189,7 @@ abstract class BoardTrackTestCase extends TestCase
             'notes' => 'Neue Notiz',
         ]);
         $overwrite->assertStatus(200);
-        $overwrite->assertJsonPath($this->boardResponseKey().'.notes', 'Neue Notiz');
+        $overwrite->assertJsonPath($this->boardItemResponseKey().'.notes', 'Neue Notiz');
         $this->assertDatabaseHas('workflow_items', ['id' => $item->id, 'notes' => 'Neue Notiz']);
 
         $clear = $this->withHeaders($this->authHeaders($user))->putJson($this->boardUrl($item->id), [
@@ -207,7 +210,7 @@ abstract class BoardTrackTestCase extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $response->assertJsonPath($this->boardResponseKey().'.status', $this->boardSecondStatus());
+        $response->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardSecondStatus());
         $this->assertDatabaseHas('workflow_items', [
             'id' => $item->id,
             $this->boardStatusColumn() => $this->boardSecondStatus(),
@@ -264,8 +267,8 @@ abstract class BoardTrackTestCase extends TestCase
         $response = $this->withHeaders($this->authHeaders($user))->putJson($this->boardUrl($item->id), $payload);
 
         $response->assertStatus(200);
-        $response->assertJsonPath($this->boardResponseKey().'.name', $payload['name']);
-        $response->assertJsonPath($this->boardResponseKey().'.owner.id', $user->id);
+        $response->assertJsonPath($this->boardItemResponseKey().'.name', $payload['name']);
+        $response->assertJsonPath($this->boardItemResponseKey().'.owner.id', $user->id);
         $this->assertDatabaseHas('workflow_items', [
             'id' => $item->id,
             'name' => $payload['name'],
@@ -332,7 +335,7 @@ abstract class BoardTrackTestCase extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $response->assertJsonPath($this->boardResponseKey().'.status', $this->boardTerminalStatus());
+        $response->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardTerminalStatus());
         $this->assertDatabaseHas('workflow_items', [
             'id' => $item->id,
             $this->boardStatusColumn() => $this->boardTerminalStatus(),
@@ -381,24 +384,24 @@ abstract class BoardTrackTestCase extends TestCase
             'status' => $this->boardSecondStatus(),
         ]);
         $first->assertStatus(201);
-        $first->assertJsonPath($this->boardResponseKey().'.status', $this->boardSecondStatus());
-        $first->assertJsonPath($this->boardResponseKey().'.position', 0);
+        $first->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardSecondStatus());
+        $first->assertJsonPath($this->boardItemResponseKey().'.position', 0);
 
         $second = $this->withHeaders($headers)->postJson($this->boardPath(), [
             'name' => 'B',
             'status' => $this->boardSecondStatus(),
         ]);
         $second->assertStatus(201);
-        $second->assertJsonPath($this->boardResponseKey().'.status', $this->boardSecondStatus());
-        $second->assertJsonPath($this->boardResponseKey().'.position', 1);
+        $second->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardSecondStatus());
+        $second->assertJsonPath($this->boardItemResponseKey().'.position', 1);
 
         $other = $this->withHeaders($headers)->postJson($this->boardPath(), [
             'name' => 'C',
             'status' => $this->boardInitialStatus(),
         ]);
         $other->assertStatus(201);
-        $other->assertJsonPath($this->boardResponseKey().'.status', $this->boardInitialStatus());
-        $other->assertJsonPath($this->boardResponseKey().'.position', 0);
+        $other->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardInitialStatus());
+        $other->assertJsonPath($this->boardItemResponseKey().'.position', 0);
     }
 
     public function test_store_defaults_to_initial_status_without_status(): void
@@ -410,8 +413,8 @@ abstract class BoardTrackTestCase extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $response->assertJsonPath($this->boardResponseKey().'.status', $this->boardInitialStatus());
-        $response->assertJsonPath($this->boardResponseKey().'.position', 0);
+        $response->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardInitialStatus());
+        $response->assertJsonPath($this->boardItemResponseKey().'.position', 0);
     }
 
     public function test_move_reindexes_both_columns_densely_and_stably(): void
@@ -492,7 +495,7 @@ abstract class BoardTrackTestCase extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $response->assertJsonPath($this->boardResponseKey().'.status', $this->boardUpdateStatus());
+        $response->assertJsonPath($this->boardItemResponseKey().'.status', $this->boardUpdateStatus());
         $this->assertDatabaseHas('workflow_items', [
             'id' => $item->id,
             $this->boardStatusColumn() => $this->boardUpdateStatus(),

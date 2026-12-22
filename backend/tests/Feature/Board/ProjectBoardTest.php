@@ -29,6 +29,11 @@ class ProjectBoardTest extends BoardTrackTestCase
         return 'projects';
     }
 
+    protected function boardItemResponseKey(): string
+    {
+        return 'project';
+    }
+
     protected function boardTrack(): string
     {
         return 'project';
