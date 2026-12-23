@@ -372,11 +372,14 @@ services:
       "
     networks:
       portal_internal:
-      # Kein fester webnet-IP: Caddy erreicht das Backend ueber den DNS-Namen
-      # `portal_backend`. Ein fester IP wuerde jeden Einmalcontainer
-      # (`docker compose run`, Cutover/Migrationen) mit "Address already in use"
-      # scheitern lassen, weil er denselben Platz beansprucht.
+      # Feste webnet-Adresse aus dem Portal-Block 172.18.0.100-109 (siehe
+      # Kommentar am `networks:`-Abschnitt unten). Caddy erreicht das Backend
+      # zwar ueber den DNS-Namen `portal_backend`, aber die Adresse bleibt
+      # ueber Neustarts stabil. Achtung: Einmalcontainer (`docker compose run`,
+      # Cutover/Migrationen) duerfen nicht gleichzeitig mit dem Dienst laufen,
+      # sonst kollidiert die Adresse ("Address already in use").
       webnet:
+        ipv4_address: 172.18.0.100
 
   # Statische Auslieferung der SPA (Owner-Entscheidung #501). Der Edge-Caddy
   # terminiert TLS, routet /api und /up zum Backend und setzt alle
@@ -414,7 +417,8 @@ services:
     # portal_backend:9000 (FastCGI) erreichen könnte; er läuft aber ohne
     # Proxy-Pfad, non-root, read-only und ohne Capabilities (#501).
     networks:
-      - webnet
+      webnet:
+        ipv4_address: 172.18.0.101
 
   # Interner HTTP-Pfad fuer das SFTPGo-Upload-Event (OPS-1).
   # backend spricht nur PHP-FPM/FastCGI auf Port 9000; SFTPGo haengt nur an
@@ -621,8 +625,10 @@ services:
       # gepinnte Adresse bricht den Deploy mit "no configured subnet contains IP
       # address". Auf portal_internal wird nichts gepinnt — der Dienstname
       # `sftpgo` loest per Docker-DNS auf, eine feste IP wird nicht gebraucht.
-      # Auch Backend und Frontend pinnen keine IP: Caddy erreicht sie auf
-      # webnet ueber ihre Container-Namen `portal_backend` und `portal_frontend`.
+      # Auch Backend und Frontend teilen sich keinen Adressblock mit anderen
+      # Projekten: sie pinnen ihre webnet-Adressen aus dem Portal-Block
+      # 172.18.0.100-109 (siehe `networks:`-Abschnitt unten). sftpgo haengt nur
+      # an portal_internal und pinnt dort nichts.
       - portal_internal
     # Non-root wie der Backend (verify-image-nonroot.sh ist CI-Gate) und mit
     # derselben Identitaet wie der Baum: 1002:82 (D-1 in
@@ -637,6 +643,20 @@ services:
     user: "1002:82"
 
 networks:
+  # webnet ist ein vom Host vorgegebenes Bridge-Netz (172.18.0.0/16,
+  # Gateway .1), das sich mehrere Compose-Projekte teilen. Jedes Projekt pinnt
+  # seine Dienste in einem EIGENEN Adressblock, damit ein Neustart eines
+  # fremden Projekts keine Adresse eines anderen stiehlt.
+  # Host-Stand der belegten Adressen (2026-12-23, docker network inspect webnet):
+  #   caddy .250, countdown .55, form .2, identity .6, openchat-bff .4,
+  #   openchat-artifact-host .8, ideas .30 (nicht gepinnt, wechselt)
+  # Portal-Projekt: Block 172.18.0.100-109
+  #   portal_backend .100, portal_frontend .101
+  # (portal_backend .5 und portal_frontend .3 sind der Stand vor diesem Pin und
+  # entfallen beim naechsten Deploy.)
+  # 100-109 wurde vor dem Pinnen geprueft und war auf dem Host frei.
+  # ipv4_address ist nur bei Diensten moeglich, die an webnet haengen; das
+  # Subnetz muss zum externen Netz passen.
   webnet:
     external: true
   portal_internal:
