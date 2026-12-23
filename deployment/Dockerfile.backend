@@ -1,7 +1,7 @@
 # Production application image: the Laravel backend with its locked
 # dependency tree baked in.
 #
-# Until this image, production ran `portal-base:8.5` (runtime only) and
+# Until this image, production ran `portal-base` (runtime only) and
 # bind-mounted /home/webadmin/websites/api-portal.reisinger.pictures into it;
 # `sync.sh` copied the code and `composer_init` installed vendor/ into the
 # mounted tree on every deploy. That made the running code a host file tree
@@ -12,8 +12,8 @@
 # The base image stays the runtime contract (PHP-FPM, extensions, ops scripts,
 # the non-root www-data identity). CI keeps consuming it directly; only the
 # production stack consumes this image.
-ARG PHP_VERSION=8.5
-ARG BASE_IMAGE=ghcr.io/reisinger-pictures/portal-base:8.5
+ARG PHP_VERSION=8.6
+ARG BASE_IMAGE=ghcr.io/reisinger-pictures/portal-base:8.6
 ARG COMPOSER_VERSION=2.10.3
 
 # --- vendor stage -----------------------------------------------------------

@@ -32,7 +32,7 @@ single Compose source of truth for production.
   (`root:root`, `0600`). The agent never creates or overwrites it from the repo;
   include it in protected backups.
 - Backend code and the locked `vendor/` tree come from the image
-  (`deployment/Dockerfile.backend` bakes them into `portal-base:8.5`). Only
+  (`deployment/Dockerfile.backend` bakes them into `portal-base:8.6`). Only
   mutable data is mounted: `storage`, `bootstrap/cache`, the photo directory and
   the FTP inbox. The backend keeps running as `1002:82`; its start command still
   runs migrations, `app:seed-if-fresh` and `admin:update` fail-closed, so a

@@ -482,7 +482,7 @@ Der Secret-Grep bleibt Qualitäts-/CI-Gate: `images.yml` prüft `dist/` auf
 
 Es gibt keinen Code-Sync mehr. `deployment/Dockerfile.backend` backt den
 Backend-Code des Commits und das gelockte Produktions-`vendor/` in
-`portal-base:8.5`; `images.yml` erzeugt daraus `portal-backend:<git-sha>`. Ein
+`portal-base:8.6`; `images.yml` erzeugt daraus `portal-backend:<git-sha>`. Ein
 Deploy ist deshalb immer ein neues Image und ein Recreate des Containers, nie
 ein Datei-Sync und nie ein Composer-Init.
 
