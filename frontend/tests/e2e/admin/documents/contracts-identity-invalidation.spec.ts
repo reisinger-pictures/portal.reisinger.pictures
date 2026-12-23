@@ -69,10 +69,11 @@ test.describe('Contract identity invalidation dialog', () => {
 
         await page.goto(`/admin-contracts?contract=${contractId}`);
         const main = page.getByRole('main');
-        await expect(main.getByText('Anna Model')).toBeVisible({ timeout: 20000 });
-        // The contract also carries the implicit studio (photographer) party,
-        // so the signer-row test ids are scoped to Anna's row.
+        // The contract also carries the implicit studio (photographer) party and
+        // the derived billing-recipient card, so everything is scoped to Anna's
+        // signer row instead of an unscoped text match.
         const annaRow = main.getByRole('row').filter({ hasText: 'Anna Model' });
+        await expect(annaRow).toBeVisible({ timeout: 20000 });
         await expect(annaRow.getByTestId('identity-status')).toHaveText('Kein gültiger Nachweis');
 
         // VT-10: no verified document → no offer. The explanation replaces

@@ -559,6 +559,34 @@ class ContractControllerTest extends TestCase
         $this->assertStringNotContainsString('must-not-leak-token', $index->getContent());
     }
 
+    public function test_management_contract_exposes_the_derived_billing_recipient(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
+        $customer = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'name' => 'Anna Model',
+            'email' => 'anna@example.com',
+            'status' => 'joined',
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'joined',
+        ]);
+
+        $show = $this->withHeaders($headers)->getJson("/api/management/contracts/{$contract->id}");
+        $show->assertOk();
+        $show->assertJsonPath('contract.has_customer_party', true);
+        $show->assertJsonPath('contract.customer_party_count', 1);
+        $show->assertJsonPath('contract.billing_recipient.signer_id', $customer->id);
+        $show->assertJsonPath('contract.billing_recipient.name', 'Anna Model');
+        $show->assertJsonPath('contract.billing_recipient.email', 'anna@example.com');
+    }
+
     public function test_active_contract_content_and_version_are_persisted_atomically(): void
     {
         $user = $this->createSuperAdmin();

@@ -96,7 +96,7 @@ export interface ContractSigner {
  */
 export interface ContractBillingRecipient {
     signer_id: string;
-    name: string;
+    name: string | null;
     email: string | null;
     customer_id: string | null;
 }

@@ -170,6 +170,23 @@ describe('ManagementContractView invoice recipient', () => {
         expect(screen.getByRole('button', {name: /Vertrag schließen/i})).toBeEnabled();
     });
 
+    it('disables close when the customer party has neither a name nor an e-mail', async () => {
+        mocks.contracts = [{
+            ...baseContract,
+            signers: [photographerSigner, annaSigner],
+            billing_recipient: {signer_id: annaSigner.id, name: null, email: null, customer_id: null},
+            has_customer_party: true,
+            customer_party_count: 1,
+            billing_details: null,
+        }];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        expect(screen.getByRole('button', {name: /Vertrag schließen/i})).toBeDisabled();
+        expect(mocks.confirm).not.toHaveBeenCalled();
+    });
+
     it('warns and disables close when neither a customer party nor legacy billing exists', async () => {
         mocks.contracts = [{
             ...baseContract,

@@ -11575,6 +11575,10 @@ msgid "Kein Rabatt (0%)"
 msgstr "Kein Rabatt (0%)"
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Kein Rechnungsempfänger: Die Kundenpartei braucht einen Namen oder eine E-Mail-Adresse."
+msgstr "Kein Rechnungsempfänger: Die Kundenpartei braucht einen Namen oder eine E-Mail-Adresse."
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert."
 msgstr "Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert."
 

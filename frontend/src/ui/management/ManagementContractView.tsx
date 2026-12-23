@@ -354,16 +354,21 @@ export default function ManagementContractView() {
     const billingLegacyMatchesRecipient = billingRecipient?.email != null
         && legacyBilling?.email != null
         && billingRecipient.email.toLowerCase() === legacyBilling.email.toLowerCase();
-    // A legacy contract stays closable from its snapshot; without either the
-    // server refuses with a German 422, so the button is gated here as well.
-    const canCloseContract = hasCustomerParty || !legacyBillingIsEmpty;
+    // A customer party without any identity (no name, no e-mail) is refused by
+    // the server with a German 422, so the button is gated here as well. Without
+    // a customer party the legacy snapshot decides.
+    const recipientHasIdentity = billingRecipient == null
+        || Boolean(billingRecipient.name || billingRecipient.email);
+    const canCloseContract = hasCustomerParty ? recipientHasIdentity : !legacyBillingIsEmpty;
     const billingRecipientLabel = billingRecipient?.name || billingRecipient?.email
         || legacyBilling?.name || legacyBilling?.company || legacyBilling?.email || t`Unbekannt`;
 
     const handleClose = async () => {
         if (!editingContract) return;
         if (!canCloseContract) {
-            showToast('error', t`Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu.`);
+            showToast('error', hasCustomerParty
+                ? t`Kein Rechnungsempfänger: Die Kundenpartei braucht einen Namen oder eine E-Mail-Adresse.`
+                : t`Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu.`);
             return;
         }
         const ok = await confirm({
