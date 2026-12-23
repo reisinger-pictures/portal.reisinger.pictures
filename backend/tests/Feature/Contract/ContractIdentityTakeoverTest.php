@@ -151,6 +151,14 @@ final class ContractIdentityTakeoverTest extends TestCase
         [$contract] = $this->contractWithSource($source);
         $this->fakeOcr($this->validText());
 
+        // A pending party keeps the contract non-final, so the second attempt
+        // really hits the duplicate-signature guard (409) instead of the
+        // closed-contract path (410).
+        ContractSigner::factory()->invited()->create([
+            'contract_id' => $contract->getKey(),
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
+
         $this->signRequest($contract)->assertOk();
         $this->signRequest($contract)->assertStatus(409);
 

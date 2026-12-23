@@ -728,6 +728,12 @@ class ContractJoinTest extends TestCase
             'personal_token' => 'consumer-queue-failure',
             'status' => 'joined',
         ]);
+        // A pending party keeps the contract open after the signature, so the
+        // retry queues only the confirmation job - not also a close mail.
+        ContractSigner::factory()->invited()->create([
+            'contract_id' => $contract->id,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
         $dispatcher = new class extends ContractSignatureConfirmationDispatcher
         {
             public bool $fail = true;
