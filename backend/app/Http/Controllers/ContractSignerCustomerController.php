@@ -12,6 +12,7 @@ use App\Models\ContractSigner;
 use App\Services\AuthorizationService;
 use App\Services\Contract\ContractIdentityCustomerService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Str;
 
 /**
  * Management endpoint for #522: save a signer's verified identity document on
@@ -42,9 +43,19 @@ class ContractSignerCustomerController extends Controller
             return response()->json(['error' => 'Zutritt verweigert. Keine ausreichenden Berechtigungen.'], 403);
         }
 
+        // A non-UUID value would reach the uuid column and turn into a database
+        // error on PostgreSQL; the resource simply does not exist.
+        if (! Str::isUuid($contract)) {
+            abort(404);
+        }
+
         $contractModel = Contract::query()->findOrFail($contract);
         if ($this->isBrandMismatch($user, $contractModel)) {
             return response()->json(['error' => 'Forbidden (Brand Isolation)'], 403);
+        }
+
+        if (! Str::isUuid($signer)) {
+            abort(404);
         }
 
         $signerModel = ContractSigner::query()
@@ -54,6 +65,15 @@ class ContractSignerCustomerController extends Controller
 
         if ($signerModel === null) {
             return response()->json(['error' => 'Unterzeichner nicht gefunden.'], 404);
+        }
+
+        // Identity documents belong to customer parties; the studio party has
+        // its own account and must never be linked as a CRM customer here.
+        if (! $signerModel->isCustomerParty()) {
+            return response()->json([
+                'error' => 'Nur Kundenparteien können einen Ausweis beim Kunden speichern.',
+                'reason' => ContractIdentityCustomerService::RESULT_NOT_CUSTOMER_PARTY,
+            ], 422);
         }
 
         $validated = $request->validated();
@@ -67,6 +87,12 @@ class ContractSignerCustomerController extends Controller
 
         if ($result['status'] !== ContractIdentityCustomerService::RESULT_SAVED) {
             $body = ['error' => $result['error'], 'reason' => $result['status']];
+            if ($result['confirmation'] !== null) {
+                $body['confirmation'] = $result['confirmation'];
+            }
+            if ($result['existing_document'] !== null) {
+                $body['existing_document'] = $result['existing_document'];
+            }
             if ($result['duplicates'] !== []) {
                 $body['duplicates'] = $result['duplicates'];
             }

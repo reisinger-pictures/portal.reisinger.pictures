@@ -30,6 +30,7 @@ class SaveContractSignerCustomerRequest extends FormRequest
             'uid' => ['nullable', 'string', 'max:100'],
             'birthdate' => ['nullable', 'date', 'before:today', 'before:-16 years'],
             'confirm_create_without_email' => ['sometimes', 'boolean'],
+            'replace_identity_document' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -43,6 +44,7 @@ class SaveContractSignerCustomerRequest extends FormRequest
             'birthdate.date' => 'Das Geburtsdatum ist ungültig.',
             'birthdate.before' => 'Das Geburtsdatum muss vor dem heutigen Tag liegen (mindestens 16 Jahre).',
             'confirm_create_without_email.boolean' => 'Die Bestätigung muss wahr oder falsch sein.',
+            'replace_identity_document.boolean' => 'Die Bestätigung zum Ersetzen muss wahr oder falsch sein.',
         ];
     }
 }
