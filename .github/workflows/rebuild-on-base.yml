@@ -1,0 +1,78 @@
+name: Rebuild application images on base image change
+
+# portal-base is rebuilt on its own schedule (base-image.yml: push, nightly
+# cron, manual). The application images consume that tag, so a new base must
+# produce a new application artifact - but a nightly rebuild may be
+# byte-identical. The tag therefore carries the base image's *content*
+# identity (its config digest), not just its manifest digest: an unchanged base
+# yields the same tag, the tag already exists in GHCR and nothing is rebuilt or
+# redeployed. A changed base yields a new immutable tag that images.yml builds
+# and its deploy job rolls out.
+on:
+  workflow_run:
+    workflows: ["Build and Push portal-base Image"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+  contents: read
+  packages: read
+
+concurrency:
+  group: rebuild-on-base
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: ${{ github.repository_owner }}
+
+jobs:
+  rebuild:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.repository == 'reisinger-pictures/portal.reisinger.pictures'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve the pinned base image and its content identity
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="$(grep -oE 'ghcr\.io/[^[:space:]]*/portal-base:[0-9]+(\.[0-9]+)*' deployment/Dockerfile.backend | head -1)"
+          [ -n "$base" ] || { echo "::error::no portal-base reference in deployment/Dockerfile.backend"; exit 1; }
+          docker pull "$base"
+          # The config digest (image ID) changes only when the image content
+          # changes; a rebuild of identical sources keeps it stable.
+          id="$(docker image inspect --format '{{.Id}}' "$base")"
+          short="${id#sha256:}"
+          short="${short:0:12}"
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          echo "tag=${sha}-b${short}" >> "$GITHUB_OUTPUT"
+          echo "Resolved $base -> ${sha}-b${short}"
+
+      - name: Check whether that tag already exists
+        id: exists
+        run: |
+          if docker manifest inspect "${REGISTRY}/${OWNER}/portal-backend:${{ steps.base.outputs.tag }}" >/dev/null 2>&1; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dispatch the image build
+        if: steps.exists.outputs.present == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="${{ steps.base.outputs.tag }}"
