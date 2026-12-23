@@ -403,8 +403,7 @@ entfallen: das Bundle trägt keinen Zahlungs-Key mehr, den man prüfen könnte.
 - **`phpunit.xml`-Credentials:** Die Testsuite läuft gegen den in `backend/.env.ci`
   definierten PostgreSQL-Testservice (`DB_CONNECTION=pgsql`) plus localhost-
   Service-Fixtures, akzeptiert. Die Zugangsdaten sind ausdrücklich nicht-
-  produktiv. MariaDB wird nur noch als Wegwerf-Quelle für den Cutover-Job
-  (`portal:db-copy`) verwendet und ist nicht der PHPUnit-Test-DB-Vertrag.
+  produktiv; MariaDB ist nicht der PHPUnit-Test-DB-Vertrag.
 - **Stripe-abhängige Checkout/Payout-Tests:** ✅ **erledigt durch den
   Stripe-Ausbau.** Der Befund von 2026-07-31 (Tests brauchten einen echten
   `STRIPE_SECRET`, weil sie ausgehende `PaymentIntent`-Calls auslösten) gilt
