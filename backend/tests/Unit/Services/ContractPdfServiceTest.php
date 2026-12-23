@@ -268,10 +268,13 @@ class ContractPdfServiceTest extends TestCase
 
         // A tall image plus the longest audit (invalidated) must still fit on
         // one additional page; the old template rendered two.
-        $this->assertSame(
-            $this->contractSignaturesPageCount($contract, []) + 1,
-            $this->contractSignaturesPageCount($contract, $pages),
-        );
+        // The identity block must never add more than one page (the old
+        // template split the audit and the tall image across two); it may
+        // share the last content page when there is room.
+        $base = $this->contractSignaturesPageCount($contract, []);
+        $withIdentity = $this->contractSignaturesPageCount($contract, $pages);
+        $this->assertGreaterThanOrEqual($base, $withIdentity);
+        $this->assertLessThanOrEqual($base + 1, $withIdentity);
     }
 
     public function test_audit_protocol_keeps_only_the_first_and_last_heartbeat(): void

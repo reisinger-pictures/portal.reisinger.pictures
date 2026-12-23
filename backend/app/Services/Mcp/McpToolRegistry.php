@@ -392,14 +392,14 @@ final class McpToolRegistry
             [
                 'name' => 'contract.create_draft',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Vertragsentwurf an.',
+                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. `billing_details` ist nur noch ein optionaler Legacy-Eingang: der Rechnungsempfänger wird beim Abschluss aus einer Kundenpartei abgeleitet, der Fotograf wird nie fakturiert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
                     'billing_details' => 'json', 'items' => 'json', 'discounts' => 'json',
                     'expires_at' => 'string', 'closes_at' => 'string', 'allow_multiple_roles_per_signer' => 'bool',
                 ],
-                'required' => ['available_roles'],
+                'required' => [],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts', 'route' => [], 'query' => [],
                     'body' => ['available_roles', 'type', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
             ],
@@ -408,7 +408,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.update_draft',
                 'capability' => 'super_admin',
-                'description' => 'Ändert einen Vertragsentwurf.',
+                'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst. Mitgesendete Rollenfelder (`available_roles`, `allow_multiple_roles_per_signer`) sind Altwerte und werden nicht geschrieben. `billing_details` bleibt ein optionaler Legacy-Eingang für bestehende Verträge; neue Rechnungsdaten leitet das Portal beim Abschluss aus einer Kundenpartei ab.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'id' => 'string', 'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
@@ -438,20 +438,52 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/draft/patch', 'route' => ['id'], 'query' => [], 'body' => ['operations']],
             ],
         ],
-        // Publishing a join token creates a customer-visible artifact but queues
-        // no mail: ContractController::open() sets status and join_token, freezes
-        // the withdrawal instruction and allocates a contract number in one
-        // transaction. `close` stays human-only: ContractCloseService::close()
-        // queues ContractClosedMail via ContractClosedMailDispatcher.
+        // Publishing a join token: ContractController::open() sets status and
+        // join_token, freezes the withdrawal instruction and allocates a
+        // contract number in one transaction. It also records the signature of
+        // a STORED studio party on the photographer's behalf; legacy role lists
+        // never authorize that. E-mail invitations are queued outside MCP only
+        // (D-140), so an MCP open still sends nothing. `close` stays human-only:
+        // ContractCloseService::close() queues ContractClosedMail via
+        // ContractClosedMailDispatcher.
         'contract.open' => [
             [
                 'name' => 'contract.open',
                 'capability' => 'super_admin',
-                'description' => 'Öffnet einen Vertrag mit Join-Link ohne Mail; der Versand bleibt eine Mensch-Aktion.',
+                'description' => 'Öffnet einen Vertrag mit Join-Link. Eine gespeicherte Studio-Partei (Fotograf) wird dabei im Namen des Fotografen signiert; Einladungen an Parteien mit E-Mail-Zustellung werden gequeued. Über MCP wird keine Mail versendet (D-140) — der Versand bleibt eine Mensch-Aktion.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/open', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'contract.signer.add' => [
+            [
+                'name' => 'contract.signer.add',
+                'capability' => 'super_admin',
+                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an und liefert den persönlichen Signaturlink. Die Rolle vergibt das Portal als „Kunde“; mitgesendete `roles` sind Altwerte und werden ignoriert. Die Zustellart (`delivery`: `email` oder `link`) wird gespeichert; ohne Angabe E-Mail, wenn eine Adresse vorliegt, sonst Link. Über MCP wird keine Einladungsmail versendet (D-140) — der Versand bleibt im Portal.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'customer_id' => 'string', 'roles' => 'json', 'delivery' => 'string'],
+                'required' => ['id', 'customer_id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers', 'route' => ['id'], 'query' => [], 'body' => ['customer_id', 'roles', 'delivery']],
+            ],
+            [
+                'name' => 'contract.signer.add_self',
+                'capability' => 'super_admin',
+                'description' => 'Legt den angemeldeten Benutzer als Unterzeichner mit der Rolle „Fotograf“ an und liefert dessen persönlichen Signaturlink. Es wird keine Mail versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers/self', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'contract.signer.link',
+                'capability' => 'super_admin',
+                'description' => 'Gibt den persönlichen Signaturlink eines Unterzeichners zurück. Der Link ist ein Zugangs-Credential und wird weder geloggt noch auditiert.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string', 'signer_id' => 'string'],
+                'required' => ['id', 'signer_id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers/{signer_id}/link', 'route' => ['id', 'signer_id'], 'query' => [], 'body' => []],
             ],
         ],
         'order.read' => [

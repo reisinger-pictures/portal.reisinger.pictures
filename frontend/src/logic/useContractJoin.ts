@@ -9,15 +9,17 @@ import {
 export interface JoinContractResponse {
     contract_id: string;
     status: string;
-    available_roles: string[];
-    allow_multiple_roles: boolean;
+    /** Legacy role metadata; the join form no longer reads it (#508). */
+    available_roles?: string[];
+    allow_multiple_roles?: boolean;
     terms_html: string;
 }
 
 export interface JoinResult {
     personal_token: string;
     name: string;
-    roles: string[];
+    /** Legacy role labels; the portal assigns "Kunde" itself (#508). */
+    roles?: string[];
 }
 
 export interface SignContractItem extends ContractWireItem {
@@ -61,7 +63,8 @@ export interface SignContract {
     /** Authoritative server-calculated cents. */
     total: number;
     billing_details: Record<string, string> | null;
-    available_roles: string[];
+    /** Legacy role metadata; read-only since #508. */
+    available_roles?: string[];
     content_version: number;
     /**
      * UI info; optional for legacy payloads. The authoritative gate is the
@@ -95,14 +98,17 @@ export interface SignContract {
 export interface SignContractSigner {
     id: string;
     name: string;
-    email: string;
-    roles: string[];
+    /** Null when the party has no address; the personal link is the credential. */
+    email: string | null;
+    /** Legacy role labels; read-only since #508. */
+    roles?: string[];
     status: string;
     /**
      * True only for the signer whose document was invalidated (#345). Older
      * payloads omit it; the re-sign hint must then stay hidden.
      */
     resign_required?: boolean;
+    resign_reason?: 'identity' | 'content' | null;
 }
 
 export interface SignContractResponse {
@@ -145,8 +151,8 @@ export function fetchJoinContract(token: string): Promise<JoinContractResponse> 
     return fetcher<JoinContractResponse>(`/api/contracts/join/${token}`);
 }
 
-export function submitJoin(token: string, name: string, email: string, roles: string[]): Promise<JoinResult> {
-    return apiMutate<JoinResult>(`/api/contracts/join/${token}`, 'POST', { name, email, roles });
+export function submitJoin(token: string, name: string, email: string): Promise<JoinResult> {
+    return apiMutate<JoinResult>(`/api/contracts/join/${token}`, 'POST', { name, email });
 }
 
 export async function fetchSignContract(personalToken: string): Promise<SignContractResponse> {

@@ -5,6 +5,7 @@ import { Trans } from "@lingui/react/macro";
 import PublicPageLayout from './components/PublicPageLayout';
 import ErrorMessage from './components/ErrorMessage';
 import ContractIdentityUpload from './ContractIdentityUpload';
+import { apiDownload } from '../api';
 import { fetchSignContract, sendPageExit, submitSign, SignContractResponse } from '../logic/useContractJoin';
 import { useContractHeartbeat } from '../logic/useContractHeartbeat';
 import { calcAge } from '../logic/utils';
@@ -47,6 +48,19 @@ function errorStatus(err: unknown): number | null {
     return null;
 }
 
+/**
+ * 409/410 responses of the content endpoint carry `download_available`
+ * (`signed || closed`) in the JSON body, which `handleApiError` exposes as
+ * `ApiError.info`. Anything else (network error, 404, malformed body) stays
+ * false and simply hides the download action.
+ */
+function downloadAvailableFromError(err: unknown): boolean {
+    if (typeof err !== 'object' || err === null || !('info' in err)) return false;
+    const info = (err as { info?: unknown }).info;
+    return typeof info === 'object' && info !== null
+        && (info as { download_available?: unknown }).download_available === true;
+}
+
 function ContractLoadingView() {
     return <PublicPageLayout>
         <div className="flex h-full items-center justify-center" role="status">
@@ -81,6 +95,9 @@ function ContractSignTokenView({ token }: { token: string }) {
     const [contentVersion, setContentVersion] = useState<number | null>(null);
     const [isStale, setIsStale] = useState(false);
     const [identityVerified, setIdentityVerified] = useState(false);
+    const [downloadAvailable, setDownloadAvailable] = useState(false);
+    const [isDownloading, setIsDownloading] = useState(false);
+    const [downloadError, setDownloadError] = useState('');
     const pageExitSent = useRef(false);
 
     useEffect(() => {
@@ -96,6 +113,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                 if (!active) return;
                 setError(err instanceof Error ? err.message : String(err));
                 setErrorCode(errorStatus(err));
+                setDownloadAvailable(downloadAvailableFromError(err));
                 setLoading(false);
             });
         return () => { active = false; };
@@ -133,6 +151,46 @@ function ContractSignTokenView({ token }: { token: string }) {
         }
     };
 
+    /**
+     * Download the signed contract through this party's personal token. The
+     * backend authorizes the token itself (signed party or closed contract);
+     * the button is only the UI offer.
+     */
+    const handleDownload = async () => {
+        if (!token || isDownloading) return;
+        setIsDownloading(true);
+        setDownloadError('');
+        try {
+            const {blob, filename} = await apiDownload(`/api/contracts/sign/${encodeURIComponent(token)}/download`);
+            const objectUrl = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = objectUrl;
+            anchor.download = filename ?? 'Vertrag.pdf';
+            anchor.rel = 'noopener';
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            URL.revokeObjectURL(objectUrl);
+        } catch (err: unknown) {
+            setDownloadError(err instanceof Error ? err.message : String(err));
+        } finally {
+            setIsDownloading(false);
+        }
+    };
+
+    const downloadAction = (
+        <div className="mt-4 flex flex-col items-center gap-2">
+            <button type="button" onClick={() => void handleDownload()} disabled={isDownloading}
+                    className="btn btn-outline min-h-11" data-testid="contract-download">
+                {isDownloading
+                    ? <span className="loading loading-spinner"></span>
+                    : <span className="iconify mdi--download" aria-hidden="true"></span>}
+                <Trans>Vertrag als PDF herunterladen</Trans>
+            </button>
+            {downloadError && <p className="text-error text-sm" role="alert">{downloadError}</p>}
+        </div>
+    );
+
     if (loading) return <ContractLoadingView />;
 
     if (error && !data) return (
@@ -144,6 +202,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                     <button type="button" onClick={() => window.location.reload()} className="btn btn-outline min-h-11"><Trans>Erneut versuchen</Trans></button>
                     <button onClick={() => navigate('/')} className="btn btn-ghost min-h-11"><Trans>Zurück zur Startseite</Trans></button>
                 </div>
+                {downloadAvailable && downloadAction}
             </div>
         </PublicPageLayout>
     );
@@ -161,8 +220,11 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <p className="text-base-content/70"><Trans>Vielen Dank, {signerName}.</Trans></p>
                             <div role="status" data-testid="contract-signed-next-step">
                                 <p className="text-base-content/70 mt-2"><Trans>Deine Unterschrift ist gespeichert.</Trans></p>
-                                <p className="text-base-content/70"><Trans>Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet.</Trans></p>
+                                {signerEmail
+                                    ? <p className="text-base-content/70"><Trans>Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet.</Trans></p>
+                                    : <p className="text-base-content/70"><Trans>Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen.</Trans></p>}
                             </div>
+                            {downloadAction}
                             <button type="button" onClick={() => navigate('/')} className="btn btn-primary mt-4 min-h-11"><Trans>Zur Startseite</Trans></button>
                         </div>
                     </div>
@@ -189,6 +251,8 @@ function ContractSignTokenView({ token }: { token: string }) {
     const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
         ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
         : null;
+    // Older payloads carry no reason; the identity hint is the established one.
+    const resignReason = data?.signer.resign_reason ?? 'identity';
 
     return (
         <PublicPageLayout>
@@ -201,7 +265,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div>
                                 <p className="font-bold text-base-content/60"><Trans>Unterzeichner</Trans></p>
                                 <p>{data?.signer.name}</p>
-                                <p>{data?.signer.email}</p>
+                                <p>{data?.signer.email ?? t`Keine E-Mail-Adresse`}</p>
                             </div>
                             <div>
                                 <p className="font-bold text-base-content/60"><Trans>Rolle</Trans></p>
@@ -228,7 +292,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div role="status" data-testid="resign-deadline-hint" className="alert alert-warning mt-4">
                                 <span className="iconify mdi--alert-circle text-xl"></span>
                                 <span>
-                                    <Trans>Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}.</Trans>
+                                    {resignReason === 'content'
+                                        ? <Trans>Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis {resignDeadline}.</Trans>
+                                        : <Trans>Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}.</Trans>}
                                 </span>
                             </div>
                         )}
@@ -300,6 +366,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                     </div>
                 )}
 
+                {/* Legacy/invoice snapshot only (#510): new contracts derive
+                    the recipient from a customer party at close, so the sign
+                    view shows nothing until then. */}
                 {data?.contract.billing_details && Object.values(data.contract.billing_details).some(v => v) && (
                     <div className="card bg-base-100 shadow-xl">
                         <div className="card-body">

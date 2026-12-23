@@ -80,7 +80,8 @@ class ContractTemplateServiceTest extends TestCase
         $this->assertEquals($instance->id, $signer->contract_id);
         $this->assertEquals('Test Signer', $signer->name);
         $this->assertEquals('signer@example.com', $signer->email);
-        $this->assertEquals(['Model'], $signer->roles);
+        $this->assertEquals([ContractSigner::CUSTOMER_ROLE], $signer->roles);
+        $this->assertEquals(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
         $this->assertEquals('test-personal-token-123', $signer->personal_token);
         $this->assertEquals('joined', $signer->status);
     }

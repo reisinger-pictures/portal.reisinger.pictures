@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Brand;
 use App\Enums\UserRole;
 use App\Models\Contract;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BrandRegistry;
-use App\Values\BrandConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
@@ -19,18 +19,10 @@ class ContractDownloadControllerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $testBrand = new BrandConfig(
-            id: 'test-brand',
-            name: 'Test Brand',
-            theme: 'rp',
-            portalName: 'Test Portal',
-            impressumUrl: null,
-            logoPath: null,
-            features: [],
-            hostnames: [],
-            isActive: true,
-        );
-        BrandRegistry::set($testBrand);
+        // The management middleware compares the actor's brand with the
+        // request brand (host-derived default 'rp' in tests). Use the real
+        // brand everywhere instead of a fake config the middleware never sees.
+        BrandRegistry::set(Brand::B2B);
     }
 
     protected function tearDown(): void
@@ -41,7 +33,8 @@ class ContractDownloadControllerTest extends TestCase
 
     public function test_super_admin_can_download_closed_contract()
     {
-        $admin = User::factory()->create();
+        // Brand-bound isolation: the actor must belong to the contract's brand.
+        $admin = User::factory()->create(['brand' => Brand::B2B]);
         $admin->roles()->attach(
             Role::firstOrCreate(['name' => UserRole::SUPER_ADMIN->value])
         );
@@ -50,7 +43,7 @@ class ContractDownloadControllerTest extends TestCase
         $contract = Contract::create([
             'status' => 'closed',
             'type' => 'contract',
-            'brand' => 'test-brand',
+            'brand' => Brand::B2B,
             'terms_html' => '<p>Test Contract</p>',
             'items' => [],
             'discounts' => [],
@@ -67,7 +60,8 @@ class ContractDownloadControllerTest extends TestCase
 
     public function test_cannot_download_open_contract()
     {
-        $admin = User::factory()->create();
+        // Matching brand, so the 403 proves the lifecycle check, not isolation.
+        $admin = User::factory()->create(['brand' => Brand::B2B]);
         $admin->roles()->attach(
             Role::firstOrCreate(['name' => UserRole::SUPER_ADMIN->value])
         );
@@ -76,7 +70,7 @@ class ContractDownloadControllerTest extends TestCase
         $contract = Contract::create([
             'status' => 'active',
             'type' => 'contract',
-            'brand' => 'test-brand',
+            'brand' => Brand::B2B,
             'terms_html' => '<p>Test Contract</p>',
             'items' => [],
             'discounts' => [],

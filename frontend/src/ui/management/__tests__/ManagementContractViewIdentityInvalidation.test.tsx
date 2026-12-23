@@ -21,7 +21,6 @@ function signer(id: string, name: string, invalidated = false): ContractSigner {
         name,
         email: `${id}@example.com`,
         roles: ['Model'],
-        personal_token: `token-${id}`,
         status: invalidated ? 'joined' : 'signed',
         signed_at: invalidated ? null : '2026-12-08T10:00:00+00:00',
         created_at: '2026-12-07T10:00:00+00:00',
@@ -52,6 +51,9 @@ function activeContract(signers: ContractSigner[]): Contract {
         created_at: '2026-12-01T00:00:00Z',
         updated_at: '2026-12-08T00:00:00Z',
         signers,
+        // Server read model (#509): final only with a customer party and every
+        // party signed; the fixture mirrors exactly that rule.
+        is_fully_signed: signers.length > 0 && signers.every(candidate => candidate.status === 'signed'),
     };
 }
 
@@ -188,6 +190,45 @@ describe('ManagementContractView identity invalidation', () => {
         await waitFor(() => expect(fetchContract).toHaveBeenCalledWith(CONTRACT_ID));
         await waitFor(() => expect(screen.getAllByTestId('identity-status')[0]).toHaveTextContent('Für ungültig erklärt'));
         expect(mocks.showToast).not.toHaveBeenCalledWith('error', expect.anything());
+    });
+
+    // An active contract stays editable until every party signed. Saving a
+    // content change with existing signatures invalidates them, so the editor
+    // warns first; once every party signed the contract is final.
+    it('warns before an edit invalidates signatures and blocks the final edit', async () => {
+        mocks.contracts = [activeContract([
+            signer('signer-1', 'Anna Müller'),
+            signer('signer-2', 'Bernd Schmidt', true),
+        ])];
+        const mixed = renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        const warning = screen.getByTestId('contract-edit-invalidation-warning');
+        expect(warning).toHaveAttribute('role', 'status');
+        expect(warning).toHaveTextContent('Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben.');
+        expect(screen.getByRole('button', {name: /Änderungen speichern/})).toBeEnabled();
+        expect(screen.queryByTestId('contract-final-hint')).not.toBeInTheDocument();
+        mixed.unmount();
+
+        mocks.contracts = [activeContract([
+            signer('signer-1', 'Anna Müller'),
+            signer('signer-2', 'Bernd Schmidt'),
+        ])];
+        const final = renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        expect(screen.getByTestId('contract-final-hint'))
+            .toHaveTextContent('Alle Parteien haben unterschrieben – der Vertrag ist endgültig.');
+        expect(screen.getByRole('button', {name: /Änderungen speichern/})).toBeDisabled();
+        expect(screen.queryByTestId('contract-edit-invalidation-warning')).not.toBeInTheDocument();
+        final.unmount();
+
+        // Without signers nothing is final: saving stays possible.
+        mocks.contracts = [activeContract([])];
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: /Änderungen speichern/})).toBeEnabled();
+        expect(screen.queryByTestId('contract-final-hint')).not.toBeInTheDocument();
     });
 
     // VT-16: on phones the signer table scrolls horizontally, so the action

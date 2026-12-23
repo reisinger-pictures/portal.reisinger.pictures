@@ -19,6 +19,9 @@ import {
     updateContract,
     openContract,
     closeContract,
+    addContractSigner,
+    addSelfContractSigner,
+    getContractSignerLink,
     fetchInstances,
     fetchContract,
     contractDiscountToEditor,
@@ -27,7 +30,7 @@ import {
     DEFAULT_LEGAL_CLASSIFICATION,
     Contract,
     ContractIdentityDocumentSource,
-    BillingDetails,
+    ContractSigner,
     LegalClassification,
     WithdrawalExclusionBasis,
 } from '../../logic/useContractManagement';
@@ -36,11 +39,8 @@ import {
     calculateEditorSubtotal,
     serializeContractSnapshot,
 } from '../../logic/contractPricing';
+import {apiDownload} from '../../api';
 import type {Customer, InvoiceItem, InvoiceDiscount} from '../../api';
-
-const emptyBilling: BillingDetails = {
-    name: '', company: '', street: '', zip: '', city: '', country: '', email: '', uid: '', birthdate: '',
-};
 
 function getEditorTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {subtotal: number; total: number} {
     try {
@@ -92,39 +92,61 @@ export default function ManagementContractView() {
     const [items, setItems] = useState<InvoiceItem[]>(() => [{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
     const [discounts, setDiscounts] = useState<InvoiceDiscount[]>([]);
     const [termsHtml, setTermsHtml] = useState('');
-    const [availableRoles, setAvailableRoles] = useState<string[]>([]);
-    const [allowMultipleRoles, setAllowMultipleRoles] = useState(false);
     const [identityDocumentRequired, setIdentityDocumentRequired] = useState(false);
     const [legalClassification, setLegalClassification] = useState<LegalClassification>(DEFAULT_LEGAL_CLASSIFICATION);
     const [withdrawalExclusionBasis, setWithdrawalExclusionBasis] = useState<WithdrawalExclusionBasis | null>(null);
     const [identityDocumentSource, setIdentityDocumentSource] = useState<ContractIdentityDocumentSource | null>(null);
     const [identitySourceQuery, setIdentitySourceQuery] = useState('');
-    const [billingDetails, setBillingDetails] = useState<BillingDetails>({...emptyBilling});
     const [closesAt, setClosesAt] = useState('');
     const [contractType, setContractType] = useState<'contract' | 'template'>('contract');
     const [expiresAt, setExpiresAt] = useState('');
     const [instances, setInstances] = useState<Contract[]>([]);
-    const [roleInput, setRoleInput] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+    const [isDownloadingContract, setIsDownloadingContract] = useState(false);
     const [joinLink, setJoinLink] = useState<string | null>(null);
+    const [signerCustomer, setSignerCustomer] = useState<Customer | null>(null);
+    const [signerCustomerQuery, setSignerCustomerQuery] = useState('');
+    const [signerEmail, setSignerEmail] = useState('');
+    // null = automatic default (address exists → e-mail, otherwise link);
+    // an explicit click always wins over that derivation.
+    const [signerDeliveryChoice, setSignerDeliveryChoice] = useState<'email' | 'link' | null>(null);
+    const [lastSignerDelivery, setLastSignerDelivery] = useState<'email' | 'link' | null>(null);
+    const [lastSignerMailSent, setLastSignerMailSent] = useState(false);
+    const [signerSignLink, setSignerSignLink] = useState<string | null>(null);
+    const [isAddingSigner, setIsAddingSigner] = useState(false);
+    const [isAddingSelfSigner, setIsAddingSelfSigner] = useState(false);
+    const [selfSignerError, setSelfSignerError] = useState<string | null>(null);
+    const [loadingSignerLinkId, setLoadingSignerLinkId] = useState<string | null>(null);
+    const [signerLinkPanel, setSignerLinkPanel] = useState<{signerName: string; link: string} | null>(null);
+    const [signerLinkError, setSignerLinkError] = useState<string | null>(null);
 
     const resetForm = () => {
         setItems([{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
         setDiscounts([]);
         setTermsHtml('');
-        setAvailableRoles([]);
-        setAllowMultipleRoles(false);
         setIdentityDocumentRequired(false);
         setLegalClassification(DEFAULT_LEGAL_CLASSIFICATION);
         setWithdrawalExclusionBasis(null);
         setIdentityDocumentSource(null);
         setIdentitySourceQuery('');
-        setBillingDetails({...emptyBilling});
         setClosesAt('');
         setContractType('contract');
         setExpiresAt('');
         setInstances([]);
         setJoinLink(null);
+        setSignerCustomer(null);
+        setSignerCustomerQuery('');
+        setSignerEmail('');
+        setSignerDeliveryChoice(null);
+        setLastSignerDelivery(null);
+        setLastSignerMailSent(false);
+        setSignerSignLink(null);
+        setIsAddingSigner(false);
+        setIsAddingSelfSigner(false);
+        setSelfSignerError(null);
+        setLoadingSignerLinkId(null);
+        setSignerLinkPanel(null);
+        setSignerLinkError(null);
     };
 
     const loadContract = (contract: Contract) => {
@@ -132,8 +154,6 @@ export default function ManagementContractView() {
         setItems(normalized.items.length > 0 ? normalized.items.map(contractItemToEditor) : [{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
         setDiscounts(normalized.discounts.map(contractDiscountToEditor));
         setTermsHtml(normalized.terms_html || '');
-        setAvailableRoles(normalized.available_roles || []);
-        setAllowMultipleRoles(normalized.allow_multiple_roles_per_signer);
         setIdentityDocumentRequired(normalized.identity_document_required === true);
         // Legacy rows carry no classification; "unclear" is the honest display
         // and never silently reclassifies the contract as a consumer contract.
@@ -141,11 +161,23 @@ export default function ManagementContractView() {
         setWithdrawalExclusionBasis(normalized.withdrawal_exclusion_basis ?? null);
         setIdentityDocumentSource(normalized.identity_document_source ?? null);
         setIdentitySourceQuery('');
-        setBillingDetails(normalized.billing_details ?? {...emptyBilling});
         setClosesAt(normalized.closes_at || '');
         setContractType(normalized.type || 'contract');
         setExpiresAt(normalized.expires_at || '');
         setJoinLink(null);
+        setSignerCustomer(null);
+        setSignerCustomerQuery('');
+        setSignerEmail('');
+        setSignerDeliveryChoice(null);
+        setLastSignerDelivery(null);
+        setLastSignerMailSent(false);
+        setSignerSignLink(null);
+        setIsAddingSigner(false);
+        setIsAddingSelfSigner(false);
+        setSelfSignerError(null);
+        setLoadingSignerLinkId(null);
+        setSignerLinkPanel(null);
+        setSignerLinkError(null);
     };
 
     const instancesReqIdRef = useRef(0);
@@ -203,19 +235,7 @@ export default function ManagementContractView() {
         resetForm();
     };
 
-    // VT-01: the backend requires at least one available role — creating a
-    // contract (`StoreContractRequest`), saving a role list
-    // (`UpdateContractRequest`, `min:1`), opening a contract period and
-    // joining (`roles` must be a non-empty subset of `available_roles`) all
-    // fail without one. Block here with a clear German message instead of
-    // letting the admin create a public join link that dead-ends.
-    const rolesRequiredMessage = t`Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest.`;
-
     const handleSave = async () => {
-        if (availableRoles.length === 0) {
-            showToast('error', rolesRequiredMessage);
-            return;
-        }
         setIsSaving(true);
         try {
             const snapshot = serializeContractSnapshot(items, discounts);
@@ -223,13 +243,10 @@ export default function ManagementContractView() {
                 items: snapshot.items,
                 discounts: snapshot.discounts,
                 terms_html: termsHtml,
-                available_roles: availableRoles,
-                allow_multiple_roles_per_signer: allowMultipleRoles,
                 identity_document_required: identityDocumentRequired,
                 legal_classification: legalClassification,
                 withdrawal_exclusion_basis: legalClassification === 'consumer_no_withdrawal' ? withdrawalExclusionBasis : null,
                 identity_document_source_customer_id: identityDocumentSource?.customer_id ?? null,
-                billing_details: billingDetails,
                 closes_at: closesAt || null,
                 type: contractType,
                 expires_at: expiresAt || null,
@@ -241,7 +258,10 @@ export default function ManagementContractView() {
                 setIsNew(false);
                 showToast('success', t`Vertrag wurde erstellt.`);
             } else if (editingContract) {
-                await updateContract(editingContract.id, payload);
+                const updated = await updateContract(editingContract.id, payload);
+                // An active edit can invalidate signatures; refresh the signer
+                // state so the warning/final hint reflects the server result.
+                if (updated.status === 'active') setEditingContract(normalizeManagementContract(updated));
                 showToast('success', t`Vertrag wurde aktualisiert.`);
             }
             await mutateList();
@@ -253,28 +273,24 @@ export default function ManagementContractView() {
 
     // VT-13: a contract period must not start without a readable contract
     // text — signers would otherwise confirm a text they never saw. Saving a
-    // draft stays free; the gate sits at "start", mirroring the role gate.
+    // draft stays free; the gate sits at "start".
     // Positions stay optional: the backend accepts contracts without items.
-    const termsRequiredMessage = t`Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du die Vertragsperiode startest.`;
+    const termsRequiredMessage = t`Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du den Vertrag zur Unterschrift öffnest.`;
     const hasTermsText = termsHtml.replace(/<[^>]*>/g, '').trim().length > 0;
 
     const handleOpen = async () => {
         if (!editingContract) return;
-        if (availableRoles.length === 0) {
-            showToast('error', rolesRequiredMessage);
-            return;
-        }
         if (!hasTermsText) {
             showToast('error', termsRequiredMessage);
             return;
         }
         const isTemplate = editingContract.type === 'template';
         const ok = await confirm({
-            title: t`Vertragsperiode starten`,
+            title: t`Vertrag jetzt unterzeichnen`,
             message: isTemplate
                 ? t`Nach dem Start kann die Vorlage über den Join-Link von mehreren Personen signiert werden. Jeder Unterzeichner erhält eine eigene Vertragsinstanz. Fortfahren?`
-                : t`Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?`,
-            confirmText: t`Starten`,
+                : t`Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst als Fotograf und die Einladungen an die Kunden mit E-Mail-Zustellung werden versendet. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?`,
+            confirmText: t`Unterzeichnen`,
             confirmColor: 'primary',
         });
         if (!ok) return;
@@ -283,7 +299,7 @@ export default function ManagementContractView() {
             const result = await openContract(editingContract.id);
             setJoinLink(result.join_link);
             setEditingContract(result.contract);
-            showToast('success', t`Vertragsperiode wurde gestartet.`);
+            showToast('success', t`Vertrag wurde zur Unterzeichnung geöffnet.`);
             await mutateList();
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Öffnen.`);
@@ -318,11 +334,46 @@ export default function ManagementContractView() {
         closeDraftCompletionInFlightRef.current = false;
     };
 
+    // Invoice recipient (#510): derived server-side from the first created
+    // customer party. The editor only displays it - billing data is never
+    // re-entered, and the photographer is never a fallback.
+    const customerPartyCount = editingContract?.customer_party_count
+        ?? (editingContract?.has_customer_party === true ? 1 : 0);
+    const hasCustomerParty = customerPartyCount > 0;
+    const billingRecipient = editingContract?.billing_recipient ?? null;
+    const legacyBilling = editingContract?.billing_details ?? null;
+    const legacyBillingSummary = [
+        legacyBilling?.name, legacyBilling?.company, legacyBilling?.street,
+        [legacyBilling?.zip, legacyBilling?.city].filter(Boolean).join(' '),
+        legacyBilling?.country,
+        legacyBilling?.uid ? `UID: ${legacyBilling.uid}` : null,
+        legacyBilling?.email,
+    ].filter(Boolean).join(' • ');
+    const legacyBillingIsEmpty = !legacyBilling
+        || Object.values(legacyBilling).every(value => !value);
+    const billingLegacyMatchesRecipient = billingRecipient?.email != null
+        && legacyBilling?.email != null
+        && billingRecipient.email.toLowerCase() === legacyBilling.email.toLowerCase();
+    // A customer party without any identity (no name, no e-mail) is refused by
+    // the server with a German 422, so the button is gated here as well. Without
+    // a customer party the legacy snapshot decides.
+    const recipientHasIdentity = billingRecipient == null
+        || Boolean(billingRecipient.name || billingRecipient.email);
+    const canCloseContract = hasCustomerParty ? recipientHasIdentity : !legacyBillingIsEmpty;
+    const billingRecipientLabel = billingRecipient?.name || billingRecipient?.email
+        || legacyBilling?.name || legacyBilling?.company || legacyBilling?.email || t`Unbekannt`;
+
     const handleClose = async () => {
         if (!editingContract) return;
+        if (!canCloseContract) {
+            showToast('error', hasCustomerParty
+                ? t`Kein Rechnungsempfänger: Die Kundenpartei braucht einen Namen oder eine E-Mail-Adresse.`
+                : t`Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu.`);
+            return;
+        }
         const ok = await confirm({
             title: t`Vertrag schließen`,
-            message: t`Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?`,
+            message: t`Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Rechnungsempfänger: ${billingRecipientLabel}. Fortfahren?`,
             confirmText: t`Schließen`,
             confirmColor: 'warning',
         });
@@ -358,6 +409,28 @@ export default function ManagementContractView() {
         setIsSaving(false);
     };
 
+    // The management archive download stays the complete PDF (all signers and
+    // identity pages); only closed contracts are downloadable.
+    const handleDownloadContract = async () => {
+        if (!editingContract || isDownloadingContract) return;
+        setIsDownloadingContract(true);
+        try {
+            const {blob, filename} = await apiDownload(`/api/management/contracts/${editingContract.id}/download`);
+            const objectUrl = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = objectUrl;
+            anchor.download = filename ?? `Vertrag_${editingContract.id}.pdf`;
+            anchor.rel = 'noopener';
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            URL.revokeObjectURL(objectUrl);
+        } catch (err: unknown) {
+            showToast('error', err instanceof Error ? err.message : t`Fehler beim Herunterladen.`);
+        }
+        setIsDownloadingContract(false);
+    };
+
     const handleCopyLink = async () => {
         if (!joinLink) return;
         try {
@@ -366,18 +439,6 @@ export default function ManagementContractView() {
         } catch {
             showToast('error', t`Konnte Link nicht kopieren.`);
         }
-    };
-
-    const handleAddRole = () => {
-        const trimmed = roleInput.trim();
-        if (trimmed && !availableRoles.includes(trimmed)) {
-            setAvailableRoles(prev => [...prev, trimmed]);
-        }
-        setRoleInput('');
-    };
-
-    const handleRemoveRole = (index: number) => {
-        setAvailableRoles(prev => prev.filter((_, i) => i !== index));
     };
 
     const handleItemChange = (index: number, field: string, value: string | number) => {
@@ -428,9 +489,102 @@ export default function ManagementContractView() {
         setDiscounts(prev => moveArrayItemDown(prev, index));
     };
 
-    const handleBillingField = (field: keyof BillingDetails, value: string) => {
-        setBillingDetails(prev => ({...prev, [field]: value}));
+    const signerEmailValue = signerEmail.trim();
+    const effectiveSignerDelivery: 'email' | 'link' = signerDeliveryChoice ?? (signerEmailValue !== '' ? 'email' : 'link');
+    const signerEmailMissing = effectiveSignerDelivery === 'email' && signerEmailValue === '';
+
+    const handleAddSigner = async () => {
+        if (!editingContract || !signerCustomer || isAddingSigner || signerEmailMissing) return;
+        setIsAddingSigner(true);
+        try {
+            const result = await addContractSigner(editingContract.id, {
+                customer_id: signerCustomer.id,
+                delivery: effectiveSignerDelivery,
+                ...(signerEmailValue !== '' ? {email: signerEmailValue} : {}),
+            });
+            setSignerSignLink(result.sign_link);
+            setLastSignerDelivery(result.delivery ?? effectiveSignerDelivery);
+            setLastSignerMailSent(result.mail_sent === true);
+            const fresh = await fetchContract(editingContract.id);
+            setEditingContract(fresh);
+            await mutateList();
+            setSignerCustomer(null);
+            setSignerCustomerQuery('');
+            setSignerEmail('');
+            setSignerDeliveryChoice(null);
+            // A draft stores the choice but sends nothing; the toast must not
+            // claim a queued invitation.
+            showToast('success', result.mail_sent === true
+                ? t`Unterzeichner wurde hinzugefügt; die Einladung wurde per E-Mail eingereiht.`
+                : (result.delivery ?? effectiveSignerDelivery) === 'email'
+                    ? t`Unterzeichner wurde hinzugefügt; die Einladung wird erst nach dem Öffnen des Vertrags versendet.`
+                    : t`Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt.`);
+        } catch (err: unknown) {
+            showToast('error', err instanceof Error ? err.message : t`Fehler beim Hinzufügen des Unterzeichners.`);
+        }
+        setIsAddingSigner(false);
     };
+
+    const handleCopySignLink = async () => {
+        if (!signerSignLink) return;
+        try {
+            await navigator.clipboard.writeText(signerSignLink);
+            showToast('success', t`Link wurde kopiert.`);
+        } catch {
+            showToast('error', t`Konnte Link nicht kopieren.`);
+        }
+    };
+
+    // One-click self invitation: the server always assigns "Fotograf" to the
+    // studio party (#508), so no role picker is involved here.
+    const handleAddSelfSigner = async () => {
+        if (!editingContract || isAddingSelfSigner) return;
+        setIsAddingSelfSigner(true);
+        setSelfSignerError(null);
+        try {
+            const result = await addSelfContractSigner(editingContract.id);
+            setSignerSignLink(result.sign_link);
+            setLastSignerDelivery('link');
+            setLastSignerMailSent(false);
+            const fresh = await fetchContract(editingContract.id);
+            setEditingContract(fresh);
+            await mutateList();
+            showToast('success', t`Du wurdest als Unterzeichner hinzugefügt.`);
+        } catch (err: unknown) {
+            setSelfSignerError(err instanceof Error ? err.message : t`Fehler beim Hinzufügen als Unterzeichner.`);
+        }
+        setIsAddingSelfSigner(false);
+    };
+
+    const handleShowSignerLink = async (signer: ContractSigner) => {
+        if (!editingContract || loadingSignerLinkId !== null) return;
+        setLoadingSignerLinkId(signer.id);
+        setSignerLinkError(null);
+        setSignerLinkPanel(null);
+        try {
+            const result = await getContractSignerLink(editingContract.id, signer.id);
+            setSignerLinkPanel({signerName: signer.name, link: result.sign_link});
+        } catch (err: unknown) {
+            setSignerLinkPanel(null);
+            setSignerLinkError(err instanceof Error ? err.message : t`Fehler beim Laden des Links.`);
+        }
+        setLoadingSignerLinkId(null);
+    };
+
+    const handleCopyPersonalLink = async () => {
+        if (!signerLinkPanel) return;
+        try {
+            await navigator.clipboard.writeText(signerLinkPanel.link);
+            showToast('success', t`Link wurde kopiert.`);
+        } catch {
+            showToast('error', t`Konnte Link nicht kopieren.`);
+        }
+    };
+
+    // Lingui messages may only interpolate plain variables, not member
+    // expressions, so the values are extracted first.
+    const signerLinkButtonLabel = (name: string) => t`Link für ${name} anzeigen`;
+    const signerLinkPanelSignerName = signerLinkPanel?.signerName ?? '';
 
     const {subtotal, total} = getEditorTotals(items, discounts);
 
@@ -459,6 +613,21 @@ export default function ManagementContractView() {
     const missingDeclarationEndsAtLabelDisplay = missingDeclarationEndsAtLabel ?? '—';
     const showEarlyPerformanceWarning = hasWithdrawalRight(legalClassification)
         && signersMissingEarlyPerformanceDeclaration.length > 0;
+
+    // An edit of an active contract is only possible while not every party has
+    // signed. A content change discards existing signatures and opens a
+    // 48-hour re-sign window (backend ContractContentInvalidationService), so
+    // the editor warns before that happens.
+    const contractSigners = editingContract?.signers ?? [];
+    const signedSignerCount = contractSigners.filter(signer => signer.status === 'signed').length;
+    // Finality mirrors the server (#509): every party signed AND at least one
+    // customer party exists. The creator's publish signature alone never
+    // finalizes a contract, so adding the customer stays possible.
+    const allSignersSigned = editingContract?.is_fully_signed === true;
+    const showContractEditInvalidationWarning = editingContract?.status === 'active'
+        && signedSignerCount > 0
+        && !allSignersSigned;
+    const showContractFinalHint = editingContract?.status === 'active' && allSignersSigned;
 
     // Whole-contract FAGG withdrawal (#476, option 2): the server derives this
     // from the recorded declarations; display is informational only.
@@ -539,6 +708,7 @@ export default function ManagementContractView() {
                                 <tbody>
                                 {contracts.map(c => (
                                     <tr key={c.id}
+                                        data-testid={`contract-row-${c.id}`}
                                         className={`cursor-pointer hover:bg-base-200 ${editingContract?.id === c.id ? 'bg-base-200' : ''}`}
                                         onClick={() => handleSelectContract(c)}>
                                         <td>{statusBadge(c.status)}</td>
@@ -656,50 +826,6 @@ export default function ManagementContractView() {
                         </div>
                     )}
 
-                    {/* Roles section */}
-                    <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
-                        <h2 className="font-bold text-xl mb-4"><Trans>Rollen (verfügbar für Unterzeichner)</Trans></h2>
-                        <div className="flex gap-2 mb-3">
-                            <label className="label" htmlFor="contract-role-input"><span className="label-text"><Trans>Neue Rolle</Trans></span></label>
-                            <input
-                                id="contract-role-input"
-                                type="text"
-                                value={roleInput}
-                                onChange={e => setRoleInput(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddRole(); }}}
-                                placeholder={t`z.B. Fotograf, Model, Agentur`}
-                                className="input input-sm input-bordered flex-1"
-                            />
-                            <button type="button" onClick={handleAddRole} className="btn btn-sm btn-outline btn-primary min-h-11">
-                                + <Trans>Hinzufügen</Trans>
-                            </button>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            {availableRoles.map((role, idx) => (
-                                <span key={idx} className="badge badge-primary gap-1 py-3 px-3">
-                                    {role}
-                                    <button type="button" onClick={() => handleRemoveRole(idx)}
-                                            aria-label={t`Rolle ${role} entfernen`}
-                                            className="ml-1 hover:text-error transition-colors inline-flex items-center justify-center min-h-11 min-w-11">
-                                        <span className="iconify mdi--close text-sm"></span>
-                                    </button>
-                                </span>
-                            ))}
-                            {availableRoles.length === 0 && (
-                                <p className="text-sm opacity-50 italic"><Trans>Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann.</Trans></p>
-                            )}
-                        </div>
-                        <p className="text-xs opacity-60 mt-3"><Trans>Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten.</Trans></p>
-                        <div className="form-control mt-4">
-                            <label className="label cursor-pointer justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                <input type="checkbox" checked={allowMultipleRoles}
-                                       onChange={e => setAllowMultipleRoles(e.target.checked)}
-                                       className="checkbox checkbox-primary"/>
-                                <span className="label-text font-bold"><Trans>Mehrere Rollen pro Unterzeichner erlauben</Trans></span>
-                            </label>
-                        </div>
-                    </div>
-
                     {/* Identity document section */}
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
                         <h2 className="font-bold text-xl mb-4"><Trans>Ausweisdokument</Trans></h2>
@@ -807,71 +933,58 @@ export default function ManagementContractView() {
                         )}
                     </div>
 
-                    {/* Billing section */}
-                    <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
-                        <details className="group">
-                            <summary className="cursor-pointer font-bold text-xl list-none flex items-center gap-2">
-                                <span className="iconify mdi--chevron-right group-open:rotate-90 transition-transform"></span>
-                                <Trans>Rechnungsempfänger</Trans>
-                            </summary>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-name"><span className="label-text text-sm font-bold"><Trans>Name</Trans></span></label>
-                                    <input id="contract-billing-name" type="text" value={billingDetails.name || ''}
-                                           onChange={e => handleBillingField('name', e.target.value)}
-                                           className="input input-sm input-bordered"/>
+                    {/* Invoice recipient (#510): derived from the first customer party, read-only. */}
+                    {!isNew && editingContract && (
+                        <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm"
+                             data-testid="contract-billing-recipient">
+                            <h2 className="font-bold text-xl mb-4"><Trans>Rechnungsempfänger</Trans></h2>
+                            {billingRecipient ? (
+                                <div className="space-y-2 text-sm">
+                                    <p className="font-bold" data-testid="billing-recipient-name">
+                                        {billingRecipient.name || t`Unbekannt`}
+                                    </p>
+                                    {billingRecipient.email ? (
+                                        <p className="opacity-70" data-testid="billing-recipient-email">{billingRecipient.email}</p>
+                                    ) : (
+                                        <p role="alert" data-testid="billing-recipient-missing-email" className="text-warning">
+                                            <Trans>Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt.</Trans>
+                                        </p>
+                                    )}
+                                    {billingRecipient.customer_id == null && (
+                                        <p role="alert" data-testid="billing-recipient-no-crm" className="text-warning">
+                                            <Trans>Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und Adresse können daher fehlen.</Trans>
+                                        </p>
+                                    )}
+                                    {customerPartyCount > 1 && (
+                                        <p className="text-xs opacity-60" data-testid="billing-recipient-multiple">
+                                            <Trans>Mehrere Kundenparteien: Rechnungsempfänger ist die zuerst angelegte Partei.</Trans>
+                                        </p>
+                                    )}
+                                    {billingLegacyMatchesRecipient && !legacyBillingIsEmpty && (
+                                        <p className="text-xs opacity-60" data-testid="billing-recipient-legacy-address">
+                                            <Trans>Gespeicherte Rechnungsadresse:</Trans> {legacyBillingSummary}
+                                        </p>
+                                    )}
+                                    <p className="text-xs opacity-60">
+                                        <Trans>Name und E-Mail stammen aus der Kundenpartei, Firma und Adresse aus dem verknüpften CRM-Datensatz, sofern vorhanden. Übernommen wird beim Abschluss.</Trans>
+                                    </p>
                                 </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-company"><span className="label-text text-sm font-bold"><Trans>Firma</Trans></span></label>
-                                    <input id="contract-billing-company" type="text" value={billingDetails.company || ''}
-                                           onChange={e => handleBillingField('company', e.target.value)}
-                                           className="input input-sm input-bordered"/>
+                            ) : legacyBillingIsEmpty ? (
+                                <div role="alert" data-testid="billing-recipient-missing" className="alert alert-warning">
+                                    <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
+                                    <span><Trans>Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert.</Trans></span>
                                 </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-street"><span className="label-text text-sm font-bold"><Trans>Straße</Trans></span></label>
-                                    <input id="contract-billing-street" type="text" value={billingDetails.street || ''}
-                                           onChange={e => handleBillingField('street', e.target.value)}
-                                           className="input input-sm input-bordered"/>
+                            ) : (
+                                <div className="space-y-1 text-sm" data-testid="billing-recipient-legacy">
+                                    <p className="font-bold"><Trans>Legacy-Rechnungsdaten</Trans></p>
+                                    <p className="opacity-70" data-testid="billing-recipient-legacy-summary">{legacyBillingSummary}</p>
+                                    <p className="text-xs opacity-60">
+                                        <Trans>Ohne Kundenpartei bleiben diese bestehenden Rechnungsdaten maßgeblich, sofern sie nicht den Fotografen nennen.</Trans>
+                                    </p>
                                 </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-zip"><span className="label-text text-sm font-bold"><Trans>PLZ</Trans></span></label>
-                                    <input id="contract-billing-zip" type="text" value={billingDetails.zip || ''}
-                                           onChange={e => handleBillingField('zip', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-city"><span className="label-text text-sm font-bold"><Trans>Stadt</Trans></span></label>
-                                    <input id="contract-billing-city" type="text" value={billingDetails.city || ''}
-                                           onChange={e => handleBillingField('city', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-country"><span className="label-text text-sm font-bold"><Trans>Land</Trans></span></label>
-                                    <input id="contract-billing-country" type="text" value={billingDetails.country || ''}
-                                           onChange={e => handleBillingField('country', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-email"><span className="label-text text-sm font-bold"><Trans>E-Mail</Trans></span></label>
-                                    <input id="contract-billing-email" type="email" value={billingDetails.email || ''}
-                                           onChange={e => handleBillingField('email', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-uid"><span className="label-text text-sm font-bold"><Trans>UID</Trans></span></label>
-                                    <input id="contract-billing-uid" type="text" value={billingDetails.uid || ''}
-                                           onChange={e => handleBillingField('uid', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-birthdate"><span className="label-text text-sm font-bold"><Trans>Geburtsdatum</Trans></span></label>
-                                    <input id="contract-billing-birthdate" type="date" value={billingDetails.birthdate || ''}
-                                           onChange={e => handleBillingField('birthdate', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                            </div>
-                        </details>
-                    </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Vertragsperiode */}
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
@@ -922,7 +1035,7 @@ export default function ManagementContractView() {
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
                         <h2 className="font-bold text-xl mb-4"><Trans>Allgemeine Vertragsbedingungen</Trans></h2>
                         <p className="text-sm opacity-70 mb-3" role="status" data-testid="contract-terms-hint">
-                            <Trans>Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden.</Trans>
+                            <Trans>Erforderlich, bevor du den Vertrag zur Unterschrift öffnest: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann der Vertrag nicht zur Unterschrift geöffnet werden.</Trans>
                         </p>
                         {!hasTermsText && (
                             <p className="text-sm text-warning mb-3" role="status" data-testid="contract-terms-missing-hint">
@@ -969,11 +1082,23 @@ export default function ManagementContractView() {
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    {editingContract.signers.map(s => (
+                                    {editingContract.signers.map(s => {
+                                        const delivery = s.delivery === 'email' || s.delivery === 'link'
+                                            ? s.delivery
+                                            : (s.email ? 'email' : 'link');
+                                        return (
                                         <tr key={s.id}>
                                             <td className="font-medium">{s.name}</td>
-                                            <td className="text-sm opacity-70">{s.email}</td>
-                                            <td className="text-xs">{s.roles.join(', ') || '—'}</td>
+                                            <td className="text-sm opacity-70">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span>{s.email ?? t`Keine E-Mail-Adresse`}</span>
+                                                    <span data-testid={`signer-delivery-${s.id}`}
+                                                          className={delivery === 'email' ? 'badge badge-info badge-sm' : 'badge badge-ghost badge-sm'}>
+                                                        {delivery === 'email' ? <Trans>E-Mail</Trans> : <Trans>Link</Trans>}
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td className="text-xs">{(s.roles ?? []).join(', ') || '—'}</td>
                                             <td>{s.status === 'signed' ? <span className="badge badge-success badge-sm"><Trans>Unterschrieben</Trans></span> : s.status === 'joined' ? <span className="badge badge-info badge-sm"><Trans>Beigetreten</Trans></span> : <span className="badge badge-ghost badge-sm"><Trans>Eingeladen</Trans></span>}</td>
                                             <td className="text-xs">
                                                 {s.identity_document_valid === true
@@ -983,28 +1108,211 @@ export default function ManagementContractView() {
                                                         : <span data-testid="identity-status" className="badge badge-ghost badge-sm"><Trans>Kein gültiger Nachweis</Trans></span>}
                                             </td>
                                             <td className="text-xs opacity-60">
-                                                {s.identity_document_invalidated_at && editingContract.resign_deadline_at
+                                                {(s.identity_document_invalidated_at || s.content_resign_pending) && editingContract.resign_deadline_at
                                                     ? new Date(editingContract.resign_deadline_at).toLocaleString('de-DE')
                                                     : '—'}
                                             </td>
                                             <td className="text-xs opacity-60">{s.signed_at ? new Date(s.signed_at).toLocaleDateString('de-DE') : '—'}</td>
                                             {canInvalidateIdentity && (
                                                 <td className="sticky right-0 bg-base-100" data-testid="signer-action-cell">
-                                                    <ContractIdentityInvalidationDialog
-                                                        contractId={editingContract.id}
-                                                        signer={s}
-                                                        onInvalidated={handleIdentityInvalidated}
-                                                    />
+                                                    <div className="flex flex-col items-start gap-2">
+                                                        <ContractIdentityInvalidationDialog
+                                                            contractId={editingContract.id}
+                                                            signer={s}
+                                                            onInvalidated={handleIdentityInvalidated}
+                                                        />
+                                                        {editingContract.type === 'contract' && s.status !== 'signed' && (
+                                                            <button type="button"
+                                                                    data-testid={`signer-link-${s.id}`}
+                                                                    aria-label={signerLinkButtonLabel(s.name)}
+                                                                    className="btn btn-outline btn-sm min-h-11"
+                                                                    disabled={loadingSignerLinkId !== null}
+                                                                    onClick={() => void handleShowSignerLink(s)}>
+                                                                {loadingSignerLinkId === s.id
+                                                                    ? <span className="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                                                                    : <span className="iconify mdi--link-variant" aria-hidden="true"></span>}
+                                                                <Trans>Link anzeigen</Trans>
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             )}
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                     </tbody>
                                 </table>
                             </div>
                             {/* VT-16: the identity status/deadline columns scroll
                                 horizontally on phones, so say so like the main list. */}
                             <p className="md:hidden text-xs opacity-60 mt-1"><Trans>Seitlich wischen für weitere Spalten.</Trans></p>
+                            {signerLinkError && (
+                                <div role="alert" data-testid="signer-link-error" className="alert alert-error mt-3">
+                                    <span>{signerLinkError}</span>
+                                </div>
+                            )}
+                            {signerLinkPanel && (
+                                <div data-testid="signer-personal-link-panel" className="mt-3 rounded-box bg-base-200 p-3">
+                                    <p className="text-sm font-bold mb-2">{t`Persönlicher Link für ${signerLinkPanelSignerName}`}</p>
+                                    <div className="join w-full">
+                                        <input type="text" readOnly value={signerLinkPanel.link}
+                                               aria-label={t`Persönlicher Unterschrifts-Link`}
+                                               data-testid="signer-personal-link"
+                                               className="input input-bordered join-item w-full font-mono text-sm"/>
+                                        <button type="button" onClick={() => void handleCopyPersonalLink()}
+                                                aria-label={t`Persönlichen Link kopieren`}
+                                                className="btn btn-primary join-item">
+                                            <span className="iconify mdi--clipboard-text" aria-hidden="true"></span>
+                                            <Trans>Kopieren</Trans>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Add a signer from a customer profile (existing contracts only) */}
+                    {!isNew && editingContract
+                        && editingContract.type === 'contract'
+                        && (editingContract.status === 'draft' || editingContract.status === 'active')
+                        && !allSignersSigned && (
+                        <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm" data-testid="add-signer-card">
+                            <h2 className="font-bold text-xl mb-2"><Trans>Unterzeichner hinzufügen</Trans></h2>
+                            <p className="text-sm opacity-60 mb-3">
+                                <Trans>Wähle einen Kunden für die Einladung. Die Rolle vergibt das Portal als „Kunde“. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden.</Trans>
+                            </p>
+                            {signerCustomer ? (
+                                <div data-testid="signer-customer" className="flex items-center justify-between gap-3 rounded-box bg-base-200 p-3">
+                                    <div>
+                                        <p className="font-bold text-sm">{signerCustomer.name || signerCustomer.company || t`Unbekannt`}</p>
+                                        <p className="text-xs opacity-70">{[signerCustomer.company, signerCustomer.email].filter(Boolean).join(' • ')}</p>
+                                    </div>
+                                    <button type="button" data-testid="signer-customer-clear"
+                                            className="btn btn-ghost btn-sm min-h-11"
+                                            onClick={() => {
+                                                setSignerCustomer(null);
+                                                setSignerEmail('');
+                                                setSignerDeliveryChoice(null);
+                                            }}>
+                                        <Trans>Entfernen</Trans>
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="form-control" data-testid="signer-customer-search">
+                                    <AutocompleteInput<Customer>
+                                        id="signer-customer-search"
+                                        label={t`Kunde für Unterzeichner suchen`}
+                                        value={signerCustomerQuery}
+                                        onChange={setSignerCustomerQuery}
+                                        endpoint="/api/management/customers?q="
+                                        mapResponse={(data) => data.map(c => ({
+                                            id: c.id,
+                                            title: c.name || c.company || t`Unbekannt`,
+                                            subtitle: [c.company, c.email].filter(Boolean).join(' • '),
+                                            raw: c,
+                                        }))}
+                                        onSelect={(c) => {
+                                            setSignerCustomerQuery('');
+                                            setSignerCustomer(c);
+                                            // Prefill only: the address stays editable and
+                                            // the delivery default follows the field.
+                                            setSignerEmail(c.email ?? '');
+                                        }}
+                                    />
+                                </div>
+                            )}
+                            <div className="form-control mt-3">
+                                <label className="label py-1" htmlFor="signer-email">
+                                    <span className="label-text text-sm font-bold"><Trans>E-Mail-Adresse</Trans></span>
+                                </label>
+                                <input id="signer-email"
+                                       type="email"
+                                       data-testid="signer-email"
+                                       value={signerEmail}
+                                       onChange={event => setSignerEmail(event.target.value)}
+                                       className="input input-bordered input-sm"/>
+                                <p className="text-xs opacity-60 mt-1">
+                                    <Trans>Optional. Ohne Adresse wird nur der persönliche Link angezeigt.</Trans>
+                                </p>
+                            </div>
+                            <div className="form-control mt-3">
+                                <span className="label py-1"><span className="label-text text-sm font-bold"><Trans>Zustellung</Trans></span></span>
+                                <div className="flex flex-wrap gap-4">
+                                    <label className="label cursor-pointer justify-start gap-2 p-0">
+                                        <input type="radio"
+                                               name="signer-delivery"
+                                               data-testid="signer-delivery-email"
+                                               checked={effectiveSignerDelivery === 'email'}
+                                               onChange={() => setSignerDeliveryChoice('email')}
+                                               className="radio radio-primary radio-sm"/>
+                                        <span className="label-text"><Trans>E-Mail senden</Trans></span>
+                                    </label>
+                                    <label className="label cursor-pointer justify-start gap-2 p-0">
+                                        <input type="radio"
+                                               name="signer-delivery"
+                                               data-testid="signer-delivery-link"
+                                               checked={effectiveSignerDelivery === 'link'}
+                                               onChange={() => setSignerDeliveryChoice('link')}
+                                               className="radio radio-primary radio-sm"/>
+                                        <span className="label-text"><Trans>Link anzeigen</Trans></span>
+                                    </label>
+                                </div>
+                                {signerEmailMissing && (
+                                    <p className="text-xs text-error mt-1" data-testid="signer-email-required">
+                                        <Trans>Für die E-Mail-Zustellung ist eine E-Mail-Adresse erforderlich.</Trans>
+                                    </p>
+                                )}
+                            </div>
+                            <button type="button"
+                                    data-testid="add-signer-button"
+                                    className="btn btn-primary btn-sm min-h-11 mt-4"
+                                    disabled={!signerCustomer || isAddingSigner || signerEmailMissing}
+                                    onClick={() => void handleAddSigner()}>
+                                {isAddingSigner
+                                    ? <span className="loading loading-spinner loading-xs"></span>
+                                    : <span className="iconify mdi--account-plus"></span>}
+                                <Trans>Unterzeichner hinzufügen</Trans>
+                            </button>
+                            <div className="mt-4 border-t border-base-300 pt-4">
+                                <button type="button"
+                                        data-testid="add-self-signer-button"
+                                        className="btn btn-outline btn-primary btn-sm min-h-11"
+                                        disabled={isAddingSelfSigner}
+                                        onClick={() => void handleAddSelfSigner()}>
+                                    {isAddingSelfSigner
+                                        ? <span className="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                                        : <span className="iconify mdi--account-plus" aria-hidden="true"></span>}
+                                    <Trans>Mich als Unterzeichner hinzufügen</Trans>
+                                </button>
+                                <p className="text-xs opacity-60 mt-2">
+                                    <Trans>Die Rolle wird automatisch als Fotograf vergeben.</Trans>
+                                </p>
+                                {selfSignerError && (
+                                    <div role="alert" data-testid="add-self-signer-error" className="alert alert-error mt-2">
+                                        <span>{selfSignerError}</span>
+                                    </div>
+                                )}
+                            </div>
+                            {signerSignLink && (
+                                <div className="mt-4">
+                                    <p className="text-sm font-bold mb-2"><Trans>Unterschrifts-Link</Trans></p>
+                                    <div className="join w-full">
+                                        <input type="text" readOnly value={signerSignLink} aria-label={t`Unterschrifts-Link`}
+                                               data-testid="signer-sign-link"
+                                               className="input input-bordered join-item w-full font-mono text-sm"/>
+                                        <button type="button" onClick={() => void handleCopySignLink()} className="btn btn-primary join-item">
+                                            <span className="iconify mdi--clipboard-text"></span> <Trans>Kopieren</Trans>
+                                        </button>
+                                    </div>
+                                    <p className="text-xs opacity-60 mt-2">
+                                        {lastSignerDelivery === 'email'
+                                            ? lastSignerMailSent
+                                                ? <Trans>Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar.</Trans>
+                                                : <Trans>Der Vertrag ist noch ein Entwurf: Die Einladung wurde noch nicht per E-Mail versendet. Der Link funktioniert erst, sobald der Vertrag geöffnet ist.</Trans>
+                                            : <Trans>Es wird keine E-Mail versendet. Der Link funktioniert erst, sobald die Vertragsperiode aktiv ist.</Trans>}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -1051,35 +1359,66 @@ export default function ManagementContractView() {
                     )}
 
                     {/* Actions */}
-                    <div className="form-actions pt-4 pb-20">
-                        {(editingContract?.status ?? 'draft') === 'draft' && (
-                            <>
-                                <button onClick={handleSave} disabled={isSaving}
-                                        className="btn btn-primary shadow-xl">
-                                    {isSaving ? <span className="loading loading-spinner"></span> : <span className="iconify mdi--content-save"></span>}
-                                    {isNew ? <Trans>Vertrag erstellen</Trans> : <Trans>Entwurf speichern</Trans>}
-                                </button>
-                                {!isNew && (
-                                    <button onClick={handleOpen} disabled={isSaving}
-                                            className="btn btn-success shadow-xl">
-                                        <span className="iconify mdi--play-circle"></span>
-                                        <Trans>Vertragsperiode starten</Trans>
-                                    </button>
-                                )}
-                            </>
+                    <div className="pt-4 pb-20 space-y-3">
+                        {showContractEditInvalidationWarning && (
+                            <div role="status" data-testid="contract-edit-invalidation-warning" className="alert alert-warning">
+                                <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
+                                <span>
+                                    <Trans>Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben.</Trans>
+                                </span>
+                            </div>
                         )}
-                        {editingContract?.status === 'active' && (
-                            <>
-                                <button onClick={handleClose} disabled={isSaving}
-                                        className="btn btn-warning shadow-xl">
-                                    <span className="iconify mdi--stop-circle"></span>
+                        {showContractFinalHint && (
+                            <p data-testid="contract-final-hint" className="text-sm font-bold text-warning">
+                                <Trans>Alle Parteien haben unterschrieben – der Vertrag ist endgültig.</Trans>
+                            </p>
+                        )}
+                        <div className="form-actions">
+                            {(editingContract?.status ?? 'draft') === 'draft' && (
+                                <>
+                                    <button onClick={handleSave} disabled={isSaving}
+                                            className="btn btn-primary shadow-xl">
+                                        {isSaving ? <span className="loading loading-spinner"></span> : <span className="iconify mdi--content-save"></span>}
+                                        {isNew ? <Trans>Vertrag erstellen</Trans> : <Trans>Entwurf speichern</Trans>}
+                                    </button>
+                                    {!isNew && (
+                                        <button onClick={handleOpen} disabled={isSaving}
+                                                className="btn btn-success shadow-xl">
+                                            <span className="iconify mdi--play-circle"></span>
+                                            <Trans>Vertrag jetzt unterzeichnen</Trans>
+                                        </button>
+                                    )}
+                                </>
+                            )}
+                            {editingContract?.status === 'active' && (
+                                <>
+                                    <button onClick={handleSave} disabled={isSaving || allSignersSigned}
+                                            className="btn btn-primary shadow-xl">
+                                        {isSaving ? <span className="loading loading-spinner"></span> : <span className="iconify mdi--content-save"></span>}
+                                        <Trans>Änderungen speichern</Trans>
+                                    </button>
+                                    <button onClick={handleClose} disabled={isSaving || !canCloseContract}
+                                            className="btn btn-warning shadow-xl">
+                                        <span className="iconify mdi--stop-circle"></span>
                                         <Trans>Vertrag schließen</Trans>
                                     </button>
-                            </>
-                        )}
-                        {editingContract?.status === 'closed' && (
-                            <p className="text-sm opacity-50 italic"><Trans>Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden.</Trans></p>
-                        )}
+                                </>
+                            )}
+                            {editingContract?.status === 'closed' && (
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <p className="text-sm opacity-50 italic"><Trans>Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden.</Trans></p>
+                                    <button type="button" onClick={() => void handleDownloadContract()}
+                                            disabled={isDownloadingContract}
+                                            className="btn btn-primary min-h-11"
+                                            data-testid="contract-download">
+                                        {isDownloadingContract
+                                            ? <span className="loading loading-spinner"></span>
+                                            : <span className="iconify mdi--download" aria-hidden="true"></span>}
+                                        <Trans>Vertrag herunterladen</Trans>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

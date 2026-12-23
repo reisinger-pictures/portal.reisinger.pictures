@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -55,6 +56,123 @@ class Contract extends Model
     public function signers()
     {
         return $this->hasMany(ContractSigner::class);
+    }
+
+    /**
+     * All parties of this contract, reusing the eager-loaded relation when the
+     * caller already has it.
+     *
+     * @return Collection<int, ContractSigner>
+     */
+    private function allSigners()
+    {
+        return $this->relationLoaded('signers')
+            ? $this->getRelation('signers')
+            : $this->signers()->get();
+    }
+
+    /**
+     * Parties in creation order (earliest first), `id` as deterministic
+     * tie-break for identical timestamps.
+     *
+     * @param  Collection<int, ContractSigner>  $signers
+     * @return Collection<int, ContractSigner>
+     */
+    private function orderedSigners($signers): Collection
+    {
+        return $signers
+            ->sortBy(static fn (ContractSigner $signer): string => ($signer->created_at?->format('Y-m-d H:i:s.u') ?? '')
+                .'|'.$signer->getKey())
+            ->values();
+    }
+
+    /**
+     * Read-model creator identity (studio/photographer).
+     *
+     * A historical join party can carry a studio role in its legacy role list,
+     * so `partyKind()` is not proof of the creator. The earliest created party
+     * deriving as photographer wins, else the earliest party is the best
+     * available display identity. This is display/serialization only: signing
+     * on the photographer's behalf requires storedCreatorParty().
+     */
+    public function creatorParty(): ?ContractSigner
+    {
+        $ordered = $this->orderedSigners($this->allSigners());
+
+        return $ordered->first(
+            static fn (ContractSigner $signer): bool => $signer->partyKind() === ContractSigner::PARTY_PHOTOGRAPHER,
+        ) ?? $ordered->first();
+    }
+
+    /**
+     * The party that may be signed on the photographer's behalf when a
+     * contract is published: only a party whose STORED `party_kind` is
+     * photographer. A legacy role list never authorizes a signature - a
+     * customer carrying a studio role must sign for themselves, with identity
+     * gate and withdrawal delivery. Null means open signs nobody (legacy
+     * drafts keep their old behaviour).
+     */
+    public function storedCreatorParty(): ?ContractSigner
+    {
+        return $this->orderedSigners(
+            $this->allSigners()->filter(
+                static fn (ContractSigner $signer): bool => $signer->getAttribute('party_kind') === ContractSigner::PARTY_PHOTOGRAPHER,
+            ),
+        )->first();
+    }
+
+    /**
+     * Customer parties in creation order (earliest first), `id` as
+     * deterministic tie-break. `partyKind()` also derives the kind for legacy
+     * rows, so this is the one list the invoice recipient is chosen from.
+     *
+     * Known limitation: a legacy creator row without a studio synonym derives
+     * as customer and can appear here. The legacy role list alone cannot
+     * identify the creator; only a stored `party_kind` is authoritative.
+     *
+     * @return Collection<int, ContractSigner>
+     */
+    public function customerParties(): Collection
+    {
+        return $this->orderedSigners(
+            $this->allSigners()->filter(
+                static fn (ContractSigner $signer): bool => $signer->partyKind() === ContractSigner::PARTY_CUSTOMER,
+            ),
+        )->values();
+    }
+
+    /**
+     * The invoice recipient (#510): the first created customer party. With
+     * several customer parties the choice is displayed, not re-entered. The
+     * photographer is never a fallback - null means the close path must
+     * refuse or use a legacy billing snapshot.
+     */
+    public function billingRecipientSigner(): ?ContractSigner
+    {
+        return $this->customerParties()->first();
+    }
+
+    /**
+     * True when at least one party derives as a customer party (stored
+     * customer kind, or a legacy non-studio role list). Two studio parties
+     * (e.g. two `signers/self` rows) are not a customer party.
+     */
+    public function hasCustomerParty(): bool
+    {
+        return $this->customerParties()->isNotEmpty();
+    }
+
+    /**
+     * Final only with a customer party and every party signed. A creator-only
+     * contract stays open for the customer invitation.
+     */
+    public function isFullySigned(): bool
+    {
+        $signers = $this->allSigners();
+
+        return $signers->isNotEmpty()
+            && $signers->contains(static fn (ContractSigner $signer): bool => $signer->partyKind() === ContractSigner::PARTY_CUSTOMER)
+            && $signers->every(static fn (ContractSigner $signer): bool => $signer->status === 'signed');
     }
 
     /** Staff-chosen customer/profile whose document may be taken over (#351). */

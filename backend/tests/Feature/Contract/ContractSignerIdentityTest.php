@@ -205,6 +205,59 @@ class ContractSignerIdentityTest extends TestCase
         );
     }
 
+    public function test_database_guards_accept_the_null_identity_pair_and_reject_a_mismatched_pair(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+        ]);
+        $signerId = (string) Str::uuid();
+
+        // An address-less party is the supported #507 state: both identity
+        // columns are NULL together and the scope stays required.
+        DB::table('contract_signers')->insert([
+            'id' => $signerId,
+            'contract_id' => $contract->id,
+            'name' => 'Ohne Adresse',
+            'email' => null,
+            'normalized_email' => null,
+            'join_scope_key' => 'contract:'.$contract->id,
+            'roles' => json_encode(['Model']),
+            'personal_token' => 'null-pair-'.Str::random(20),
+            'status' => 'joined',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertDatabaseHas('contract_signers', [
+            'id' => $signerId,
+            'email' => null,
+            'normalized_email' => null,
+        ]);
+        $this->assertSame('link', ContractSigner::query()->findOrFail($signerId)->effectiveDelivery());
+
+        // The pair is all-or-nothing: an address without its normalized
+        // identity is still a guard violation.
+        $this->assertRawWriteRejected(
+            fn () => DB::table('contract_signers')->insert([
+                'id' => (string) Str::uuid(),
+                'contract_id' => $contract->id,
+                'name' => 'Mismatched pair',
+                'email' => 'mismatch@example.com',
+                'normalized_email' => null,
+                'join_scope_key' => 'contract:'.$contract->id,
+                'roles' => json_encode(['Model']),
+                'personal_token' => 'mismatch-pair-'.Str::random(20),
+                'status' => 'joined',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]),
+            'contract_signer_identity_required',
+        );
+
+        $this->assertDatabaseCount('contract_signers', 1);
+    }
+
     public function test_postgres_accepts_the_canonical_email_and_rejects_a_case_variant(): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {

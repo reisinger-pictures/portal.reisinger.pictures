@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Exceptions\ContractBillingRecipientException;
 use App\Exceptions\ContractCloseConflictException;
 use App\Models\Contract;
+use App\Models\ContractSigner;
+use App\Models\Customer;
 use App\Models\InvoiceSequence;
 use App\Models\InvoiceSnapshot;
 use App\Models\Order;
@@ -11,6 +14,7 @@ use App\Models\User;
 use App\Services\Ea\EaInvoiceTakeoverData;
 use App\Services\Ea\EaInvoiceTakeoverService;
 use App\Support\BrandRegistry;
+use App\Support\EmailNormalizer;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -19,6 +23,18 @@ use Throwable;
 
 class ContractCloseService
 {
+    /**
+     * The documented billing fields. `billing_details` is merged into the
+     * invoice snapshot JSON, which also carries reserved operational keys
+     * (org attribution, mail dispatch claims, payout revenue); anything
+     * outside this list is never a recipient field and is dropped.
+     *
+     * @var list<string>
+     */
+    private const BILLING_FIELDS = [
+        'name', 'company', 'street', 'zip', 'city', 'country', 'email', 'uid', 'birthdate',
+    ];
+
     public const RESULT_CLOSED = 'closed';
 
     public const RESULT_ALREADY_CLOSED = 'already_closed';
@@ -115,9 +131,12 @@ class ContractCloseService
                 $snapshot = $this->normalizedSnapshot($lockedContract);
                 $processed = $this->contractPricingService->preflightSnapshot($snapshot);
                 $totalGross = $processed['total'];
-                $billingDetails = is_array($lockedContract->billing_details)
-                    ? $lockedContract->billing_details
-                    : [];
+
+                // #510: the invoice recipient is a customer party, never the
+                // photographer. Legacy contracts may still bill from their
+                // snapshot; a contract with neither is refused here, before
+                // any order, invoice, mail or billing write.
+                $billingDetails = $this->resolveBillingDetails($lockedContract);
 
                 // invoiced_at is the durable per-contract marker across reopen
                 // cycles: at most one order/invoice may ever be created, even
@@ -166,6 +185,14 @@ class ContractCloseService
                 $lockedContract->updated_at = $closedAt;
                 if ($createInvoice) {
                     $lockedContract->invoiced_at = $closedAt;
+                }
+
+                // #510: `billing_details` remains the legacy/invoice snapshot.
+                // New contracts write the derived recipient at close so invoice
+                // and PDF stay stable; an existing snapshot is never overwritten.
+                if ($this->isEmptyBillingDetails($lockedContract->billing_details)) {
+                    $lockedContract->billing_details = $billingDetails;
+                    $lockedContract->save();
                 }
 
                 // The documented auto-invoicing trigger is `total_gross > 0`
@@ -218,6 +245,7 @@ class ContractCloseService
         $userId = $this->resolveBillingUserId(
             $billingDetails['email'] ?? null,
             $contract->brand ?? BrandRegistry::currentIdOrNull(),
+            $contract,
         );
 
         $order = Order::create([
@@ -302,12 +330,195 @@ class ContractCloseService
             || str_contains($message, 'try restarting transaction');
     }
 
-    private function resolveBillingUserId(mixed $email, mixed $brand): ?string
+    /**
+     * The recipient used for the invoice and the close mail (#510).
+     *
+     * A customer party always wins; its name/e-mail come from the signer and
+     * the address from the linked CRM customer. A legacy contract without a
+     * customer party stays billable from its snapshot, unless that snapshot
+     * addresses the photographer. Everything else is refused before any write.
+     *
+     * @return array<string, mixed>
+     */
+    private function resolveBillingDetails(Contract $contract): array
     {
-        $email = is_string($email) ? trim($email) : null;
+        $legacy = $this->sanitizeBillingDetails(
+            is_array($contract->billing_details) ? $contract->billing_details : [],
+        );
+        $recipient = $contract->billingRecipientSigner();
+
+        if ($recipient === null) {
+            if ($this->isEmptyBillingDetails($legacy) || $this->legacyBillingAddressesPhotographer($contract, $legacy)) {
+                throw new ContractBillingRecipientException;
+            }
+
+            return $legacy;
+        }
+
+        $details = $this->sanitizeBillingDetails($this->deriveBillingDetails($contract, $recipient, $legacy));
+
+        // A customer party without any recipient identity (no name, no
+        // e-mail) would produce an anonymous invoice. Fail closed instead.
+        if (! isset($details['name']) && ! isset($details['email'])) {
+            throw new ContractBillingRecipientException;
+        }
+
+        return $details;
+    }
+
+    /**
+     * Derive the invoice identity from the chosen customer party. The legacy
+     * address is only reused when it belongs to the same e-mail; a snapshot of
+     * another person must never be merged into this recipient.
+     *
+     * @param  array<string, mixed>  $legacy
+     * @return array<string, mixed>
+     */
+    private function deriveBillingDetails(Contract $contract, ContractSigner $recipient, array $legacy): array
+    {
+        $customer = $this->linkedCustomerOfBrand($contract, $recipient);
+        $legacyEmail = $this->normalizedEmail($legacy['email'] ?? null);
+        $recipientEmail = $this->normalizedEmail($recipient->getAttribute('email'));
+        $sameRecipientLegacy = $legacyEmail !== null && $recipientEmail !== null && $legacyEmail === $recipientEmail;
+
+        $details = [];
+        $name = trim((string) $recipient->name);
+        if ($name !== '') {
+            $details['name'] = $name;
+        }
+        if ($recipientEmail !== null) {
+            $details['email'] = trim((string) $recipient->email);
+        }
+
+        foreach (['company', 'street', 'zip', 'city', 'country', 'uid'] as $field) {
+            $value = $customer?->getAttribute($field);
+            if (($value === null || $value === '') && $sameRecipientLegacy) {
+                $value = $legacy[$field] ?? null;
+            }
+            if ($value !== null && $value !== '') {
+                $details[$field] = $value;
+            }
+        }
+
+        // The birthdate is personal display data of the same recipient only.
+        if ($sameRecipientLegacy && ! empty($legacy['birthdate'])) {
+            $details['birthdate'] = $legacy['birthdate'];
+        }
+
+        return $details;
+    }
+
+    /**
+     * The CRM customer behind a party, but only when it belongs to the same
+     * brand as the contract (defence in depth against a stale/foreign link).
+     */
+    private function linkedCustomerOfBrand(Contract $contract, ContractSigner $recipient): ?Customer
+    {
+        $customer = $recipient->customer;
+        if (! $customer instanceof Customer) {
+            return null;
+        }
+
+        $contractBrand = BrandRegistry::normalizeId($contract->brand) ?? BrandRegistry::currentIdOrNull();
+
+        return $contractBrand !== null && BrandRegistry::normalizeId($customer->brand) === $contractBrand
+            ? $customer
+            : null;
+    }
+
+    /**
+     * Whether a legacy snapshot identifies the photographer as recipient.
+     * An e-mail is the stronger identity: when present it decides alone, so a
+     * shared name cannot block billing. Without an address the name decides.
+     *
+     * @param  array<string, mixed>  $billingDetails
+     */
+    private function legacyBillingAddressesPhotographer(Contract $contract, array $billingDetails): bool
+    {
+        // A blank address is absent, not a present-but-empty identity: without
+        // this the name rule below would never run for `{name: ..., email: ''}`.
+        $billingEmail = $this->normalizedEmail($billingDetails['email'] ?? null);
+        $billingName = is_string($billingDetails['name'] ?? null)
+            ? mb_strtolower(trim($billingDetails['name']), 'UTF-8')
+            : null;
+
+        $photographers = $contract->signers()->get()->filter(
+            static fn (ContractSigner $signer): bool => $signer->partyKind() === ContractSigner::PARTY_PHOTOGRAPHER,
+        );
+
+        foreach ($photographers as $photographer) {
+            if ($billingEmail !== null) {
+                if ($photographer->hasEmailAddress()
+                    && EmailNormalizer::normalize((string) $photographer->email) === $billingEmail) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($billingName !== null
+                && $billingName !== ''
+                && $billingName === mb_strtolower(trim((string) $photographer->name), 'UTF-8')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Null, an empty array and an all-empty editor object are the same: no
+     * recipient data has ever been entered.
+     */
+    private function isEmptyBillingDetails(mixed $value): bool
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+
+        if (! is_array($value)) {
+            return true;
+        }
+
+        foreach ($value as $entry) {
+            if ($entry !== null && $entry !== '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Resolve the portal account that owns the invoice order.
+     *
+     * Known limitation: a contract carries no reliable creator account id.
+     * Only the address of a party that derives as photographer can be
+     * excluded; a legacy creator row without a studio role derives as a
+     * customer, and a photographer party without an address cannot be
+     * matched, so such an account may still be resolved here. Ordinary users
+     * are never excluded just because they hold a photographer role in some
+     * other contract.
+     */
+    private function resolveBillingUserId(mixed $email, mixed $brand, Contract $contract): ?string
+    {
+        $email = is_string($email) ? trim($email) : '';
         $brandId = BrandRegistry::normalizeId($brand);
 
-        if ($email === null || $email === '' || $brandId === null) {
+        if ($email === '' || $brandId === null) {
+            return null;
+        }
+
+        $normalizedEmail = EmailNormalizer::normalize($email);
+
+        // #510 hardening: the photographer is never the invoice recipient, so
+        // their account is never resolved as the order owner either.
+        $photographerEmails = $contract->signers()->get()
+            ->filter(static fn (ContractSigner $signer): bool => $signer->partyKind() === ContractSigner::PARTY_PHOTOGRAPHER
+                && $signer->hasEmailAddress())
+            ->map(static fn (ContractSigner $signer): string => EmailNormalizer::normalize((string) $signer->email));
+
+        if ($photographerEmails->contains($normalizedEmail)) {
             return null;
         }
 
@@ -315,5 +526,48 @@ class ContractCloseService
             ->matchingEmail($email)
             ->where('brand', $brandId)
             ->value('id');
+    }
+
+    /**
+     * Trimmed, lower-cased address or null when the value is missing or blank.
+     * A blank string is the same as no address for identity decisions.
+     */
+    private function normalizedEmail(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $email = EmailNormalizer::normalize($value);
+
+        return $email !== '' ? $email : null;
+    }
+
+    /**
+     * Keep only the documented billing fields as non-empty strings.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array<string, mixed>
+     */
+    private function sanitizeBillingDetails(array $details): array
+    {
+        $clean = [];
+
+        foreach (self::BILLING_FIELDS as $field) {
+            $value = $details[$field] ?? null;
+            if (is_int($value) || is_float($value)) {
+                $value = (string) $value;
+            }
+            if (! is_string($value)) {
+                continue;
+            }
+
+            $value = trim($value);
+            if ($value !== '') {
+                $clean[$field] = $value;
+            }
+        }
+
+        return $clean;
     }
 }

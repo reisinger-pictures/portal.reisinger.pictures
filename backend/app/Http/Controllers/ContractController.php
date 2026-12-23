@@ -2,24 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ContractBillingRecipientException;
 use App\Exceptions\ContractCloseConflictException;
 use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
 use App\Http\Controllers\Concerns\SerializesContracts;
 use App\Http\Requests\StoreContractRequest;
 use App\Http\Requests\UpdateContractRequest;
+use App\Mail\ContractSignerInvitationMail;
 use App\Models\Contract;
+use App\Models\ContractSigner;
 use App\Models\Customer;
+use App\Models\User;
+use App\Services\Contract\ContractContentInvalidationService;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\Contract\ContractNumberService;
+use App\Services\Contract\ContractPartyService;
 use App\Services\Contract\WithdrawalInstructionService;
 use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
 use App\Services\ContractPricingService;
+use App\Services\Mcp\McpExecutionContext;
 use App\Support\BrandRegistry;
 use App\Support\ContractLegalClassification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -40,6 +48,8 @@ class ContractController extends Controller
         private ContractNumberService $contractNumbers,
         ContractIdentityVerificationService $identityVerificationService,
         WithdrawalPeriodService $withdrawalPeriodService,
+        private ContractPartyService $parties,
+        private ContractContentInvalidationService $contentInvalidation,
     ) {
         $this->contractAuditService = $contractAuditService;
         $this->contractCloseService = $contractCloseService;
@@ -74,6 +84,17 @@ class ContractController extends Controller
             ['status' => 'draft', 'brand' => BrandRegistry::currentOrDefault()]
         );
 
+        // Roles are legacy party metadata (#508): the portal assigns
+        // "Fotograf" to the creator and "Kunde" to every other party. Caller
+        // role input (older clients may still send it) is ignored. The column
+        // is NOT NULL and old readers still display it, so a new row stores
+        // the fixed default; existing rows are never rewritten.
+        unset($data['available_roles'], $data['allow_multiple_roles_per_signer']);
+        $data['available_roles'] = [
+            ContractSigner::SELF_ROLE_FALLBACK,
+            ContractSigner::CUSTOMER_ROLE,
+        ];
+
         $this->assertIdentitySourceBrand($data['identity_document_source_customer_id'] ?? null);
 
         if (empty($data['type'])) {
@@ -101,11 +122,31 @@ class ContractController extends Controller
         $data['legal_classification'] = $classification;
         $data['is_consumer_contract'] = ContractLegalClassification::isConsumer($classification);
 
-        $contract = Contract::create($data);
+        $result = DB::transaction(function () use ($data, $request): array {
+            $contract = Contract::create($data);
+            $creator = $request->user('api');
+
+            // The studio party is implicit: every direct contract gets its
+            // creator as an invited signer. Templates cannot carry signers
+            // before an instance exists (signerJoinScopeKey rejects them).
+            $signer = null;
+            if ($creator instanceof User && $contract->type === 'contract') {
+                $added = $this->parties->addStudioSigner($contract, $creator, lock: false);
+                $signer = $added['signer'] ?? null;
+            }
+
+            return ['contract' => $contract, 'signer' => $signer];
+        });
+
+        /** @var Contract $contract */
+        $contract = $result['contract'];
+        /** @var ContractSigner|null $signer */
+        $signer = $result['signer'] ?? null;
 
         return response()->json([
             'success' => true,
             'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
+            'creator_sign_link' => $signer === null ? null : $this->parties->link($contract, $signer),
         ], 201);
     }
 
@@ -129,14 +170,16 @@ class ContractController extends Controller
         }
 
         $flagRequested = $request->has('identity_document_required');
-        $flagChanged = $flagRequested
-            && $request->boolean('identity_document_required') !== (bool) $contract->identity_document_required;
 
         if ($request->has('type') && $request->input('type') !== $contract->type) {
             return response()->json(['error' => 'Der Vertragstyp kann nach der Erstellung nicht mehr geändert werden'], 422);
         }
 
         $data = $this->normalizeWriteSnapshot($request->validated(), $contract);
+
+        // Legacy role metadata is never rewritten (#508): caller input is
+        // accepted for older clients and ignored, the free role concept is gone.
+        unset($data['available_roles'], $data['allow_multiple_roles_per_signer']);
 
         if (array_key_exists('identity_document_source_customer_id', $data)) {
             $this->assertIdentitySourceBrand($data['identity_document_source_customer_id']);
@@ -175,50 +218,84 @@ class ContractController extends Controller
         // the old version, pass the staleness check, and bind to terms the
         // signer never saw.
         //
-        // The lifecycle checks run under the same row lock. The identity-document
-        // flag is the one field staff may still change after the contract has
-        // started, but never after the first signature: without the lock a
-        // signature landing between the check and the write would let the flag
-        // change after it. The order is part of the contract — the flag-specific
-        // 422 (semantic validation failure) wins over the generic 403 that
-        // protects every other field once a signature exists.
-        $rejection = DB::transaction(function () use ($contract, $data, $request, $flagChanged): ?array {
+        // The lifecycle checks run under the same row lock. An active contract
+        // stays editable while its signing period runs and not every party has
+        // signed; an edit past that point would change what already-executed
+        // signatures stand for. Once every party signed, the contract is final.
+        // A content change after signatures discards those signatures and
+        // starts a 48-hour re-sign window (ContractContentInvalidationService).
+        $rejection = DB::transaction(function () use ($contract, $data, $request): ?array {
             $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
-
-            if ($flagChanged && $locked->signers()->where('status', 'signed')->exists()) {
-                return [
-                    'status' => 422,
-                    'error' => 'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
-                ];
-            }
 
             if ($locked->status !== 'draft' && $locked->status !== 'active') {
                 return [
                     'status' => 403,
-                    'error' => 'Nur Entwürfe oder aktive Verträge ohne Unterschriften können bearbeitet werden',
+                    'error' => 'Nur Entwürfe oder aktive Verträge können bearbeitet werden',
                 ];
             }
 
-            if ($locked->status === 'active' && $locked->signers()->where('status', 'signed')->exists()) {
-                return [
-                    'status' => 403,
-                    'error' => 'Vertrag kann nicht mehr bearbeitet werden, da bereits Unterschriften vorliegen',
-                ];
+            if ($locked->status === 'active') {
+                $availabilityError = $locked->publicAvailabilityError();
+                if ($availabilityError !== null || ! $locked->isPubliclyAvailableAtDatabaseTime()) {
+                    return [
+                        'status' => 403,
+                        'error' => $availabilityError ?? 'Die Signaturphase ist beendet',
+                    ];
+                }
+
+                // Finality needs a customer party: a creator-only contract
+                // stays editable after the photographer's publish signature.
+                if ($locked->isFullySigned()) {
+                    return [
+                        'status' => 403,
+                        'error' => 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.',
+                    ];
+                }
             }
 
-            $contract->update($data);
+            $before = $locked->getRawOriginal();
+            $locked->update($data);
 
-            if ($contract->wasChanged() && $contract->status === 'active') {
-                $contract->increment('content_version');
+            // `updated_at` is always dirty, and the signing-period bounds are
+            // not signed content: neither may discard signatures. Empty
+            // billing details (`null` vs. an all-empty object) and `null` vs.
+            // empty contract text are the editor echoing defaults back, not an
+            // edit. Everything else (text, items, roles, flags) is content.
+            $contentChanged = false;
+            foreach (array_keys($locked->getChanges()) as $attribute) {
+                if (in_array($attribute, ['updated_at', 'closes_at', 'expires_at'], true)) {
+                    continue;
+                }
+
+                $old = $before[$attribute] ?? null;
+                $new = $locked->getAttributes()[$attribute] ?? null;
+
+                if ($attribute === 'billing_details'
+                    && $this->normalizeBillingDetails($old) === $this->normalizeBillingDetails($new)) {
+                    continue;
+                }
+
+                if ($attribute === 'terms_html'
+                    && (string) $old === '' && (string) $new === '') {
+                    continue;
+                }
+
+                $contentChanged = true;
+                break;
+            }
+
+            if ($contentChanged && $locked->status === 'active') {
+                $locked->increment('content_version');
                 // `action` is a DB enum/check constraint on contract_audit_logs;
                 // this admin change therefore uses the existing `modified`
                 // action (with the admin IP), like every other active edit.
                 $this->contractAuditService->log(
-                    $contract->id,
+                    $locked->id,
                     null,
                     'modified',
                     $request
                 );
+                $this->contentInvalidation->invalidateForContentChange($locked, $request);
             }
 
             return null;
@@ -228,13 +305,17 @@ class ContractController extends Controller
             return response()->json(['error' => $rejection['error']], $rejection['status']);
         }
 
+        // The locked instance inside the transaction carried the authoritative
+        // state (content, version, resign deadline); mirror it for the response.
+        $contract->refresh();
+
         return response()->json([
             'success' => true,
             'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
         ]);
     }
 
-    public function open($id)
+    public function open(Request $request, $id)
     {
         $contract = Contract::findOrFail($id);
 
@@ -245,10 +326,10 @@ class ContractController extends Controller
         try {
             // Publishing is one unit under the contract row lock: lifecycle
             // state, frozen instruction, contract number and join token must
-            // land together or not at all. The status/role checks are repeated
+            // land together or not at all. The status checks are repeated
             // inside the transaction so two concurrent opens cannot both
             // allocate a number and overwrite each other's join token.
-            $result = DB::transaction(function () use ($contract): array {
+            $result = DB::transaction(function () use ($contract, $request): array {
                 $locked = Contract::query()
                     ->whereKey($contract->getKey())
                     ->lockForUpdate()
@@ -256,17 +337,6 @@ class ContractController extends Controller
 
                 if ($locked->status !== 'draft') {
                     return ['status' => 400, 'error' => 'Nur Entwürfe können geöffnet werden'];
-                }
-
-                // VT-01: joining requires a non-empty `roles` subset of
-                // `available_roles` (ContractJoinController), so opening a
-                // role-less contract would publish a join link that can never
-                // be used.
-                if (empty($locked->available_roles)) {
-                    return [
-                        'status' => 422,
-                        'error' => 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.',
-                    ];
                 }
 
                 if ($locked->type === 'template' && (! $locked->expires_at || $locked->expires_at->isPast())) {
@@ -302,7 +372,70 @@ class ContractController extends Controller
 
                 $locked->save();
 
-                return ['contract' => $locked];
+                // #509: publishing records the photographer's own signature on
+                // their behalf. It lands in the same transaction as the publish
+                // state, binds to the current content version and deliberately
+                // sends no mail and stamps no withdrawal delivery. Only a
+                // STORED studio party may be signed: a legacy role list is no
+                // proof of creator identity and must never authorize a
+                // signature (such drafts keep the old behaviour: nobody is
+                // auto-signed and the party signs for themselves).
+                $parties = $locked->signers()->get();
+                $locked->setRelation('signers', $parties);
+                $studio = $locked->storedCreatorParty();
+                $signedPartyId = null;
+
+                if ($locked->type === 'contract' && $studio !== null) {
+                    $signedAtPublish = ContractSigner::query()
+                        ->whereKey($studio->getKey())
+                        ->where('contract_id', $locked->getKey())
+                        ->where('status', '!=', 'signed')
+                        ->update([
+                            'status' => 'signed',
+                            'signed_at' => DB::raw('CURRENT_TIMESTAMP'),
+                            'updated_at' => DB::raw('CURRENT_TIMESTAMP'),
+                        ]);
+
+                    if ($signedAtPublish === 1) {
+                        $signedPartyId = $studio->getKey();
+                        $this->contractAuditService->log(
+                            $locked->getKey(),
+                            $studio->getKey(),
+                            'signed',
+                            $request,
+                            [
+                                'signed_at_publish' => true,
+                                'content_version' => (int) $locked->content_version,
+                            ],
+                        );
+                    }
+                }
+
+                // #509: an e-mail invitation waits for the active contract.
+                // The draft add only stores the delivery choice (#507). Only
+                // the party signed in THIS request is excluded - never a
+                // creatorParty() fallback that may be a customer - and MCP
+                // never queues a notification (D-140). Recipients are only
+                // collected here: queueing happens after commit, so a rolled
+                // back (or retried) transaction never sends twice.
+                $invitations = [];
+                if (! app(McpExecutionContext::class)->isActive()) {
+                    foreach ($parties as $party) {
+                        if ($signedPartyId !== null && $party->getKey() === $signedPartyId) {
+                            continue;
+                        }
+
+                        if ($party->status === 'signed'
+                            || $party->effectiveDelivery() !== ContractSigner::DELIVERY_EMAIL
+                            || ! $party->hasEmailAddress()) {
+                            continue;
+                        }
+
+                        $invitations[] = $party;
+                    }
+                }
+
+                return ['contract' => $locked, 'invitations' => $invitations];
             }, 3);
         } catch (InvalidArgumentException $exception) {
             return response()->json(['error' => $exception->getMessage()], 422);
@@ -313,6 +446,13 @@ class ContractController extends Controller
         }
 
         $contract = $result['contract'];
+
+        // Queue only after the publishing transaction committed: a rollback
+        // sends nothing, and a deadlock retry queues each invitation once.
+        foreach ($result['invitations'] as $party) {
+            Mail::to((string) $party->email)->queue(new ContractSignerInvitationMail($contract, $party));
+        }
+
         $frontendUrl = BrandRegistry::frontendUrl();
 
         return response()->json([
@@ -361,6 +501,11 @@ class ContractController extends Controller
             $result = $this->contractCloseService->close($contract);
         } catch (ContractCloseConflictException) {
             return $this->closeConflictResponse();
+        } catch (ContractBillingRecipientException $exception) {
+            // #510: no customer party and no usable legacy snapshot. The
+            // photographer is never billed silently, so the close is refused
+            // with a German message before any write.
+            return response()->json(['error' => $exception->getMessage()], 422);
         } catch (InvalidArgumentException) {
             return response()->json(['error' => 'Der Vertragsbetrag ist ungültig.'], 422);
         }
@@ -474,6 +619,25 @@ class ContractController extends Controller
         // also migrates a legacy mixed row without clearing an omitted field.
         $data['items'] = $snapshot['items'];
         $data['discounts'] = $snapshot['discounts'];
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function normalizeBillingDetails(mixed $value): array
+    {
+        $data = is_string($value) ? json_decode($value, true) : $value;
+        if (! is_array($data)) {
+            return [];
+        }
+
+        $data = array_filter(
+            $data,
+            static fn (mixed $entry): bool => $entry !== null && $entry !== '',
+        );
+        ksort($data);
 
         return $data;
     }

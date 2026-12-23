@@ -41,7 +41,7 @@ trait SerializesContracts
     protected function contractReadRelations(): array
     {
         return [
-            'signers.auditLogs' => static fn ($query) => $query->where('action', 'signed'),
+            'signers.auditLogs' => static fn ($query) => $query->whereIn('action', ['signed', 'resign_deadline_restarted']),
             'signers.identityDocuments' => static fn ($query) => $query->select(
                 'id',
                 'contract_signer_id',
@@ -185,6 +185,13 @@ trait SerializesContracts
                         $signer->attributesToArray(),
                         $this->identityVerificationService->identitySummary($signer, $identityNow),
                         [
+                            // Stored channel or the pre-V112 derivation
+                            // (address exists → email, otherwise link).
+                            'delivery' => $signer->effectiveDelivery(),
+                            // A contract edit discarded this party's signature;
+                            // the management table shows the re-sign deadline
+                            // for them, not only for invalidated identities.
+                            'content_resign_pending' => $signer->hasPendingContentResign(),
                             // Legacy signing audit entries may not contain the
                             // separate acknowledgement declaration.
                             'early_performance_requested' => $declaration['requested'] ?? null,
@@ -202,6 +209,24 @@ trait SerializesContracts
                 $contract->getRelation('signers')->all(),
             )
             : [];
+
+        // #509 finality read model: the UI mirrors the same rule as the write
+        // paths - final only with a customer party and all signed.
+        $data['is_fully_signed'] = $contract->isFullySigned();
+
+        // #510 invoice recipient read model: the first created customer party,
+        // never the photographer. With several customer parties this choice is
+        // displayed, not re-entered; the legacy snapshot stays in
+        // `billing_details` and is only a fallback for old contracts.
+        $recipient = $contract->billingRecipientSigner();
+        $data['billing_recipient'] = $recipient === null ? null : [
+            'signer_id' => $recipient->getKey(),
+            'name' => $recipient->name,
+            'email' => $recipient->email,
+            'customer_id' => $recipient->customer_id,
+        ];
+        $data['has_customer_party'] = $contract->hasCustomerParty();
+        $data['customer_party_count'] = $contract->customerParties()->count();
 
         return $data;
     }

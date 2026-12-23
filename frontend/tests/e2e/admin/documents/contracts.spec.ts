@@ -31,16 +31,10 @@ test.describe('Digital Contracts Workflow', () => {
 
         // Click "Neuer Vertrag" to show the form
         await page.getByRole('button', { name: 'Neuer Vertrag' }).click();
-        await expect(page.locator('h2').filter({ hasText: 'Rollen' })).toBeVisible({ timeout: 5000 });
 
-        // Add a role
-        const roleInput = page.getByPlaceholder('z.B. Fotograf, Model, Agentur');
-        await expect(roleInput).toBeVisible({ timeout: 5000 });
-        await roleInput.fill('Model');
-        await page.getByRole('button', { name: '+ Hinzufügen' }).click();
-
-        // Verify the role badge appears
-        await expect(page.locator('.badge').filter({ hasText: 'Model' })).toBeVisible({ timeout: 5000 });
+        // Since #508 the portal assigns the party roles itself; the free role
+        // editor is gone from the management view.
+        await expect(page.getByPlaceholder('z.B. Fotograf, Model, Agentur')).toHaveCount(0);
 
         // Fill the default item
         const itemTitleInput = page.locator('.form-control').filter({ hasText: 'Titel / Name' }).locator('input').first();
@@ -62,10 +56,10 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(page.locator('.toast')).toContainText('Vertrag wurde erstellt', { timeout: 15000 });
 
         // Open the signing period
-        await page.getByRole('button', { name: 'Vertragsperiode starten' }).click();
+        await page.getByRole('button', { name: 'Vertrag jetzt unterzeichnen' }).click();
 
         // Confirm the modal dialog
-        await page.getByRole('button', { name: 'Starten', exact: true }).click();
+        await page.getByRole('button', { name: 'Unterzeichnen', exact: true }).click();
 
         // Verify join link is displayed
         await expect(page.locator('input[readonly]')).toHaveValue(/\/contracts\/join\//, { timeout: 10000 });
@@ -114,7 +108,9 @@ test.describe('Digital Contracts Workflow', () => {
         const joinToken = joinLink.split('/contracts/join/')[1];
         expect(joinToken).toBeDefined();
 
-        // CLIENT 1: Join and sign
+        // Both clients join before anyone signs: since #509 the photographer's
+        // publish signature already counts, so the last signature closes the
+        // contract automatically and no further party could join afterwards.
         const join1Res = await request.post(`/api/contracts/join/${joinToken}`, {
             data: {
                 name: 'Anna Model',
@@ -128,21 +124,6 @@ test.describe('Digital Contracts Workflow', () => {
         const token1 = join1Data.personal_token;
         expect(token1).toBeDefined();
 
-        // Fetch content_version before signing
-        const content1Res = await request.get(`/api/contracts/sign/${token1}`, {
-            headers: { 'Accept': 'application/json' },
-        });
-        expect(content1Res.ok()).toBeTruthy();
-        const content1Data = await content1Res.json();
-        const contentVersion1 = content1Data.contract.content_version;
-
-        const sign1Res = await request.post(`/api/contracts/sign/${token1}`, {
-            data: { accept_contract: true, content_version: contentVersion1 },
-            headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
-        });
-        expect(sign1Res.ok()).toBeTruthy();
-
-        // CLIENT 2: Join and sign
         const join2Res = await request.post(`/api/contracts/join/${joinToken}`, {
             data: {
                 name: 'Ben Fotograf',
@@ -156,7 +137,21 @@ test.describe('Digital Contracts Workflow', () => {
         const token2 = join2Data.personal_token;
         expect(token2).toBeDefined();
 
-        // Fetch content_version before signing
+        // CLIENT 1 signs; client 2 is still unsigned, so the contract stays open.
+        const content1Res = await request.get(`/api/contracts/sign/${token1}`, {
+            headers: { 'Accept': 'application/json' },
+        });
+        expect(content1Res.ok()).toBeTruthy();
+        const content1Data = await content1Res.json();
+        const contentVersion1 = content1Data.contract.content_version;
+
+        const sign1Res = await request.post(`/api/contracts/sign/${token1}`, {
+            data: { accept_contract: true, content_version: contentVersion1 },
+            headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
+        });
+        expect(sign1Res.ok()).toBeTruthy();
+
+        // CLIENT 2 signs last: the contract auto-closes (#509).
         const content2Res = await request.get(`/api/contracts/sign/${token2}`, {
             headers: { 'Accept': 'application/json' },
         });
@@ -170,7 +165,7 @@ test.describe('Digital Contracts Workflow', () => {
         });
         expect(sign2Res.ok()).toBeTruthy();
 
-        // ADMIN: Close the contract
+        // ADMIN: closing an already auto-closed contract stays idempotent.
         const closeRes = await request.post(`/api/management/contracts/${contractId}/close`, {
             headers: {
                 'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()),
@@ -248,7 +243,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
     });
 
-    test('CR-FE-016: changing a contract token clears identity, consent and signed state while retaining reusable roles', { tag: ['@regression', '@feature:contracts'] }, async ({ page, request }) => {
+    test('CR-FE-016: changing a contract token clears identity, consent and signed state', { tag: ['@regression', '@feature:contracts'] }, async ({ page, request }) => {
         const headers = {
             'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()),
             'Accept': 'application/json',
@@ -296,8 +291,8 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByRole('heading', { name: 'Vertrag beitreten' })).toBeVisible({ timeout: 10000 });
         await main.getByPlaceholder('z.B. Maria Muster').fill('Old Identity');
         await main.getByPlaceholder('maria@beispiel.de').fill(`old-${uniqueSuffix}@example.com`);
-        await main.getByRole('button', { name: 'Model' }).click();
-        await expect(main.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'true');
+        // No role selection exists anymore (#508).
+        await expect(main.getByRole('button', { name: 'Model' })).toHaveCount(0);
         await main.getByRole('checkbox').check();
 
         // Keep one mounted React Router instance so the next transition exercises
@@ -308,15 +303,12 @@ test.describe('Digital Contracts Workflow', () => {
         }, `/contracts/join/${joinTokens[1]}`);
 
         await expect(page).toHaveURL(new RegExp(`/contracts/join/${joinTokens[1]}$`));
-        await expect(main.getByRole('button', { name: 'Fotograf' })).toBeVisible({ timeout: 10000 });
         await expect(main.getByPlaceholder('z.B. Maria Muster')).toHaveValue('');
         await expect(main.getByPlaceholder('maria@beispiel.de')).toHaveValue('');
         await expect(main.getByRole('checkbox')).not.toBeChecked();
-        // Both contracts intentionally expose the same role catalog. The role
-        // selection, identity, and consent must still reset for the new token.
-        await expect(main.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'false');
-        await expect(main.getByRole('button', { name: 'Fotograf' })).toHaveAttribute('aria-pressed', 'false');
-        await expect(main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeDisabled();
+        // Identity and consent must reset for the new token; the submit stays
+        // available and native `required` guards the empty fields.
+        await expect(main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeEnabled();
 
         await page.goto(`/contracts/sign/${firstJoinData.personal_token}`);
         await expect(main.getByRole('heading', { name: 'Vertrag', exact: true })).toBeVisible({ timeout: 10000 });

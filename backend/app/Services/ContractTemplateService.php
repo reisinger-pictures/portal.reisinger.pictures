@@ -34,7 +34,7 @@ class ContractTemplateService
      * the write never leaves an orphaned contract behind.
      *
      * @param  Contract  $template  The template to replicate
-     * @param  array  $signerData  Keys: name, email, roles, personal_token
+     * @param  array  $signerData  Keys: name, email, personal_token (legacy `roles` is ignored)
      * @return array{created: bool, instance: ?Contract, signer: ?ContractSigner, error: ?string, status: int}
      */
     public function createInstance(Contract $template, array $signerData): array
@@ -74,20 +74,9 @@ class ContractTemplateService
                         ];
                     }
 
-                    $roles = array_values($signerData['roles']);
-                    $availableRoles = $lockedTemplate->available_roles ?? [];
-                    if (array_diff($roles, $availableRoles) !== []) {
-                        throw ValidationException::withMessages([
-                            'roles' => 'Die ausgewählte Rolle ist für diesen Vertrag nicht verfügbar.',
-                        ]);
-                    }
-
-                    if (count($roles) > 1 && ! $lockedTemplate->allow_multiple_roles_per_signer) {
-                        throw ValidationException::withMessages([
-                            'roles' => 'Mehrere Rollen pro Unterzeichner sind nicht erlaubt.',
-                        ]);
-                    }
-
+                    // Legacy role metadata is copied for old readers only; the
+                    // joining party itself always gets the fixed customer role
+                    // (#508). No role input is validated or persisted here.
                     // The cache lock, locked template row, canonical duplicate
                     // SELECT and instance/signer INSERT are one transaction.
                     // The V039 unique index is the final authority if another
@@ -184,7 +173,9 @@ class ContractTemplateService
                         'email' => $email,
                         'normalized_email' => $email,
                         'join_scope_key' => $scopeKey,
-                        'roles' => $roles,
+                        // Fixed party role (#508): a template joiner is a customer.
+                        'roles' => [ContractSigner::CUSTOMER_ROLE],
+                        'party_kind' => ContractSigner::PARTY_CUSTOMER,
                         'personal_token' => $signerData['personal_token'],
                         'status' => 'joined',
                     ]);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Brand;
+use App\Exceptions\ContractBillingRecipientException;
 use App\Exceptions\ContractCloseConflictException;
 use App\Exceptions\ContractIdentityException;
 use App\Exceptions\ContractUnavailableException;
@@ -15,6 +16,7 @@ use App\Services\Contract\WithdrawalInstructionService;
 use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
+use App\Services\ContractPdfService;
 use App\Services\ContractSignatureConfirmationDispatcher;
 use App\Services\ContractTemplateService;
 use App\Services\Ea\EaReceiptOcrService;
@@ -35,7 +37,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Throwable;
 
@@ -107,7 +108,7 @@ class ContractJoinController extends Controller
             return $availabilityResponse;
         }
 
-        $validated = $this->validateJoinRequest($request, $contract);
+        $validated = $this->validateJoinRequest($request);
 
         try {
             $email = Contract::normalizeSignerEmail($validated['email']);
@@ -115,7 +116,6 @@ class ContractJoinController extends Controller
                 ? $this->contractTemplateService->createInstance($contract, [
                     'name' => $validated['name'],
                     'email' => $email,
-                    'roles' => $validated['roles'],
                     'personal_token' => Str::random(64),
                 ])
                 : $this->createStandardJoin($contract, $request, $email);
@@ -213,6 +213,10 @@ class ContractJoinController extends Controller
                         'status' => 410,
                         'error' => $deadlineError,
                         'payload' => null,
+                        // A party of an already closed contract may still
+                        // download the archive; an unsigned party of an
+                        // active contract may not (#509).
+                        'download_available' => $lockedSigner->status === 'signed' || $lockedContract->status === 'closed',
                     ];
                 }
 
@@ -226,6 +230,9 @@ class ContractJoinController extends Controller
                         'status' => 410,
                         'error' => $availabilityError,
                         'payload' => null,
+                        // Same rule as the deadline 410: closed contracts stay
+                        // downloadable for every party (#509).
+                        'download_available' => $lockedSigner->status === 'signed' || $lockedContract->status === 'closed',
                     ];
                 }
 
@@ -234,6 +241,8 @@ class ContractJoinController extends Controller
                         'status' => 409,
                         'error' => 'Bereits unterschrieben',
                         'payload' => null,
+                        // The signer's own signed PDF is available (#509).
+                        'download_available' => true,
                     ];
                 }
 
@@ -273,6 +282,13 @@ class ContractJoinController extends Controller
                 $brandConfig = BrandRegistry::configForBrand(
                     BrandRegistry::resolveFromContract($lockedContract)->value,
                 ) ?? BrandRegistry::configOrDefault();
+
+                // Signer-scoped display reason (#345, #506): an invalidated
+                // document asks for a new one, an edited contract asks for a
+                // re-read of the current version. The 410 stays authoritative.
+                $resignReason = $this->identityVerification->hasCurrentInvalidatedDocument($lockedSigner)
+                    ? 'identity'
+                    : ($lockedSigner->hasPendingContentResign() ? 'content' : null);
 
                 return [
                     'status' => 200,
@@ -338,9 +354,13 @@ class ContractJoinController extends Controller
                             'roles' => $lockedSigner->roles,
                             'status' => $lockedSigner->status,
                             // Signer-scoped display flag (#345): only the signer
-                            // whose document was invalidated sees the re-sign
-                            // hint. The 410 itself stays authoritative.
-                            'resign_required' => $this->identityVerification->hasInvalidatedDocument($lockedSigner),
+                            // whose document was invalidated (or whose
+                            // signature a contract edit discarded) sees the
+                            // re-sign hint. The 410 itself stays authoritative.
+                            // The reason picks the hint text: an edited contract
+                            // never asks for a new identity document.
+                            'resign_required' => $resignReason !== null,
+                            'resign_reason' => $resignReason,
                         ],
                     ],
                 ];
@@ -352,10 +372,64 @@ class ContractJoinController extends Controller
         if (($result['status'] ?? 500) !== 200) {
             return response()->json([
                 'error' => $result['error'] ?? 'Der Vertrag konnte nicht gelesen werden.',
+                ...(array_key_exists('download_available', $result)
+                    ? ['download_available' => (bool) $result['download_available']]
+                    : []),
             ], (int) ($result['status'] ?? 500));
         }
 
         return response()->json($result['payload']);
+    }
+
+    /**
+     * Token-scoped PDF download for one signer (#509).
+     *
+     * The personal token is the credential (link-only parties included): the
+     * party may download after its own signature or once the contract is
+     * closed. The PDF is generated for this signer - scoped by signer id, so a
+     * party without an e-mail address still receives its own identity page -
+     * with the contract's brand context set like the close mail.
+     */
+    public function download($personalToken)
+    {
+        $signer = ContractSigner::where('personal_token', $personalToken)->with('contract')->first();
+        if (! $signer || ! $signer->contract) {
+            return response()->json(['error' => 'Ungültiger persönlicher Link'], 404);
+        }
+
+        $contract = $signer->contract;
+
+        if ($signer->status !== 'signed' && $contract->status !== 'closed') {
+            return response()->json([
+                'error' => 'Der Vertrag kann erst nach Ihrer Unterschrift oder nach Abschluss heruntergeladen werden.',
+            ], 403);
+        }
+
+        $brand = BrandRegistry::resolveFromContract($contract);
+        // Keep the exact previous context (a custom BrandConfig included).
+        $previousBrand = BrandRegistry::config();
+        BrandRegistry::set($brand);
+
+        try {
+            // Recipient-scoped by signer id: the party sees its own signer row
+            // and identity audit only, never a co-signer's - and a party
+            // without an e-mail address still matches by id. The management
+            // archive remains the complete, unscoped document.
+            $pdf = app(ContractPdfService::class)->generate(
+                $contract,
+                $signer,
+                scopeSignersToRecipient: true,
+            );
+        } finally {
+            BrandRegistry::set($previousBrand);
+        }
+
+        return response()->streamDownload(function () use ($pdf): void {
+            echo $pdf;
+        }, 'Vertrag_'.$contract->id.'.pdf', [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     /**
@@ -749,7 +823,10 @@ class ContractJoinController extends Controller
                         ->whereKey($lockedSigner->getKey())
                         ->where('contract_id', $lockedContract->getKey())
                         ->where('personal_token', $personalToken)
-                        ->where('status', 'joined')
+                        // Staff-created parties are stored as `invited`
+                        // (no mail was sent); following the personal link is
+                        // what `joined` means, so both states may sign.
+                        ->whereIn('status', ['joined', 'invited'])
                         ->whereHas('contract', function (Builder $query) use ($validated, $ignorePeriodDeadlines): void {
                             $query->where('content_version', (int) $validated['content_version']);
                             if ($ignorePeriodDeadlines) {
@@ -829,6 +906,27 @@ class ContractJoinController extends Controller
                         }
 
                         $lockedContract = $closeResult['contract'];
+                    } else {
+                        // #509: a direct contract closes after the last
+                        // signature so the close mail (every party with an
+                        // address plus the billing recipient) goes out
+                        // automatically. The guard is the same finality rule:
+                        // a creator-only contract never closes here.
+                        $lockedContract->load('signers');
+                        if ($lockedContract->isFullySigned()) {
+                            $closeResult = $this->contractCloseService->close($lockedContract);
+                            if (! in_array(
+                                $closeResult['status'],
+                                [ContractCloseService::RESULT_CLOSED, ContractCloseService::RESULT_ALREADY_CLOSED],
+                                true,
+                            )) {
+                                // Signature and automatic close share the outer
+                                // transaction: roll both back on a lost claim.
+                                throw new ContractCloseConflictException;
+                            }
+
+                            $lockedContract = $closeResult['contract'];
+                        }
                     }
 
                     // Every consumer contract gets its signed contract on a
@@ -858,6 +956,14 @@ class ContractJoinController extends Controller
             ], 409);
         } catch (ContractCloseConflictException) {
             return $this->closeConflictResponse();
+        } catch (ContractBillingRecipientException $exception) {
+            // #510: an automatic close after the last signature can hit a
+            // contract without a customer party and without a usable legacy
+            // snapshot. The signature and every close side effect are rolled
+            // back; the German message is the same as the management close.
+            return response()->json([
+                'error' => $exception->getMessage(),
+            ], 422);
         } catch (InvalidArgumentException) {
             return response()->json([
                 'error' => 'Der Vertragsbetrag ist ungültig.',
@@ -991,19 +1097,8 @@ class ContractJoinController extends Controller
                     ];
                 }
 
-                $validated = $this->validateJoinRequest($request, $lockedContract);
+                $validated = $this->validateJoinRequest($request);
                 $email = Contract::normalizeSignerEmail($validated['email']);
-                $roles = array_values($validated['roles']);
-
-                if (count($roles) > 1 && ! $lockedContract->allow_multiple_roles_per_signer) {
-                    return [
-                        'created' => false,
-                        'instance' => null,
-                        'signer' => null,
-                        'error' => 'Mehrere Rollen pro Unterzeichner sind nicht erlaubt',
-                        'status' => 422,
-                    ];
-                }
 
                 // The cache lock, locked contract row, canonical duplicate
                 // SELECT and signer INSERT are one transaction. The V039
@@ -1055,7 +1150,9 @@ class ContractJoinController extends Controller
                     'email' => $email,
                     'normalized_email' => $email,
                     'join_scope_key' => $scopeKey,
-                    'roles' => $roles,
+                    // Fixed party role (#508): every join party is a customer.
+                    'roles' => [ContractSigner::CUSTOMER_ROLE],
+                    'party_kind' => ContractSigner::PARTY_CUSTOMER,
                     'personal_token' => $personalToken,
                     'status' => 'joined',
                 ]);
@@ -1112,7 +1209,7 @@ class ContractJoinController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validateJoinRequest(Request $request, Contract $contract): array
+    private function validateJoinRequest(Request $request): array
     {
         $email = $request->input('email');
         if (is_string($email)) {
@@ -1125,8 +1222,9 @@ class ContractJoinController extends Controller
         return $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
-            'roles' => 'required|array|min:1',
-            'roles.*' => ['required', 'string', Rule::in($contract->available_roles ?? [])],
+            // Legacy role choice (#508): older join pages still send it, but
+            // the portal assigns "Kunde" to every joining party.
+            'roles' => 'sometimes|array',
         ]);
     }
 
@@ -1157,7 +1255,9 @@ class ContractJoinController extends Controller
 
         // Only the signer whose document was invalidated is asked to re-upload.
         // A different, still-joined signer of the same contract keeps the normal
-        // signing window and must not inherit this deadline (#345).
+        // signing window and must not inherit this deadline (#345). A signer
+        // reset by a contract edit falls back to the normal period once the
+        // content window has passed; the window only extends, never locks.
         if (! $this->identityVerification->hasInvalidatedDocument($signer)) {
             return null;
         }
@@ -1166,16 +1266,19 @@ class ContractJoinController extends Controller
     }
 
     /**
-     * The invalidated signer may read, upload and sign inside the explicit
+     * An unsigned signer may read, upload and sign inside the explicit
      * 48-hour window even when the contract's original signing period already
-     * ended: the window is the authoritative envelope for that signer (#345).
+     * ended: the window is the authoritative envelope (#345). It is set by
+     * identity invalidation and by content invalidation after an edit, so the
+     * check must not depend on an invalidated identity document.
      */
     private function signerInResignWindow(Contract $contract, ContractSigner $signer, CarbonInterface $now): bool
     {
         return $contract->resign_deadline_at !== null
             && $contract->resign_deadline_at->isAfter($now)
             && $signer->status !== 'signed'
-            && $this->identityVerification->hasInvalidatedDocument($signer);
+            && ($this->identityVerification->hasInvalidatedDocument($signer)
+                || $signer->hasPendingContentResign());
     }
 
     private function availabilityResponse(Contract $contract, ?ContractSigner $signer = null): ?JsonResponse

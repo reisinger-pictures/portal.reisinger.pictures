@@ -559,6 +559,34 @@ class ContractControllerTest extends TestCase
         $this->assertStringNotContainsString('must-not-leak-token', $index->getContent());
     }
 
+    public function test_management_contract_exposes_the_derived_billing_recipient(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
+        $customer = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'name' => 'Anna Model',
+            'email' => 'anna@example.com',
+            'status' => 'joined',
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'joined',
+        ]);
+
+        $show = $this->withHeaders($headers)->getJson("/api/management/contracts/{$contract->id}");
+        $show->assertOk();
+        $show->assertJsonPath('contract.has_customer_party', true);
+        $show->assertJsonPath('contract.customer_party_count', 1);
+        $show->assertJsonPath('contract.billing_recipient.signer_id', $customer->id);
+        $show->assertJsonPath('contract.billing_recipient.name', 'Anna Model');
+        $show->assertJsonPath('contract.billing_recipient.email', 'anna@example.com');
+    }
+
     public function test_active_contract_content_and_version_are_persisted_atomically(): void
     {
         $user = $this->createSuperAdmin();
@@ -624,27 +652,48 @@ class ContractControllerTest extends TestCase
         $response->assertJsonPath('contract.id', $contract->id);
     }
 
-    public function test_can_update_draft(): void
+    public function test_update_draft_never_rewrites_legacy_roles(): void
     {
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
-        $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'brand' => Brand::B2B,
+            'available_roles' => ['Model'],
+            // Pin the factory's random flag so the assertion below proves the
+            // update did not write it (#508).
+            'allow_multiple_roles_per_signer' => false,
+        ]);
 
         $response = $this->withHeaders($headers)->putJson("/api/management/contracts/{$contract->id}", [
             'available_roles' => ['Model', 'Fotograf'],
+            'allow_multiple_roles_per_signer' => true,
         ]);
 
         $response->assertStatus(200);
-        $this->assertSame(['Model', 'Fotograf'], $contract->fresh()->available_roles);
+        // Legacy role metadata is accepted but never written (#508).
+        $this->assertSame(['Model'], $contract->fresh()->available_roles);
+        $this->assertFalse((bool) $contract->fresh()->allow_multiple_roles_per_signer);
     }
 
-    public function test_cannot_update_active_contract_with_signed_signer(): void
+    public function test_cannot_update_fully_signed_active_contract(): void
     {
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
         $contract = Contract::factory()->create(['status' => 'active', 'brand' => Brand::B2B]);
+        // Since #509 finality needs a customer party: the creator's signature
+        // alone keeps the contract editable, so both parties sign here.
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'signed',
+            'signed_at' => now()->subMinute(),
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
             'signed_at' => now(),
         ]);
@@ -653,7 +702,8 @@ class ContractControllerTest extends TestCase
             'available_roles' => ['Model'],
         ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(403)
+            ->assertJsonPath('error', 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.');
     }
 
     public function test_open_contract_generates_join_link(): void
@@ -760,11 +810,10 @@ class ContractControllerTest extends TestCase
             ->assertJsonMissingPath('contract.withdrawal_model_form_text');
     }
 
-    public function test_cannot_open_contract_without_roles(): void
+    public function test_can_open_contract_without_roles(): void
     {
-        // VT-01: joining requires a non-empty role selection from
-        // `available_roles`, so a role-less contract must never be opened
-        // (it would publish a join link that dead-ends for signers).
+        // #508: joining no longer requires a role, so an empty legacy role
+        // list must not block publishing the join link.
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
         $contract = Contract::factory()->create([
@@ -776,16 +825,15 @@ class ContractControllerTest extends TestCase
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
 
-        $response->assertStatus(422);
-        $response->assertJsonPath('error', 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.');
+        $response->assertOk();
         $this->assertDatabaseHas('contracts', [
             'id' => $contract->id,
-            'status' => 'draft',
+            'status' => 'active',
         ]);
-        $this->assertNull($contract->fresh()->join_token);
+        $this->assertNotNull($contract->fresh()->join_token);
     }
 
-    public function test_cannot_create_contract_without_roles(): void
+    public function test_creating_contract_without_roles_uses_the_fixed_default(): void
     {
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
@@ -794,9 +842,9 @@ class ContractControllerTest extends TestCase
             'available_roles' => [],
         ]);
 
-        $response->assertStatus(422);
-        $response->assertJsonValidationErrors('available_roles');
-        $this->assertDatabaseCount('contracts', 0);
+        $response->assertCreated()
+            ->assertJsonPath('contract.available_roles', ['Fotograf', 'Kunde']);
+        $this->assertDatabaseCount('contracts', 1);
     }
 
     public function test_close_active_contract(): void
@@ -805,7 +853,14 @@ class ContractControllerTest extends TestCase
 
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
-        $contract = Contract::factory()->create(['status' => 'active', 'brand' => Brand::B2B]);
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'billing_details' => [
+                'name' => 'Legacy Empfänger',
+                'email' => 'legacy-close@example.com',
+            ],
+        ]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/close");
         $response->assertStatus(200);
@@ -841,6 +896,8 @@ class ContractControllerTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'management-close@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 
@@ -1118,6 +1175,8 @@ class ContractControllerTest extends TestCase
             'template_id' => Contract::factory()->create(['type' => 'template', 'brand' => Brand::B2B])->id,
             'status' => 'active',
             'brand' => Brand::B2B,
+            // A legacy snapshot keeps the close billable without a party (#510).
+            'billing_details' => ['name' => 'Kunde', 'email' => 'instance-close@example.com'],
         ]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$instance->id}/close");

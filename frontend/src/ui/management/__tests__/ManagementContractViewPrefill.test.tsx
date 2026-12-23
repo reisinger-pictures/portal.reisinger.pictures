@@ -14,7 +14,8 @@ const activeContract: Contract = {
     id: CONTRACT_ID,
     type: 'contract',
     status: 'active',
-    billing_details: null,
+    // Legacy snapshot keeps the close action enabled without a customer party.
+    billing_details: {name: 'Rechnung', email: 'rechnung@example.com'},
     items: [{type: 'item', description: 'Fotoshooting', notes: '', qty: 1, price: 10000}],
     discounts: [],
     total: 10000,

@@ -66,9 +66,14 @@ export interface ContractSigner {
     id: string;
     contract_id: string;
     name: string;
-    email: string;
-    roles: string[];
-    personal_token: string;
+    /** Null when the party has no address; the personal link is the credential. */
+    email: string | null;
+    /** Invitation channel; older payloads omit it and derive from the address. */
+    delivery?: 'email' | 'link' | null;
+    /** Resolved party role (`photographer`/`customer`); legacy rows derive it server-side. */
+    party_kind?: 'photographer' | 'customer' | null;
+    /** Legacy role labels; the portal assigns Fotograf/Kunde itself (#508). */
+    roles?: string[];
     status: 'invited' | 'joined' | 'signed';
     signed_at: string | null;
     created_at: string;
@@ -77,11 +82,23 @@ export interface ContractSigner {
     identity_document_checked_at?: string | null;
     identity_document_valid?: boolean;
     identity_document_invalidated_at?: string | null;
+    content_resign_pending?: boolean;
     /** Early-performance declaration of this signer; null when none was given. */
     early_performance_requested?: boolean | null;
     /** Acknowledgement declaration; null when absent in legacy audit logs. */
     early_performance_acknowledged?: boolean | null;
     withdrawal?: ContractSignerWithdrawal | null;
+}
+
+/**
+ * Derived invoice recipient (#510): the first created customer party. Display
+ * only - the editor never re-enters billing data.
+ */
+export interface ContractBillingRecipient {
+    signer_id: string;
+    name: string | null;
+    email: string | null;
+    customer_id: string | null;
 }
 
 /** Staff-chosen takeover source for the signer's identity document (#351). */
@@ -98,14 +115,20 @@ export interface Contract {
     id: string;
     type: 'contract' | 'template';
     status: 'draft' | 'active' | 'closed' | 'cancelled';
+    /** Legacy/invoice snapshot; the editor no longer sends it (#510). */
     billing_details: BillingDetails | null;
+    /** Derived invoice recipient (first customer party), never the photographer. */
+    billing_recipient?: ContractBillingRecipient | null;
+    has_customer_party?: boolean;
+    customer_party_count?: number;
     items: ContractItem[];
     discounts: ContractDiscount[];
     /** Authoritative server-calculated cents. */
     total: number;
     terms_html: string;
-    available_roles: string[];
-    allow_multiple_roles_per_signer: boolean;
+    /** Legacy role metadata; read-only in the UI since #508. */
+    available_roles?: string[];
+    allow_multiple_roles_per_signer?: boolean;
     identity_document_required?: boolean;
     /** Austrian FAGG classification; legacy rows resolve on read. */
     legal_classification?: LegalClassification | null;
@@ -125,6 +148,8 @@ export interface Contract {
     closes_at: string | null;
     /** Re-sign deadline of the current invalidation round (#345). */
     resign_deadline_at?: string | null;
+    /** Final only with a customer party and every party signed (#509). */
+    is_fully_signed?: boolean;
     template_id: string | null;
     expires_at: string | null;
     created_at: string;
@@ -193,8 +218,9 @@ export interface ContractFormData {
     items: ContractItem[];
     discounts: ContractDiscount[];
     terms_html: string;
-    available_roles: string[];
-    allow_multiple_roles_per_signer: boolean;
+    /** Legacy role metadata; read-only in the UI since #508. */
+    available_roles?: string[];
+    allow_multiple_roles_per_signer?: boolean;
     /** Always sent: a new contract starts off, the editor never derives a default. */
     identity_document_required: boolean;
     /** Austrian FAGG classification; the server derives the consumer gate from it. */
@@ -203,7 +229,6 @@ export interface ContractFormData {
     withdrawal_exclusion_basis: WithdrawalExclusionBasis | null;
     /** Optional staff-chosen source; the signer's own upload stays the fallback. */
     identity_document_source_customer_id: string | null;
-    billing_details: BillingDetails;
     closes_at: string | null;
     type: 'contract' | 'template';
     expires_at: string | null;
@@ -242,6 +267,45 @@ export async function openContract(id: string): Promise<{ success: boolean; join
 
 export async function closeContract(id: string): Promise<{ success: boolean; contract: Contract }> {
     return apiMutate(`/api/management/contracts/${id}/close`, 'POST');
+}
+
+export interface ContractSignerAddResult {
+    success: boolean;
+    signer: ContractSigner;
+    sign_link: string;
+    /** Channel the server stored for this invitation. */
+    delivery: 'email' | 'link';
+    /** True only when the portal actually queued the invitation mail. */
+    mail_sent: boolean;
+}
+
+export async function addContractSigner(
+    contractId: string,
+    payload: {customer_id: string; roles?: string[]; email?: string; delivery?: 'email' | 'link'},
+): Promise<ContractSignerAddResult> {
+    return apiMutate(`/api/management/contracts/${contractId}/signers`, 'POST', payload);
+}
+
+/**
+ * Add the logged-in staff user as a signer. The server assigns the fixed
+ * studio role "Fotograf" (#508), so the UI sends no role payload.
+ */
+export async function addSelfContractSigner(contractId: string): Promise<ContractSignerAddResult> {
+    return apiMutate(`/api/management/contracts/${contractId}/signers/self`, 'POST');
+}
+
+export interface ContractSignerLinkResult {
+    success: boolean;
+    signer_id: string;
+    sign_link: string;
+}
+
+/** Read the personal signing link of an existing signer. */
+export async function getContractSignerLink(
+    contractId: string,
+    signerId: string,
+): Promise<ContractSignerLinkResult> {
+    return apiMutate(`/api/management/contracts/${contractId}/signers/${signerId}/link`, 'POST');
 }
 
 export type IdentityInvalidationReason = 'document_incorrect' | 'age_proof_incorrect';

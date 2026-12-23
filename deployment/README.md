@@ -15,7 +15,6 @@
 | 1. Host-`.env` prüfen | Owner, SSH | 2 Minuten |
 | 2. **Firewall: 3 Ports öffnen** | Owner, SSH | **2 Minuten** |
 | 3. Backup + Restore-Test | Owner, SSH | 10 Minuten |
-| 3a. PostgreSQL-Cutover (einmalig, D-64; nur noch Vorwärtskopie, Host-Gate gemessen und geschlossen) | Owner, SSH | `deployment/migrate-to-postgres.sh`, siehe Abschnitt 3a |
 | 4. `deployment/deploy.sh` | Owner | 3 Minuten |
 | 5. Kamera testen | Fotograf | 20 Minuten |
 | 6. `pure-ftpd` abschalten | Owner, SSH | 1 Minute → **schon geschehen (2026-09-27), nur noch Gegenprobe, siehe Schritt 6** |
@@ -350,7 +349,7 @@ Lokal im Container ist der Test wertlos — dort ist der Port immer offen.
 
 ---
 
-## 3. Backup vor dem Cutover
+## 3. Backup vor dem Deploy
 
 Das geschützte Produktionsbackup muss außerdem
 `/opt/stacks/portal-reisinger-pictures/` einschließlich der echten `.env`
@@ -372,80 +371,11 @@ rm -rf /tmp/ftp-restore-test
 gibt keinen zweiten Stack, der den Fehler rückgängig macht. Ein Backup, dessen
 Restore nie geprüft wurde, ist eine Vermutung.
 
----
-
-## 3a. Einmaliger PostgreSQL-Cutover (D-64)
-
-Der Wechsel von MariaDB auf PostgreSQL ist ein **eigener, einmaliger Vorgang**,
-kein Nebeneffekt eines Deploys. Er läuft auf dem Host, macht sein Backup selbst
-und schaltet erst nach grüner Verifikation um:
-
-Der Stack im Repo enthält nur noch `db_pg`; die Host-`.env` wählt
-`DB_CONNECTION=pgsql`, `DB_HOST=db_pg` und `DB_PORT=5432`. Das Skript behält
-ausschließlich die einmalige MariaDB-Quellkopie für den Fall, dass der Cutover
-auf dem Host noch nicht ausgeführt wurde: Es läuft gegen den dortigen
-Alt-Stack mit `db`-Dienst und ist nicht Teil des deployten Zielstapels. Vor
-dem Kopieren prüft es, dass `migrate:status` keine offenen Migrationen meldet;
-andernfalls bricht es ab, damit Quell- und Zieltabellen dieselbe
-Migrationsfrontier haben.
-
-Vor dem Stoppen des Backends prüft das Skript, dass auf dem MariaDB-Daten-, dem
-Backup- und dem PostgreSQL-Zieldateisystem jeweils mindestens das Dreifache der
-aktuellen MariaDB-Datenverzeichnisgröße frei ist. Für ein noch nicht angelegtes
-Named Volume wird das Dateisystem des Docker-Verzeichnisses `volumes` geprüft
-(oder das Docker-Root-Dateisystem, falls dieser Unterordner noch nicht existiert).
-Externe oder speziell konfigurierte Zielvolumes werden abgelehnt, statt
-irrtümlich das falsche Dateisystem zu prüfen.
-
-**Vor dem echten Cutover muss außerdem ein laufender PostgreSQL-Backup- und
-Restore-Pfad eingerichtet und getestet sein.** Compose konfiguriert weder WAL-
-Archivierung noch Retention. Das Backup des Cutover-Skripts ist ausschließlich
-ein MariaDB-Quellbackup vor dem Kopieren; es schützt keine PostgreSQL-Schreib-
-vorgänge nach dem Umschalten. Den laufenden Dump liefert `strato-vps`
-(`proposed/backup.sh`, Task 1, Engine-Marker `db/portal/engine`); der Restore
-liegt in `strato-vps/proposed/restore.sh`, Stufe 4. Vertrag und die verbleibende
-Betriebsgrenze (ein Restore-Drill gegen echtes PostgreSQL) stehen in
-[`features/infrastructure/30-postgres-cutover.md`](../features/infrastructure/30-postgres-cutover.md).
-
-```bash
-# Skript auf den Host kopieren und dort ausführen. Nicht per `bash -s` streamen:
-# ein Einmalcontainer, der stdin liest, würde das restliche Skript verschlucken.
-# Das Skript selbst startet seine Container inzwischen mit stdin aus /dev/null,
-# die Kopie bleibt aber der robuste Weg.
-scp deployment/migrate-to-postgres.sh root@reisinger.pictures:/tmp/migrate-to-postgres.sh
-ssh root@reisinger.pictures 'chmod 700 /tmp/migrate-to-postgres.sh && bash /tmp/migrate-to-postgres.sh </dev/null --dry-run'
-
-# Echt: Backup -> PostgreSQL starten -> migrieren -> kopieren -> verifizieren -> umschalten
-ssh root@reisinger.pictures 'bash /tmp/migrate-to-postgres.sh </dev/null'
-```
-
-Ein abgebrochener Lauf hinterlässt `/var/lib/portal-postgres-cutover/in-progress`
-und blockiert den nächsten Start. Der Marker ist ein Fundstück für den Operator;
-das Skript hat keinen Rollback-Pfad mehr und schreibt beim Scheitern des
-Umschaltens nichts zurück. Die Phasen (BACKUP / PG / MIGRATE / COPY / VERIFY /
-SWITCH) brechen benannt ab; das Skript schaltet nie teilweise um. Der Cutover
-hält vor der Vorprüfung einen exklusiven Host-Lock
-(`/var/lib/portal-postgres-cutover/cutover.lock`, `flock`); ein zweiter Lauf
-bricht benannt ab, solange der Lock gehalten wird, und der Lock wird beim
-Prozessende freigegeben.
-
-> **MANUAL GATE GESCHLOSSEN — am 2026-11-23 auf dem Produktionshost gemessen.** Vor dem Entfernen des
-> alten MariaDB-Containers und des `db_data`-Volumes **auf dem Produktionshost**
-> wurden der root-only-Marker
-> `/var/lib/portal-postgres-cutover/switch-attempted` (`switch=attempted`,
-> `started_at=20261122T065234Z`) und die zugehörige, weiterhin vorhandene
-> `.env`-Sicherung mit den MariaDB-Koordinaten ausgewertet. Die aktive Host-`.env`
-> steht auf `pgsql`/`db_pg`/`5432`, der Engine-Marker im Backup auf `pgsql`, und
-> der PostgreSQL-Restore-Drill ist belegt (2026-11-22, 63 Tabellen, Zeilenzahlen
-> 5/15/1/33/19477/60). Nach `./deployment/deploy.sh` (Recreate, kein Restart)
-> war das Backend healthy und `/api/ping` antwortete `{"message":"API OK"}`;
-> erst danach wurden `portal_db` und `portal-reisinger-pictures_db_data`
-> entfernt und ihr Fehlen geprüft. Der nächtliche Dump läuft seither nur noch
-> mit `pg_dump` (`strato-vps/proposed/backup.sh`, Marker für Altdumps bleibt).
-
-Der Vertrag, die Invarianten des Verifiers (einschließlich des exakten
-Vergleichs aller `settings`-Zeilen nach `key`, `brand` und `value`) und was
-ausdrücklich **nicht** abgedeckt ist, stehen in
+**PostgreSQL-Backup und -Restore:** Compose konfiguriert weder WAL-Archivierung
+noch Retention; das `db_pg_data`-Volume ist kein Backup. Den laufenden Dump
+liefert `strato-vps` (`proposed/backup.sh`, Task 1, Engine-Marker
+`db/portal/engine`), den Restore `strato-vps/proposed/restore.sh`, Stufe 4.
+Vertrag und der verbleibende Restore-Drill stehen in
 [`features/infrastructure/30-postgres-cutover.md`](../features/infrastructure/30-postgres-cutover.md).
 
 ---
@@ -794,8 +724,9 @@ backend
 
 Der aktuelle Compose-Zielstand enthält nur `db_pg`; `db` (MariaDB) und
 `db_data` sind aus dem Repo-Stack entfernt; der alte Container und sein Volume
-wurden am 2026-11-23 auch auf dem Host entfernt (Beleg in Abschnitt 3a). Die
-Liste oben ist die Messung vom 2026-09-27 und bleibt als
+wurden am 2026-11-23 auch auf dem Host entfernt (Beleg:
+[`features/infrastructure/30-postgres-cutover.md`](../features/infrastructure/30-postgres-cutover.md)).
+Die Liste oben ist die Messung vom 2026-09-27 und bleibt als
 solche stehen — ein erneutes `config --services` zeigt den aktuellen Stand.
 Die Topologieänderung braucht ein Recreate, keinen Restart.
 
