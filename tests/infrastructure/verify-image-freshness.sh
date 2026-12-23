@@ -2,7 +2,7 @@
 # Tag-pinned freshness gate (INFRA-10).
 #
 # Policy (documented here and in deployment/image-pin-freshness.md):
-#   `base-image.yml` and `e2e-image.yml` publish mutable tags (portal-base:8.5,
+#   `base-image.yml` and `e2e-image.yml` publish mutable tags (portal-base:8.6,
 #   portal-e2e:<playwright-version>). Per
 #   features/infrastructure/29-production-operations-runbook.md the consumers
 #   pin a concrete tag (no `latest`) and follow it, so a rebuild reaches CI and

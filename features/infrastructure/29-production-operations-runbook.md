@@ -109,7 +109,7 @@ path checks, then follows this order **before any migration or seed**:
 6. start Scout settings, the queue restart signal, and the supervisor.
 
 The compose file pins the concrete tag
-`ghcr.io/reisinger-pictures/portal-base:8.5`, not an `@sha256` digest: since the
+`ghcr.io/reisinger-pictures/portal-base:8.6`, not an `@sha256` digest: since the
 owner decision of 2026-09-26 the digest pin was dropped, because it froze the
 deployment to one build while a base-image security fix stayed on the tag (see
 `deployment/image-pin-freshness.md`). The digest that was pinned until then,
@@ -169,7 +169,7 @@ What a Watchtower recreate touches and what it does not:
   vendor, `deployment/docker-compose.yml:73`) and aborts the `up` run
   before the backend is started.
 
-The image is pulled by **tag** (`ghcr.io/reisinger-pictures/portal-base:8.5`),
+The image is pulled by **tag** (`ghcr.io/reisinger-pictures/portal-base:8.6`),
 not by digest — see the pin discussion in section 2 and
 [`deployment/image-pin-freshness.md`](../../deployment/image-pin-freshness.md).
 Owner decision D-52: Watchtower keeps running for `portal_backend`.
@@ -380,4 +380,4 @@ owner's action; this is the runbook for it.
 
 ### D-52: Watchtower keeps supervising `portal_backend`
 
-Watchtower keeps recreating `portal_backend` once a day, pulling it by tag (`ghcr.io/reisinger-pictures/portal-base:8.5`); the bind-mounted code and the `1002:82` identity (D-1) survive the recreate, and the unpinned base image stays an accepted residual. See [production operations runbook](29-production-operations-runbook.md) §2.
+Watchtower keeps recreating `portal_backend` once a day, pulling it by tag (`ghcr.io/reisinger-pictures/portal-base:8.6`); the bind-mounted code and the `1002:82` identity (D-1) survive the recreate, and the unpinned base image stays an accepted residual. See [production operations runbook](29-production-operations-runbook.md) §2.

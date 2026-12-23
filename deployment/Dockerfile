@@ -29,6 +29,7 @@ ARG RUNTIME_GID=1000
 # ImageMagick must not be used for it — Zip, Intl, DB driver)
 RUN apt-get update && apt-get install -y \
     libicu-dev \
+    libonig-dev \
     libfreetype6-dev \
     libjpeg62-turbo-dev \
     libpng-dev \
@@ -43,7 +44,7 @@ RUN apt-get update && apt-get install -y \
     --no-install-recommends \
     && docker-php-ext-configure intl \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
-    && docker-php-ext-install -j$(nproc) intl gd zip exif pdo_mysql pdo_pgsql pcntl bcmath \
+    && docker-php-ext-install -j$(nproc) intl gd zip exif pdo_mysql pdo_pgsql pcntl bcmath mbstring \
     && rm -r /var/lib/apt/lists/* \
     && groupmod --gid "${RUNTIME_GID}" www-data \
     && usermod --uid "${RUNTIME_UID}" --gid "${RUNTIME_GID}" www-data
