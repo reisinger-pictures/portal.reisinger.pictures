@@ -127,6 +127,32 @@ Erweiterung um:
 | Sign-Payload nur Boolesches, kein Pfad/Name | `ContractIdentityTakeoverTest::test_the_sign_payload_reports_a_document_on_file_without_exposing_it` |
 | UI-Auswahl, Entfernen, Payload | `ManagementContractViewIdentityDocument.test.tsx`, `CustomerModalIdentityDocument.test.tsx`, `ContractSignViewIdentityDocument.test.tsx` |
 
+## Ausweis beim Kunden speichern (#522)
+
+* **Zweck und Entscheidung.** Ein bereits geprüfter Ausweis bleibt beim Kunden hinterlegt und wird bei künftigen Verträgen wiederverwendet, statt ihn erneut hochzuladen (Owner-Entscheidung 2026-12-23). Nur Staff entscheidet das; die öffentliche Sign-Seite bietet es nie an.
+* **Management-Aktion.** `POST /api/management/contracts/{contract}/signers/{signer}/customer` (Body `save: true`, optionale Kundenfelder `name`, `email`, `company`, `street`, `zip`, `city`, `country`, `uid`, `birthdate`, `confirm_create_without_email`) ist `super_admin` vorbehalten und marken-isoliert wie die übrigen Management-Vertragsrouten. Ein Signer eines anderen Vertrags ergibt 404, ein fremder Brand 403.
+* **Nur geprüfte Dokumente.** Verknüpft wird ausschließlich das jüngste `contract_identity_documents` mit `status = verified`, `age_ok = true` und ohne `invalidated_at`. Das 24-Stunden-Fenster ist eine Aktualitätsgrenze für die Signatur, keine Ablauffrist der abgeschlossenen Prüfung; ein für ungültig erklärter Ausweis ist nie wiederverwendbar. Fehlt ein solches Dokument: 422 mit deutschem Text, ohne Kunden-, Datei- oder Audit-Änderung.
+* **Zuordnung.** Innerhalb des Brands des Vertrags: mit E-Mail wird der Kunde über die normalisierte Adresse gesucht (`LOWER(TRIM(email))`; ohne Unique-Index auf `customers.email` gilt bei Duplikaten zuerst der Kunde mit vorhandenem Ausweis, dann der älteste). Ohne E-Mail wird nie über den Namen zugeordnet: Das Anlegen verlangt `confirm_create_without_email = true`, sonst 422 `confirmation_required` mit den gleichnamigen Kunden; die Erfolgsantwort enthält denselben Hinweis. Ein bereits an den Signer verknüpfter Kunde desselben Brands hat Vorrang. Kunden anderer Brands werden weder gelesen noch geändert.
+* **Signer-Verknüpfung.** Ist `contract_signers.customer_id` leer, setzt die Aktion ihn auf den gespeicherten Kunden; eine bestehende Verknüpfung wird nie umgehängt.
+* **Kopie statt geteilter Pfad.** Der Vertragsausweis bleibt unverändert unter seinem gebundenen Pfad. Die Bytes werden mit dem Vertragskontext entschlüsselt und als eigene Kundendatei `customer-identity/{customerId}/{zufall}.{ext}` über `ModelFileStore::putEncrypted()` (ungebundene Hülle wie beim CRM-Upload, #351) geschrieben; `identity_document_sha256` (Hash der gespeicherten Bytes) und `identity_document_uploaded_at` werden gesetzt. Invalidierung, 24-Stunden-Fenster oder Löschung des Vertragsdokuments beschädigen die Kundenkopie nicht. Eine ersetzte Kundenkopie löscht der durable Cleanup erst nach dem Commit; ein Rollback räumt die neu geschriebene Datei auf.
+* **Audit.** Zwei `contract_audit_logs`-Zeilen je erfolgreicher Aktion: `customer_saved` (Akteur, Kunde, `customer_created`, `matched_by`, `has_email`, `duplicate_count`) und `customer_identity_linked` (Akteur, Kunde, Dokument-ID, Zeitpunkt). V114 erweitert dafür den Action-Constraint; bestehende Werte bleiben gültig.
+* **Aufbewahrung und Löschung.** Die Kundenkopie folgt der Lebensdauer des CRM-Kunden, nicht der des Vertrags: Sie bleibt für die Wiederverwendung dauerhaft gespeichert und wird bei der DSGVO-Löschung des Kunden über `CustomerObserver` von der privaten Disk entfernt (Löschung auf Antrag wie andere CRM-Daten). Das Prüfergebnis (Status, Flags, Zeitpunkt) bleibt zusätzlich auf der Vertragsdokument-Zeile nachvollziehbar. Es gibt keinen zweiten Dokumentspeicher für Modelle (`model_profiles.age_proof_path` bleibt).
+
+#### Verifikationsmatrix #522
+
+| Verhalten | Testnachweis |
+|---|---|
+| E-Mail-Match im Brand, eigene Kopie, Signer verknüpft | `ContractSignerCustomerSaveTest::test_a_customer_is_matched_by_normalized_email_within_the_brand` |
+| Ohne E-Mail nur bestätigt, Duplikat-Warnung | `ContractSignerCustomerSaveTest::test_without_email_a_new_customer_is_created_only_after_confirmation_with_a_duplicate_warning` |
+| Fremder Brand unberührt | `ContractSignerCustomerSaveTest::test_a_customer_of_another_brand_is_never_touched` |
+| Nur geprüfte, nicht invalidierte Dokumente | `ContractSignerCustomerSaveTest::test_only_a_verified_document_may_be_linked` |
+| Kundenkopie überlebt das Vertragsdokument | `ContractSignerCustomerSaveTest::test_the_customer_copy_survives_the_contract_document` |
+| Kein Pfad in der Antwort | `ContractSignerCustomerSaveTest::test_the_response_never_leaks_a_storage_path` |
+| Audit-Zeilen für Speichern und Verknüpfen | `ContractSignerCustomerSaveTest::test_the_save_is_audited_with_customer_and_document_ids` |
+| Ersetzte Kopie erst nach Commit gelöscht | `ContractSignerCustomerSaveTest::test_a_replaced_customer_document_is_removed_after_the_commit` |
+| Rollen- und Marken-Isolation | `ContractSignerCustomerSaveTest::test_roles_and_brand_isolation_are_enforced`, `::test_an_unbranded_super_admin_may_save` |
+| UI: Häkchen nur bei geprüftem Ausweis, Duplikat-Warnung, Erfolgszustand | `ContractIdentityCustomerSave.test.tsx` |
+
 ## Ausweisbild im finalen Vertrags-PDF (#355)
 
 * Nach dem Abschluss trägt `pdf.contract_signatures` (Management-Archivfassung; Mail-Empfänger siehe Empfängerregel unten) je unterzeichnetem Signer mit einem Ausweisdokument des Vertrags **eine gemeinsame Seite** „Ausweisprüfung" mit Audit-Block: Unterzeichner (Name, E-Mail, Rollen), Erkennungsergebnis, Prüfverfahren (automatische OCR-Heuristik), Zeitpunkt der Prüfung, Name- und Altersflag sowie bei einer Ungültigerklärung Datum, deutscher Grund und der Akteur. Der Audit-Block selbst enthält keine Bilddaten, keinen `storage_path`, keinen OCR-Rohtext und kein Geburtsdatum (#346).
