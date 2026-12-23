@@ -148,7 +148,7 @@ test.describe('Contract identity customer save', () => {
         await annaRow.getByTestId(/^customer-save-checkbox-/).check();
         await annaRow.getByTestId(/^customer-save-submit-/).click();
 
-        const replace = annaRow.getByTestId(/^customer-save-replace-/);
+        const replace = annaRow.getByTestId(/^customer-save-replace-(?!confirm-)/);
         await expect(replace).toContainText('SHA-256: abc123');
         const submit = annaRow.getByTestId(/^customer-save-submit-/);
         await expect(submit).toBeDisabled();
