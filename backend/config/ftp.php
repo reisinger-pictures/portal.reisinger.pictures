@@ -17,7 +17,7 @@
  * D-36: the upload-event secret must stay inside the Docker network. The
  * backend is php-fpm-only and speaks FastCGI, so SFTPGo reaches its HTTP event
  * endpoint through the `ftp-events:8080` listener defined in
- * deployment/docker-compose.yml.
+ * deploy/compose.yaml.
  *
  * Compose always publishes FTP_EVENT_URL as `${FTP_EVENT_URL:-}`. When unset,
  * Laravel's `env()` returns an empty string, so missing, empty and whitespace

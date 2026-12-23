@@ -114,11 +114,12 @@ No `StrictHostKeyChecking=no` or host-key bypass was used at any point.
   A future S2S integration needs its own decision and contract. There is no mTLS
   endpoint to measure, so this gate stays open until such a service and contract
   exist.
-- **Deployment order:** the frontend is delivered from the CI image
-  `portal-frontend:latest` by the compose service `frontend` (owner decision
-  #501) - it is no longer built or synced on the host. `./sync.sh` (backend),
-  `composer install` on the host when
-  `composer.lock` changed (the `composer_init` service), restart `backend`
-  (runs `migrate --force`), then health check (`/api/ping`) and a request
-  exercising the changed routes. Details in
+- **Deployment order:** every service is delivered from its CI image
+  (`portal-frontend`, `portal-backend`, `portal-ftp-events`) by rolling out one
+  immutable `:<git-sha>` tag through the deploy-agent (owner decision #501
+  established the frontend image; production is image-only). There is no
+  build, sync or dependency install on the host: `images.yml` builds the
+  backend image with its locked `vendor/`, then `deploy.yml` rolls the tag out
+  (the backend start runs `migrate --force`), then health check (`/api/ping`)
+  and a request exercising the changed routes. Details in
   [`deployment/README.md`](../../deployment/README.md).

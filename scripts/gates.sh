@@ -89,12 +89,9 @@ case "$mode" in
         bash tests/infrastructure/compose-entrypoint-contract.sh
         bash tests/infrastructure/frontend-container-contract.sh
         bash tests/infrastructure/verify-playwright-version.sh
-        bash tests/infrastructure/rsync-sync-regression.sh
-        bash tests/infrastructure/sync-permissions-contract.sh
         bash tests/infrastructure/verify-image-nonroot.sh
         bash tests/infrastructure/verify-image-nonroot-regression.sh
         bash tests/infrastructure/plugin-harness-fail-closed.sh
-        bash tests/infrastructure/deploy-script-contract.sh
         bash tests/scripts/ftp-transport-test/self-test.sh
         sudo apt-get update -qq
         sudo apt-get install -y -qq lua5.4

@@ -9,7 +9,7 @@
 # Bewusst NICHT getan wird:
 #   * kein `docker volume prune`, kein Eingriff in fremde Projekte
 #   * kein `chown -R` und kein `adduser -h` (19-ftp 7.9)
-#   * kein Zugriff auf `deployment/docker-compose.yml` — der Produktionsstack
+#   * kein Zugriff auf `deploy/compose.yaml` — der Produktionsstack
 #     wird von diesem Harness nicht angefasst
 #
 # Aufruf: bash down.sh            (Abbau + .runtime loeschen)

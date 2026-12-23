@@ -542,8 +542,8 @@ jobs:
       # red job. CI is ephemeral, so running the job as root here is safe and
       # intentional. The non-root runtime guarantee belongs to the *production*
       # artifacts: deployment/Dockerfile's `USER www-data` plus the compose
-      # `user: "1002:82"` on backend, sftpgo, composer_init and the ftp-events
-      # sidecar (AGENTS.md D-1) — all of them
+      # `user: "1002:82"` on backend and sftpgo and the ftp-events image's own
+      # `USER 1002:82` (AGENTS.md D-1) — all of them
       # asserted by InfrastructureSupplyChainPolicyTest, the only place that
       # inspects compose `user:` values. The image side (published Config.User
       # vs. the Dockerfile `USER`) is verified separately by

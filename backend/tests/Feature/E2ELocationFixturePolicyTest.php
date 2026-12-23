@@ -60,7 +60,7 @@ class E2ELocationFixturePolicyTest extends TestCase
     public function test_standard_seed_and_production_startup_do_not_load_e2e_fixtures(): void
     {
         $databaseSeeder = $this->read('backend/database/seeders/DatabaseSeeder.php');
-        $productionCompose = $this->read('deployment/docker-compose.yml');
+        $productionCompose = $this->read('deploy/compose.yaml');
 
         $this->assertStringNotContainsString('E2ELocationSeeder', $databaseSeeder);
         $this->assertStringNotContainsString('app:import-locations', $databaseSeeder);

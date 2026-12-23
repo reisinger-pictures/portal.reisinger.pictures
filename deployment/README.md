@@ -1,6 +1,6 @@
 # Deployment — was zu tun ist
 
-> **Stand: 2026-11-23.** Ziel-Soll-Zustand für `reisinger.pictures`.
+> **Stand: 2026-12-23.** Ziel-Soll-Zustand für `reisinger.pictures`.
 > Diese Datei ist die **einzige** Anleitung für den Produktions-Deploy.
 >
 > Architektur: `features/infrastructure/19-ftp-upload-pipeline.md`
@@ -15,7 +15,7 @@
 | 1. Host-`.env` prüfen | Owner, SSH | 2 Minuten |
 | 2. **Firewall: 3 Ports öffnen** | Owner, SSH | **2 Minuten** |
 | 3. Backup + Restore-Test | Owner, SSH | 10 Minuten |
-| 4. `deployment/deploy.sh` | Owner | 3 Minuten |
+| 4. `deploy.yml` (Deploy-Agent) | Owner | 3 Minuten |
 | 5. Kamera testen | Fotograf | 20 Minuten |
 | 6. `pure-ftpd` abschalten | Owner, SSH | 1 Minute → **schon geschehen (2026-09-27), nur noch Gegenprobe, siehe Schritt 6** |
 
@@ -28,19 +28,26 @@ siehe Abschnitt 1.
 ## 1. Produktionskonfiguration und Secrets
 
 Portainer ist nicht mehr Teil des Deploy-Wegs. Die Compose-Quelle ist
-`deployment/docker-compose.yml`; `deployment/deploy.sh` überträgt ausschließlich
-diese Datei nach `/opt/stacks/portal-reisinger-pictures/compose.yaml` und führt
-dort `docker compose up -d --wait` aus.
-`./deployment/deploy.sh --dry-run` zeigt die SSH-/rsync-Befehle an, ohne eine
-Verbindung zum Host aufzubauen.
+`deploy/compose.yaml`; ausgerollt wird sie vom Deploy-Agenten über
+`.github/workflows/deploy.yml` (Abschnitt 4) nach
+`/opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml`.
 
 Die echte Produktionsdatei liegt **nur auf dem Host** unter
-`/opt/stacks/portal-reisinger-pictures/.env`, gehört `root:root` und hat Modus
-`0600`. Sie enthält die bisher verwendeten Produktionswerte, wird von Hand auf
-dem Host gepflegt, gehört in das geschützte Backup und wird vom Deploy-Skript
-weder erzeugt noch überschrieben. Fehlt sie, bricht `deployment/deploy.sh` vor
-dem rsync mit einer klaren Meldung ab. Das Compose-Projektverzeichnis muss exakt
-`portal-reisinger-pictures` heißen, damit der Volume-Namespace erhalten bleibt.
+`/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`, gehört
+`root:root` und hat Modus `0600`. Sie enthält die bisher verwendeten
+Produktionswerte, wird von Hand auf dem Host gepflegt, gehört in das geschützte
+Backup und wird vom Deploy-Agenten weder erzeugt noch überschrieben. Der
+Compose-Projektname (Stack) ist `reisinger-pictures_portal-reisinger-pictures`:
+der Deploy-Agent leitet ihn aus `<owner>_<repo>` ab und normalisiert Punkte zu
+Bindestrichen, weil Compose-Projektnamen keine Punkte enthalten dürfen. Er
+bestimmt den Volume-Namespace und darf nicht geändert werden, ohne die Volumes
+mitzunehmen.
+
+`DEPLOY_IMAGE_TAG` steht **nicht** in der Host-`.env`: der Deploy-Agent setzt ihn
+aus dem Request. Jeder manuelle `docker compose`-Aufruf gegen diese Datei muss
+ihn deshalb selbst setzen (`DEPLOY_IMAGE_TAG=<sha> docker compose -p
+reisinger-pictures_portal-reisinger-pictures -f compose.yaml ...`), sonst bricht
+die Interpolation mit `DEPLOY_IMAGE_TAG is not set` ab.
 
 `deployment/production-env.keys` ist die versionierte Inventarliste der von
 Compose verwendeten Variablennamen (ohne Werte). Reale Werte — darunter
@@ -49,6 +56,56 @@ SFTPGo-Credentials — gehören ausschließlich in die Host-`.env`, niemals in
 Git, diese Dokumentation oder einen lokalen Deploy-Aufruf. Compose lädt die
 `.env` automatisch aus dem Stack-Verzeichnis; `env_file` wird nicht verwendet.
 Siehe auch das [Portainer-Exit-Runbook](../../strato-vps/docs/plans/portainer-exit.md).
+
+### Einmalige Stack-Migration (Host-Arbeit)
+
+Der alte Stack hieß `portal-reisinger-pictures`; der Deploy-Agent adressiert
+`reisinger-pictures_portal-reisinger-pictures`. Der Volume-Präfix ist der
+Compose-Projektname, deshalb müssen die Named Volumes kopiert werden — sonst
+startet der neue Stack leer und es sieht wie Datenverlust aus.
+
+Voraussetzung: der Deploy-Agent auf dem Host kennt den neuen Stack-Namen
+(Allowlist/Stack-Verzeichnis, gepflegt außerhalb dieses Repos). Danach:
+
+```bash
+# 1. Alten Stack stoppen, OHNE -v (die Volumes bleiben die Quelle).
+docker compose -p portal-reisinger-pictures \
+  -f /opt/stacks/portal-reisinger-pictures/compose.yaml down
+
+# 2. Neues Stack-Verzeichnis anlegen und die geschützte .env übernehmen
+#    (nicht kopieren: zwei Kopien widersprechen sich).
+mkdir -p /opt/stacks/reisinger-pictures_portal-reisinger-pictures
+mv /opt/stacks/portal-reisinger-pictures/.env \
+   /opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env
+chown root:root /opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env
+chmod 600 /opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env
+# Weitere Dateien im alten Verzeichnis (z. B. .env-Backups) prüfen und bewusst
+# übernehmen; das alte Verzeichnis erst nach erfolgreichem Rollout entfernen.
+
+# 3. Named Volumes in den neuen Projekt-Namespace kopieren (nicht moven).
+for v in db_pg_data search_data sftpgo_data; do
+  old=portal-reisinger-pictures_$v
+  new=reisinger-pictures_portal-reisinger-pictures_$v
+  docker volume create "$new"
+  docker run --rm -v "$old":/from -v "$new":/to alpine \
+    sh -c 'cp -a /from/. /to/'
+done
+```
+
+Danach einen Tag über `deploy.yml` ausrollen und die Daten prüfen (Galerien,
+Suchindex, SFTPGo-Konten). Die alten Volumes erst danach löschen; sie sind das
+Rollback-Fenster. Ein `docker compose down -v` ist in beiden Stacks verboten.
+
+Vor dem Löschen der alten Volumes außerdem das externe Backup-Skript
+`~/dev/strato-vps/proposed/backup.sh` (nicht Teil dieses Repos) auf den neuen
+Stack-Namespace umstellen: `PORTAL_PG_PROJECT=portal-reisinger-pictures` →
+`PORTAL_PG_PROJECT=reisinger-pictures_portal-reisinger-pictures` und
+`portal-reisinger-pictures_sftpgo_data` →
+`reisinger-pictures_portal-reisinger-pictures_sftpgo_data`. Danach **einen
+Backup-Lauf starten und den Dump verifizieren, bevor die alten Volumes
+gelöscht werden**: nach dem Cutover werden sie nicht mehr beschrieben und sind
+als Backup-Quelle eingefroren.
+
 
 **Ein SFTPGo-Admin-Wertepaar, nicht zwei.** SFTPGo liest die Bootstrap-Namen
 `SFTPGO_DEFAULT_ADMIN_*`; gepflegt werden `SFTPGO_ADMIN_USERNAME` und
@@ -155,25 +212,16 @@ SFTPGo erreicht den HTTP-Endpunkt über den Caddy-Seitendienst `ftp-events` im
 Docker-Netzwerk; dieser leitet ausschließlich den Upload-Event-Pfad an den
 FastCGI-only-Backend weiter. Alle anderen Pfade antworten mit 404.
 
-Die Caddyfile dieses Seitendienstes liegt **nicht** neben der Compose-Datei:
-`sync.sh` lädt `deployment/Caddyfile.ftp-events` als dritten Schritt nach
-`/home/webadmin/portal/caddy/Caddyfile.ftp-events` (`--mkpath` legt das
-Verzeichnis auf einem frischen Host an), und der Compose-Mount liest **genau
-diesen absoluten Pfad**. Ein relatives `./Caddyfile.ftp-events` wäre hier falsch:
-das Compose-Projekt liegt unter
-`/opt/stacks/portal-reisinger-pictures`; ein relatives Bind-Ziel würde gegen
-dieses Verzeichnis aufgelöst. Fehlt dort die Datei, legt Docker Compose ein
-**Verzeichnis** an — Caddy startet dann mit einem Verzeichnis als Konfiguration
-und läuft in eine Restart-Schleife. Deshalb gilt die Reihenfolge **erst syncen,
-dann den Dienst neu laden**: ein Start vor dem ersten Sync würde den Dienst
-ohne Caddyfile starten.
+Die Caddyfile dieses Seitendienstes ist **im Image gebacken**, nicht auf dem
+Host gemountet: `deployment/Dockerfile.ftp-events` kopiert
+`deployment/Caddyfile.ftp-events` nach `/etc/caddy/Caddyfile`, und der Dienst
+läuft als `1002:82` ohne Host-Datei-Mount. Es gibt deshalb keinen Sync-Pfad und
+kein manuelles Neuladen: eine Änderung an der Caddyfile braucht einen neuen
+`images.yml`-Lauf und einen Rollout des Tags über `deploy.yml` (Abschnitt 4).
 
-Nach einer Änderung der Caddyfile den Dienst über dasselbe Compose-Projekt neu
-laden:
-
-```bash
-ssh root@reisinger.pictures 'docker compose -f /opt/stacks/portal-reisinger-pictures/compose.yaml restart ftp-events'
-```
+Nach einer Änderung der Caddyfile also denselben Image-Tag ausrollen wie das
+Backend; `docker compose ... restart ftp-events` würde weiter die alte,
+eingebackene Datei verwenden.
 
 - Required host-`.env` key: `FTP_EVENT_SECRET`
 - Optional host-`.env` key: `FTP_EVENT_URL`
@@ -196,7 +244,7 @@ internen Listener umgestellt und ein echter Upload bestätigt ist, wird die
    (dann greift der interne Default) oder auf den internen Wert setzen:
 
    ```bash
-   grep '^FTP_EVENT_URL=' /opt/stacks/portal-reisinger-pictures/.env
+   grep '^FTP_EVENT_URL=' /opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env
    ```
 
    Ein leerer Wert ist der dokumentierte Default und besteht die Policy.
@@ -205,9 +253,10 @@ internen Listener umgestellt und ein echter Upload bestätigt ist, wird die
    `docker exec portal_backend printenv FTP_EVENT_SECRET | wc -c` — **0** heißt
    nicht gesetzt.
 
-1. `./deployment/deploy.sh` aus dem Repo ausführen. Das überträgt nur die
-   versionierte Compose-Datei; die Host-`.env` bleibt unverändert. Compose
-   startet damit den Dienst `ftp-events` und übernimmt den internen Default.
+1. Einen `images.yml`-Lauf für den Commit abwarten und den Tag über
+   `deploy.yml` ausrollen. Die Host-`.env` bleibt unverändert; Compose startet
+   damit den Dienst `ftp-events` aus dem neuen Image und übernimmt den internen
+   Default.
 2. Einen echten Upload ausführen und nachweisen, dass das Event den Import
    auslöst. Voraussetzung ist eine **Zielgalerie** am Konto
    (`current_ftp_gallery_id`); ohne sie antwortet der Endpunkt bewusst mit `200
@@ -271,7 +320,7 @@ wird absichtlich nicht umgeschrieben (`19-ftp-upload-pipeline.md` 7.9).
 # `$$(cat …)` in einer gefalteten Zeile, und Compose gibt `$$` unverändert aus.
 # Maßgeblich ist dieser Quelltext-Block (keine Expansion: kein `$$`, `$(`, `${`
 # und kein blankes `$VAR`); das Gate darunter prüft genau ihn.
-docker compose -f docker-compose.yml config --format json | grep -c '\$\$('   # 1
+DEPLOY_IMAGE_TAG=probe docker compose -f deploy/compose.yaml config --format json | grep -c '\$\$('   # 1
 bash tests/infrastructure/compose-entrypoint-contract.sh                       # muss PASS sein
 ```
 
@@ -352,7 +401,7 @@ Lokal im Container ist der Test wertlos — dort ist der Port immer offen.
 ## 3. Backup vor dem Deploy
 
 Das geschützte Produktionsbackup muss außerdem
-`/opt/stacks/portal-reisinger-pictures/` einschließlich der echten `.env`
+`/opt/stacks/reisinger-pictures_portal-reisinger-pictures/` einschließlich der echten `.env`
 enthalten. Die `.env` bleibt `root:root` mit Modus `0600`; Backup-Artefakte
 und Restore-Ziel müssen denselben Zugriffsschutz erhalten.
 
@@ -385,14 +434,16 @@ Vertrag und der verbleibende Restore-Drill stehen in
 ### Frontend: Image aus CI (kein Build, kein Sync)
 
 Das Frontend wird seit #501 als Container `portal_frontend` ausgeliefert
-(`frontend/Dockerfile`, nginx-unprivileged, Port 8080). Image und Tags
-veröffentlicht `.github/workflows/frontend-image.yml` auf `main`:
-`portal-frontend:latest` und `portal-frontend:<git-sha>`. Auf dem Host wird
-nichts gebaut und nichts per rsync übertragen.
+(`frontend/Dockerfile`, nginx-unprivileged, Port 8080). Gebaut und
+veröffentlicht wird es von `.github/workflows/images.yml` zusammen mit Backend
+und ftp-events als `portal-frontend:<git-sha>`; einen beweglichen Latest-Tag
+gibt es bewusst nicht. Auf dem Host wird nichts gebaut und nichts übertragen.
 
-1. Merge auf `main`; im Actions-Lauf prüfen, dass der Image-Push erfolgreich war.
-2. `./deployment/deploy.sh` — überträgt das Compose-Deck (inkl. `frontend`) und
-   zieht `:latest` (`pull_policy: always`).
+1. Merge auf `main`; im Actions-Lauf prüfen, dass `images.yml` den Tag für alle
+   drei Images gepusht hat.
+2. `.github/workflows/deploy.yml` mit diesem `image_tag` starten (Environment
+   `production`); der Deploy-Agent zieht den Tag und führt `up -d --wait` aus.
+   Ein Tag rollt den ganzen Stack aus, Frontend und Backend immer zusammen.
 3. Nur beim ersten Umstieg (oder einer Routing-Änderung): in der externen
    `caddyfile`-Repo (`~/dev/caddyfile`, nicht Teil dieses Checkouts) `/api*`
    und `/up` zum Backend sowie alles andere als
@@ -407,64 +458,47 @@ nichts gebaut und nichts per rsync übertragen.
    ```
 
 Ein neues Frontend-Image braucht **keinen** Container-Neustart: statische
-Inhalte werden mit dem `up -d` aus `deploy.sh` ausgetauscht. Watchtower darf
-`:latest` ebenfalls aktualisieren (Owner-Entscheidung #501).
+Inhalte werden mit dem `up -d` des Rollouts ausgetauscht.
 
-**Rollback Frontend:** `portal-frontend:<git-sha>` in
-`deployment/docker-compose.yml` pinnen und `./deployment/deploy.sh` erneut
-ausführen; danach den Pin bewusst auf `:latest` zurücknehmen oder lassen.
-Einen `:<git-sha>`-Tag gibt es nur für erfolgreich veröffentlichte Läufe:
-`:latest` zeigt immer auf den letzten abgeschlossenen Publish, der aktuell
-ausgelieferte Stand hat also einen Tag. Wurde ein älterer Lauf durch einen
-neueren Push abgebrochen (`concurrency`), vor dem Rollback den alten
-Actions-Lauf erneut ausführen.
+**Rollback:** derselbe Weg mit dem vorherigen `image_tag` über `deploy.yml`
+(oder auf dem Host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
+reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
+Kein atomarer Rollback: die Compose-Datei kommt weiter aus dem Workflow-Commit
+(main HEAD), nur die Images sind alt, und der Container-Start führt
+`migrate --force` aus (keine Down-Migrationen). Sicher nur, wenn keine
+Migration/Schema-Änderung angewendet wurde; sonst das Datenbank-Backup
+zurückspielen oder einen Fix vorwärts ausrollen. Jeder erfolgreiche
+`images.yml`-Lauf hat einen Tag; wurde ein älterer Lauf durch einen neueren Push
+abgebrochen (`concurrency`), vor dem Rollback den alten Actions-Lauf erneut
+ausführen.
 
 Die `:<git-sha>`-Tags sammeln sich in GHCR; es gibt keine automatische
 Retention – alte Tags bei Bedarf manuell aufräumen.
 
-Der Secret-Grep bleibt Qualitäts-/CI-Gate: der Image-Workflow prüft `dist/` auf
+Der Secret-Grep bleibt Qualitäts-/CI-Gate: `images.yml` prüft `dist/` auf
 `MOLLIE_KEY`/Live-Credentials und bricht den Push bei einem Treffer ab.
 
-### Backend-Sync und der Container-Neustart (Pflicht)
+### Backend-Image und Rollout (Pflicht)
 
-`sync.sh` kopiert Code, nichts mehr. **Nach jedem Sync mit PHP-Änderungen
-muss `portal_backend` neu gestartet werden.** Bei jedem Backend-Deploy ist vor
-dem Restart `composer_init` auszuführen — auch ohne `composer.lock`-Änderung;
-die verbindliche Reihenfolge steht in [`AGENTS.md`](AGENTS.md).
+Es gibt keinen Code-Sync mehr. `deployment/Dockerfile.backend` backt den
+Backend-Code des Commits und das gelockte Produktions-`vendor/` in
+`portal-base:8.6`; `images.yml` erzeugt daraus `portal-backend:<git-sha>`. Ein
+Deploy ist deshalb immer ein neues Image und ein Recreate des Containers, nie
+ein Datei-Sync und nie ein Composer-Init.
 
-```bash
-./sync.sh
-ssh root@reisinger.pictures 'cd /opt/stacks/portal-reisinger-pictures && docker compose -f compose.yaml run --rm composer_init'
-ssh root@reisinger.pictures 'docker compose -f /opt/stacks/portal-reisinger-pictures/compose.yaml restart backend'
-```
+1. Merge auf `main`; `images.yml` muss für den Commit grün sein (alle drei Images).
+2. `deploy.yml` mit diesem `image_tag` starten. Der Deploy-Agent schreibt
+   `deploy/compose.yaml` in das Stack-Verzeichnis und führt `pull` +
+   `up -d --wait` aus; die Host-`.env` bleibt unangetastet.
+3. Der Container-Start führt `migrate --force`, `app:seed-if-fresh` (nur bei
+   leerer `users`-Tabelle) und `admin:update` aus. Danach Health und eine Route
+   der geänderten Funktion prüfen (`/api/ping`,
+   `route:list --path=api/management/ea`).
 
-Grund: PHP kompiliert Klassen und hält das Ergebnis im Prozess. Ein rsync
-aktualisiert die Dateien, der laufende Prozess behält aber die alten Klassen
-im Speicher — das Backend führt dann teils den neuen, teils den alten Code
-aus, und das sieht aus wie ein inkonsistenter Zustand, nicht wie ein
-Caching-Problem. Steht als STRICT-Regel in `AGENTS.md` §12.
-
-Migrationen laufen nicht mit — die gehören bewusst und getrennt dazu.
-
-**Bei einer Änderung an `composer.lock` zuerst `vendor/` auf dem Host
-aktualisieren**, sonst startet das Backend mit veralteten Klassen. `sync.sh`
-überträgt kein `vendor/`; der `composer_init`-Dienst installiert es beim
-`docker compose up` in den gemounteten Website-Baum. Beim EÜR-Rollout am
-2026-11-23 (Issue #17) entfernten die Auth-Commits das JWT-Package und fügten
-Sanctum hinzu — der Non-Compose-Weg war:
-
-```bash
-./sync.sh
-ssh root@reisinger.pictures 'cd /opt/stacks/portal-reisinger-pictures && \
-  docker compose -f compose.yaml run --rm composer_init && \
-  docker compose -f compose.yaml restart backend'
-```
-
-Der Restart führt den Entrypoint aus; dort laufen `migrate --force`,
-`app:seed-if-fresh` (nur bei leerer `users`-Tabelle) und `admin:update`.
-Danach Health und eine Route der geänderten Funktion prüfen (`/api/ping`,
-`route:list --path=api/management/ea`). Die gemessenen Gates und der
-Restore-Test für Belege stehen in
+Bei einer Änderung an `composer.lock` wird das Image mit dem neuen Lockfile
+gebaut; es gibt kein `vendor/` mehr auf dem Host, das nachgezogen werden
+müsste. Ein Rollback auf den vorherigen Tag bringt auch das vorherige
+`vendor/`. Die gemessenen Gates und der Restore-Test für Belege stehen in
 [`features/security/ea-document-backup-and-delivery.md`](../features/security/ea-document-backup-and-delivery.md).
 
 #### Rechte-Modell: UID 1002 und geschlossene Dateirechte (OPS-3)
@@ -472,39 +506,31 @@ Restore-Test für Belege stehen in
 D-1 in `features/infrastructure/19-ftp-upload-pipeline.md` (Issue #31): erst die
 Identität angleichen, dann die Dateirechte schließen. Der `backend`-Container
 läuft seitdem als `1002:82` — der **Eigentümer** des Website-Baums, nicht mehr
-`1000:82`. `sync.sh` schreibt deshalb `1002:82`, Dateien `0644`, Verzeichnisse
-`0755`; `2775` mit setgid bleibt ausschließlich auf den zwei Bäumen, die
-Laravel zur Laufzeit beschreibt (`storage/`, `bootstrap/cache/` — dieselbe
-Konvention wie `App\Support\FtpInboxDirectory::MODE`). Vorher stand dort
-`F666`/`D2777`; das Welt-Schreibrecht war die Notlösung für den uid-Konflikt.
+`1000:82`. Der Code liegt heute im Image; die Identität gilt für die
+Daten-Bind-Mounts (`storage`, `bootstrap/cache`, Fotos, FTP-Inbox), die
+weiterhin `1002:webgroup` mit `2775` + setgid gehören (dieselbe Konvention wie
+`App\Support\FtpInboxDirectory::MODE`). Vorher stand dort `F666`/`D2777`; das
+Welt-Schreibrecht war die Notlösung für den uid-Konflikt.
 
-**Reihenfolge (einmalig vor dem ersten Recreate, dann nur noch 1–5):**
+**Einmalig, idempotent (danach nicht mehr nötig):** Eigentum, Modi und
+Default-ACL der Laufzeit-Bäume und des Fotospeichers richten.
 
 ```bash
 # 0. Einmalig, idempotent: Eigentum der Laufzeit-Bäume und des Fotospeichers.
-#    sync.sh fasst die Laufzeit-Bäume nicht an (Excludes in
-#    rsync-backend-exclude.txt), der Verzeichnis-Schritt setzt dort nur
-#    Verzeichnisse und Eigentum — Dateien bleiben, wie der alte 1000er-Prozess
-#    sie hinterlassen hat (0600, uid 1000). Ohne diesen Schritt kann die neue
-#    UID sie weder lesen (Altersnachweise, Fotos in storage/app/private) noch
-#    überschreiben (bootstrap/cache/config.php) — `php artisan optimize` im
-#    Start bricht dann mit `exit 1` ab, und der Container startet nicht.
+#    Der Code kommt aus dem Image; diese Bäume sind Bind-Mounts und werden von
+#    keinem Rollout korrigiert. Dateien können aus der alten 1000er-Zeit stammen
+#    (0600, uid 1000). Ohne diesen Schritt kann die UID sie weder lesen
+#    (Altersnachweise, Fotos in storage/app/private) noch überschreiben
+#    (bootstrap/cache/config.php) — `php artisan optimize` im Start bricht dann
+#    mit `exit 1` ab, und der Container startet nicht.
 API=/home/webadmin/websites/api-portal.reisinger.pictures
 find "$API/storage" "$API/bootstrap/cache" -exec chown -h 1002:82 {} +
 find "$API/storage" "$API/bootstrap/cache" -type f -perm -0002 -exec chmod o-w {} +
-#    Der Fotospeicher liegt außerhalb des Syncs. 1002:82 + 2775 hält BEIDE
+#    Der Fotospeicher liegt außerhalb des Baum-Mounts. 1002:82 + 2775 hält BEIDE
 #    Identitäten schreibfähig (1002 als Eigentümer, 1000 über Gruppe 82) —
 #    deshalb braucht ein Rollback kein zweites chown.
 chown -R 1002:82 /home/webadmin/portal/images
 find /home/webadmin/portal/images -type d -exec chmod 2775 {} +
-#    Zwei Pfade erreicht weder der Sync noch der Laufzeit-Schritt und sie
-#    tragen trotzdem ausführbaren bzw. geladenen Code: `vendor/` wird
-#    serverseitig von composer_init erzeugt (rsync schließt es aus), und die
-#    `.env*`-Dateien sind aus demselben Grund ausgeschlossen. Beide standen
-#    aus früheren Läufen auf 2777/0666. `go-w` statt eines Modus: die
-#    Gruppe 82 bleibt schreibfähig, nur `other` verliert es.
-chmod -R go-w "$API/vendor"
-find "$API" -maxdepth 1 -name '.env.*' -perm -0002 -exec chmod o-w {} +
 #    UND: die Default-ACL der Laufzeit-Bäume. Sie lautet `default:other::rwx`
 #    und überschreibt `umask 0022` — jede danach geschriebene Datei ist wieder
 #    0666, ohne dass ein Modus das verhindern könnte (gemessen 2026-10-25:
@@ -515,26 +541,14 @@ find "$API/storage" "$API/bootstrap/cache" -type d -exec setfacl -m o::r-x,d:o::
 find "$API/storage" "$API/bootstrap/cache" -type f -exec setfacl -m o::r-- {} +
 ```
 
-1. `./sync.sh` — setzt Eigentum und Modi aller übertragenen Dateien, dazu
-   `2775` auf `storage/` und `bootstrap/cache/`.
-2. `./deployment/deploy.sh` — überträgt ausschließlich die Compose-Datei und
-   führt auf dem Host `docker compose ... up -d --wait` aus. Die Host-`.env`
-   wird automatisch aus dem Stack-Verzeichnis gelesen und bleibt unangetastet.
-   Ein Code-Sync allein ändert keine Compose-Laufzeitkonfiguration.
-3. Für einen reinen PHP-Code-Sync ohne Compose-Änderung `backend` restarten;
-   bei Änderungen an `command`, `entrypoint`, `environment`, `volumes` oder
-   `user` ist ein Recreate erforderlich:
+`vendor/` und `.env*` brauchen keinen Host-Schritt mehr: das `vendor/` kommt aus
+dem Image, und die Host-`.env` wird vom Deploy-Agenten nie verändert.
 
-   ```bash
-   ssh root@reisinger.pictures 'docker compose -f /opt/stacks/portal-reisinger-pictures/compose.yaml up -d --no-deps --force-recreate backend'
-   ```
-
-   Das Compose-Verzeichnis bestimmt den Projektnamen und den Volume-Namespace;
-   es darf nicht umbenannt werden. `docker compose` liest dort die Host-`.env`.
-   `docker restart` behält alte Laufzeitkonfiguration; `AGENTS.md` §12 verlangt
-   deshalb einen Recreate bei den genannten Compose-Änderungen.
-4. Health: `curl -sS -o /dev/null -w '%{http_code}\n' https://portal.reisinger.pictures/up`
-5. Schreibnachweis — Identität, beide beschreibbaren Bäume und ein echter
+1. `images.yml`-Tag über `deploy.yml` ausrollen (Abschnitt 4). Der Deploy-Agent
+   schreibt die Compose-Datei und führt `pull` + `up -d --wait` aus; die
+   Host-`.env` wird aus dem Stack-Verzeichnis gelesen und bleibt unangetastet.
+2. Health: `curl -sS -o /dev/null -w '%{http_code}\n' https://portal.reisinger.pictures/up`
+3. Schreibnachweis — Identität, beide beschreibbaren Bäume und ein echter
    Request:
 
    ```bash
@@ -549,32 +563,21 @@ find "$API/storage" "$API/bootstrap/cache" -type f -exec setfacl -m o::r-- {} +
    stderr, nicht nach `storage/logs`. Die Proben oben treffen die Bäume, die
    die Anwendung wirklich beschreibt (kompilierte Views, Config-Cache; der
    Start schreibt letzteren ohnehin mit `php artisan optimize`).
+4. **Rollback:** den vorherigen `image_tag` erneut über `deploy.yml` ausrollen
+   (oder auf dem Host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
+   reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
+   Kein atomarer Rollback: die Compose bleibt auf main HEAD, und
+   `migrate --force` wird beim Start erneut ausgeführt (keine
+   Down-Migrationen). Sicher nur ohne angewendete Migration/Schema-Änderung;
+   sonst Datenbank-Backup zurückspielen oder einen Fix vorwärts ausrollen.
+   Schritt 0 muss **nicht** zurückgenommen werden: `2775` mit Gruppe `82` bleibt
+   für einen `1000:82`-Prozess schreibfähig, und die Dateien gehören dem
+   Baum-Eigentümer `1002` — genau wie vor dem Deploy.
 
-**Rollback — ein `git revert`:**
-
-```bash
-git revert <commit-dieses-changes>   # stellt user: "1000:82" UND F666/D2777 wieder her
-./sync.sh                            # mit dem alten Skript: alte Modi, alte Ownership
-# Compose-Datei aus dem Revert übertragen und Stack aktualisieren:
-./deployment/deploy.sh
-```
-
-Beide Hälften des Befunds liegen in diesem einen Commit (Identität in der
-Compose-Datei, Modi in `sync.sh`), und die alten Modi sind genau das, was das
-alte Skript schreibt — der Revert kann also keinen halben Zustand erzeugen, in
-dem 1000 gegen `0644` läuft und nicht mehr schreiben kann. Der Schritt 0 muss
-**nicht** zurückgenommen werden: `2775` mit Gruppe `82` bleibt für einen
-`1000:82`-Prozess schreibfähig, und die Dateien gehören dem Baum-Eigentümer
-`1002` — genau wie vor dem Deploy.
-
-**Was ein Sync korrigiert und was nicht:** alles, was `sync.sh` überträgt, wird
-beim nächsten Sync auch ohne Inhaltsänderung korrigiert — rsync vergleicht die
-Rechte und meldet `.f...p.g...` (`p` = permissions changed), die Datei selbst
-bleibt unangetastet. Es bleibt also **keine** übertragene Datei „bis zur
-nächsten Änderung“ auf `0666` stehen. **Nicht** korrigiert werden Dateien in den
-ausgeschlossenen Laufzeit-Bäumen (`storage/**`, `bootstrap/cache/**`): der
-Verzeichnis-Schritt setzt dort nur Verzeichnisse (2775) und Eigentum. Ob Schritt
-0 gelaufen ist, prüft deshalb genau eine Zeile — sie muss **leer** sein:
+**Was ein Rollout korrigiert und was nicht:** Der Code und `vendor/` sind
+unveränderlich im Image. Auf dem Host korrigierbar sind nur die
+Bind-Mount-Bäume, und die gehören keinem Rollout. Ob Schritt 0 gelaufen ist,
+prüft deshalb genau eine Zeile — sie muss **leer** sein:
 
 ```bash
 find /home/webadmin/websites/api-portal.reisinger.pictures/storage \
@@ -585,59 +588,59 @@ find /home/webadmin/websites/api-portal.reisinger.pictures/storage \
 Ein Treffer heißt: Datei aus der alten 1000er-Zeit (falscher Eigentümer) oder
 Welt-Schreibrecht übrig — dann Schritt 0 nachziehen. Beides ist idempotent.
 
-Gates für diese Änderung: `tests/infrastructure/sync-permissions-contract.sh`
-(keine `F666`/`D2777`, ein Baumeigentümer, 2775 nur auf den zwei Bäumen),
-`tests/infrastructure/rsync-sync-regression.sh` (misst die Rechte, die ein
-echter Lauf erzeugt) und
-`backend/tests/Feature/InfrastructureSupplyChainPolicyTest.php` (Backend-UID ==
-Baumeigentümer aus `sync.sh`).
-
-```bash
-./deployment/deploy.sh
-```
+Gates für diese Änderung: `tests/infrastructure/compose-entrypoint-contract.sh`
+(Compose-v5-Fallen, Identitäts-Guard, Pin-Regeln) und
+`backend/tests/Feature/InfrastructureSupplyChainPolicyTest.php`
+(Image-Namespace, Tag-Pin, Non-Root-Vertrag).
 
 Der `backend`-Entrypoint erledigt beim Start **automatisch**, ohne Zutun.
-Vollständig, in Ausführungsreihenfolge (`deployment/docker-compose.yml:300-330`) —
-die Liste vorher enthielt nur 3 Einträge und ließ unter anderem den Seed weg:
+Vollständig, in Ausführungsreihenfolge (`deploy/compose.yaml`, `command:`-Block
+des `backend`-Service) — die Liste vorher enthielt nur 3 Einträge und ließ
+unter anderem den Seed weg:
 
 ```bash
 # reproduziert die vollständige Schrittliste
-awk 'NR>=321 && NR<=328' deployment/docker-compose.yml \
+awk '/^    command: >/{f=1} f{print} f&&/^      "$/{exit}' deploy/compose.yaml \
   | grep -oE 'php artisan [a-z:-]+|/usr/local/bin/[a-z-]+' | sort -u
 ```
 
-0. **Fail-closed-Vorprüfung** — 17 `exit 1`-Guards (`docker-compose.yml:302-319`),
-   davon 12 über `printenv`: UID **1002** und GID **82** (der Baumeigentümer,
+0. **Fail-closed-Vorprüfung** — Guards im `command:`-Block
+   (`deploy/compose.yaml`), überwiegend über `printenv`: UID **1002** und GID **82**
+   (der Baumeigentümer,
    D-1), `APP_ENV=production`, `APP_KEY`, `JWT_SECRET`, `FILE_ENCRYPTION_KEY`,
    `ADMIN_EMAIL`, `PHOTO_STORAGE_PATH` (gesetzt, absolut,
    existierendes beschreibares Verzeichnis), `AI_SESSION_HEADER`/`AI_SESSION_PREFIX`
-   (Zeichensatz), Beschreibbarkeit von `/var/www/html` und `/var/www/ftp` sowie das
+   (Zeichensatz), Beschreibbarkeit von `/var/www/html/storage`,
+   `/var/www/html/bootstrap/cache` und `/var/www/ftp` sowie das
    Vorhandensein von `validate-production-env` und `portal-backend-supervisor` im
    Image. Fehlt **ein** Wert, startet der Container gar nicht.
 1. `validate-production-env` — bricht ab, wenn ein Pflichtwert fehlt (u. a. `OIDC_ENABLED=true` samt Issuer, Client-ID/-Secret und Redirect-URI: SSO ist der einzige Web-Login)
-2. `php artisan cache:clear` — leert den Anwendungs-Cache
-3. `php artisan optimize` — baut Config-/Route-/Event-Caches
-4. `php artisan ops:validate-production` — Betriebs-Vorprüfung
-5. `php artisan migrate --force` — **unbedingt**, jede offene Migration.
-   Stand 2026-09-28: 45 Migrationen, zuletzt `V045` (Geld-Felder in Cent)
+2. `php artisan config:clear` — verwirft den Config-Cache vor dem Neuaufbau
+3. `portal-wait-for-selected-database` — wartet auf die in `DB_CONNECTION` gewählte Datenbank
+4. `php artisan cache:clear` — leert den Anwendungs-Cache
+5. `php artisan optimize` — baut Config-/Route-/Event-Caches
+6. `php artisan ops:validate-production` — Betriebs-Vorprüfung
+7. `php artisan migrate --force` — **unbedingt**, jede offene Migration.
+   Stand 2026-12-23: 111 Migrationen, zuletzt `V111` (Magic Links)
    (`ls backend/database/migrations/*.php | wc -l`)
-6. `php artisan app:seed-if-fresh` — **nur auf einer noch nie geseedeten
-   Datenbank**, siehe unten
-7. `php artisan admin:update` — **unbedingt**: legt den Bootstrap-Admin aus
+8. `php artisan app:seed-if-fresh` ist mit 7 und 9 verkettet — **nur auf einer
+   noch nie geseedeten Datenbank**, siehe unten
+9. `php artisan admin:update` — **unbedingt**: legt den Bootstrap-Admin aus
    `ADMIN_EMAIL` an bzw. synchronisiert seine Rollen; ein Passwort setzt er nicht
-8. `php artisan ftp:provision-folders --fix-permissions` — legt `ftp/<slug>` für
-   jeden Fotografen an und setzt das **setgid-Bit**. Ohne setgid landet ein
-   Upload in der Gruppe des SFTPGo-Prozesses statt in `webgroup`, und der Import
-   kann die Datei nicht lesen.
-9. `php artisan scout:sync-index-settings` — Index-Einstellungen mit Meilisearch
-   synchronisieren
-10. `php artisan queue:restart` — wartende Queue-Worker beenden, damit sie den
+10. `php artisan ftp:provision-folders --fix-permissions` — legt `ftp/<slug>` für
+    jeden Fotografen an und setzt das **setgid-Bit**. Ohne setgid landet ein
+    Upload in der Gruppe des SFTPGo-Prozesses statt in `webgroup`, und der Import
+    kann die Datei nicht lesen.
+11. `php artisan ftp:provision-events` — schreibt SFTPGo-Aktion und -Regel für das Upload-Event idempotent und fail-closed
+12. `php artisan scout:sync-index-settings` — Index-Einstellungen mit Meilisearch
+    synchronisieren
+13. `php artisan queue:restart` — wartende Queue-Worker beenden, damit sie den
     neuen Code laden
 
 Danach `exec /usr/local/bin/portal-backend-supervisor` — das ist kein weiterer
-Seiteneffekt, sondern die Übergabe des Prozesses an den Supervisor. Jeder der
-Schritte 1-10 bricht den Start bei Fehler ab (`|| exit 1`); Schritt 6 ist eine
-`&&`-Kette mit 5 und 7.
+Seiteneffekt, sondern die Übergabe des Prozesses an den Supervisor. Jeder dieser
+Schritte bricht den Start bei Fehler ab (`|| exit 1`); Schritt 7-9 sind eine
+`&&`-Kette.
 
 #### Der Seed ist bedingt (Abschnitt 13 in `features/infrastructure/01-deployment.md`)
 
@@ -646,11 +649,11 @@ Start**. Der `DatabaseSeeder` ist für die 28 von ihm deklarierten `settings`-Ke
 (`price_*`, `mult_*`, `term_*`, `calc_*`, `base_price`, `setup_fee`,
 `privacy_fee`, `extra_image_fee`, `bank_*`, `company_*`) autoritativ und
 überschreibt sie per `upsert`; ihre Bedeutung steht in
-`features/infrastructure/28-settings-key-meaning.md`. Da `AGENTS.md` §12 nach
-**jedem** Sync mit
-PHP-Änderungen `docker restart portal_backend` vorschreibt, überschrieb jeder
-vorgeschriebene Neustart diese 28 Produktions-Keys — ohne dass ein Mensch den
-Seed ausgelöst hätte, und damit auch außerhalb der Reichweite der Warnung
+`features/infrastructure/28-settings-key-meaning.md`. Da der damalige
+Deploy-Weg nach **jedem** Code-Sync mit PHP-Änderungen einen Neustart von
+`portal_backend` vorschrieb, überschrieb jeder vorgeschriebene Neustart diese
+28 Produktions-Keys — ohne dass ein Mensch den Seed ausgelöst hätte, und damit
+auch außerhalb der Reichweite der Warnung
 „vor `db:seed` in Produktion prüfen" in `backend/AGENTS.md`. Bei einem echten
 Deploy am 2026-09-28 entdeckt.
 
@@ -714,28 +717,26 @@ Befehl gibt es nicht, und er hat nie funktioniert.** `pure-ftpd` war nie ein
 Service dieses Compose-Projekts. Die vollständige Service-Liste:
 
 ```bash
-$ docker compose -f deployment/docker-compose.yml config --services 2>/dev/null
-db
+$ DEPLOY_IMAGE_TAG=probe docker compose -f deploy/compose.yaml config --services 2>/dev/null
+db_pg
 search
-sftpgo
-composer_init
 backend
+frontend
+ftp-events
+sftpgo
 ```
 
-Der aktuelle Compose-Zielstand enthält nur `db_pg`; `db` (MariaDB) und
-`db_data` sind aus dem Repo-Stack entfernt; der alte Container und sein Volume
-wurden am 2026-11-23 auch auf dem Host entfernt (Beleg:
+Der aktuelle Compose-Zielstand enthält nur `db_pg` als Datenbank; `db` (MariaDB)
+und `db_data` sind aus dem Repo-Stack entfernt; der alte Container und sein
+Volume wurden am 2026-11-23 auch auf dem Host entfernt (Beleg:
 [`features/infrastructure/30-postgres-cutover.md`](../features/infrastructure/30-postgres-cutover.md)).
-Die Liste oben ist die Messung vom 2026-09-27 und bleibt als
-solche stehen — ein erneutes `config --services` zeigt den aktuellen Stand.
-Die Topologieänderung braucht ein Recreate, keinen Restart.
-
-Kein `pureftp`. Ein `docker compose down` aus dem Portal-Verzeichnis hätte den
+Die Messung vom 2026-09-27 zeigte noch `db` und einen damaligen
+Composer-Init-Dienst; beide sind entfernt. Kein `pureftp`. Ein `docker compose down` aus dem Portal-Verzeichnis hätte den
 alten Stack nicht einmal *berührt*.
 
 **Wo der alte Stack tatsächlich lief:** als **eigener Portainer-Stack auf
 demselben Host** — Stack-ID `15`, Compose-Projektname `ftp`, Image
-`reisi007/pureftp-2-users:latest` (Registry `ghcr.io`), veröffentlicht
+`reisi007/pureftp-2-users` (Registry `ghcr.io`), veröffentlicht
 `0.0.0.0:21` und `0.0.0.0:30000-30500`. Belege aus dem Host-Inventar
 (`~/dev/strato-vps`): `ANALYSIS.md:33` → „`| 15 | ftp | `ftp` | pureftp, **501
 Ports** 30000-30500 offen |`", `ANALYSIS.md:76` → „`ftp`-Container:
@@ -746,6 +747,7 @@ Ports** 30000-30500 offen |`", `ANALYSIS.md:76` → „`ftp`-Container:
 **Erledigt ist er außerhalb dieses Repos.** Am 2026-09-27 verifiziert
 abgeschaltet: „nichts auf Port 21, kein `pure-ftpd`-Container, `portal_sftpgo`
 hängt am Projekt `portal-reisinger-pictures`"
+(dem damaligen Projektnamen; heute `reisinger-pictures_portal-reisinger-pictures`)
 (`~/dev/strato-vps/BACKUP.md:321`). Dazu
 `~/dev/strato-vps/dockge-stacks/MIGRATION.md:254-259` → „**Kein `ftp/`-Stack
 mehr (2026-09-27).** Der pure-ftpd-Stack ist abgeschaltet … Das Image

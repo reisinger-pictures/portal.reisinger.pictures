@@ -1,0 +1,12 @@
+# Internal FTP-event sidecar: Caddy with the single-endpoint Caddyfile baked
+# in. It exists only because SFTPGo (portal_internal, HTTP) must reach the
+# FastCGI-only backend. No application code and no host file mount are needed:
+# the Caddyfile forwards with a fixed SCRIPT_FILENAME, exactly like the edge.
+FROM caddy:2.11-alpine
+
+COPY Caddyfile.ftp-events /etc/caddy/Caddyfile
+
+# Same numeric runtime identity as the rest of the portal stack. The process
+# reads no host tree and only listens on the unprivileged port 8080, so this is
+# defence in depth rather than an ownership requirement.
+USER 1002:82

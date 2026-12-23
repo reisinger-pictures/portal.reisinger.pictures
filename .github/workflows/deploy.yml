@@ -1,0 +1,77 @@
+name: Deploy portal
+
+# Rolls out one immutable image tag of the application images to the
+# production stack through the deploy-agent (OIDC, no SSH key). The tag is the
+# commit sha built by images.yml, so the compose file and the images come from
+# the same commit.
+#
+# Deliberately workflow_dispatch only: a push-triggered deploy would race the
+# image build, and the rollout is an owner decision. The environment
+# `production` carries the required reviewers.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag to deploy (the git sha built by images.yml)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-portal-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'reisinger-pictures/portal.reisinger.pictures' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      # The deploy-agent derives <owner>_<repo> and normalizes dots to dashes.
+      # Keep this in sync with deploy-agent/src/allowlist.ts.
+      DEPLOY_STACK: reisinger-pictures_portal-reisinger-pictures
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+    steps:
+      - name: Validate the image tag
+        # A negated character class also rejects a newline, which a regex with
+        # `.` could let through into the JSON body.
+        run: |
+          case "$IMAGE_TAG" in
+            ''|*[!A-Za-z0-9._-]*) echo "::error::image_tag contains invalid characters"; exit 1 ;;
+          esac
+          case "${IMAGE_TAG:0:1}" in
+            [A-Za-z0-9]) ;;
+            *) echo "::error::image_tag must start with a letter or digit"; exit 1 ;;
+          esac
+          [ "${#IMAGE_TAG}" -le 128 ] || { echo "::error::image_tag is too long"; exit 1; }
+
+      - name: Require the deploy endpoint
+        run: |
+          [ -n "$DEPLOY_URL" ] || { echo "::error::repository variable DEPLOY_URL is not set"; exit 1; }
+
+      - name: Mint the deploy OIDC token
+        run: |
+          token="$(curl -sS -f \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=deploy-vps" | jq -er .value)"
+          echo "::add-mask::$token"
+          echo "DEPLOY_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Deploy through the deploy-agent
+        # No retry: an aborted request may already have deployed. The agent
+        # answers 204 on success and only an error code in the body otherwise.
+        run: |
+          body="$(jq -n --arg stack "$DEPLOY_STACK" --arg tag "$IMAGE_TAG" \
+            '{stack: $stack} + (if $tag == "" then {} else {image_tag: $tag} end)')"
+          status="$(curl -sS -o "$RUNNER_TEMP/deploy-response.json" -w '%{http_code}' \
+            --max-time 600 \
+            -X POST "$DEPLOY_URL/v1/deploy" \
+            -H "Authorization: Bearer $DEPLOY_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d "$body")"
+          cat "$RUNNER_TEMP/deploy-response.json" || true
+          [ "$status" = '204' ] || { echo "::error::deploy-agent answered $status"; exit 1; }

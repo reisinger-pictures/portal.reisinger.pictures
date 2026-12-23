@@ -77,8 +77,8 @@ invented here. For post-cutover monitoring use the active PostgreSQL primary
 
 | Property | Value | Evidence |
 |---|---|---|
-| Log channel (production) | `stderr` | `deployment/docker-compose.yml:151` → `- LOG_CHANNEL=stderr` |
-| Docker log driver | `json-file`, `max-size: "10m"`, **no `max-file`** | `deployment/docker-compose.yml:93-95` (backend service): `driver: "json-file"` / `options:` / `max-size: "10m"` |
+| Log channel (production) | `stderr` | `deploy/compose.yaml:153` → `- LOG_CHANNEL=stderr` |
+| Docker log driver | `json-file`, `max-size: "10m"`, **no `max-file`** | `deploy/compose.yaml:87-89` (backend service): `driver: "json-file"` / `options:` / `max-size: "10m"` |
 
 Consequence for the operator: `docker logs` gives you the recent tail only.
 Anything that must survive longer than the rotation needs to be scraped into a
@@ -1227,7 +1227,7 @@ that difference is stated, not hidden.
    instrumentation that distinguishes "no replay happened" from "replay happened
    and was absorbed by the row lock".
 6. **Historic reconstruction of any log signal.** `max-size: "10m"` with no
-   `max-file` (`deployment/docker-compose.yml:93-95`) means rotation is
+   `max-file` (`deploy/compose.yaml:87-89`) means rotation is
    size-based and single-generation. Once a line has rotated out it is gone;
    S1, S4, S5, S6 and S8 have no durable substitute. This is the strongest
    argument for shipping log output to a durable sink before relying on any
@@ -1305,10 +1305,10 @@ The flag is read from the environment, so a change needs the container to pick
 up the new value:
 
 1. Set `CHECKOUT_ENABLED=false` in the backend's environment on the host
-   (`/opt/stacks/portal-reisinger-pictures/.env`) — **not** in the repository.
+   (`/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`) — **not** in the repository.
 2. Restart the backend container (`docker restart portal_backend`) so the
    runtime configuration is re-read. Recreate instead of restart when the
-   environment block itself changed (`deployment/docker-compose.yml`).
+   environment block itself changed (`deploy/compose.yaml`).
 3. **Verify the effect, not the intention:** call the immediate checkout path
    once. It must answer `503` with `Retry-After: 60` and the body quoted above.
    A `503` **without** that body is the Turnstile outage path

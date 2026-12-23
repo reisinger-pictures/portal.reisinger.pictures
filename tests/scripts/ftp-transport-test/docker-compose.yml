@@ -3,7 +3,7 @@
 #
 # ACHTUNG: Das ist ausdruecklich KEIN Produktionsstack. Die einzige
 # versionierte Compose-Datei fuer den Betrieb ist
-# `deployment/docker-compose.yml` — die wird von diesem Harness nicht
+# `deploy/compose.yaml` — die wird von diesem Harness nicht
 # angefasst und nicht erweitert.
 #
 # Unterschiede zum Produktionsstack, bewusst und dokumentiert:
@@ -103,7 +103,7 @@ services:
       # 101 Ports grosser Range auf 50000-50100 ist dort nicht bindbar
       # ("address already in use"), weil Docker Desktop ihn nicht dauerhaft
       # halten kann. Der Produktionswert 50000-50100 steht in
-      # `deployment/docker-compose.yml` und bleibt dort unveraendert.
+      # `deploy/compose.yaml` und bleibt dort unveraendert.
       # Der Harness nimmt denselben Containerbereich wie den Hostbereich,
       # weil der Server im PASV genau den Port nennt, den er oeffnet.
       SFTPGO_FTPD__PASSIVE_PORT_RANGE__START: "${FTP_HARNESS_PASV_PORT_START:-20000}"

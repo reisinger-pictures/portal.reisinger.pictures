@@ -36,11 +36,10 @@ cp "$NONROOT_GATE" "$FIXTURE_REPO/tests/infrastructure/verify-image-nonroot.sh"
 # The gate sources the shared registry helpers; the isolated fixture needs them too.
 cp -R "$ROOT_DIR/tests/infrastructure/lib" "$FIXTURE_REPO/tests/infrastructure/"
 
-cat > "$FIXTURE_REPO/deployment/docker-compose.yml" <<'YAML'
-services:
-  backend:
-    image: ghcr.io/reisinger-pictures/portal-base:8.5
-YAML
+cat > "$FIXTURE_REPO/deployment/Dockerfile.backend" <<'DOCKERFILE'
+FROM ghcr.io/reisinger-pictures/portal-base:8.5
+USER www-data
+DOCKERFILE
 cat > "$FIXTURE_REPO/deployment/Dockerfile" <<'DOCKERFILE'
 FROM scratch
 USER www-data

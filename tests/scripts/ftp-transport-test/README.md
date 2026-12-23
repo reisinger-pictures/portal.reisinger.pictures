@@ -9,12 +9,12 @@ Feature-Doc: `features/infrastructure/19-ftp-upload-pipeline.md`, Abschnitte
 UID-Diskrepanz: **P1-I9**.
 
 > **Das ist ein Test-Harness, kein Feature.** Nichts hiervon wird in den
-> Produktionsbetrieb übernommen. `deployment/docker-compose.yml` — der einzige
+> Produktionsbetrieb übernommen. `deploy/compose.yaml` — der einzige
 > versionierte Compose-Stack für den Betrieb — wird von diesem Verzeichnis aus
 > **nicht angefasst**.
 
 > **Vorbekannter, hier nicht verursachter Fehler:** `tests/infrastructure/
-> ci-security-contract.sh` verlangt für `deployment/docker-compose.yml` einen
+> ci-security-contract.sh` verlangt für `deploy/compose.yaml` einen
 > Digest-Pin (`image: …@sha256:…`). P1-M37 hat bewusst `drakkan/sftpgo:2.7.x`
 > ohne Digest eingetragen (Begründung dort: Digest-Pinning verhindere
 > Security-Patches ohne Review). Der Scanner läuft deshalb an HEAD rot. Der
@@ -115,7 +115,7 @@ Alle Host-Ports sind auf `127.0.0.1` gebunden.
 - **Passivbereich 20000-20050 statt 50000-50100.** Auf macOS liegt der
   Kernel-Ephemeralbereich bei `49152-65535`. 101 Ports daraus kann Docker
   Desktop nicht dauerhaft binden — der Stack startet reproduzierbar nicht
-  (`address already in use`). `deployment/docker-compose.yml` behält
+  (`address already in use`). `deploy/compose.yaml` behält
   `50000-50100` unverändert; der Harness weicht nur ab, weil er lokal laufen
   muss. Beide Werte werden in jedem Lauf ausdrücklich genannt.
 
@@ -162,7 +162,7 @@ Build-Artefakt), wird aber nicht verwendet.
 Konsequenzen:
 
 - Der Mount für den Datenprovider muss nach **`/var/lib/sftpgo`** gehen. Er
-  ist damit genau der Mount, den `deployment/docker-compose.yml` schon hat
+  ist damit genau der Mount, den `deploy/compose.yaml` schon hat
   (`sftpgo_data:/var/lib/sftpgo`). Die Board-Notiz unter P1-M35, dieser Mount
   sei „wirkungslos" gewesen, ist **nicht haltbar** — `sftpgo.db` landet
   nachweislich dort.
@@ -196,10 +196,11 @@ doppeltem Unterstrich** (Viper `AutomaticEnv` + `KeyReplacer("." → "__")`,
 `ftpd.port` wird **stillschweigend** ignoriert, ohne jede Fehlermeldung. Richtig
 ist `ftpd.bindings[].port` bzw. `SFTPGO_FTPD__BINDINGS__0__PORT`.
 
-**Folgerung für `deployment/docker-compose.yml`:** Der Stack setzt
-`SFTPGO_DEFAULT_ADMIN_*`, aber keine Bindings. Er startet damit zwar, bietet
-aber **weder FTPS auf 989 noch SFTP auf 2222** — genau die Ports, die er
-publiziert. Das ist kein Messproblem, sondern eine Lücke im Stack selbst.
+**Folgerung für `deploy/compose.yaml`:** Der Stack setzt inzwischen explizite
+FTPD- und SFTPD-Bindings (`SFTPGO_FTPD__BINDINGS__0__*`,
+`SFTPGO_SFTPD__BINDINGS__0__*`). Ohne sie startet SFTPGo zwar, bietet aber
+**weder FTPS auf 989 noch SFTP auf 2222** — genau die Ports, die es
+publiziert. Das war kein Messproblem, sondern eine Lücke im Stack selbst.
 
 ### (c) `TLSMode`: 1 = explizit, 2 = implizit
 
@@ -240,7 +241,7 @@ SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN: "true"
 `Admin.setFromEnv()` (`internal/dataprovider/admin.go:649-660`) setzt
 `Permissions` immer auf `*`. Die Variable ist wirkungslos und wird hier
 bewusst weggelassen, damit niemand eine tote Konfiguration pflegt.
-`deployment/docker-compose.yml` setzt sie weiterhin.
+`deploy/compose.yaml` setzt sie ebenfalls nicht mehr.
 
 ### (e) `/api/v2/token` ist ein **GET**
 

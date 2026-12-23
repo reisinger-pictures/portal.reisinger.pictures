@@ -75,21 +75,15 @@ beiden Docker-Run-Configs automatisch gestartet. Starte ihn bei Bedarf mit
   PostgreSQL-Datenbank (Volume `db_data_local`, Datenbank `portal_db`)
   unwiderruflich und baut sie mit `migrate:fresh --seed` neu auf.
 
-### Deployment-Sync (optional)
+### Deployment (Image-Rollout)
 
-Der Run-Config **`🚀 [Deploy] Sync Only`** führt `sync.sh` aus. Das Script
-verwendet `set -euo pipefail`: Der Backend-Sync (inklusive
-`rsync-backend-exclude.txt`) muss erfolgreich abgeschlossen sein, bevor der
-Erfolg ausgegeben wird. Ein fehlgeschlagener `rsync`-Aufruf beendet den
-Vorgang mit einem Fehlerstatus. Das Frontend wird seit #501 nicht mehr
-gesynct – es kommt als Image aus der CI (siehe `deployment/README.md`).
-Der Transport ist `rsync` über `ssh root@reisinger.pictures` (seit 2026-09-26;
-zuvor `rclone` über ein SFTP-Remote). `./sync.sh --dry-run` zeigt den
-Änderungsumfang ohne Schreibzugriff. Nach einem Backend-Deploy ist zusätzlich
-`docker restart portal_backend` nötig (OPcache, siehe
-`features/infrastructure/01-deployment.md` §11).
-Der Sync ersetzt weder Migration noch Seed und ist kein Ersatz für den
-fail-closed Deployment-Start.
+Einen lokalen Sync-Schritt gibt es nicht mehr: die Produktion ist image-only.
+`.github/workflows/images.yml` baut die drei Anwendungs-Images als
+unveränderliche `:<git-sha>`-Tags, `.github/workflows/deploy.yml` rollt einen
+Tag über den Deploy-Agenten aus. Details, Host-`.env` und die einmalige
+Stack-Migration stehen in [`deployment/README.md`](deployment/README.md).
+Migrationen und der bedingte Seed laufen fail-closed beim Backend-Start, nicht
+als Teil eines Datei-Syncs.
 
 ### macOS: exiftool & ImageMagick für PHP
 

@@ -12,7 +12,7 @@ DEPENDABOT_CONFIG="$ROOT_DIR/.github/dependabot.yml"
 PLAYWRIGHT_CONFIG="$ROOT_DIR/frontend/playwright.config.ts"
 DOCKERFILE="$ROOT_DIR/deployment/Dockerfile"
 E2E_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile.e2e"
-COMPOSE_FILE="$ROOT_DIR/deployment/docker-compose.yml"
+COMPOSE_FILE="$ROOT_DIR/deploy/compose.yaml"
 PACKAGE_JSON="$ROOT_DIR/frontend/package.json"
 WAIT_FOR_MEILISEARCH="$ROOT_DIR/scripts/wait-for-meilisearch.sh"
 E2E_UP_SCRIPT="$ROOT_DIR/scripts/e2e-up.sh"
@@ -380,7 +380,7 @@ ci_top_permissions="$(permissions_blocks "$CI_WORKFLOW" | head -n 2)"
 [[ "$ci_top_permissions" == $'permissions:\n  contents: read' ]] \
     || fail 'CI must declare top-level permissions: contents: read'
 
-for image_workflow in "$WORKFLOW_DIR/base-image.yml" "$WORKFLOW_DIR/e2e-image.yml" "$WORKFLOW_DIR/frontend-image.yml"; do
+for image_workflow in "$WORKFLOW_DIR/base-image.yml" "$WORKFLOW_DIR/e2e-image.yml" "$WORKFLOW_DIR/images.yml"; do
     require_file "$image_workflow"
     image_write_scopes="$(write_scopes "$image_workflow")"
     while IFS= read -r scope; do
@@ -505,8 +505,8 @@ e2e_ci_job="$(
     ' "$CI_WORKFLOW"
 )"
 [[ -n "$e2e_ci_job" ]] || fail 'CI must define the E2E job'
-# The rsync regression is a real gate only while the security-contract job
-# executes it; an unwired script is dead coverage (TST-2).
+# A security gate is real only while the security-contract job executes it;
+# an unwired script is dead coverage (TST-2).
 security_contract_job="$(
     awk '
         /^  security-contract:[[:space:]]*$/ { in_job = 1 }
@@ -519,8 +519,6 @@ assert_contains_text "$security_contract_job" '        run: sh scripts/gates.sh 
     'the security-contract job must invoke the grouped security gate'
 for contract_step in \
     'bash tests/infrastructure/ci-security-contract.sh' \
-    'bash tests/infrastructure/rsync-sync-regression.sh' \
-    'bash tests/infrastructure/sync-permissions-contract.sh' \
     'bash tests/infrastructure/verify-image-nonroot.sh' \
     'bash tests/infrastructure/verify-image-freshness.sh' \
     'bash tests/infrastructure/image-pin-freshness-regression.sh'; do
@@ -1031,13 +1029,7 @@ for file in "${config_files[@]}"; do
             [[ "$reference" == *:* || "$reference" == *@* ]] \
                 || fail "image reference carries no explicit tag in $file: $line"
             if [[ "$reference" == *:latest ]] || [[ "$reference" == *:latest@* ]]; then
-                # Owner decision #501: the frontend delivery image is consumed
-                # through :latest on purpose so Watchtower can update it; the
-                # :<git-sha> tag beside it is the rollback pin. Only the
-                # production compose may carry it, every other reference must
-                # stay on a concrete tag.
-                [[ "$file" == "$COMPOSE_FILE" && "$reference" == 'ghcr.io/reisinger-pictures/portal-frontend:latest' ]] \
-                    || fail "image reference uses the mutable 'latest' tag in $file: $line"
+                fail "image reference uses the mutable 'latest' tag in $file: $line"
             fi
         elif [[ "$line" =~ (ghcr\.io/|getmeili/|axllent/|mariadb:|composer:|php:) ]] \
             && [[ "$line" != *"@sha256:"* ]] && [[ "$line" != *:* ]]; then

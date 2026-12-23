@@ -24,7 +24,7 @@ use Tests\TestCase;
  * Why the command exists (features/infrastructure/01-deployment.md,
  * "Bedingter Seed"): `DatabaseSeeder::now`
  * writes its 28 declared `settings` rows with `upsert` on (key, brand), so it
- * is authoritative for exactly those keys. `deployment/docker-compose.yml` ran
+ * is authoritative for exactly those keys. `deploy/compose.yaml` ran
  * `db:seed --force` on *every* container start, and `AGENTS.md` §12 makes
  * `docker restart portal_backend` mandatory after any sync with PHP changes.
  * Every mandated restart therefore overwrote 28 production keys, including the

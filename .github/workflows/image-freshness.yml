@@ -18,7 +18,8 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - 'deployment/docker-compose.yml'
+      # The consumed portal-base tag is resolved from this Dockerfile.
+      - 'deployment/Dockerfile.backend'
       - '.github/workflows/ci.yml'
       - 'tests/infrastructure/verify-image-freshness.sh'
       - '.github/workflows/image-freshness.yml'

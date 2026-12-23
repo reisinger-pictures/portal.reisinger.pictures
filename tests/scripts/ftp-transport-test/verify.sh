@@ -812,7 +812,7 @@ for mode in epsv pasv; do
         note_failure "Passiver Datenport (${mode}) ${p} liegt ausserhalb ${PASV_PORT_START}-${PASV_PORT_END}"
     fi
 done
-log "Produktions-Passivbereich: ${PRODUCTION_PASV_PORT_START}-${PRODUCTION_PASV_PORT_END} (deployment/docker-compose.yml, unveraendert)"
+log "Produktions-Passivbereich: ${PRODUCTION_PASV_PORT_START}-${PRODUCTION_PASV_PORT_END} (deploy/compose.yaml, unveraendert)"
 
 cipher_report
 uid_report

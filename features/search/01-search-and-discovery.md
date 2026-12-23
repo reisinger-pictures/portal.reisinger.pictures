@@ -22,16 +22,18 @@ Bei Versionskonflikten (z.B. `Your database version (X) is incompatible with you
    ```
 
 2. Für Produktion das bestehende Volume nur nach geprüftem Backup löschen. Der
-   Stack bleibt im fest benannten Verzeichnis
-   `/opt/stacks/portal-reisinger-pictures`; deploybare Compose-Änderungen kommen
-   aus `deployment/deploy.sh`. Siehe außerdem das
+   Stack ist `reisinger-pictures_portal-reisinger-pictures`; Compose-Änderungen
+   kommen aus `deploy/compose.yaml` und werden über
+   `.github/workflows/deploy.yml` (Deploy-Agent) ausgerollt. Siehe außerdem das
    [Portainer-Exit-Runbook](../../../strato-vps/docs/plans/portainer-exit.md).
 
    ```bash
-   COMPOSE=/opt/stacks/portal-reisinger-pictures/compose.yaml
+   COMPOSE=/opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml
+   # DEPLOY_IMAGE_TAG ist Pflicht für jede Interpolation dieser Compose:
+   export DEPLOY_IMAGE_TAG=<aktueller-sha>
    docker compose -f "$COMPOSE" stop search
    docker compose -f "$COMPOSE" rm -f search
-   docker volume rm portal-reisinger-pictures_search_data
+   docker volume rm reisinger-pictures_portal-reisinger-pictures_search_data
    docker compose -f "$COMPOSE" up -d --wait search
    docker compose -f "$COMPOSE" exec -T backend php artisan app:search-rebuild
    ```

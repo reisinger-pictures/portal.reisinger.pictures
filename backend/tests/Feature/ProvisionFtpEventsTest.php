@@ -284,7 +284,7 @@ class ProvisionFtpEventsTest extends TestCase
      * The documented default must survive the way the compose file publishes the
      * variable.
      *
-     * `deployment/docker-compose.yml` sets `FTP_EVENT_URL=${FTP_EVENT_URL:-}`, so
+     * `deploy/compose.yaml` sets `FTP_EVENT_URL=${FTP_EVENT_URL:-}`, so
      * in the deployed stack the variable is **present** — as an empty string
      * whenever the production environment has no value. Laravel's `env()`
      * returns that empty string instead of the default, so a fix that only touches the `env()`
