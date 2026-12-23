@@ -235,7 +235,7 @@ export default function ManagementContractView() {
         resetForm();
     };
 
-    const handleSave = async () => {
+    const persistContract = async (): Promise<Contract | null> => {
         setIsSaving(true);
         try {
             const snapshot = serializeContractSnapshot(items, discounts);
@@ -252,23 +252,52 @@ export default function ManagementContractView() {
                 expires_at: expiresAt || null,
             };
 
+            let saved: Contract | null = null;
             if (isNew) {
                 const created = await createContract(payload);
                 setEditingContract(created);
                 setIsNew(false);
                 showToast('success', t`Vertrag wurde erstellt.`);
+                saved = created;
             } else if (editingContract) {
                 const updated = await updateContract(editingContract.id, payload);
                 // An active edit can invalidate signatures; refresh the signer
                 // state so the warning/final hint reflects the server result.
                 if (updated.status === 'active') setEditingContract(normalizeManagementContract(updated));
                 showToast('success', t`Vertrag wurde aktualisiert.`);
+                saved = updated;
             }
             await mutateList();
+            return saved;
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Speichern.`);
+            return null;
+        } finally {
+            setIsSaving(false);
         }
-        setIsSaving(false);
+    };
+
+    const handleSave = async () => {
+        await persistContract();
+    };
+
+    // Owner decision #517: the preview always saves first (even when nothing
+    // is dirty), then opens the read-only signer page in a new tab. The tab is
+    // opened synchronously so the popup blocker still sees the click gesture;
+    // its location is set only after the save resolved.
+    const handlePreview = async () => {
+        if (contractType !== 'contract') return;
+        const previewTab = window.open('', '_blank');
+        const saved = await persistContract();
+        if (!saved) {
+            previewTab?.close();
+            return;
+        }
+        if (previewTab) {
+            previewTab.location.href = `/admin-contracts/preview/${saved.id}`;
+        } else {
+            showToast('error', t`Der Vorschau-Tab wurde vom Browser blockiert.`);
+        }
     };
 
     // VT-13: a contract period must not start without a readable contract
@@ -1381,6 +1410,13 @@ export default function ManagementContractView() {
                                         {isSaving ? <span className="loading loading-spinner"></span> : <span className="iconify mdi--content-save"></span>}
                                         {isNew ? <Trans>Vertrag erstellen</Trans> : <Trans>Entwurf speichern</Trans>}
                                     </button>
+                                    {contractType === 'contract' && (
+                                        <button type="button" onClick={() => void handlePreview()} disabled={isSaving}
+                                                className="btn btn-outline shadow-xl" data-testid="contract-preview">
+                                            <span className="iconify mdi--eye-outline" aria-hidden="true"></span>
+                                            <Trans>Vorschau</Trans>
+                                        </button>
+                                    )}
                                     {!isNew && (
                                         <button onClick={handleOpen} disabled={isSaving}
                                                 className="btn btn-success shadow-xl">

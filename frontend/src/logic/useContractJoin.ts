@@ -42,8 +42,9 @@ export interface SignContractWithdrawal {
     ends_at: string | null;
     ends_at_label: string | null;
     open: boolean;
-    instruction_text?: string;
-    model_form_text?: string;
+    /** Null while the instruction has not been frozen yet (e.g. a draft preview). */
+    instruction_text?: string | null;
+    model_form_text?: string | null;
     function_url?: string;
 }
 
@@ -96,7 +97,8 @@ export interface SignContract {
 }
 
 export interface SignContractSigner {
-    id: string;
+    /** Null only in the staff preview without a customer party (never persisted). */
+    id: string | null;
     name: string;
     /** Null when the party has no address; the personal link is the credential. */
     email: string | null;
@@ -157,6 +159,16 @@ export function submitJoin(token: string, name: string, email: string): Promise<
 
 export async function fetchSignContract(personalToken: string): Promise<SignContractResponse> {
     const response = await fetcher<SignContractApiResponse>(`/api/contracts/sign/${personalToken}`);
+    return normalizeSignContractResponse(response);
+}
+
+/**
+ * Staff preview of the signer page (#517): same payload shape as the public
+ * content endpoint, but read-only, without a personal token and independent
+ * of the contract's deadline/lifecycle state.
+ */
+export async function fetchPreviewContract(contractId: string): Promise<SignContractResponse> {
+    const response = await fetcher<SignContractApiResponse>(`/api/management/contracts/${contractId}/preview`);
     return normalizeSignContractResponse(response);
 }
 
