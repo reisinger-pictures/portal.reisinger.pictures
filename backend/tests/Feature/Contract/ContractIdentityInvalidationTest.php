@@ -306,6 +306,13 @@ final class ContractIdentityInvalidationTest extends TestCase
     public function test_restart_is_rejected_after_the_signer_signed_again(): void
     {
         [$contract, $signer] = $this->contractWithDocument('active', 'joined');
+        // A pending party keeps the contract active after the re-signature, so
+        // the ALREADY_SIGNED restart guard applies (a closed contract is
+        // deliberately reopened instead, #362 decision 8).
+        ContractSigner::factory()->invited()->create([
+            'contract_id' => $contract->getKey(),
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
         $this->fakeOcr($this->validText());
         $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
         $this->uploadRequest()->assertCreated();

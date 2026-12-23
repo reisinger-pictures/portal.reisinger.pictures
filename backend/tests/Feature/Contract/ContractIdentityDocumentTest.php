@@ -117,9 +117,20 @@ class ContractIdentityDocumentTest extends TestCase
             'identity_document_required' => false,
             'closes_at' => null,
         ]);
+        // Finality requires a customer party (#509): both parties signed.
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
             'status' => 'signed',
+            'signed_at' => now()->subMinute(),
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'status' => 'signed',
+            'signed_at' => now(),
         ]);
         $auditCount = ContractAuditLog::query()->where('contract_id', $contract->id)->count();
 

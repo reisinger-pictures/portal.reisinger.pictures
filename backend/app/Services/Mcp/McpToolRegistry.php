@@ -438,16 +438,19 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/draft/patch', 'route' => ['id'], 'query' => [], 'body' => ['operations']],
             ],
         ],
-        // Publishing a join token creates a customer-visible artifact but queues
-        // no mail: ContractController::open() sets status and join_token, freezes
-        // the withdrawal instruction and allocates a contract number in one
-        // transaction. `close` stays human-only: ContractCloseService::close()
-        // queues ContractClosedMail via ContractClosedMailDispatcher.
+        // Publishing a join token: ContractController::open() sets status and
+        // join_token, freezes the withdrawal instruction and allocates a
+        // contract number in one transaction. It also records the signature of
+        // a STORED studio party on the photographer's behalf; legacy role lists
+        // never authorize that. E-mail invitations are queued outside MCP only
+        // (D-140), so an MCP open still sends nothing. `close` stays human-only:
+        // ContractCloseService::close() queues ContractClosedMail via
+        // ContractClosedMailDispatcher.
         'contract.open' => [
             [
                 'name' => 'contract.open',
                 'capability' => 'super_admin',
-                'description' => 'Öffnet einen Vertrag mit Join-Link ohne Mail; der Versand bleibt eine Mensch-Aktion.',
+                'description' => 'Öffnet einen Vertrag mit Join-Link. Eine gespeicherte Studio-Partei (Fotograf) wird dabei im Namen des Fotografen signiert; Einladungen an Parteien mit E-Mail-Zustellung werden gequeued. Über MCP wird keine Mail versendet (D-140) — der Versand bleibt eine Mensch-Aktion.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],

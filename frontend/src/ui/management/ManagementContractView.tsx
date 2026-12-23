@@ -40,6 +40,7 @@ import {
     calculateEditorSubtotal,
     serializeContractSnapshot,
 } from '../../logic/contractPricing';
+import {apiDownload} from '../../api';
 import type {Customer, InvoiceItem, InvoiceDiscount} from '../../api';
 
 const emptyBilling: BillingDetails = {
@@ -127,6 +128,7 @@ export default function ManagementContractView() {
     const [expiresAt, setExpiresAt] = useState('');
     const [instances, setInstances] = useState<Contract[]>([]);
     const [isSaving, setIsSaving] = useState(false);
+    const [isDownloadingContract, setIsDownloadingContract] = useState(false);
     const [joinLink, setJoinLink] = useState<string | null>(null);
     const [signerCustomer, setSignerCustomer] = useState<Customer | null>(null);
     const [signerCustomerQuery, setSignerCustomerQuery] = useState('');
@@ -316,7 +318,7 @@ export default function ManagementContractView() {
             title: t`Vertrag jetzt unterzeichnen`,
             message: isTemplate
                 ? t`Nach dem Start kann die Vorlage über den Join-Link von mehreren Personen signiert werden. Jeder Unterzeichner erhält eine eigene Vertragsinstanz. Fortfahren?`
-                : t`Nach dem Start beginnt die Signaturphase. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?`,
+                : t`Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst als Fotograf und die Einladungen an die Kunden mit E-Mail-Zustellung werden versendet. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?`,
             confirmText: t`Unterzeichnen`,
             confirmColor: 'primary',
         });
@@ -399,6 +401,28 @@ export default function ManagementContractView() {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Schließen.`);
         }
         setIsSaving(false);
+    };
+
+    // The management archive download stays the complete PDF (all signers and
+    // identity pages); only closed contracts are downloadable.
+    const handleDownloadContract = async () => {
+        if (!editingContract || isDownloadingContract) return;
+        setIsDownloadingContract(true);
+        try {
+            const {blob, filename} = await apiDownload(`/api/management/contracts/${editingContract.id}/download`);
+            const objectUrl = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = objectUrl;
+            anchor.download = filename ?? `Vertrag_${editingContract.id}.pdf`;
+            anchor.rel = 'noopener';
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            URL.revokeObjectURL(objectUrl);
+        } catch (err: unknown) {
+            showToast('error', err instanceof Error ? err.message : t`Fehler beim Herunterladen.`);
+        }
+        setIsDownloadingContract(false);
     };
 
     const handleCopyLink = async () => {
@@ -594,7 +618,10 @@ export default function ManagementContractView() {
     // the editor warns before that happens.
     const contractSigners = editingContract?.signers ?? [];
     const signedSignerCount = contractSigners.filter(signer => signer.status === 'signed').length;
-    const allSignersSigned = contractSigners.length > 0 && signedSignerCount === contractSigners.length;
+    // Finality mirrors the server (#509): every party signed AND at least one
+    // customer party exists. The creator's publish signature alone never
+    // finalizes a contract, so adding the customer stays possible.
+    const allSignersSigned = editingContract?.is_fully_signed === true;
     const showContractEditInvalidationWarning = editingContract?.status === 'active'
         && signedSignerCount > 0
         && !allSignersSigned;
@@ -1395,7 +1422,18 @@ export default function ManagementContractView() {
                                 </>
                             )}
                             {editingContract?.status === 'closed' && (
-                                <p className="text-sm opacity-50 italic"><Trans>Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden.</Trans></p>
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <p className="text-sm opacity-50 italic"><Trans>Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden.</Trans></p>
+                                    <button type="button" onClick={() => void handleDownloadContract()}
+                                            disabled={isDownloadingContract}
+                                            className="btn btn-primary min-h-11"
+                                            data-testid="contract-download">
+                                        {isDownloadingContract
+                                            ? <span className="loading loading-spinner"></span>
+                                            : <span className="iconify mdi--download" aria-hidden="true"></span>}
+                                        <Trans>Vertrag herunterladen</Trans>
+                                    </button>
+                                </div>
                             )}
                         </div>
                     </div>

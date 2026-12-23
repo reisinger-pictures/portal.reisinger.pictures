@@ -16,6 +16,15 @@ const routerState = vi.hoisted(() => ({
     navigate: vi.fn(),
 }));
 
+const apiMocks = vi.hoisted(() => ({
+    apiDownload: vi.fn(),
+}));
+
+vi.mock('../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../api')>();
+    return {...actual, apiDownload: apiMocks.apiDownload};
+});
+
 vi.mock('react-router-dom', () => ({
     useParams: () => ({ token: routerState.token }),
     useNavigate: () => routerState.navigate,
@@ -122,6 +131,7 @@ describe('ContractSignView stale detection', () => {
         vi.mocked(sendPageExit).mockReset();
         vi.mocked(submitSign).mockReset();
         vi.mocked(useContractHeartbeat).mockReset();
+        apiMocks.apiDownload.mockReset();
         routerState.navigate.mockReset();
     });
 
@@ -442,9 +452,9 @@ describe('ContractSignView stale detection', () => {
         expect(home).toHaveClass('min-h-11');
     });
 
-    // No address means no confirmation mail and no signer-facing download yet
-    // (#509): the success text must not promise documents in the portal.
-    it('does not promise portal documents when the signer has no e-mail address', async () => {
+    // No address means no confirmation mail, but the signed PDF stays
+    // downloadable through the personal token (#509).
+    it('does not promise e-mail documents when the signer has no e-mail address', async () => {
         vi.mocked(fetchSignContract).mockResolvedValueOnce({
             ...version1Data,
             signer: {...version1Data.signer, email: null},
@@ -459,9 +469,69 @@ describe('ContractSignView stale detection', () => {
 
         const nextStep = await screen.findByTestId('contract-signed-next-step');
         expect(nextStep).toHaveTextContent('Deine Unterschrift ist gespeichert.');
-        expect(nextStep).toHaveTextContent('Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen.');
-        expect(nextStep).not.toHaveTextContent('stehen im Portal bereit');
+        expect(nextStep).toHaveTextContent('Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen.');
         expect(nextStep).not.toHaveTextContent('per E-Mail an');
+        expect(screen.getByTestId('contract-download')).toBeInTheDocument();
+    });
+
+    it('downloads the signed contract through the personal token after signing', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce(version1Data);
+        vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'ok'});
+        apiMocks.apiDownload.mockResolvedValue({
+            blob: new Blob(['%PDF-1.4'], {type: 'application/pdf'}),
+            filename: 'Vertrag_2026-01-01.pdf',
+        });
+        // Fresh stub object: never mutate the real global, so
+        // unstubAllGlobals() restores it completely.
+        class StubURL extends URL {
+            static createObjectURL = vi.fn(() => 'blob:contract');
+            static revokeObjectURL = vi.fn();
+        }
+        vi.stubGlobal('URL', StubURL);
+        const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+        try {
+            renderWithProviders(<ContractSignView />);
+            await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
+
+            fireEvent.click(screen.getByRole('checkbox'));
+            fireEvent.click(screen.getByRole('button', {name: 'Verbindlich unterschreiben'}));
+
+            const button = await screen.findByTestId('contract-download');
+            expect(button).toHaveClass('min-h-11');
+            fireEvent.click(button);
+
+            await waitFor(() => expect(apiMocks.apiDownload).toHaveBeenCalledWith('/api/contracts/sign/test-token-123/download'));
+            expect(anchorClick).toHaveBeenCalledOnce();
+        } finally {
+            anchorClick.mockRestore();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('offers the download on a content error only when the backend reports it', async () => {
+        const error = Object.assign(new Error('Bereits unterschrieben'), {
+            status: 409,
+            info: {download_available: true},
+        });
+        vi.mocked(fetchSignContract).mockRejectedValueOnce(error);
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('contract-download')).toBeInTheDocument();
+    });
+
+    it('hides the download on a content error the backend marks as unavailable', async () => {
+        const error = Object.assign(new Error('Die Signaturphase ist beendet'), {
+            status: 410,
+            info: {download_available: false},
+        });
+        vi.mocked(fetchSignContract).mockRejectedValueOnce(error);
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('contract-token-load-hint')).toBeInTheDocument();
+        expect(screen.queryByTestId('contract-download')).not.toBeInTheDocument();
     });
 
     it('resets consent, stale, error, signed and data state for a new personal token', async () => {

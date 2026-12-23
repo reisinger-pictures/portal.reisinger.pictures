@@ -124,7 +124,12 @@ describe('ManagementContractView roles (#508)', () => {
         await user.click(screen.getByRole('button', {name: /Vertrag jetzt unterzeichnen/}));
 
         await waitFor(() => expect(mocks.openContract).toHaveBeenCalledWith(CONTRACT_ID));
-        expect(mocks.confirm).toHaveBeenCalled();
+        expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('Du unterschreibst dabei selbst als Fotograf'),
+        }));
+        expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('Einladungen an die Kunden mit E-Mail-Zustellung werden versendet'),
+        }));
     });
 
     // VT-19: opening a contract must not be mouse-only — the list row carries

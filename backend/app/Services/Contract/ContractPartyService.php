@@ -181,9 +181,9 @@ class ContractPartyService
                 ];
             }
 
-            $signerCount = $contract->signers()->count();
-            $signedCount = $contract->signers()->where('status', 'signed')->count();
-            if ($signerCount > 0 && $signedCount === $signerCount) {
+            // Finality needs a customer party: the creator's publish signature
+            // alone must not block inviting the customer (#509).
+            if ($contract->isFullySigned()) {
                 return [
                     'status' => 403,
                     'error' => 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr geändert werden.',

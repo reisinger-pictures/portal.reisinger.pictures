@@ -728,6 +728,12 @@ class ContractJoinTest extends TestCase
             'personal_token' => 'consumer-queue-failure',
             'status' => 'joined',
         ]);
+        // A pending party keeps the contract open after the signature, so the
+        // retry queues only the confirmation job - not also a close mail.
+        ContractSigner::factory()->invited()->create([
+            'contract_id' => $contract->id,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
         $dispatcher = new class extends ContractSignatureConfirmationDispatcher
         {
             public bool $fail = true;
@@ -837,6 +843,13 @@ class ContractJoinTest extends TestCase
             'contract_id' => $contract->id,
             'personal_token' => 'single-signature-path',
             'status' => 'joined',
+        ]);
+        // A pending party keeps the contract open after the first signature, so
+        // the second request really hits the duplicate-signature guard (409)
+        // instead of the closed-contract path (410).
+        ContractSigner::factory()->invited()->create([
+            'contract_id' => $contract->id,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
         ]);
 
         $first = $this->postJson('/api/contracts/sign/single-signature-path', [
@@ -1948,17 +1961,38 @@ class ContractJoinTest extends TestCase
         $this->assertDatabaseCount('jobs', 2);
     }
 
-    public function test_standard_contract_sign_does_not_auto_close(): void
+    public function test_a_direct_contract_without_a_customer_party_does_not_auto_close(): void
     {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
         $contract = Contract::factory()->create([
             'type' => 'contract',
             'template_id' => null,
             'status' => 'active',
             'brand' => Brand::B2B,
+            'items' => [],
+            'discounts' => [],
+            'billing_details' => null,
+        ]);
+        // Two studio parties (the photographer and a second signers/self row):
+        // even when both have signed, no customer party exists, so the
+        // contract must not auto-close.
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Studio One',
+            'email' => 'studio-one@example.com',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'signed',
+            'signed_at' => now()->subMinute(),
+            'created_at' => now()->subMinutes(2),
         ]);
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'personal_token' => 'standard-sign',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
             'status' => 'joined',
         ]);
 
@@ -1972,6 +2006,187 @@ class ContractJoinTest extends TestCase
             'id' => $contract->id,
             'status' => 'active',
         ]);
+        Mail::assertNotQueued(ContractClosedMail::class);
+    }
+
+    public function test_the_last_customer_signature_auto_closes_a_direct_contract_and_mails_recipients(): void
+    {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
+        $contract = Contract::factory()->create([
+            'type' => 'contract',
+            'template_id' => null,
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'items' => [[
+                'type' => 'item',
+                'description' => 'Direkter Abschluss',
+                'notes' => '',
+                'qty' => 1,
+                'price' => 10000,
+            ]],
+            'discounts' => [],
+            'billing_details' => [
+                'name' => 'Rechnung',
+                'email' => 'billing-direct@example.com',
+            ],
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Studio',
+            'email' => 'studio-direct@example.com',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'signed',
+            'signed_at' => now()->subMinute(),
+            'created_at' => now()->subMinutes(2),
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Kunde',
+            'email' => 'customer-direct@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'personal_token' => 'direct-auto-close',
+            'status' => 'joined',
+        ]);
+
+        $this->postJson('/api/contracts/sign/direct-auto-close', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('contracts', [
+            'id' => $contract->id,
+            'status' => 'closed',
+        ]);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('invoice_snapshots', 1);
+
+        // Every party with an address plus the billing recipient.
+        Mail::assertQueued(ContractClosedMail::class, 3);
+        foreach (['studio-direct@example.com', 'customer-direct@example.com', 'billing-direct@example.com'] as $recipient) {
+            Mail::assertQueued(
+                ContractClosedMail::class,
+                static fn (ContractClosedMail $mail): bool => $mail->recipientEmail === $recipient,
+            );
+        }
+    }
+
+    public function test_a_zero_price_direct_contract_auto_closes_without_accounting(): void
+    {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
+        $contract = Contract::factory()->create([
+            'type' => 'contract',
+            'template_id' => null,
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'items' => [],
+            'discounts' => [],
+            'billing_details' => [
+                'name' => 'Rechnung',
+                'email' => 'billing-zero@example.com',
+            ],
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Studio',
+            'email' => 'studio-zero@example.com',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'signed',
+            'signed_at' => now()->subMinute(),
+            'created_at' => now()->subMinutes(2),
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Kunde',
+            'email' => 'customer-zero@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'personal_token' => 'direct-zero-close',
+            'status' => 'joined',
+        ]);
+
+        $this->postJson('/api/contracts/sign/direct-zero-close', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ])->assertOk();
+
+        // The lifecycle still closes and mails, but a zero total creates no
+        // order and no invoice snapshot.
+        $this->assertDatabaseHas('contracts', [
+            'id' => $contract->id,
+            'status' => 'closed',
+        ]);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('invoice_snapshots', 0);
+        Mail::assertQueued(ContractClosedMail::class, 3);
+    }
+
+    public function test_a_closed_direct_contract_does_not_close_or_mail_twice(): void
+    {
+        Mail::fake();
+        $this->useIsolatedDatabaseQueue();
+
+        $contract = Contract::factory()->create([
+            'type' => 'contract',
+            'template_id' => null,
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'items' => [[
+                'type' => 'item',
+                'description' => 'Direkter Abschluss',
+                'notes' => '',
+                'qty' => 1,
+                'price' => 10000,
+            ]],
+            'discounts' => [],
+            'billing_details' => [
+                'name' => 'Rechnung',
+                'email' => 'billing-repeat@example.com',
+            ],
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Studio',
+            'email' => 'studio-repeat@example.com',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'signed',
+            'signed_at' => now()->subMinute(),
+            'created_at' => now()->subMinutes(2),
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Kunde',
+            'email' => 'customer-repeat@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'personal_token' => 'direct-repeat-close',
+            'status' => 'joined',
+        ]);
+
+        $payload = [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ];
+        $this->postJson('/api/contracts/sign/direct-repeat-close', $payload)->assertOk();
+
+        // The closed direct contract is unavailable on a repeated public
+        // signature request; the close claim must not run a second time.
+        $this->postJson('/api/contracts/sign/direct-repeat-close', $payload)->assertStatus(410);
+
+        $this->assertDatabaseHas('contracts', [
+            'id' => $contract->id,
+            'status' => 'closed',
+        ]);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('invoice_snapshots', 1);
+        Mail::assertQueued(ContractClosedMail::class, 3);
     }
 
     /**

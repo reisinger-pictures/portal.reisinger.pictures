@@ -110,6 +110,36 @@ final class ContractIdentityPdfTest extends TestCase
         $this->assertSame([], $billing['identityPages']);
     }
 
+    public function test_a_signer_without_email_is_scoped_by_signer_id(): void
+    {
+        [$contract] = $this->contractWithSigner(true, true);
+        $linkOnly = ContractSigner::factory()->signed()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Link Only',
+            'email' => null,
+        ]);
+        $this->identityDocument($contract, $linkOnly);
+
+        // A signer model is matched by id: the empty e-mail string must not
+        // hide the party's own identity page (#509).
+        $data = $this->pdfViewData($contract, $linkOnly);
+        $this->assertEqualsCanonicalizing(['Anna Model', 'Link Only'], array_column($data['signers']->toArray(), 'name'));
+        $this->assertSame(['Link Only'], array_column($data['identityAudits'], 'name'));
+        $this->assertSame(['Link Only'], array_column($data['identityImages'], 'name'));
+
+        // Scoped download: exactly the recipient's signer row, parties block
+        // and identity audit stay - no co-signer row leaks by name or e-mail.
+        $scoped = $this->pdfViewData($contract, $linkOnly, true);
+        $this->assertSame(['Link Only'], array_column($scoped['signers']->toArray(), 'name'));
+        $this->assertSame(['Link Only'], array_column($scoped['partySigners']->toArray(), 'name'));
+        $this->assertSame(['Link Only'], array_column($scoped['identityAudits'], 'name'));
+        $this->assertSame(['Link Only'], array_column($scoped['identityImages'], 'name'));
+
+        // String callers keep the documented e-mail behaviour.
+        $byEmail = $this->pdfViewData($contract, 'anna@example.com');
+        $this->assertSame(['Anna Model'], array_column($byEmail['identityAudits'], 'name'));
+    }
+
     public function test_a_recipient_scoped_confirmation_pdf_carries_no_co_signer_signature_audit_or_identity_page(): void
     {
         [$contract, $anna] = $this->contractWithSigner(true, true);
@@ -381,7 +411,7 @@ final class ContractIdentityPdfTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function pdfViewData(Contract $contract, ?string $recipientEmail = null, bool $scopeSignersToRecipient = false): array
+    private function pdfViewData(Contract $contract, string|ContractSigner|null $recipient = null, bool $scopeSignersToRecipient = false): array
     {
         $this->mock(ManualInvoiceService::class)
             ->shouldReceive('getBankDetails')
@@ -403,7 +433,7 @@ final class ContractIdentityPdfTest extends TestCase
             }))
             ->andReturn($domPdf);
 
-        app(ContractPdfService::class)->generate($contract, $recipientEmail, scopeSignersToRecipient: $scopeSignersToRecipient);
+        app(ContractPdfService::class)->generate($contract, $recipient, scopeSignersToRecipient: $scopeSignersToRecipient);
 
         $this->assertIsArray($data);
 
