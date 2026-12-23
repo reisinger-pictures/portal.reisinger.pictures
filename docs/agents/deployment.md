@@ -1,32 +1,47 @@
-# Deployment and sync — detail
+# Deployment and image rollout — detail
 
-Read this **before any deploy or `sync.sh` run**. The invariants stay in the
-root `AGENTS.md` (§12) and `deployment/AGENTS.md`; the full runbook is
+Read this **before any deploy**. The invariants stay in the root `AGENTS.md`
+(§12) and `deployment/AGENTS.md`; the full runbook is
 [`features/infrastructure/01-deployment.md`](../../features/infrastructure/01-deployment.md)
 and [`deployment/README.md`](../../deployment/README.md).
 
-`sync.sh` and `./scripts/check-*.sh` run from the repository root. The Compose
-source of truth is `deployment/docker-compose.yml`; `deployment/deploy.sh`
-transfers only that file to `/opt/stacks/portal-reisinger-pictures/compose.yaml`.
+`./scripts/check-*.sh` run from the repository root. `deploy/compose.yaml` is the
+single Compose source of truth for production.
 
-## What sync does and does not do
+## What the rollout does and does not do
 
-- `sync.sh` copies files; it does not build, restart containers, migrate, or
-  seed. It copies no frontend files any more: since #501 the SPA is delivered as
-  the `portal-frontend` container image. Migrations are deliberate, separate
-  operations; follow `backend/AGENTS.md` for required seeding.
-- Every backend deploy installs its dependencies, even without a
-  `composer.lock` change: sync → `composer_init` → restart backend.
-- Frontend deploys are compose-only: `.github/workflows/frontend-image.yml`
-  publishes `portal-frontend:latest` (and `:<git-sha>`) from `main`;
-  `./deployment/deploy.sh` rolls the stack out and pulls `:latest`
-  (`pull_policy: always`). No `sync.sh`, no build on the host, no container
-  restart for static content. Watchtower may also update `:latest` (owner
-  decision #501); `:<git-sha>` is the rollback pin.
-- After syncing PHP changes, restart `portal_backend` so OPcache and the
-  route/config caches load the new files. Recreate, rather than restart, after
-  Compose runtime changes (`command`, `entrypoint`, `environment`, `volumes`,
-  `user`).
+- Production is image-only: every service in `deploy/compose.yaml` resolves to a
+  published image, and nothing is built or copied onto the host.
+- `.github/workflows/images.yml` builds and pushes all three application images
+  (`portal-backend`, `portal-frontend`, `portal-ftp-events`) from one commit as
+  immutable `:<git-sha>` tags. It publishes no `:latest` on purpose: Watchtower
+  follows mutable tags and could otherwise move the portal outside the
+  deploy-agent. All three are always built together so every deploy tag exists
+  for every service. Provenance and SBOM are attached.
+- `.github/workflows/deploy.yml` rolls out exactly one tag through the
+  deploy-agent (`workflow_dispatch` with the required `image_tag`, environment
+  `production`, OIDC audience `deploy-vps`, no SSH key). It POSTs
+  `{stack, image_tag}` to `$DEPLOY_URL/v1/deploy`; the agent writes the compose
+  file to `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml`
+  and runs `docker compose -p reisinger-pictures_portal-reisinger-pictures -f
+  compose.yaml pull` + `up -d --wait` with `DEPLOY_IMAGE_TAG` set. The stack name
+  is `<owner>_<repo>` with dots normalized to dashes (Compose project names
+  cannot contain dots).
+- The host `.env` at
+  `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env` stays untouched
+  (`root:root`, `0600`). The agent never creates or overwrites it from the repo;
+  include it in protected backups.
+- Backend code and the locked `vendor/` tree come from the image
+  (`deployment/Dockerfile.backend` bakes them into `portal-base:8.5`). Only
+  mutable data is mounted: `storage`, `bootstrap/cache`, the photo directory and
+  the FTP inbox. The backend keeps running as `1002:82`; its start command still
+  runs migrations, `app:seed-if-fresh` and `admin:update` fail-closed, so a
+  redeploy recreates the container and runs them.
+- `portal-base` and `portal-e2e` keep their versioned mutable tags
+  (`base-image.yml`, `e2e-image.yml`); the freshness gate
+  (`tests/infrastructure/verify-image-freshness.sh`) resolves `portal-base` from
+  `deployment/Dockerfile.backend` + `ci.yml` and `portal-e2e` from `ci.yml`. The
+  application images are immutable `:<sha>` and not part of that gate.
 - Idempotent setup of state outside the container belongs in the backend
   `command:` block, not in the deploy runbook: it runs at every start, fails
   closed (`|| exit 1`) with a named `FATAL` line, and is harmless on rerun.
@@ -34,16 +49,19 @@ transfers only that file to `/opt/stacks/portal-reisinger-pictures/compose.yaml`
 
 ## Order and proof
 
-- Deploy order is sync → required restart/recreate → health check and a
-  request exercising the changed behavior. For the frontend the order is:
-  publish the image (workflow on `main`) → `./deployment/deploy.sh` → route the
-  edge to `portal_frontend:8080` (external `caddyfile` repository). Rollback
-  pins `portal-frontend:<git-sha>` in `deployment/docker-compose.yml` and
-  redeploys. Require green full CI for the exact pushed head. For an auto-merged
-  Dependabot head, use the
-  [matching-tree/green-branch-run exception](../../features/infrastructure/28-ci-test-image.md#d-34-ci-evidence-for-auto-merged-dependabot-heads).
-- Per-deploy proof commands (package versions, `/up`, signed-PDF check) are in
-  `deployment/AGENTS.md`.
+- Order: green full CI for the exact pushed head → `images.yml` produced the tag
+  → `deploy.yml` with that `image_tag` → deploy-agent `pull` + `up -d --wait` →
+  health check and a request exercising the changed behavior. For the frontend,
+  the edge routing (`portal_frontend:8080`) lives in the external `caddyfile`
+  repository and is unchanged by a rollout.
+- Rollback is redeploying the previous `image_tag` through `deploy.yml` (or on
+  the host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
+  reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
+  Nothing is pinned in the compose file.
+- A green `images.yml` run alone is not a deploy: only the deploy-agent rollout
+  plus the health/request check proves the new version.
+- Per-deploy proof commands (image tag, `/up`, package versions, signed-PDF
+  check) are in `deployment/AGENTS.md`.
 
 ## Pre-deploy money / settings / CSP checks
 

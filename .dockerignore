@@ -1,0 +1,39 @@
+# Context of deployment/Dockerfile.backend (repo root). Only backend/ is
+# copied, so everything else is excluded for speed and the backend runtime
+# files are excluded for correctness: a secret or a private upload must never
+# end up in an image layer.
+
+.git
+.github
+.idea
+.agents
+frontend
+node_modules
+docs
+features
+tests
+dumps
+photos
+ftp
+caddyfile
+
+# Local dependencies and build output.
+backend/vendor
+backend/node_modules
+backend/public/build
+
+# Secrets: Laravel reads the environment from compose, never from a baked .env.
+backend/.env
+backend/.env.*
+
+# Runtime state and caches. The host trees are mounted in production; the
+# Dockerfile recreates an empty skeleton owned by www-data.
+backend/storage
+backend/bootstrap/cache
+
+# Tests and developer tooling are not part of the production artifact.
+backend/tests
+backend/phpunit.xml
+backend/.phpunit.result.cache
+backend/AGENTS.md
+backend/README.md

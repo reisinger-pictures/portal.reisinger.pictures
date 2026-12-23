@@ -1,5 +1,5 @@
-# Names referenced by deployment/docker-compose.yml; inventory only, not dotenv.
-# Actual values exist only in /opt/stacks/portal-reisinger-pictures/.env on the host.
+# Names referenced by deploy/compose.yaml; inventory only, not dotenv.
+# Actual values exist only in /opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env on the host.
 # Direction: every name here MUST be referenced by the compose file, and
 # tests/infrastructure/compose-entrypoint-contract.sh fails when one is not.
 # Names the compose file sets as literals (DB_DATABASE, DB_USERNAME, LOG_CHANNEL,

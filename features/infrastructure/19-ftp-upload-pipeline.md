@@ -534,16 +534,16 @@ Gallery assignment is purely explicit via `setTarget()`:
 ### 7.0 Stack-Zuordnung
 
 **SFTPGo ist ein Service im bestehenden Portal-Compose**
-(`deployment/docker-compose.yml`), **kein eigener Stack.** Festgelegt
+(`deploy/compose.yaml`), **kein eigener Stack.** Festgelegt
 2026-09-26.
 
 Dafür:
 
 - **Eine Host-`.env` für den Stack.** `SFTPGO_BASE_URL` und `SFTPGO_API_KEY`
   liegen neben den bestehenden Variablen in
-  `/opt/stacks/portal-reisinger-pictures/.env`; im versionierten Compose stehen
-  nur Interpolationsnamen (7.7). Compose lädt diese `.env` aus dem
-  Projektverzeichnis automatisch.
+  `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`; im
+  versionierten Compose stehen nur Interpolationsnamen (7.7). Compose lädt
+  diese `.env` aus dem Projektverzeichnis automatisch.
 - **Die Admin-API muss nicht nach außen publiziert werden.** `backend` und
   `sftpgo` hängen an `webnet` und sprechen sich über den Service-Namen an
   (`http://sftpgo:8080`). Nur der Kamera-Port wird auf dem Host veröffentlicht.
@@ -969,10 +969,10 @@ die Spur und schwächt **nichts** an der Zurechenbarkeit.
 
 ### 7.7 Credential-Haltung
 
-- `deployment/docker-compose.yml` ist **versioniert** und enthält nur die
+- `deploy/compose.yaml` ist **versioniert** und enthält nur die
   Interpolationsnamen. Produktionswerte gehören ausschließlich in die Host-`.env`
-  unter `/opt/stacks/portal-reisinger-pictures/.env`, nie ins Repo — dieselbe
-  Fehlerklasse wie C1–C4.
+  unter `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`, nie
+  ins Repo — dieselbe Fehlerklasse wie C1–C4.
 - **Lizenz:** SFTPGo ist AGPL-3.0. Betrieben wird das **offizielle,
   unveränderte** Image; damit haften keine Offenlegungspflichten für das
   Portal. Ein selbstgebautes oder gepatchtes Image wäre eine andere
@@ -1401,8 +1401,8 @@ Messfalle in 7.11).
   landen direkt auf dem Host-Pfad, den der Backend-Container liest. Ein
   Einbruch ins Portal-Core liefert deshalb **keinen** Dateizugriff.
 - **Die Host-`.env` ist die einzige Produktionsquelle.** Docker Compose lädt
-  sie direkt aus `/opt/stacks/portal-reisinger-pictures`; es gibt keine
-  zweite Env-Datei. Ohne Admin-Credentials startet SFTPGo nicht, schreibt
+  sie direkt aus `/opt/stacks/reisinger-pictures_portal-reisinger-pictures`; es
+  gibt keine zweite Env-Datei. Ohne Admin-Credentials startet SFTPGo nicht, schreibt
   `no admins found, try to create the default one` ins Log und der Container
   restartet sichtbar.
 - **Ein Wertepaar, nicht zwei.** In der Host-`.env` gepflegt werden
@@ -1962,11 +1962,10 @@ nur an `portal_internal`, proxyt exakt `/api/internal/ftp/upload-event` an
 interne HTTP-Pfad zwischen SFTPGo und Backend. Die Production-Policy akzeptiert
 nur `http://ftp-events:8080/api/internal/ftp/upload-event`.
 
-Seine Caddyfile überträgt `sync.sh` als Einzeldatei nach
-`/home/webadmin/portal/caddy/Caddyfile.ftp-events`, und der Compose-Mount liest
-genau diesen absoluten Host-Pfad — ein relatives Bind-Ziel würde gegen das
-Compose-Projektverzeichnis `/opt/stacks/portal-reisinger-pictures` aufgelöst
-und dort bei fehlender Datei als Verzeichnis angelegt.
+Seine Caddyfile ist in das Image gebacken: `deployment/Dockerfile.ftp-events`
+kopiert `deployment/Caddyfile.ftp-events` nach `/etc/caddy/Caddyfile`, es gibt
+keinen Host-Mount und keine Datei im Stack-Verzeichnis. Eine Änderung braucht
+deshalb einen neuen `images.yml`-Tag und einen Rollout über `deploy.yml`.
 
 `FTP_EVENT_SECRET` hat **keinen** Default: ein leerer Wert muss den Endpunkt
 fail-closed machen, nicht Events ohne Authentifizierung annehmen.
@@ -1978,7 +1977,7 @@ fail-closed; sie ist kein manueller Deploy-Schritt mehr.
 ### 7.18.1 Startvoraussetzungen (Deploy-Seite)
 
 Die beiden Variablen gehören in den Backend-Service von
-`deployment/docker-compose.yml` (neben `FTP_STORAGE_PATH`):
+`deploy/compose.yaml` (neben `FTP_STORAGE_PATH`):
 
 ```yaml
 - FTP_EVENT_URL=${FTP_EVENT_URL:-}
@@ -1992,9 +1991,9 @@ Default aus `config/ftp.php` ist der interne Listener `ftp-events:8080`.
 **Eine Compose-Änderung ist ein Recreate, kein Restart (AGENTS.md §12).** Die
 zwei neuen `environment:`-Zeilen werden von `docker restart` **nicht**
 übernommen — sie sind zum Erzeugungszeitpunkt in den Container gebacken. Nach der
-Änderung muss der Stack mit `./deployment/deploy.sh` aktualisiert werden, erst
-danach greifen die Variablen. `FTP_EVENT_SECRET` muss daher vorher in der
-Host-`.env` gesetzt sein. `sync.sh` allein reicht dafür nicht.
+Änderung muss ein neuer Tag über `deploy.yml` ausgerollt werden (der
+Deploy-Agent führt `pull` + `up -d --wait` aus), erst danach greifen die
+Variablen. `FTP_EVENT_SECRET` muss daher vorher in der Host-`.env` gesetzt sein.
 
 **Live-Verifikation (2026-10-22, Produktion).** Die Kette ist eingerichtet und
 gegen die laufende Instanz geprüft:

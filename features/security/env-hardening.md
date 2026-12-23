@@ -32,7 +32,7 @@ Runtime-Code. Historische Migrations-Fixtures können einen generischen Wert
 enthalten, sind aber kein Config-Fallback für Seeder oder `admin:update`.
 Ein Admin-Passwort existiert nicht mehr: der Web-Login läuft ausschließlich
 über SSO. Produktion setzt die reale E-Mail ausschließlich über die
-Host-Datei `/opt/stacks/portal-reisinger-pictures/.env`.
+Host-Datei `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`.
 
 ### Getrackte Dateien (committed)
 
@@ -47,10 +47,11 @@ Die ausdrücklich erlaubten Dateien sind nicht alle Starter-Templates:
 | `deployment/production-env.keys`  | Inventar der Produktionsvariablennamen ohne Werte      |
 
 The real production file is host-only at
-`/opt/stacks/portal-reisinger-pictures/.env`, owned by `root:root` with mode
-`0600`. `deployment/deploy.sh` transfers only Compose and never creates or
-overwrites `.env`; include the host file in protected backups. The directory
-name is fixed because it determines the Compose volume namespace. See the
+`/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`, owned by
+`root:root` with mode `0600`. The deploy-agent writes only the compose file and
+never creates or overwrites `.env`; include the host file in protected backups.
+The stack name `reisinger-pictures_portal-reisinger-pictures` is fixed in the
+deploy request because it determines the Compose volume namespace. See the
 [Portainer-exit migration plan](../../../strato-vps/docs/plans/portainer-exit.md).
 
 Die einzige Allowlist-Ausnahme neben den `*.example`-Templates ist
@@ -267,7 +268,7 @@ Such-/Filterfelder (`gender`, `customer.city`, `birthdate`) bleiben plaintext.
 - **Metadata-Stripping:** Raster-Bilder (jpg/png/webp) werden vor dem
   Verschlüsseln per GD re-encodiert (EXIF/GPS entfernt); PDF/Unbekannt bleiben
   unverändert (aber weiterhin verschlüsselt).
-- **Deployment-Guard (fail-closed):** `deployment/docker-compose.yml` verweigert
+- **Deployment-Guard (fail-closed):** `deploy/compose.yaml` verweigert
   den Start, wenn `FILE_ENCRYPTION_KEY` — zusammen mit `APP_KEY` und
   `JWT_SECRET` — leer ist. Ohne Key wären gespeicherte Ausweise/Fotos und
   `answers`-Snapshots unwiederbringlich; der Guard verhindert einen stillen
@@ -413,7 +414,7 @@ entfallen: das Bundle trägt keinen Zahlungs-Key mehr, den man prüfen könnte.
   brauchen keine Provider-Credentials. Der Befund bleibt als Historie stehen,
   weil er die damalige Entscheidung gegen ein Service-Mock dokumentiert.
 - **C1/C2 (`APP_KEY`/`JWT_SECRET` Fallbacks):** ✅ RESOLVED (2026-07-21) — Schlüssel rotiert.
-  Deployment-Guard in `deployment/docker-compose.yml` prüft nun generisch auf leere Werte
+  Deployment-Guard in `deploy/compose.yaml` prüft nun generisch auf leere Werte
   statt auf konkrete Strings — keine erneute Exposition über das Repository möglich.
   Seit 2026-09-19 prüft derselbe Guard zusätzlich `FILE_ENCRYPTION_KEY`
   (fail-closed, siehe „File Encryption at Rest").

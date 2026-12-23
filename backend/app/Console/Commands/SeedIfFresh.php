@@ -13,7 +13,7 @@ use Throwable;
  * Seed the database, but only when it has never been seeded.
  *
  * Replaces the unconditional `php artisan db:seed --force` in
- * `deployment/docker-compose.yml` (backend/AGENTS.md, "Database Setup Policy").
+ * `deploy/compose.yaml` (backend/AGENTS.md, "Database Setup Policy").
  *
  * WHY: `DatabaseSeeder::seedCatalogForBrand()` writes its 28 declared `settings`
  * rows with `upsert` on (key, brand), so the seeder is authoritative for

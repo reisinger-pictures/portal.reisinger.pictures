@@ -47,7 +47,7 @@ Der Altbestand `b2c`, `b2b` und `agb` ist mit „(bisher)“ markiert und für n
 ## Kerngedanken
 
 - **Keine AGB-Seite für neue Verträge.** Jeder Vertrag enthält den Vertragskern; die alte AGB bleibt als Archiv für Altverträge.
-- **Eigenwerbung ist Standard.** Die Bilder dürfen für Portfolio, Website, Social Media, Wettbewerbe und Ausstellungen genutzt werden. Ein vollständiger Verzicht kostet eine Privacy-Fee von € 200; Rabatte gelten nur, wenn die Bilder gezeigt werden dürfen.
+- **Eigenwerbung nur mit Freigabe.** Ohne Rabatt keine Veröffentlichung zur Eigenwerbung ohne gesonderte, ausdrückliche Freigabe und keine Gebühr für das Fehlen einer Freigabe. Bei rabattiertem Preis oder im Flex-Tarif ist die Freigabe ausgewählter Bilder Teil des Angebots; konkrete Bilder und Umfang werden vor der Buchung abgestimmt und im Angebot festgehalten. Die Buchung oder die Zustimmung eines Firmenkunden ersetzt keine Freigabe abgebildeter Personen.
 - **TFP ist ein Tausch.** Zeit und Bildrechte gegen Bilder; die Einwilligung wird bei Buchung erteilt, die Vorauswahl ist ein Service, kein Genehmigungsvorbehalt.
 - **B2C und B2B teilen den Kern, nicht die Nutzungsrechte.**
 

@@ -5,12 +5,25 @@
 # is the only HTTP path between them, and it serves exactly one endpoint.
 # Everything else answers 404, so the container cannot become a general-purpose
 # proxy into the application.
+#
+# Delivered as an image (portal-ftp-events): this file is copied to
+# /etc/caddy/Caddyfile at build time. It used to be rsynced to a fixed host path
+# and mounted; with the backend code in its own image there is no host tree to
+# read, and no file sync left.
+#
+# No `root`/`php_fastcgi`: that pair runs try_files against the local
+# filesystem, which this container does not have. The edge Caddy uses the same
+# explicit FastCGI transport with a fixed SCRIPT_FILENAME; the backend resolves
+# that path inside its own image.
 :8080 {
 	route {
 		@ftpEvent path /api/internal/ftp/upload-event
 		handle @ftpEvent {
-			root * /var/www/html/public
-			php_fastcgi backend:9000
+			reverse_proxy backend:9000 {
+				transport fastcgi {
+					env SCRIPT_FILENAME /var/www/html/public/index.php
+				}
+			}
 		}
 		respond 404
 	}

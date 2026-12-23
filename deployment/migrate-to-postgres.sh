@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly STACK_DIR="${PORTAL_STACK_DIR:-/opt/stacks/portal-reisinger-pictures}"
+readonly STACK_DIR="${PORTAL_STACK_DIR:-/opt/stacks/reisinger-pictures_portal-reisinger-pictures}"
 readonly COMPOSE_FILE="$STACK_DIR/compose.yaml"
 readonly ENV_FILE="$STACK_DIR/.env"
 readonly BACKUP_DIR="${PORTAL_BACKUP_DIR:-/var/backups/portal}"
@@ -31,7 +31,7 @@ usage() {
 Usage: deployment/migrate-to-postgres.sh [--dry-run | --help]
 
 Runs on the AlmaLinux production host as root. The stack must be at
-/opt/stacks/portal-reisinger-pictures (or PORTAL_STACK_DIR for a controlled
+/opt/stacks/reisinger-pictures_portal-reisinger-pictures (or PORTAL_STACK_DIR for a controlled
 test environment). PORTAL_BACKUP_DIR and PORTAL_STATE_DIR may also be set for
 isolated tests only when PORTAL_STACK_DIR points at that controlled stack; the
 production defaults remain /var/backups/portal and /var/lib/portal-postgres-cutover.
@@ -227,7 +227,7 @@ require_root() {
 
 validate_test_directory_overrides() {
     if [[ -n "${PORTAL_BACKUP_DIR:-}" || -n "${PORTAL_STATE_DIR:-}" ]]; then
-        [[ -n "${PORTAL_STACK_DIR:-}" && "$STACK_DIR" != '/opt/stacks/portal-reisinger-pictures' ]] \
+        [[ -n "${PORTAL_STACK_DIR:-}" && "$STACK_DIR" != '/opt/stacks/reisinger-pictures_portal-reisinger-pictures' ]] \
             || fail 'PORTAL_BACKUP_DIR and PORTAL_STATE_DIR are test-only and require PORTAL_STACK_DIR to point at a controlled test stack.'
     fi
 }

@@ -26,7 +26,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMPOSE_FILE="$ROOT_DIR/deployment/docker-compose.yml"
+BACKEND_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile.backend"
 CI_WORKFLOW="$ROOT_DIR/.github/workflows/ci.yml"
 BASE_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile"
 E2E_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile.e2e"
@@ -192,7 +192,7 @@ Rebuild ${image_name} and republish the tag so every consumer picks up a fresh a
 
 require_command curl
 require_command python3
-require_file "$COMPOSE_FILE"
+require_file "$BACKEND_DOCKERFILE"
 require_file "$CI_WORKFLOW"
 require_file "$BASE_DOCKERFILE"
 require_file "$E2E_DOCKERFILE"
@@ -202,5 +202,5 @@ if [[ "$REGISTRY_BASE_URL" != "$DEFAULT_REGISTRY_BASE_URL" ]]; then
         "$REGISTRY_BASE_URL" >&2
 fi
 
-verify_freshness 'portal-base' "$COMPOSE_FILE" "$CI_WORKFLOW"
+verify_freshness 'portal-base' "$BACKEND_DOCKERFILE" "$CI_WORKFLOW"
 verify_freshness 'portal-e2e' "$CI_WORKFLOW"

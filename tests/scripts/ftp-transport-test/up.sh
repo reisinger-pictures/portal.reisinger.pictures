@@ -88,7 +88,7 @@ else
 fi
 
 head1 "3/9 Compose-Stack starten"
-# Der Stack ist absichtlich NICHT `deployment/docker-compose.yml` — dort steht
+# Der Stack ist absichtlich NICHT `deploy/compose.yaml` — dort steht
 # der Produktionsbetrieb mit Host-Pfad /home/webadmin/websites/ftp.
 log "Start: compose -p ${COMPOSE_PROJECT}"
 compose up -d --force-recreate sftpgo

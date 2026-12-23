@@ -28,7 +28,7 @@ The base-image workflow rebuilds the image when that script or the raw preflight
 script changes. It publishes to the **org namespace
 `ghcr.io/reisinger-pictures/portal-base`** via
 `OWNER: ${{ github.repository_owner }}`, which is the path every consumer
-(`deployment/docker-compose.yml`, `ci.yml`, `deployment/Dockerfile.e2e`) must
+(`deployment/Dockerfile.backend`, `ci.yml`, `deployment/Dockerfile.e2e`) must
 therefore pin — pointing at any other namespace leaves the pinned tag on a
 stale image. Refreshing the artifact behind the tag follows from a
 `base-image.yml` rebuild, not from a manual digest update; whether that artifact
@@ -40,9 +40,9 @@ executable preflight and supervisor binaries.
 
 ## 1. Required production configuration
 
-The following values are passed through `deployment/docker-compose.yml` and
+The following values are passed through `deploy/compose.yaml` and
 must be supplied by the host file
-`/opt/stacks/portal-reisinger-pictures/.env`. The raw-value preflight
+`/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`. The raw-value preflight
 (`/usr/local/bin/validate-production-env`) runs before any Laravel command, so
 whitespace, fractional numbers, invalid topology, and a missing supervisor
 cannot be hidden by Laravel casts or reach migration/seed. The effective
@@ -108,7 +108,7 @@ path checks, then follows this order **before any migration or seed**:
 5. run migrations, seed, and admin provisioning;
 6. start Scout settings, the queue restart signal, and the supervisor.
 
-The compose file pins the concrete tag
+The backend image build (`deployment/Dockerfile.backend`) pins the concrete tag
 `ghcr.io/reisinger-pictures/portal-base:8.5`, not an `@sha256` digest: since the
 owner decision of 2026-09-26 the digest pin was dropped, because it froze the
 deployment to one build while a base-image security fix stayed on the tag (see
@@ -152,26 +152,25 @@ timestamps as a current schedule.
 What a Watchtower recreate touches and what it does not:
 
 - It replaces the **image** and recreates the container from the existing
-  container configuration. The application code is **not** touched: `sync.sh`
-  writes to `/home/webadmin/websites/api-portal.reisinger.pictures/` and
-  `deployment/docker-compose.yml` mounts exactly that directory as
-  `/var/www/html`, so the deployed code survives a recreate unchanged.
+  container configuration. The application code lives in the image, not on the
+  host: only the mutable data mounts (`storage`, `bootstrap/cache`, photos, FTP
+  inbox) survive a recreate.
 - The **UID stays `1002:82`** (D-1) because the `user:` line of the compose
   stanza is part of the container configuration — the image itself declares
   `USER=www-data`, so the compose line is load-bearing and must not be
   removed. The line to re-read after the next recreate is
   `docker inspect portal_backend --format "{{.Config.User}} {{.Created}}"`.
 - The **environment is cloned from the running container**, not re-read from
-  `/opt/stacks/portal-reisinger-pictures/.env` by Watchtower. A variable added
-  to that host file therefore reaches the container only through a Compose
-  recreate. Use `--no-deps --force-recreate backend`: the `composer_init`
-  service in the same stack fails (`composer install` on a non-writable
-  vendor, `deployment/docker-compose.yml:73`) and aborts the `up` run
-  before the backend is started.
+  `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env` by
+  Watchtower. A variable added to that host file therefore reaches the
+  container only through a Compose recreate. Use
+  `--no-deps --force-recreate backend`.
 
-The image is pulled by **tag** (`ghcr.io/reisinger-pictures/portal-base:8.5`),
-not by digest — see the pin discussion in section 2 and
+The base image is pulled by **tag** (`ghcr.io/reisinger-pictures/portal-base:8.5`)
+when the backend image is built, not by digest — see the pin discussion in section 2 and
 [`deployment/image-pin-freshness.md`](../../deployment/image-pin-freshness.md).
+The application images themselves are consumed by immutable `:<git-sha>` through
+`DEPLOY_IMAGE_TAG`, so Watchtower has no portal tag to move.
 Owner decision D-52: Watchtower keeps running for `portal_backend`.
 
 ### Operator checks after a deploy
@@ -180,7 +179,7 @@ Run these on the production host using the fixed Compose path and retain the
 output as runtime evidence:
 
 ```bash
-docker compose -f /opt/stacks/portal-reisinger-pictures/compose.yaml ps
+DEPLOY_IMAGE_TAG=<aktueller-sha> docker compose -f /opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml ps
 docker inspect --format '{{.State.Health.Status}}' portal_backend
 docker logs --since=10m portal_backend
 ```
@@ -336,7 +335,7 @@ owner's action; this is the runbook for it.
 ### 7.1 Order
 
 1. **Prepare the new value without printing it.** Generate it on the host and
-   write it directly into `/opt/stacks/portal-reisinger-pictures/.env` (for
+   write it directly into `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env` (for
    example via a protected editor), not into a shell command that lands in a
    history or a session transcript.
    `openssl rand -base64 48` for a generated key.
@@ -344,12 +343,14 @@ owner's action; this is the runbook for it.
    project Compose file and avoid starting dependencies:
 
    ```bash
-   docker compose -f /opt/stacks/portal-reisinger-pictures/compose.yaml \
+   DEPLOY_IMAGE_TAG=<aktueller-sha> \
+   docker compose -f /opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml \
      up -d --no-deps --force-recreate backend
    ```
 
    A plain restart keeps the old container environment. For a Compose-file
-   change, deploy with `./deployment/deploy.sh`.
+   change, roll out a new tag through `.github/workflows/deploy.yml`
+   (deploy-agent).
 3. **Verify the new value is live without printing it** — a length, not the
    value: `docker exec portal_backend sh -c 'printenv AI_API_KEY | wc -c'`.
 4. **Verify the function that uses it:**
@@ -380,4 +381,4 @@ owner's action; this is the runbook for it.
 
 ### D-52: Watchtower keeps supervising `portal_backend`
 
-Watchtower keeps recreating `portal_backend` once a day, pulling it by tag (`ghcr.io/reisinger-pictures/portal-base:8.5`); the bind-mounted code and the `1002:82` identity (D-1) survive the recreate, and the unpinned base image stays an accepted residual. See [production operations runbook](29-production-operations-runbook.md) §2.
+Watchtower keeps recreating `portal_backend` once a day; the application image is consumed by immutable `:<git-sha>` through `DEPLOY_IMAGE_TAG`, so Watchtower cannot move the portal to another build, and the `1002:82` identity (D-1) survives the recreate. The unpinned `portal-base` tag stays an accepted residual. See [production operations runbook](29-production-operations-runbook.md) §2.

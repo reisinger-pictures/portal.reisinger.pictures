@@ -7,7 +7,7 @@
 ## 2. Documentation boundary (STRICT)
 > **`AGENTS.md` files contain only durable, actionable rules and instructions.** No status reports, decision rationales, audit evidence, history, completed work, TODOs, or implementation narratives. Durable product/system contracts and binding decisions go to `features/`, open work to GitHub issues, settled matters stay in git history.
 
-Read on demand: tests/gates/E2E → `docs/agents/quality-and-testing.md`; issues/`features/`/registry/glossary (including new terms in code, UI or any docs) → `docs/agents/docs-and-issues.md`; deploy/`sync.sh` → `docs/agents/deployment.md` + `features/infrastructure/01-deployment.md`; backend DB/tests → `docs/agents/backend-db-and-tests.md`; frontend mechanics → `docs/agents/frontend-rules.md`. Cwd: `pnpm` from `frontend/`, `php artisan`/`composer` from `backend/`, `ratchet`/`./scripts/...` from repo root.
+Read on demand: tests/gates/E2E → `docs/agents/quality-and-testing.md`; issues/`features/`/registry/glossary (including new terms in code, UI or any docs) → `docs/agents/docs-and-issues.md`; deploy → `docs/agents/deployment.md` + `features/infrastructure/01-deployment.md`; backend DB/tests → `docs/agents/backend-db-and-tests.md`; frontend mechanics → `docs/agents/frontend-rules.md`. Cwd: `pnpm` from `frontend/`, `php artisan`/`composer` from `backend/`, `ratchet`/`./scripts/...` from repo root.
 
 ## 3. Definition of Done and quality gates
 [`DoD.md`](DoD.md) is the human-readable Definition of Done — do not duplicate/redefine it; its criteria: tests exist and `features/` is current.
@@ -35,7 +35,7 @@ Summary — full text `docs/agents/quality-and-testing.md`: new Playwright tests
 Module `AGENTS.md` files apply additionally (loaded on reading their files):
 - [`frontend/AGENTS.md`](frontend/AGENTS.md) — React/Vite, frontend tests/gates, Tailwind, forms, E2E.
 - [`backend/AGENTS.md`](backend/AGENTS.md) — Laravel tests, DB setup/seeding, migrations, parallel DBs. Migration frontier ONLY in [`features/tech/07-architectural-decisions.md`](features/tech/07-architectural-decisions.md) AD-2; add migrations only for unavoidable schema needs.
-- [`deployment/AGENTS.md`](deployment/AGENTS.md) — production deploy, dependency install, post-deploy proof.
+- [`deployment/AGENTS.md`](deployment/AGENTS.md) — production image deploy, deploy-agent rollout, post-deploy proof.
 - [`admin.lrplugin/AGENTS.md`](admin.lrplugin/AGENTS.md) — Lightroom Lua plugin scope/conventions.
 
 ## 9. Security
@@ -44,8 +44,8 @@ Module `AGENTS.md` files apply additionally (loaded on reading their files):
 ## 11. Skills ownership
 - Shared repo-owned skills live in `~/dev/agents-skills/`, registered globally — do not copy them here. Third-party packs stay installer-managed; genuinely repo-specific skills stay in the project.
 
-## 12. Deployment and sync (STRICT)
-Summary — full text `docs/agents/deployment.md` + `deployment/AGENTS.md`: `sync.sh` (root) only copies files (no build/restart/migrate/seed; migrations deliberate/separate per `backend/AGENTS.md`); **every** backend deploy installs dependencies even without `composer.lock` change (sync → `composer_init` → restart backend); the frontend is the `portal-frontend` image from CI, rolled out compose-only (`deployment/deploy.sh`, no `dist` sync, no restart for static content); PHP syncs → restart `portal_backend` (OPcache/caches), recreate (not restart) after Compose runtime changes (`command`/`entrypoint`/`environment`/`volumes`/`user`); order sync → restart/recreate → health check + request exercising the change; green full CI for exact pushed head (Dependabot matching-tree exception in detail doc).
+## 12. Deployment (STRICT)
+Summary — full text `docs/agents/deployment.md` + `deployment/AGENTS.md`: production is image-only; `deploy/compose.yaml` is the single Compose source and every service runs a published image (`images.yml` builds `portal-backend`/`portal-frontend`/`portal-ftp-events` together as immutable `:<git-sha>` only, no `:latest`); rollout is one tag through `deploy.yml` → deploy-agent (OIDC, no SSH key), which writes the compose file and runs `pull` + `up -d --wait` with `DEPLOY_IMAGE_TAG`; the host `.env` stays untouched; rollback = redeploy the previous tag; no code tree on the host (backend code/vendor come from the image; only storage, cache, photos and FTP inbox are mounted); order rollout → health check + request exercising the change; green full CI for exact pushed head (Dependabot matching-tree exception in detail doc).
 - Pre-deploy (root): licence-money deploys `./scripts/check-license-pricing.sh --expect=base_price=14900` (prod 14900¢, deliberately not seeder's 8000); only before PRODUCTION seeding, run `./scripts/check-seeded-settings.sh` (SSH to production; not a local/dev-seed gate); on asset-origin/Stripe/inline-style changes `./scripts/check-csp-policy.sh` (E2E runs without CSP header).
 
 ## Gates

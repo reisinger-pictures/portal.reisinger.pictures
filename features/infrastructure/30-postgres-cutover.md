@@ -109,8 +109,8 @@ copies data back. An unfinished run leaves
 > (mode 0600, still holding the MariaDB coordinates, retained as evidence). The
 > active host `.env` selects `pgsql`/`db_pg`/`5432`, the offsite engine marker
 > `db/portal/engine` reads `pgsql` with `portal_db-2026-11-23.sql.gz` present,
-> and the restore drill above is measured (2026-11-22). After
-> `./deployment/deploy.sh` recreated the stack (no `restart`) the backend was
+> and the restore drill above is measured (2026-11-22). After the stack rollout
+> recreated the stack (no `restart`) the backend was
 > healthy and `GET /api/ping` returned `{"message":"API OK"}`; only then were
 > `portal_db` and `portal-reisinger-pictures_db_data` removed and their absence
 > verified. The nightly backup source was switched to PostgreSQL-only in
