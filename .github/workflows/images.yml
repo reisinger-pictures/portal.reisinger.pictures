@@ -1,0 +1,163 @@
+name: Build and Push portal application images
+
+# Every application image is built from the same commit and tagged with the
+# same immutable :<git-sha>. The deploy-agent rolls out exactly that tag via
+# DEPLOY_IMAGE_TAG, so a tag must exist for *every* service in the production
+# compose - a per-service workflow would leave holes (a backend-only commit
+# would have no frontend:<sha>). That is why this workflow always builds all
+# three, even when only one path changed.
+#
+# No :latest is published for these services. Watchtower follows mutable tags;
+# a moving :latest would silently update the portal outside the deploy-agent.
+# The base and e2e images keep their versioned tags (base-image.yml,
+# e2e-image.yml).
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'deployment/Dockerfile.backend'
+      - 'deployment/Dockerfile.ftp-events'
+      - 'deployment/Caddyfile.ftp-events'
+      - '.dockerignore'
+      - '.github/workflows/images.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: ${{ github.repository_owner }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Build and Push portal-backend Image (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: deployment/Dockerfile.backend
+          push: true
+          platforms: linux/amd64
+          provenance: true
+          sbom: true
+          cache-from: type=gha,scope=portal-backend
+          cache-to: type=gha,mode=max,scope=portal-backend
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-backend:${{ github.sha }}
+
+  frontend:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 26.7.0
+          check-latest: false
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the SPA
+        working-directory: frontend
+        env:
+          # Public build configuration only; never expose TURNSTILE_SECRET here.
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          TURNSTILE_BUILD_REQUIRED: ${{ vars.TURNSTILE_BUILD_REQUIRED || 'false' }}
+        run: pnpm build
+
+      - name: Reject provider credentials in the bundle
+        working-directory: frontend
+        run: |
+          if grep -rIlE 'MOLLIE_KEY|pk_live_|sk_live_|rk_live_|whsec_' dist; then
+            echo "::error::A provider key or live credential is in frontend/dist; refusing to publish."
+            exit 1
+          fi
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Build and Push portal-frontend Image (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: frontend
+          push: true
+          platforms: linux/amd64
+          provenance: true
+          sbom: true
+          cache-from: type=gha,scope=portal-frontend
+          cache-to: type=gha,mode=max,scope=portal-frontend
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-frontend:${{ github.sha }}
+
+  ftp-events:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Build and Push portal-ftp-events Image (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: deployment
+          file: deployment/Dockerfile.ftp-events
+          push: true
+          platforms: linux/amd64
+          provenance: true
+          sbom: true
+          cache-from: type=gha,scope=portal-ftp-events
+          cache-to: type=gha,mode=max,scope=portal-ftp-events
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-ftp-events:${{ github.sha }}
