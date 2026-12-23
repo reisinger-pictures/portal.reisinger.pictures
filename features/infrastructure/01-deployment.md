@@ -41,6 +41,7 @@ status: active
 
 ## 5. Deployment-Pfade (Server-Dateisystem)
 - **Pfad-Trennung:** Der Anwendungscode liegt nicht mehr auf dem Host; das Backend-Image liefert ihn. Unter `/home/webadmin/websites/api-portal.reisinger.pictures` existieren nur noch die beschreibbaren Daten-Bäume, die als Bind-Mounts in den Backend-Container gehen: `storage` und `bootstrap/cache`; dazu kommen `/home/webadmin/portal/images` (Fotos) und `/home/webadmin/websites/ftp` (FTP-Inbox). Das Frontend hat **keinen Deploy-Pfad auf dem Host**: es wird als Container `portal_frontend` aus GHCR ausgeliefert.
+- **Migration vom Datei-Deploy:** Nach der Verifikation des image-only Stacks wird der alte Code-/`vendor`-Baum im Website-Pfad archiviert oder entfernt; nur `storage` und `bootstrap/cache` bleiben dort. Bis dahin ist er das Rollback-Fenster und darf nicht gelöscht werden.
 - **Hinweis:** `api-portal.reisinger.pictures` ist lediglich ein Deployment-Pfad auf dem Server-Dateisystem und **keine DNS-Subdomain** — die API wird same-origin unter `portal.reisinger.pictures/api/*` ausgeliefert.
 - **Caddy Routing:** Caddy routet `/api*` und `/up` per FastCGI an `portal_backend:9000` und alles andere per Reverse Proxy an `portal_frontend:8080`.
 

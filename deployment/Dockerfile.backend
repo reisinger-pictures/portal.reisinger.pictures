@@ -42,10 +42,12 @@ FROM ${BASE_IMAGE}
 # base image ends as www-data and every other instruction would inherit it.
 USER root
 
-# The .dockerignore keeps secrets (backend/.env*), the local vendor tree and
-# every runtime file out. storage/ and bootstrap/cache are recreated empty:
-# production binds the existing host trees over them, and a local smoke run
-# gets a writable skeleton.
+# The .dockerignore keeps secrets (backend/.env*, auth.json), the local vendor
+# tree, the SQLite database and every runtime file out. storage/ and
+# bootstrap/cache are recreated empty and owned by the image's www-data:
+# production binds the existing host trees over them (owned by the compose
+# runtime identity 1002:82), so a local smoke run without those mounts must
+# pass `--user` matching this ownership or provide writable mounts.
 COPY backend/ /var/www/html/
 COPY --from=vendor /app/vendor /var/www/html/vendor
 

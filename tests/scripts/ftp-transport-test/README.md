@@ -196,10 +196,11 @@ doppeltem Unterstrich** (Viper `AutomaticEnv` + `KeyReplacer("." → "__")`,
 `ftpd.port` wird **stillschweigend** ignoriert, ohne jede Fehlermeldung. Richtig
 ist `ftpd.bindings[].port` bzw. `SFTPGO_FTPD__BINDINGS__0__PORT`.
 
-**Folgerung für `deploy/compose.yaml`:** Der Stack setzt
-`SFTPGO_DEFAULT_ADMIN_*`, aber keine Bindings. Er startet damit zwar, bietet
-aber **weder FTPS auf 989 noch SFTP auf 2222** — genau die Ports, die er
-publiziert. Das ist kein Messproblem, sondern eine Lücke im Stack selbst.
+**Folgerung für `deploy/compose.yaml`:** Der Stack setzt inzwischen explizite
+FTPD- und SFTPD-Bindings (`SFTPGO_FTPD__BINDINGS__0__*`,
+`SFTPGO_SFTPD__BINDINGS__0__*`). Ohne sie startet SFTPGo zwar, bietet aber
+**weder FTPS auf 989 noch SFTP auf 2222** — genau die Ports, die es
+publiziert. Das war kein Messproblem, sondern eine Lücke im Stack selbst.
 
 ### (c) `TLSMode`: 1 = explizit, 2 = implizit
 
@@ -240,7 +241,7 @@ SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN: "true"
 `Admin.setFromEnv()` (`internal/dataprovider/admin.go:649-660`) setzt
 `Permissions` immer auf `*`. Die Variable ist wirkungslos und wird hier
 bewusst weggelassen, damit niemand eine tote Konfiguration pflegt.
-`deploy/compose.yaml` setzt sie weiterhin.
+`deploy/compose.yaml` setzt sie ebenfalls nicht mehr.
 
 ### (e) `/api/v2/token` ist ein **GET**
 

@@ -25,6 +25,9 @@ backend/public/build
 # Secrets: Laravel reads the environment from compose, never from a baked .env.
 backend/.env
 backend/.env.*
+# Composer credentials and the local SQLite database are never part of an image.
+backend/auth.json
+backend/database/*.sqlite*
 
 # Runtime state and caches. The host trees are mounted in production; the
 # Dockerfile recreates an empty skeleton owned by www-data.
