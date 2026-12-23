@@ -2511,6 +2511,10 @@ msgstr "Ausweis"
 msgid "Ausweis ansehen"
 msgstr "Ausweis ansehen"
 
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Ausweis beim Kunden gespeichert: {savedName}"
+msgstr "Ausweis beim Kunden gespeichert: {savedName}"
+
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Ausweis ersetzen"
 msgstr "Ausweis ersetzen"
@@ -3450,6 +3454,10 @@ msgstr "Bestehende wird verwendet"
 #: src/ui/McpAccessView.tsx
 msgid "Bestehende Zugänge"
 msgstr "Bestehende Zugänge"
+
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Bestehender Kunde verwendet."
+msgstr "Bestehender Kunde verwendet."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Bestehendes Anlagegut"
@@ -6002,6 +6010,10 @@ msgstr "Der Inhalt vor dem Marker ist byte-identisch mit unserem Original-PDF, i
 msgid "Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Belegart, Brand, Jahr und Monat."
 msgstr "Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Belegart, Brand, Jahr und Monat."
 
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Der Kunde konnte nicht gespeichert werden."
+msgstr "Der Kunde konnte nicht gespeichert werden."
+
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
 msgstr "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
@@ -7732,6 +7744,10 @@ msgstr "E-Mail Updates"
 #: src/ui/WithdrawalLookupView.tsx
 msgid "E-Mail-Adresse"
 msgstr "E-Mail-Adresse"
+
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "E-Mail-Adresse des Kunden"
+msgstr "E-Mail-Adresse des Kunden"
 
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "E-Mail-Entwurf bearbeiten"
@@ -11290,6 +11306,10 @@ msgstr "Ist-Nächtigungskosten: {actualNightLabel}."
 msgid "Ja"
 msgstr "Ja"
 
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Ja, ohne E-Mail-Adresse einen neuen Kunden anlegen"
+msgstr "Ja, ohne E-Mail-Adresse einen neuen Kunden anlegen"
+
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
@@ -12283,6 +12303,10 @@ msgstr "Kunde löschen?"
 msgid "Kunde oder Modell suchen"
 msgstr "Kunde oder Modell suchen"
 
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Kunde speichern"
+msgstr "Kunde speichern"
+
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Kunde suchen"
 #~ msgstr "Kunde suchen"
@@ -12299,6 +12323,10 @@ msgstr "Kunden (CRM)"
 #: src/ui/management/components/GalleryMetadataDefaultsModal.tsx
 msgid "Kunden dürfen Metadaten bearbeiten"
 msgstr "Kunden dürfen Metadaten bearbeiten"
+
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Kunden mit demselben Namen:"
+msgstr "Kunden mit demselben Namen:"
 
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Kunden suchen"
@@ -13191,6 +13219,10 @@ msgstr "Mindestens eine Preisstaffel erforderlich"
 #~ msgid "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
 #~ msgstr "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
 
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Mit CRM-Kunde verknüpft."
+msgstr "Mit CRM-Kunde verknüpft."
+
 #: src/ui/ContractSignView.tsx
 #~ msgid "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
 #~ msgstr "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
@@ -13226,6 +13258,10 @@ msgstr "Mit dieser Rolle erhält {userNameEdit} umfassenden Zugriff auf alle Ber
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Mit dieser Rolle kann {userNameEdit} Nutzer in dieser Organisation verwalten und weitere Organisationsadministratoren ernennen. Prüfe die Auswahl sorgfältig, bevor du speicherst."
 msgstr "Mit dieser Rolle kann {userNameEdit} Nutzer in dieser Organisation verwalten und weitere Organisationsadministratoren ernennen. Prüfe die Auswahl sorgfältig, bevor du speicherst."
+
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Mit E-Mail-Adresse wird ein bestehender Kunde im Brand des Vertrags eindeutig zugeordnet. Ohne E-Mail-Adresse wird bewusst ein neuer Kunde angelegt."
+msgstr "Mit E-Mail-Adresse wird ein bestehender Kunde im Brand des Vertrags eindeutig zugeordnet. Ohne E-Mail-Adresse wird bewusst ein neuer Kunde angelegt."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
@@ -14010,6 +14046,10 @@ msgstr "Neuer Katalog"
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Neuer Kunde"
 msgstr "Neuer Kunde"
+
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Neuer Kunde angelegt."
+msgstr "Neuer Kunde angelegt."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Neuer Leistungstausch"
@@ -14882,6 +14922,10 @@ msgstr "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar be
 #: src/ui/ContractSignView.tsx
 msgid "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen."
 msgstr "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen."
+
+#: src/ui/management/ContractIdentityCustomerSave.tsx
+msgid "Ohne E-Mail-Adresse wird kein bestehender Kunde automatisch zugeordnet."
+msgstr "Ohne E-Mail-Adresse wird kein bestehender Kunde automatisch zugeordnet."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Ohne Kundenpartei bleiben diese bestehenden Rechnungsdaten maßgeblich, sofern sie nicht den Fotografen nennen."
@@ -18157,6 +18201,7 @@ msgstr "unbekannt"
 #: src/ui/components/PhotoHistoryModal.tsx
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
+#: src/ui/management/ContractIdentityCustomerSave.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementContractView.tsx
