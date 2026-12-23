@@ -126,6 +126,10 @@ class Contract extends Model
      * deterministic tie-break. `partyKind()` also derives the kind for legacy
      * rows, so this is the one list the invoice recipient is chosen from.
      *
+     * Known limitation: a legacy creator row without a studio synonym derives
+     * as customer and can appear here. The legacy role list alone cannot
+     * identify the creator; only a stored `party_kind` is authoritative.
+     *
      * @return Collection<int, ContractSigner>
      */
     public function customerParties(): Collection

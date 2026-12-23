@@ -945,6 +945,11 @@ export default function ManagementContractView() {
                                             <Trans>Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt.</Trans>
                                         </p>
                                     )}
+                                    {billingRecipient.customer_id == null && (
+                                        <p role="alert" data-testid="billing-recipient-no-crm" className="text-warning">
+                                            <Trans>Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und Adresse können daher fehlen.</Trans>
+                                        </p>
+                                    )}
                                     {customerPartyCount > 1 && (
                                         <p className="text-xs opacity-60" data-testid="billing-recipient-multiple">
                                             <Trans>Mehrere Kundenparteien: Rechnungsempfänger ist die zuerst angelegte Partei.</Trans>
@@ -956,7 +961,7 @@ export default function ManagementContractView() {
                                         </p>
                                     )}
                                     <p className="text-xs opacity-60">
-                                        <Trans>Die Rechnungsdaten stammen aus der Kundenpartei und ihrem CRM-Datensatz; sie werden beim Abschluss übernommen.</Trans>
+                                        <Trans>Name und E-Mail stammen aus der Kundenpartei, Firma und Adresse aus dem verknüpften CRM-Datensatz, sofern vorhanden. Übernommen wird beim Abschluss.</Trans>
                                     </p>
                                 </div>
                             ) : legacyBillingIsEmpty ? (

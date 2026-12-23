@@ -6975,8 +6975,8 @@ msgstr "Die Rechnung konnte nicht übernommen werden."
 #~ msgstr "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Die Rechnungsdaten stammen aus der Kundenpartei und ihrem CRM-Datensatz; sie werden beim Abschluss übernommen."
-msgstr "Die Rechnungsdaten stammen aus der Kundenpartei und ihrem CRM-Datensatz; sie werden beim Abschluss übernommen."
+#~ msgid "Die Rechnungsdaten stammen aus der Kundenpartei und ihrem CRM-Datensatz; sie werden beim Abschluss übernommen."
+#~ msgstr "Die Rechnungsdaten stammen aus der Kundenpartei und ihrem CRM-Datensatz; sie werden beim Abschluss übernommen."
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Die Rechnungskorrektur konnte nicht gebucht werden. Bitte erneut versuchen."
@@ -7332,6 +7332,10 @@ msgstr "Diese Güter als neue Gruppe zusammenfassen"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt."
 msgstr "Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und Adresse können daher fehlen."
+msgstr "Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und Adresse können daher fehlen."
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Diese Nummer wurde beim Generieren reserviert und ist fest."
@@ -13743,6 +13747,10 @@ msgstr "Name ist erforderlich"
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Name oder Ansprechpartner ist erforderlich"
 msgstr "Name oder Ansprechpartner ist erforderlich"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Name und E-Mail stammen aus der Kundenpartei, Firma und Adresse aus dem verknüpften CRM-Datensatz, sofern vorhanden. Übernommen wird beim Abschluss."
+msgstr "Name und E-Mail stammen aus der Kundenpartei, Firma und Adresse aus dem verknüpften CRM-Datensatz, sofern vorhanden. Übernommen wird beim Abschluss."
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Name und Preis sind Pflichtfelder"

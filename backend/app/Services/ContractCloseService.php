@@ -23,6 +23,18 @@ use Throwable;
 
 class ContractCloseService
 {
+    /**
+     * The documented billing fields. `billing_details` is merged into the
+     * invoice snapshot JSON, which also carries reserved operational keys
+     * (org attribution, mail dispatch claims, payout revenue); anything
+     * outside this list is never a recipient field and is dropped.
+     *
+     * @var list<string>
+     */
+    private const BILLING_FIELDS = [
+        'name', 'company', 'street', 'zip', 'city', 'country', 'email', 'uid', 'birthdate',
+    ];
+
     public const RESULT_CLOSED = 'closed';
 
     public const RESULT_ALREADY_CLOSED = 'already_closed';
@@ -330,7 +342,9 @@ class ContractCloseService
      */
     private function resolveBillingDetails(Contract $contract): array
     {
-        $legacy = is_array($contract->billing_details) ? $contract->billing_details : [];
+        $legacy = $this->sanitizeBillingDetails(
+            is_array($contract->billing_details) ? $contract->billing_details : [],
+        );
         $recipient = $contract->billingRecipientSigner();
 
         if ($recipient === null) {
@@ -341,7 +355,15 @@ class ContractCloseService
             return $legacy;
         }
 
-        return $this->deriveBillingDetails($contract, $recipient, $legacy);
+        $details = $this->sanitizeBillingDetails($this->deriveBillingDetails($contract, $recipient, $legacy));
+
+        // A customer party without any recipient identity (no name, no
+        // e-mail) would produce an anonymous invoice. Fail closed instead.
+        if (! isset($details['name']) && ! isset($details['email'])) {
+            throw new ContractBillingRecipientException;
+        }
+
+        return $details;
     }
 
     /**
@@ -355,8 +377,8 @@ class ContractCloseService
     private function deriveBillingDetails(Contract $contract, ContractSigner $recipient, array $legacy): array
     {
         $customer = $this->linkedCustomerOfBrand($contract, $recipient);
-        $legacyEmail = is_string($legacy['email'] ?? null) ? EmailNormalizer::normalize($legacy['email']) : null;
-        $recipientEmail = $recipient->hasEmailAddress() ? EmailNormalizer::normalize((string) $recipient->email) : null;
+        $legacyEmail = $this->normalizedEmail($legacy['email'] ?? null);
+        $recipientEmail = $this->normalizedEmail($recipient->getAttribute('email'));
         $sameRecipientLegacy = $legacyEmail !== null && $recipientEmail !== null && $legacyEmail === $recipientEmail;
 
         $details = [];
@@ -413,9 +435,9 @@ class ContractCloseService
      */
     private function legacyBillingAddressesPhotographer(Contract $contract, array $billingDetails): bool
     {
-        $billingEmail = is_string($billingDetails['email'] ?? null)
-            ? EmailNormalizer::normalize($billingDetails['email'])
-            : null;
+        // A blank address is absent, not a present-but-empty identity: without
+        // this the name rule below would never run for `{name: ..., email: ''}`.
+        $billingEmail = $this->normalizedEmail($billingDetails['email'] ?? null);
         $billingName = is_string($billingDetails['name'] ?? null)
             ? mb_strtolower(trim($billingDetails['name']), 'UTF-8')
             : null;
@@ -467,6 +489,17 @@ class ContractCloseService
         return true;
     }
 
+    /**
+     * Resolve the portal account that owns the invoice order.
+     *
+     * Known limitation: a contract carries no reliable creator account id.
+     * Only the address of a party that derives as photographer can be
+     * excluded; a legacy creator row without a studio role derives as a
+     * customer, and a photographer party without an address cannot be
+     * matched, so such an account may still be resolved here. Ordinary users
+     * are never excluded just because they hold a photographer role in some
+     * other contract.
+     */
     private function resolveBillingUserId(mixed $email, mixed $brand, Contract $contract): ?string
     {
         $email = is_string($email) ? trim($email) : '';
@@ -476,6 +509,8 @@ class ContractCloseService
             return null;
         }
 
+        $normalizedEmail = EmailNormalizer::normalize($email);
+
         // #510 hardening: the photographer is never the invoice recipient, so
         // their account is never resolved as the order owner either.
         $photographerEmails = $contract->signers()->get()
@@ -483,7 +518,7 @@ class ContractCloseService
                 && $signer->hasEmailAddress())
             ->map(static fn (ContractSigner $signer): string => EmailNormalizer::normalize((string) $signer->email));
 
-        if ($photographerEmails->contains(EmailNormalizer::normalize($email))) {
+        if ($photographerEmails->contains($normalizedEmail)) {
             return null;
         }
 
@@ -491,5 +526,48 @@ class ContractCloseService
             ->matchingEmail($email)
             ->where('brand', $brandId)
             ->value('id');
+    }
+
+    /**
+     * Trimmed, lower-cased address or null when the value is missing or blank.
+     * A blank string is the same as no address for identity decisions.
+     */
+    private function normalizedEmail(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $email = EmailNormalizer::normalize($value);
+
+        return $email !== '' ? $email : null;
+    }
+
+    /**
+     * Keep only the documented billing fields as non-empty strings.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array<string, mixed>
+     */
+    private function sanitizeBillingDetails(array $details): array
+    {
+        $clean = [];
+
+        foreach (self::BILLING_FIELDS as $field) {
+            $value = $details[$field] ?? null;
+            if (is_int($value) || is_float($value)) {
+                $value = (string) $value;
+            }
+            if (! is_string($value)) {
+                continue;
+            }
+
+            $value = trim($value);
+            if ($value !== '') {
+                $clean[$field] = $value;
+            }
+        }
+
+        return $clean;
     }
 }

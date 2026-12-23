@@ -143,6 +143,7 @@ describe('ManagementContractView invoice recipient', () => {
         expect(screen.getByTestId('billing-recipient-name')).toHaveTextContent('Anna Müller');
         expect(screen.getByTestId('billing-recipient-email')).toHaveTextContent('anna@example.test');
         expect(screen.getByTestId('billing-recipient-multiple')).toHaveTextContent('zuerst angelegte Partei');
+        expect(screen.queryByTestId('billing-recipient-no-crm')).not.toBeInTheDocument();
 
         // No free billing form fields survive (#510).
         expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
@@ -150,6 +151,22 @@ describe('ManagementContractView invoice recipient', () => {
         expect(screen.queryByLabelText('UID')).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Geburtsdatum')).not.toBeInTheDocument();
 
+        expect(screen.getByRole('button', {name: /Vertrag schließen/i})).toBeEnabled();
+    });
+
+    it('warns when the customer party has no linked CRM customer', async () => {
+        mocks.contracts = [{
+            ...baseContract,
+            signers: [photographerSigner, annaSigner],
+            billing_recipient: {...annaRecipient, customer_id: null},
+            has_customer_party: true,
+            customer_party_count: 1,
+        }];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        expect(screen.getByTestId('billing-recipient-no-crm')).toHaveTextContent('nicht mit einem CRM-Kunden verknüpft');
         expect(screen.getByRole('button', {name: /Vertrag schließen/i})).toBeEnabled();
     });
 

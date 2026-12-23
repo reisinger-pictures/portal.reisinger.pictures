@@ -121,6 +121,9 @@ final class ContractBillingRecipientTest extends TestCase
         foreach ([
             ['email' => $photographer->email],
             ['name' => $photographer->name],
+            // A blank address is absent: the name rule must still apply.
+            ['name' => $photographer->name, 'email' => ''],
+            ['name' => $photographer->name, 'email' => ' '],
         ] as $billing) {
             $contract = $this->pricedContract();
             $contract->update(['billing_details' => $billing + ['street' => 'Fotostraße 1']]);
@@ -270,7 +273,210 @@ final class ContractBillingRecipientTest extends TestCase
         $resolve = new ReflectionMethod($service, 'resolveBillingUserId');
 
         $this->assertNull($resolve->invoke($service, $photographer->email, Brand::B2B, $contract));
+        // A blank address is no address, never an empty-string match.
+        $this->assertNull($resolve->invoke($service, '', Brand::B2B, $contract));
+        $this->assertNull($resolve->invoke($service, ' ', Brand::B2B, $contract));
         $this->assertSame($customerUser->id, $resolve->invoke($service, $customerUser->email, Brand::B2B, $contract));
+    }
+
+    public function test_close_rejects_a_customer_party_without_any_recipient_identity(): void
+    {
+        $contract = $this->pricedContract();
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => '',
+            'email' => null,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'customer_id' => null,
+        ]);
+
+        $response = $this->withHeaders($this->authHeaders($this->createSuperAdmin()))
+            ->postJson("/api/management/contracts/{$contract->id}/close");
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('error', ContractBillingRecipientException::MESSAGE);
+        $this->assertDatabaseHas('contracts', ['id' => $contract->id, 'status' => 'active', 'billing_details' => null]);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('invoice_snapshots', 0);
+        Mail::assertNothingQueued();
+    }
+
+    public function test_reserved_operational_keys_never_reach_the_invoice(): void
+    {
+        $reserved = [
+            InvoiceSnapshot::PURCHASE_ORG_ID_KEY => '00000000-0000-4000-8000-000000000000',
+            InvoiceSnapshot::MAIL_DISPATCH_KEY => ['state' => 'claimed'],
+            InvoiceSnapshot::DISPUTE_MAIL_DISPATCH_KEY => ['state' => 'claimed'],
+            InvoiceSnapshot::PAYOUT_PHOTO_REVENUE_KEY => 999,
+        ];
+
+        // Legacy path: no customer party, the snapshot itself is the recipient.
+        $legacyContract = $this->pricedContract();
+        $legacyContract->update([
+            'billing_details' => $reserved + ['name' => 'Alt Kunde', 'email' => 'alt@example.com'],
+        ]);
+        app(ContractCloseService::class)->close($legacyContract);
+
+        // Derived path: a customer party with the same address as the legacy
+        // snapshot may reuse its address block - but never its reserved keys.
+        $partyContract = $this->pricedContract();
+        $partyContract->update([
+            'billing_details' => $reserved + ['email' => 'kunde@example.com', 'street' => 'Altweg 1'],
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $partyContract->id,
+            'name' => 'Kunde Signer',
+            'email' => 'kunde@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
+        app(ContractCloseService::class)->close($partyContract);
+
+        $snapshots = InvoiceSnapshot::query()->get()->keyBy(
+            static fn (InvoiceSnapshot $snapshot): string => (string) $snapshot->customer_details[InvoiceSnapshot::CONTRACT_ID_KEY],
+        );
+
+        foreach ([$legacyContract->id, $partyContract->id] as $contractId) {
+            $details = $snapshots->get($contractId)?->customer_details;
+            $this->assertIsArray($details);
+            foreach (array_keys($reserved) as $key) {
+                $this->assertArrayNotHasKey($key, $details);
+            }
+        }
+
+        $this->assertSame('Alt Kunde', $snapshots->get($legacyContract->id)->customer_details['name']);
+        $this->assertSame('Altweg 1', $snapshots->get($partyContract->id)->customer_details['street']);
+        $this->assertFalse($snapshots->get($legacyContract->id)->invoiceMailDispatchClaimed());
+    }
+
+    public function test_a_legacy_snapshot_with_only_reserved_keys_is_not_a_recipient(): void
+    {
+        $contract = $this->pricedContract();
+        $contract->update([
+            'billing_details' => [
+                InvoiceSnapshot::PURCHASE_ORG_ID_KEY => '00000000-0000-4000-8000-000000000000',
+                InvoiceSnapshot::MAIL_DISPATCH_KEY => ['state' => 'claimed'],
+            ],
+        ]);
+
+        $response = $this->withHeaders($this->authHeaders($this->createSuperAdmin()))
+            ->postJson("/api/management/contracts/{$contract->id}/close");
+
+        $response->assertStatus(422);
+        $this->assertDatabaseHas('contracts', ['id' => $contract->id, 'status' => 'active']);
+        $this->assertDatabaseCount('invoice_snapshots', 0);
+    }
+
+    public function test_a_customer_of_another_brand_never_supplies_the_invoice_address(): void
+    {
+        $foreign = Customer::factory()->create([
+            'brand' => 'srp',
+            'company' => 'Fremd GmbH',
+            'street' => 'Fremdstraße 9',
+            'email' => 'fremd@example.com',
+        ]);
+        $contract = $this->pricedContract();
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Kunde Signer',
+            'email' => 'kunde@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'customer_id' => $foreign->id,
+        ]);
+
+        $result = app(ContractCloseService::class)->close($contract);
+
+        $this->assertSame(ContractCloseService::RESULT_CLOSED, $result['status']);
+        $details = InvoiceSnapshot::query()->sole()->customer_details;
+        $this->assertSame('Kunde Signer', $details['name']);
+        $this->assertSame('kunde@example.com', $details['email']);
+        $this->assertArrayNotHasKey('street', $details);
+        $this->assertArrayNotHasKey('company', $details);
+    }
+
+    public function test_a_failed_auto_close_rolls_back_the_signature_and_its_side_effects(): void
+    {
+        $template = Contract::factory()->create([
+            'type' => 'template',
+            'status' => 'active',
+            'brand' => Brand::B2B,
+        ]);
+        $instance = Contract::factory()->create([
+            'type' => 'contract',
+            'template_id' => $template->id,
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'billing_details' => null,
+            'is_consumer_contract' => false,
+            'legal_classification' => null,
+        ]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $instance->id,
+            'personal_token' => 'billing-rollback-token',
+            'email' => 'studio@example.com',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'joined',
+        ]);
+
+        // Template instances close after every signature; without a customer
+        // party and without a snapshot the close refuses.
+        $response = $this->postJson('/api/contracts/sign/billing-rollback-token', [
+            'accept_contract' => true,
+            'content_version' => $instance->content_version,
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('error', ContractBillingRecipientException::MESSAGE);
+        $this->assertDatabaseHas('contract_signers', ['id' => $signer->id, 'status' => 'joined']);
+        $this->assertDatabaseMissing('contract_audit_logs', [
+            'contract_signer_id' => $signer->id,
+            'action' => 'signed',
+        ]);
+        $this->assertDatabaseHas('contracts', ['id' => $instance->id, 'status' => 'active']);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('invoice_snapshots', 0);
+        Mail::assertNothingQueued();
+    }
+
+    public function test_a_legacy_creator_without_a_studio_role_is_picked_as_customer_party(): void
+    {
+        $contract = Contract::factory()->create(['brand' => Brand::B2B, 'status' => 'active']);
+        $legacyCreator = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Studio Peterson',
+            'email' => 'studio@example.com',
+            'party_kind' => null,
+            // No studio synonym: the role list alone cannot identify the creator.
+            'roles' => [],
+        ]);
+
+        // Known limitation, pinned: the row derives as customer and is the
+        // invoice recipient candidate.
+        $this->assertSame(ContractSigner::PARTY_CUSTOMER, $legacyCreator->partyKind());
+        $this->assertSame($legacyCreator->getKey(), $contract->billingRecipientSigner()?->getKey());
+    }
+
+    public function test_resolve_billing_user_cannot_recognize_an_addressless_photographer_party(): void
+    {
+        $photographer = User::factory()->create(['email' => 'studio@example.com', 'brand' => Brand::B2B]);
+        $contract = Contract::factory()->create(['brand' => Brand::B2B, 'status' => 'active']);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'email' => null,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+        ]);
+
+        $service = app(ContractCloseService::class);
+        $resolve = new ReflectionMethod($service, 'resolveBillingUserId');
+
+        // Known limitation, pinned: without an address on the photographer
+        // party there is no signal, so the account is resolved by its billing
+        // e-mail. Ordinary users are never excluded just for being photographers.
+        $this->assertSame($photographer->id, $resolve->invoke($service, $photographer->email, Brand::B2B, $contract));
     }
 
     private function pricedContract(): Contract
