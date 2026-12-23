@@ -679,6 +679,7 @@ export default function ManagementContractView() {
                                 <tbody>
                                 {contracts.map(c => (
                                     <tr key={c.id}
+                                        data-testid={`contract-row-${c.id}`}
                                         className={`cursor-pointer hover:bg-base-200 ${editingContract?.id === c.id ? 'bg-base-200' : ''}`}
                                         onClick={() => handleSelectContract(c)}>
                                         <td>{statusBadge(c.status)}</td>

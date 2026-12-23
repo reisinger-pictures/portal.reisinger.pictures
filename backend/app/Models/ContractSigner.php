@@ -44,7 +44,8 @@ class ContractSigner extends Model
 
     /**
      * The studio party always signs as "Fotograf" (#508): the free role
-     * concept is gone, legacy role lists are only read.
+     * concept is gone, legacy role lists are only read. Kept as the central
+     * helper the #509 party-identity follow-up will consume.
      */
     public static function resolveSelfRole(): string
     {
@@ -157,6 +158,12 @@ class ContractSigner extends Model
      * before V113: a studio synonym among the legacy roles means photographer,
      * every other role list is a customer. Legacy role values are only read,
      * never rewritten.
+     *
+     * Known limitation: the legacy role list alone cannot say whether a party
+     * was the creator. A historical join party that happens to carry a studio
+     * role is therefore derived as photographer. Issue #509 will identify the
+     * creator by the earliest party instead; until then this derivation stays
+     * deliberately unchanged.
      */
     public function partyKind(): string
     {
@@ -175,13 +182,13 @@ class ContractSigner extends Model
         return self::PARTY_CUSTOMER;
     }
 
-    /** The studio/creator party (photographer). */
+    /** The studio/creator party (photographer); central helper for #509. */
     public function isCreatorParty(): bool
     {
         return $this->partyKind() === self::PARTY_PHOTOGRAPHER;
     }
 
-    /** Any other party, including join parties (customer). */
+    /** Any other party, including join parties (customer); central helper for #509. */
     public function isCustomerParty(): bool
     {
         return $this->partyKind() === self::PARTY_CUSTOMER;

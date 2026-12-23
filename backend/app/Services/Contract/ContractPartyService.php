@@ -38,7 +38,6 @@ class ContractPartyService
             $contract,
             (string) $user->name,
             (string) $user->email,
-            null,
             $lock,
             ContractSigner::DELIVERY_LINK,
             null,
@@ -49,7 +48,9 @@ class ContractPartyService
     /**
      * Create one signer for a contract instance.
      *
-     * @param  list<string>|null  $roles  Legacy role input: accepted for API compatibility and ignored.
+     * The party roles are fixed (#508): the portal assigns them; callers cannot
+     * pass a role list.
+     *
      * @param  string|null  $delivery  stored channel (`email`/`link`); null derives on read
      * @param  string|null  $customerId  CRM customer behind this party, when it was created from one
      * @param  string  $partyKind  `photographer` for the studio party, otherwise `customer`
@@ -59,7 +60,6 @@ class ContractPartyService
         Contract $contract,
         string $name,
         string $email,
-        ?array $roles = null,
         bool $lock = true,
         ?string $delivery = null,
         ?string $customerId = null,

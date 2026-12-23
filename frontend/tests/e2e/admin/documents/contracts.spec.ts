@@ -242,7 +242,7 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toBeVisible({ timeout: 10000 });
     });
 
-    test('CR-FE-016: changing a contract token clears identity, consent and signed state while retaining reusable roles', { tag: ['@regression', '@feature:contracts'] }, async ({ page, request }) => {
+    test('CR-FE-016: changing a contract token clears identity, consent and signed state', { tag: ['@regression', '@feature:contracts'] }, async ({ page, request }) => {
         const headers = {
             'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()),
             'Accept': 'application/json',

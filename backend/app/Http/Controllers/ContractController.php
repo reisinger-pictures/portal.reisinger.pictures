@@ -81,10 +81,10 @@ class ContractController extends Controller
         );
 
         // Roles are legacy party metadata (#508): the portal assigns
-        // "Fotograf" to the creator and "Kunde" to every other party. Older
-        // clients may still send role fields; they are accepted but never
-        // written. A new row gets the fixed default so old readers and older
-        // clients keep working.
+        // "Fotograf" to the creator and "Kunde" to every other party. Caller
+        // role input (older clients may still send it) is ignored. The column
+        // is NOT NULL and old readers still display it, so a new row stores
+        // the fixed default; existing rows are never rewritten.
         unset($data['available_roles'], $data['allow_multiple_roles_per_signer']);
         $data['available_roles'] = [
             ContractSigner::SELF_ROLE_FALLBACK,
@@ -173,8 +173,8 @@ class ContractController extends Controller
 
         $data = $this->normalizeWriteSnapshot($request->validated(), $contract);
 
-        // Legacy role metadata is never rewritten (#508): the fields stay
-        // accepted for older clients, but the free role concept is gone.
+        // Legacy role metadata is never rewritten (#508): caller input is
+        // accepted for older clients and ignored, the free role concept is gone.
         unset($data['available_roles'], $data['allow_multiple_roles_per_signer']);
 
         if (array_key_exists('identity_document_source_customer_id', $data)) {

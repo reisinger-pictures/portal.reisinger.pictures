@@ -67,7 +67,6 @@ class ContractSignerController extends Controller
                     $contract,
                     (string) $customer->name,
                     $email,
-                    null,
                     delivery: $delivery,
                     customerId: (string) $customer->getKey(),
                 );

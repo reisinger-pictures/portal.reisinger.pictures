@@ -20,17 +20,22 @@ use Illuminate\Support\Facades\Schema;
  * their stored `roles` values untouched and readable;
  * `ContractSigner::partyKind()` derives the kind for legacy rows from those
  * roles (studio synonyms → photographer, everything else → customer). The
- * `(contract_id, party_kind)` index serves the per-contract party queries.
+ * `(contract_id, party_kind)` index serves the per-contract party queries; the
+ * plain `customer_id` index covers the foreign-key column, which PostgreSQL
+ * (the production engine) does not index automatically and `nullOnDelete`
+ * would otherwise scan.
  *
- * Schema decision: two additive nullable columns plus one composite index, no
- * data change, no rewrite of legacy role values. Rollback: `down()` is empty
- * per the backend migration policy.
+ * Schema decision: two additive nullable columns plus two indexes, no data
+ * change, no rewrite of legacy role values. Rollback: `down()` is empty per
+ * the backend migration policy.
  */
 return new class extends Migration
 {
     private const TABLE = 'contract_signers';
 
     private const PARTY_INDEX = 'contract_signers_contract_id_party_kind_index';
+
+    private const CUSTOMER_INDEX = 'contract_signers_customer_id_index';
 
     public function up(): void
     {
@@ -55,6 +60,12 @@ return new class extends Migration
         if (! Schema::hasIndex(self::TABLE, self::PARTY_INDEX)) {
             Schema::table(self::TABLE, function (Blueprint $table): void {
                 $table->index(['contract_id', 'party_kind'], self::PARTY_INDEX);
+            });
+        }
+
+        if (! Schema::hasIndex(self::TABLE, self::CUSTOMER_INDEX)) {
+            Schema::table(self::TABLE, function (Blueprint $table): void {
+                $table->index('customer_id', self::CUSTOMER_INDEX);
             });
         }
     }
