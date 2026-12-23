@@ -1,7 +1,7 @@
 # ==========================================================================
 # portal-e2e — E2E-/Test-Image (aus portal-base abgeleitet)
 # --------------------------------------------------------------------------
-# Basis: ghcr.io/reisinger-pictures/portal-base:8.5 (PHP 8.5 Prod-Runtime, exiftool,
+# Basis: ghcr.io/reisinger-pictures/portal-base:8.6 (PHP 8.6 Prod-Runtime, exiftool,
 # ImageMagick, alle App-Extensions; Debian trixie) — identische Runtime wie
 # Produktion. Zusätzlich für die E2E-CI (ci.yml, Job `e2e`) vorinstalliert:
 #   * Composer (Dist-Binary, wie Prod aus einem digest-gepinnten Image)
@@ -19,7 +19,7 @@
 # -> Rebuild-Trigger siehe .github/workflows/e2e-image.yml
 # (features/infrastructure/28-ci-test-image.md).
 # ==========================================================================
-FROM ghcr.io/reisinger-pictures/portal-base:8.5
+FROM ghcr.io/reisinger-pictures/portal-base:8.6
 
 # Build-time package installation needs root. The final runtime identity is
 # restored to www-data after all tooling and browser binaries are installed.

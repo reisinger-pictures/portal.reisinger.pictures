@@ -28,7 +28,7 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
      * images, portal-base is built by this repository, so the tag is stable and
      * the CI rebuilds it deterministically.
      */
-    private const PORTAL_BASE_TAG = 'ghcr.io/reisinger-pictures/portal-base:8.5';
+    private const PORTAL_BASE_TAG = 'ghcr.io/reisinger-pictures/portal-base:8.6';
 
     private const MEILISEARCH_IMAGE = 'getmeili/meilisearch:v1.48.3';
 

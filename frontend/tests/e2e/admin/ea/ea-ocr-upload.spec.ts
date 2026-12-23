@@ -16,7 +16,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *    (gespeichert, nicht nur im Browser),
  *  - OCR legt keine Buchung an.
  *
- * In CI (Image `portal-base:8.5`, tesseract-deu + poppler) ist die Analyse
+ * In CI (Image `portal-base:8.6`, tesseract-deu + poppler) ist die Analyse
  * inhaltlich möglich; lokal auf dem Dev-Host läuft Playwright nicht (RAM-Policy).
  * Die Zeile wird über den stabilen `Öffnen`-Link (href enthält die Dokument-ID)
  * als `ancestor::tr` bestimmt, wie in den bewährten Beleg-Specs.

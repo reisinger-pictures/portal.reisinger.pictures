@@ -546,7 +546,7 @@ stillschweigend weggelassen.
   D-41 im PDF **als ausgelassen ausgewiesen** („N Fotos ausgelassen: nicht
   dekodierbar“) und nicht mehr stillschweigend verworfen. Die Prod- und
   E2E-Images bringen GD mit (`grep -n 'gd' deployment/Dockerfile`;
-  `deployment/Dockerfile.e2e` baut auf demselben `portal-base:8.5`).
+  `deployment/Dockerfile.e2e` baut auf demselben `portal-base:8.6`).
   `backend/composer.json` deklariert `ext-gd` deshalb als
   Plattformvoraussetzung (`"ext-gd": "*"`, neben `ext-zip`): die
   Gallery-Pipeline (`app/Services/ImageProcessor.php`) nutzt GD bereits
