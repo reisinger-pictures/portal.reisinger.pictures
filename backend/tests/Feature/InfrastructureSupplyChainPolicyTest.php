@@ -13,13 +13,12 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
 
     /**
      * Concrete tag pinning is the accepted pattern. `latest` and bare floating
-     * tags (e.g. `nginx` without a tag) are rejected; the one documented
-     * exception is `portal-frontend:latest`, consumed deliberately under owner
-     * decision #501 so Watchtower can update it (the assertion in
-     * test_deployment_and_ci_container_images_are_digest_pinned enforces that
-     * it stays the only one). `@sha256:` digest pins are deliberately not
-     * required because they freeze an image to one build and need a manual
-     * update per patch release.
+     * tags (e.g. `nginx` without a tag) are rejected. Production is image-only:
+     * no service consumes `:latest`; the application images consume
+     * `${DEPLOY_IMAGE_TAG}`, an immutable `:<git-sha>` supplied per rollout
+     * (the deploy-agent's default `latest` is never published).
+     * `@sha256:` digest pins are deliberately not required because they freeze
+     * an image to one build and need a manual update per patch release.
      */
     private const TAG_PINNED_PATTERN = '/^[a-z0-9][\w.\/-]*:[a-z0-9][\w.-]*$/i';
 
@@ -129,11 +128,14 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
             );
         }
 
-        foreach (['deployment/Dockerfile', 'deployment/Dockerfile.e2e', 'deployment/Dockerfile.ftp-events', 'frontend/Dockerfile'] as $dockerfile) {
+        foreach (['deployment/Dockerfile', 'deployment/Dockerfile.e2e', 'deployment/Dockerfile.ftp-events', 'deployment/Dockerfile.backend', 'frontend/Dockerfile'] as $dockerfile) {
             $contents = $this->read($dockerfile);
             preg_match_all('/^FROM\s+(\S+)/m', $contents, $fromMatches);
+            preg_match_all('/^FROM\s+\S+\s+AS\s+(\S+)/mi', $contents, $stageMatches);
             preg_match_all('/^COPY\s+--from=(\S+)/m', $contents, $copyMatches);
-            array_push($references, ...$fromMatches[1], ...$copyMatches[1]);
+            // A `COPY --from=` may name an earlier build stage instead of an
+            // image; only the image references belong in the pin check.
+            array_push($references, ...$fromMatches[1], ...array_diff($copyMatches[1], $stageMatches[1]));
         }
 
         $this->assertNotEmpty($references);
@@ -147,10 +149,13 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
             // Build-args (e.g. `php:${PHP_VERSION}-fpm`) are resolved at build time
             // and are therefore treated as tag-pinned: the tag is concrete by the
             // time the image is pulled. DEPLOY_IMAGE_TAG is the same for the
-            // application images: the deploy-agent always supplies it from the
-            // deploy request, and a missing value aborts the compose render
-            // instead of falling back to a mutable tag.
+            // application images: deploy.yml always supplies it from the deploy
+            // request as an immutable `:<git-sha>`. The deploy-agent's own default
+            // `latest` is never published, and a manual render without a value
+            // aborts instead of falling back to a mutable tag.
             if (str_contains($reference, '${PHP_VERSION}')
+                || str_contains($reference, '${BASE_IMAGE}')
+                || str_contains($reference, '${COMPOSER_VERSION}')
                 || str_contains($reference, '${BASE_PIN}')
                 || str_contains($reference, '${DEPLOY_IMAGE_TAG')) {
                 continue;
@@ -159,6 +164,91 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
                 self::TAG_PINNED_PATTERN,
                 $reference,
                 'Container images must be pinned to a concrete tag (not latest, not @sha256)'
+            );
+        }
+    }
+
+    /**
+     * deployment/Dockerfile.backend copies backend/ into the image, so the
+     * repository-root .dockerignore is the only barrier between a build and a
+     * baked secret or host-owned runtime tree. A removed line is silent: the
+     * build succeeds and the file ships in a layer. Assert the exact
+     * non-comment entries, not a substring of a comment.
+     */
+    public function test_backend_image_context_excludes_secrets_and_runtime_state(): void
+    {
+        $ignored = array_values(array_filter(
+            array_map('trim', explode("\n", $this->read('.dockerignore'))),
+            static fn (string $line): bool => $line !== '' && ! str_starts_with($line, '#')
+        ));
+
+        foreach (['backend/.env', 'backend/.env.*', 'backend/auth.json', 'backend/database/*.sqlite*', 'backend/storage', 'backend/bootstrap/cache', 'backend/vendor'] as $entry) {
+            $this->assertContains(
+                $entry,
+                $ignored,
+                ".dockerignore must exclude {$entry} from the backend image context; it is a secret or host-owned runtime tree"
+            );
+        }
+    }
+
+    /**
+     * deploy.yml is the one privileged workflow: it mints an OIDC token for the
+     * deploy-agent and can roll out any tag to production. Trigger,
+     * repository/branch guard, environment, permission set and input/body
+     * validation are the only barriers between a dispatch and a rollout, so
+     * each is pinned here instead of relying on review.
+     */
+    public function test_deploy_workflow_keeps_its_privilege_and_input_guards(): void
+    {
+        $workflow = $this->read('.github/workflows/deploy.yml');
+
+        $this->assertStringContainsString(
+            "on:\n  workflow_dispatch:",
+            $workflow,
+            'deploy.yml must stay workflow_dispatch only'
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/^\s*push:/m',
+            $workflow,
+            'a push trigger would deploy without the owner decision'
+        );
+        $this->assertStringContainsString(
+            "if: github.repository == 'reisinger-pictures/portal.reisinger.pictures' && github.ref == 'refs/heads/main'",
+            $workflow,
+            'the deploy job must be guarded to the owning repository and main'
+        );
+        $this->assertMatchesRegularExpression(
+            '/^\s*environment:\s*production\s*$/m',
+            $workflow,
+            'the deploy job must run in the protected production environment'
+        );
+
+        $matched = preg_match('/^permissions:\n((?:  [a-z-]+: [a-z-]+\n)+)/m', $workflow, $matches);
+        $this->assertSame(1, $matched, 'deploy.yml must declare an explicit permissions block');
+        $permissions = $matches[1];
+        $this->assertStringContainsString("  contents: read\n", $permissions);
+        $this->assertStringContainsString("  id-token: write\n", $permissions);
+        $this->assertSame(
+            1,
+            preg_match_all('/:\s*write$/m', rtrim($permissions)),
+            'id-token is the only write scope the deploy workflow may request'
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/image_tag:\n(?:.*\n){0,5}\s+required: true/',
+            $workflow,
+            'the image_tag input must stay required'
+        );
+
+        foreach ([
+            "''|*[!A-Za-z0-9._-]*)",
+            '[ "${#IMAGE_TAG}" -le 128 ]',
+            'jq -n --arg stack "$DEPLOY_STACK" --arg tag "$IMAGE_TAG"',
+        ] as $guard) {
+            $this->assertStringContainsString(
+                $guard,
+                $workflow,
+                "deploy.yml lost its tag validation/body guard: {$guard}"
             );
         }
     }

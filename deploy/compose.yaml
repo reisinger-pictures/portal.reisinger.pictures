@@ -1,3 +1,8 @@
+# Compose project name used by the deploy-agent (`-p`). Declared here so a
+# manual render without `-p` lands in the same stack namespace instead of
+# defaulting to the directory name.
+name: reisinger-pictures_portal-reisinger-pictures
+
 services:
   # The sole production database. The name `portal_db_pg` and the volume
   # `db_pg_data` are deliberate so the historical MariaDB source container and
@@ -56,9 +61,11 @@ services:
   backend:
     # The application artifact: deployment/Dockerfile.backend bakes this
     # commit's code and its locked vendor/ tree into portal-base. The host pulls
-    # the tag; it never receives files. DEPLOY_IMAGE_TAG is set by the
-    # deploy-agent from the deploy request; a missing value aborts the compose
-    # render instead of falling back to a mutable tag.
+    # the tag; it never receives files. deploy.yml always passes
+    # DEPLOY_IMAGE_TAG from the deploy request. The deploy-agent's own default
+    # for a missing tag is `latest`, which is never published for these images;
+    # a manual `docker compose` render without the value aborts on the `:?`
+    # below instead of falling back to a mutable tag.
     image: ghcr.io/reisinger-pictures/portal-backend:${DEPLOY_IMAGE_TAG:?DEPLOY_IMAGE_TAG is not set}
     # UID 1002 = Eigentuemer der gemounteten Website-Baeume, GID 82 = webgroup.
     # D-1 in features/infrastructure/19-ftp-upload-pipeline.md (OPS-3,
@@ -353,7 +360,7 @@ services:
       [ -d /var/www/ftp ] && [ -w /var/www/ftp ] || { echo 'FATAL: /var/www/ftp fehlt oder ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | xargs -r -I{} test -d {} || { echo 'FATAL: PHOTO_STORAGE_PATH ist kein Verzeichnis. Start verweigert!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | xargs -r -I{} test -w {} || { echo 'FATAL: PHOTO_STORAGE_PATH ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
-      [ -x /usr/local/bin/validate-production-env ] && [ -x /usr/local/bin/portal-backend-supervisor ] || { echo 'FATAL: Production preflight/supervisor is missing. Rebuild portal-base:8.6, push GHCR, update the pinned compose tag, then redeploy. No migration or seed was run.'; exit 1; };
+      [ -x /usr/local/bin/validate-production-env ] && [ -x /usr/local/bin/portal-backend-supervisor ] || { echo 'FATAL: Production preflight/supervisor is missing. Deploy a backend image built on portal-base:8.6 that ships the preflight/supervisor. No migration or seed was run.'; exit 1; };
       printenv FTP_EVENT_SECRET | grep -q . || { echo 'FATAL: FTP_EVENT_SECRET ist nicht gesetzt. Start verweigert (fail-closed)!'; exit 1; };
       /usr/local/bin/validate-production-env || exit 1;
       rm -f /var/www/html/bootstrap/cache/*.php || exit 1;

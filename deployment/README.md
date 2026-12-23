@@ -96,6 +96,16 @@ Danach einen Tag über `deploy.yml` ausrollen und die Daten prüfen (Galerien,
 Suchindex, SFTPGo-Konten). Die alten Volumes erst danach löschen; sie sind das
 Rollback-Fenster. Ein `docker compose down -v` ist in beiden Stacks verboten.
 
+Vor dem Löschen der alten Volumes außerdem das externe Backup-Skript
+`~/dev/strato-vps/proposed/backup.sh` (nicht Teil dieses Repos) auf den neuen
+Stack-Namespace umstellen: `PORTAL_PG_PROJECT=portal-reisinger-pictures` →
+`PORTAL_PG_PROJECT=reisinger-pictures_portal-reisinger-pictures` und
+`portal-reisinger-pictures_sftpgo_data` →
+`reisinger-pictures_portal-reisinger-pictures_sftpgo_data`. Danach **einen
+Backup-Lauf starten und den Dump verifizieren, bevor die alten Volumes
+gelöscht werden**: nach dem Cutover werden sie nicht mehr beschrieben und sind
+als Backup-Quelle eingefroren.
+
 
 **Ein SFTPGo-Admin-Wertepaar, nicht zwei.** SFTPGo liest die Bootstrap-Namen
 `SFTPGO_DEFAULT_ADMIN_*`; gepflegt werden `SFTPGO_ADMIN_USERNAME` und
@@ -453,9 +463,14 @@ Inhalte werden mit dem `up -d` des Rollouts ausgetauscht.
 **Rollback:** derselbe Weg mit dem vorherigen `image_tag` über `deploy.yml`
 (oder auf dem Host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
 reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
-In der Compose wird nichts gepinnt. Jeder erfolgreiche `images.yml`-Lauf hat
-einen Tag; wurde ein älterer Lauf durch einen neueren Push abgebrochen
-(`concurrency`), vor dem Rollback den alten Actions-Lauf erneut ausführen.
+Kein atomarer Rollback: die Compose-Datei kommt weiter aus dem Workflow-Commit
+(main HEAD), nur die Images sind alt, und der Container-Start führt
+`migrate --force` aus (keine Down-Migrationen). Sicher nur, wenn keine
+Migration/Schema-Änderung angewendet wurde; sonst das Datenbank-Backup
+zurückspielen oder einen Fix vorwärts ausrollen. Jeder erfolgreiche
+`images.yml`-Lauf hat einen Tag; wurde ein älterer Lauf durch einen neueren Push
+abgebrochen (`concurrency`), vor dem Rollback den alten Actions-Lauf erneut
+ausführen.
 
 Die `:<git-sha>`-Tags sammeln sich in GHCR; es gibt keine automatische
 Retention – alte Tags bei Bedarf manuell aufräumen.
@@ -551,6 +566,10 @@ dem Image, und die Host-`.env` wird vom Deploy-Agenten nie verändert.
 4. **Rollback:** den vorherigen `image_tag` erneut über `deploy.yml` ausrollen
    (oder auf dem Host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
    reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
+   Kein atomarer Rollback: die Compose bleibt auf main HEAD, und
+   `migrate --force` wird beim Start erneut ausgeführt (keine
+   Down-Migrationen). Sicher nur ohne angewendete Migration/Schema-Änderung;
+   sonst Datenbank-Backup zurückspielen oder einen Fix vorwärts ausrollen.
    Schritt 0 muss **nicht** zurückgenommen werden: `2775` mit Gruppe `82` bleibt
    für einen `1000:82`-Prozess schreibfähig, und die Dateien gehören dem
    Baum-Eigentümer `1002` — genau wie vor dem Deploy.

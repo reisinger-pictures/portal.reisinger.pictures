@@ -27,7 +27,7 @@ status: active
 - **Header-Ownership (Owner-Entscheidung #501, D3):** der Edge setzt CSP, X-Frame-Options, HSTS und Referrer-Policy. Der Frontend-Container setzt keinen davon; `tests/infrastructure/frontend-container-contract.sh` prüft ihre Abwesenheit. Die Header bleiben eine einzige Quelle am Edge.
 - **Cache-Vertrag (D4, Kompression bleibt am Edge):** `/` und jeder SPA-Fallback sind `no-store`; `/sw.js` und `/steuern/sw.js` sind `no-cache`; `/assets/*` ist `public, max-age=31536000, immutable`; übrige öffentliche Dateien (Favicon, robots.txt, Webmanifest, Demo-Videos, ...) sind `public, max-age=3600`. Eine fehlende statische Datei aus der ausgelieferten Typ-Allowlist (und alles unter `/assets/`) ist ein 404, nie die SPA-Shell; eine fehlende Route fällt auf die Shell zurück. `/steuern` und `/steuern/` liefern die Shell mit `no-store`, weil `dist/steuern/` ohne `index.html` existiert (sonst 403). Der Container komprimiert nicht (im Contract geprüft); Kompression macht der Edge.
 - **Verfügbarkeit:** Fällt `portal_frontend` aus oder startet neu, liefert der Edge für alle Nicht-API-Pfade 502, bis der Container wieder antwortet; `/api*` bleibt erreichbar. Der Edge fragt keinen Health-Endpoint ab, der Docker-Healthcheck markiert den Container nur als `unhealthy` (Docker startet ihn deshalb nicht neu) – ein Ausfall wird über Monitoring/Alarm am 502 sichtbar, nicht über einen Edge-Healthcheck.
-- **Rollout-Reihenfolge:** grüne vollständige CI für den gepushten Head -> `images.yml` hat den Tag für alle drei Images veröffentlicht -> `deploy.yml` mit diesem `image_tag` (Deploy-Agent zieht und führt `up -d --wait` aus) -> das Edge-Routing auf `portal_frontend:8080` bleibt unverändert (externes `caddyfile`-Repo, Host-Arbeit). **Rollback:** den vorherigen `image_tag` erneut über `deploy.yml` ausrollen (oder auf dem Host `DEPLOY_IMAGE_TAG=<sha> docker compose -p reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`); in der Compose wird nichts gepinnt.
+- **Rollout-Reihenfolge:** grüne vollständige CI für den gepushten Head -> `images.yml` hat den Tag für alle drei Images veröffentlicht -> `deploy.yml` mit diesem `image_tag` (Deploy-Agent zieht und führt `up -d --wait` aus) -> das Edge-Routing auf `portal_frontend:8080` bleibt unverändert (externes `caddyfile`-Repo, Host-Arbeit). **Rollback:** den vorherigen `image_tag` erneut über `deploy.yml` ausrollen (oder auf dem Host `DEPLOY_IMAGE_TAG=<sha> docker compose -p reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`); in der Compose wird nichts gepinnt. Das ist kein atomarer Rollback: der Deploy-Agent schreibt die Compose aus dem Workflow-Commit (main HEAD), die alten Images laufen also mit der aktuellen Compose, und der Start führt `migrate --force` aus (keine Down-Migrationen). Sicher nur, wenn keine Migration/Schema-Änderung angewendet wurde; sonst Datenbank-Backup einspielen oder einen Fix vorwärts ausrollen.
 - **CSP & X-Frame-Options** werden im Caddyfile gesetzt (Block `portal.reisinger.pictures`). Das Brand-Favicon-Script ist eine statische Datei unter `/brand-favicon-rewrite.js` (siehe `frontend/public/brand-favicon-rewrite.js`), die über `script-src 'self'` abgedeckt ist — der früher nötige `sha256`-Hash des Inline-Scripts kann aus dem Caddyfile entfernt werden. Der Header wird nur noch geändert, wenn sich die übrige CSP-Policy ändert.
 
 ## 4. Caddy + PHP-FPM Architektur (Apache abgelöst)
@@ -253,11 +253,16 @@ Das `app:search-rebuild`-Command flushed alle 5 Indizes (Photo, Gallery, Locatio
   `admin:update` fail-closed, then provisions FTP folders/events, syncs Scout
   index settings and restarts the queue workers before the supervisor. A
   redeploy is therefore also the migration/seed path; a rollback to an older
-  tag brings the older code and vendor tree.
+  tag brings the older code and vendor tree, but not an older compose file.
 - Rollback is redeploying the previous `image_tag` through `deploy.yml` (or on
   the host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
   reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
-  Nothing is pinned in the compose file.
+  Nothing is pinned in the compose file. It is not an atomic rollback: the
+  deploy-agent writes the compose file from the workflow commit (main HEAD), so
+  the old images run with the current compose, and the start command runs
+  `migrate --force` (there are no down migrations). It is safe only if no
+  migration/schema change was applied; otherwise restore the database backup or
+  roll forward a fix.
 - Deploy order: green full CI for the exact pushed head → the image tag exists
   → `deploy.yml` → deploy-agent rollout → health check and a request exercising
   the changed behavior. The matching-tree exception for auto-merged Dependabot

@@ -381,4 +381,4 @@ owner's action; this is the runbook for it.
 
 ### D-52: Watchtower keeps supervising `portal_backend`
 
-Watchtower keeps recreating `portal_backend` once a day; the application image is consumed by immutable `:<git-sha>` through `DEPLOY_IMAGE_TAG`, so Watchtower cannot move the portal to another build, and the `1002:82` identity (D-1) survives the recreate. The unpinned `portal-base:8.6` tag stays an accepted residual. See [production operations runbook](29-production-operations-runbook.md) §2.
+Watchtower keeps recreating `portal_backend` once a day. That recreate is not a build switch: it keeps the container's immutable `:<git-sha>` image tag and container configuration, so the portal stays on the build the deploy-agent rolled out, and the `1002:82` identity (D-1) survives the recreate. The unpinned `portal-base:8.6` tag stays an accepted residual. See [production operations runbook](29-production-operations-runbook.md) §2.

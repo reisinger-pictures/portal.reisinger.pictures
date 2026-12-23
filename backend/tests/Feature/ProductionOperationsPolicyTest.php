@@ -440,7 +440,7 @@ class ProductionOperationsPolicyTest extends TestCase
             '[ -x /usr/local/bin/validate-production-env ] && [ -x /usr/local/bin/portal-backend-supervisor ]',
             $compose
         );
-        $this->assertStringContainsString('Rebuild portal-base:8.6, push GHCR, update the pinned compose tag', $compose);
+        $this->assertStringContainsString('Deploy a backend image built on portal-base:8.6 that ships the preflight/supervisor', $compose);
         $this->assertStringContainsString('exec /usr/local/bin/portal-backend-supervisor', $compose);
         $availabilityPosition = strpos($compose, '[ -x /usr/local/bin/validate-production-env ] &&');
         $preflightPosition = strpos($compose, '/usr/local/bin/validate-production-env || exit 1;');

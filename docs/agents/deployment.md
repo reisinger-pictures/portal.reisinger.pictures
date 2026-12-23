@@ -57,7 +57,12 @@ single Compose source of truth for production.
 - Rollback is redeploying the previous `image_tag` through `deploy.yml` (or on
   the host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
   reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
-  Nothing is pinned in the compose file.
+  Nothing is pinned in the compose file. It is not an atomic rollback: the
+  deploy-agent writes the compose file from the workflow commit (main HEAD), so
+  the old images run with the current compose, and the start command runs
+  `migrate --force` (there are no down migrations). It is safe only if no
+  migration/schema change was applied; otherwise restore the database backup or
+  roll forward a fix.
 - A green `images.yml` run alone is not a deploy: only the deploy-agent rollout
   plus the health/request check proves the new version.
 - Per-deploy proof commands (image tag, `/up`, package versions, signed-PDF

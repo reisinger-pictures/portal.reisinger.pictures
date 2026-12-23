@@ -77,8 +77,8 @@ invented here. For post-cutover monitoring use the active PostgreSQL primary
 
 | Property | Value | Evidence |
 |---|---|---|
-| Log channel (production) | `stderr` | `deploy/compose.yaml:151` → `- LOG_CHANNEL=stderr` |
-| Docker log driver | `json-file`, `max-size: "10m"`, **no `max-file`** | `deploy/compose.yaml:93-95` (backend service): `driver: "json-file"` / `options:` / `max-size: "10m"` |
+| Log channel (production) | `stderr` | `deploy/compose.yaml:153` → `- LOG_CHANNEL=stderr` |
+| Docker log driver | `json-file`, `max-size: "10m"`, **no `max-file`** | `deploy/compose.yaml:87-89` (backend service): `driver: "json-file"` / `options:` / `max-size: "10m"` |
 
 Consequence for the operator: `docker logs` gives you the recent tail only.
 Anything that must survive longer than the rotation needs to be scraped into a
@@ -1227,7 +1227,7 @@ that difference is stated, not hidden.
    instrumentation that distinguishes "no replay happened" from "replay happened
    and was absorbed by the row lock".
 6. **Historic reconstruction of any log signal.** `max-size: "10m"` with no
-   `max-file` (`deploy/compose.yaml:93-95`) means rotation is
+   `max-file` (`deploy/compose.yaml:87-89`) means rotation is
    size-based and single-generation. Once a line has rotated out it is gone;
    S1, S4, S5, S6 and S8 have no durable substitute. This is the strongest
    argument for shipping log output to a durable sink before relying on any
