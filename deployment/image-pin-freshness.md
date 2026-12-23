@@ -5,12 +5,12 @@ application pipelines and published as **mutable tags**:
 
 | Image | Published tags | Built by | Consumed by |
 |-------|----------------|----------|-------------|
-| `portal-base` | `8.5`, `latest` | `.github/workflows/base-image.yml` (push to `main`, nightly cron, manual) | `deployment/docker-compose.yml` (production) and `.github/workflows/ci.yml` (backend job) |
+| `portal-base` | `8.6`, `latest` | `.github/workflows/base-image.yml` (push to `main`, nightly cron, manual) | `deployment/docker-compose.yml` (production) and `.github/workflows/ci.yml` (backend job) |
 | `portal-e2e` | `<playwright-version>`, `latest` | `.github/workflows/e2e-image.yml` (push to `main`, weekly cron, manual) | `.github/workflows/ci.yml` (e2e job `container:`) |
 | `portal-frontend` | `latest`, `<git-sha>` | `.github/workflows/frontend-image.yml` (push to `main` under `frontend/**`, manual) | `deployment/docker-compose.yml` (production) |
 
 Per `features/infrastructure/29-production-operations-runbook.md` the consumers
-pin a **concrete tag** (`portal-base:8.5`, `portal-e2e:<playwright-version>`)
+pin a **concrete tag** (`portal-base:8.6`, `portal-e2e:<playwright-version>`)
 and never `latest`. The earlier `@sha256` digest pin was dropped: a digest froze
 and required a manual update for every patch release, so a base-image security
 fix stayed on the tag while the repository kept booting the older digest.
@@ -71,7 +71,7 @@ package fails the job instead of silently skipping it.
 There is no digest pin to bump any more; a rebuild under the consumed tag
 refreshes the artifact every consumer follows:
 
-- `portal-base`: `base-image.yml` republishes `8.5` (and `latest`). Production
+- `portal-base`: `base-image.yml` republishes `8.6` (and `latest`). Production
   and the backend CI job pick the new build up on the next pull.
 - `portal-e2e`: `e2e-image.yml` republishes `portal-e2e:<playwright-version>`
   (and `latest`), where the version is the **lower bound of the

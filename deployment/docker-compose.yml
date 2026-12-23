@@ -66,7 +66,7 @@ services:
     command: install --ignore-platform-reqs --no-interaction --optimize-autoloader
 
   backend:
-    image: ghcr.io/reisinger-pictures/portal-base:8.5
+    image: ghcr.io/reisinger-pictures/portal-base:8.6
     # UID 1002 = Eigentuemer des Website-Baums, GID 82 = webgroup.
     # D-1 in features/infrastructure/19-ftp-upload-pipeline.md (OPS-3,
     # Issue #31): erst die Identitaet angleichen, dann die Dateirechte
@@ -358,7 +358,7 @@ services:
       [ -d /var/www/ftp ] && [ -w /var/www/ftp ] || { echo 'FATAL: /var/www/ftp fehlt oder ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | xargs -r -I{} test -d {} || { echo 'FATAL: PHOTO_STORAGE_PATH ist kein Verzeichnis. Start verweigert!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | xargs -r -I{} test -w {} || { echo 'FATAL: PHOTO_STORAGE_PATH ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
-      [ -x /usr/local/bin/validate-production-env ] && [ -x /usr/local/bin/portal-backend-supervisor ] || { echo 'FATAL: Production preflight/supervisor is missing. Rebuild portal-base:8.5, push GHCR, update the pinned compose tag, then redeploy. No migration or seed was run.'; exit 1; };
+      [ -x /usr/local/bin/validate-production-env ] && [ -x /usr/local/bin/portal-backend-supervisor ] || { echo 'FATAL: Production preflight/supervisor is missing. Rebuild portal-base:8.6, push GHCR, update the pinned compose tag, then redeploy. No migration or seed was run.'; exit 1; };
       printenv FTP_EVENT_SECRET | grep -q . || { echo 'FATAL: FTP_EVENT_SECRET ist nicht gesetzt. Start verweigert (fail-closed)!'; exit 1; };
       /usr/local/bin/validate-production-env || exit 1;
       php artisan config:clear || exit 1;

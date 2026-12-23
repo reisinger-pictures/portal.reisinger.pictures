@@ -167,7 +167,7 @@ jobs:
           MEILISEARCH_REQUEST_TIMEOUT_SECONDS: "2"
           MEILISEARCH_READY_POLL_SECONDS: "1"
         run: bash scripts/wait-for-meilisearch.sh
-      # PHP-Tests laufen im tag-gepinnten Prod-Image portal-base (PHP 8.5 +
+      # PHP-Tests laufen im tag-gepinnten Prod-Image portal-base (PHP 8.6 +
       # exiftool + alle App-Extensions) - identisch zur Prod-Runtime. Composer
       # kommt wie in Prod aus einem tag-gepinnten offiziellen Image. Die
       # CI-Env (PostgreSQL/Meili/Mail/JWT/Admin) steht in backend/.env.ci und
@@ -188,7 +188,7 @@ jobs:
             --network host \
             -v "${{ github.workspace }}:/app" \
             -w /app/backend \
-            ghcr.io/reisinger-pictures/portal-base:8.5 \
+            ghcr.io/reisinger-pictures/portal-base:8.6 \
             sleep infinity
           until docker exec php php -v > /dev/null 2>&1; do sleep 1; done
       - name: Install PostgreSQL PDO driver
@@ -333,7 +333,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Start PHP container (prod image)
-        # The pinned portal-base:8.5 image uses the host network, so the
+        # The pinned portal-base:8.6 image uses the host network, so the
         # PostgreSQL service is reachable at 127.0.0.1:5432.
         run: |
           docker run -d --name php-postgres \
@@ -341,7 +341,7 @@ jobs:
             --network host \
             -v "${{ github.workspace }}:/app" \
             -w /app/backend \
-            ghcr.io/reisinger-pictures/portal-base:8.5 \
+            ghcr.io/reisinger-pictures/portal-base:8.6 \
             sleep infinity
           until docker exec php-postgres php -v > /dev/null 2>&1; do sleep 1; done
       - name: Install PostgreSQL PDO driver
@@ -488,7 +488,7 @@ jobs:
             --network host \
             -v "${{ github.workspace }}:/app" \
             -w /app/backend \
-            ghcr.io/reisinger-pictures/portal-base:8.5 \
+            ghcr.io/reisinger-pictures/portal-base:8.6 \
             sleep infinity
           until docker exec php-cutover php -v > /dev/null 2>&1; do sleep 1; done
       - name: Install PostgreSQL PDO driver

@@ -19,7 +19,7 @@ aktuellen Commits werden weiterhin im Job installiert.
 ## SOLL-Zustand
 
 1. **`deployment/Dockerfile.e2e`** ist ein Derivat von
-   `ghcr.io/reisinger-pictures/portal-base:8.5`
+   `ghcr.io/reisinger-pictures/portal-base:8.6`
    (PHP-8.5-Prod-Runtime inklusive exiftool/ImageMagick/Extensions, Debian
    trixie) und enthält:
    - Composer (Dist-Binary via `COPY --from=composer:2.10.3`)
@@ -49,7 +49,7 @@ aktuellen Commits werden weiterhin im Job installiert.
    `ghcr.io`-Namespace stillt den Rebuild aus, weil dort kein neues Image
    ankommt.
    **Rebuild-Reihenfolge:** Da `Dockerfile.e2e` per `FROM` auf den
-   `portal-base:8.5`-Tag zeigt, baut jeder `portal-e2e`-Lauf gegen das
+   `portal-base:8.6`-Tag zeigt, baut jeder `portal-e2e`-Lauf gegen das
    Artefakt, das dieser Tag *zu diesem Zeitpunkt* auflöst. Soll das neue
    `portal-e2e`-Artefakt einen neuen `portal-base` enthalten, muss
    `base-image.yml` **vorher** laufen; ein Build gegen ein veraltetes
