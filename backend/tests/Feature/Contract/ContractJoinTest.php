@@ -844,6 +844,13 @@ class ContractJoinTest extends TestCase
             'personal_token' => 'single-signature-path',
             'status' => 'joined',
         ]);
+        // A pending party keeps the contract open after the first signature, so
+        // the second request really hits the duplicate-signature guard (409)
+        // instead of the closed-contract path (410).
+        ContractSigner::factory()->invited()->create([
+            'contract_id' => $contract->id,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
 
         $first = $this->postJson('/api/contracts/sign/single-signature-path', [
             'accept_contract' => true,
