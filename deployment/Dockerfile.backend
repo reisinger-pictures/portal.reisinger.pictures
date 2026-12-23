@@ -56,7 +56,8 @@ RUN mkdir -p \
         storage/framework/views \
         storage/logs \
         bootstrap/cache \
-    && chown -R www-data:www-data storage bootstrap/cache
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R a+rX /var/www/html
 
 # No ENTRYPOINT on purpose: the compose `command` owns the fail-closed start
 # sequence (guards, migrations, seed gate, admin sync, supervisor). The image
