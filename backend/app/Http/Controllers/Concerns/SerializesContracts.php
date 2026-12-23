@@ -185,6 +185,9 @@ trait SerializesContracts
                         $signer->attributesToArray(),
                         $this->identityVerificationService->identitySummary($signer, $identityNow),
                         [
+                            // Stored channel or the pre-V112 derivation
+                            // (address exists → email, otherwise link).
+                            'delivery' => $signer->effectiveDelivery(),
                             // A contract edit discarded this party's signature;
                             // the management table shows the re-sign deadline
                             // for them, not only for invalidated identities.

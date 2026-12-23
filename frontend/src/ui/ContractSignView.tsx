@@ -161,7 +161,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <p className="text-base-content/70"><Trans>Vielen Dank, {signerName}.</Trans></p>
                             <div role="status" data-testid="contract-signed-next-step">
                                 <p className="text-base-content/70 mt-2"><Trans>Deine Unterschrift ist gespeichert.</Trans></p>
-                                <p className="text-base-content/70"><Trans>Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet.</Trans></p>
+                                {signerEmail
+                                    ? <p className="text-base-content/70"><Trans>Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet.</Trans></p>
+                                    : <p className="text-base-content/70"><Trans>Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen.</Trans></p>}
                             </div>
                             <button type="button" onClick={() => navigate('/')} className="btn btn-primary mt-4 min-h-11"><Trans>Zur Startseite</Trans></button>
                         </div>
@@ -203,7 +205,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div>
                                 <p className="font-bold text-base-content/60"><Trans>Unterzeichner</Trans></p>
                                 <p>{data?.signer.name}</p>
-                                <p>{data?.signer.email}</p>
+                                <p>{data?.signer.email ?? t`Keine E-Mail-Adresse`}</p>
                             </div>
                             <div>
                                 <p className="font-bold text-base-content/60"><Trans>Rolle</Trans></p>

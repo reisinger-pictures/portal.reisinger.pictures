@@ -34,13 +34,21 @@ class ContractPartyService
      */
     public function addStudioSigner(Contract $contract, User $user, bool $lock = true): array
     {
-        return $this->addSigner($contract, (string) $user->name, (string) $user->email, null, $lock);
+        return $this->addSigner(
+            $contract,
+            (string) $user->name,
+            (string) $user->email,
+            null,
+            $lock,
+            ContractSigner::DELIVERY_LINK,
+        );
     }
 
     /**
      * Create one signer for a contract instance.
      *
      * @param  list<string>|null  $roles  null resolves the studio role
+     * @param  string|null  $delivery  stored channel (`email`/`link`); null derives on read
      * @return array{status: int, error: ?string, signer?: ContractSigner, contract?: Contract}
      */
     public function addSigner(
@@ -49,12 +57,13 @@ class ContractPartyService
         string $email,
         ?array $roles = null,
         bool $lock = true,
+        ?string $delivery = null,
     ): array {
         $name = trim($name);
         $email = trim($email);
 
         try {
-            return DB::transaction(function () use ($contract, $name, $email, $roles, $lock): array {
+            return DB::transaction(function () use ($contract, $name, $email, $roles, $lock, $delivery): array {
                 // Without an explicit lock the caller's instance is reused: it
                 // was just created (or is already the locked row), and the
                 // caller serializes it afterwards, so a second instance would
@@ -93,17 +102,26 @@ class ContractPartyService
                     ];
                 }
 
-                if ($email === '') {
+                // Narrow pre-check while there is no customer_id on the party
+                // (issue #508): a second address-less party with the same name
+                // would bypass the identity unique index, whose NULLs never
+                // collide. The locked contract serializes concurrent adds.
+                if ($email === '' && ContractSigner::query()
+                    ->where('contract_id', $locked->getKey())
+                    ->whereNull('normalized_email')
+                    ->where('name', $name)
+                    ->exists()) {
                     return [
-                        'status' => 422,
-                        'error' => 'Der Kunde braucht eine E-Mail-Adresse, bevor er Unterzeichner werden kann.',
+                        'status' => 409,
+                        'error' => 'Für diesen Namen besteht bereits eine Vertragspartei ohne E-Mail-Adresse.',
                     ];
                 }
 
                 $signer = ContractSigner::create([
                     'contract_id' => $locked->getKey(),
                     'name' => $name,
-                    'email' => $email,
+                    'email' => $email === '' ? null : $email,
+                    'delivery' => $delivery,
                     'roles' => $roles,
                     'personal_token' => Str::random(64),
                     'status' => 'invited',

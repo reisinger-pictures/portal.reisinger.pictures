@@ -458,11 +458,11 @@ final class McpToolRegistry
             [
                 'name' => 'contract.signer.add',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an und liefert den persönlichen Signaturlink; es wird keine Mail versendet.',
+                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an und liefert den persönlichen Signaturlink. Die Zustellart (`delivery`: `email` oder `link`) wird gespeichert; ohne Angabe E-Mail, wenn eine Adresse vorliegt, sonst Link. Über MCP wird keine Einladungsmail versendet (D-140) — der Versand bleibt im Portal.',
                 'annotations' => self::WRITE,
-                'schema' => ['id' => 'string', 'customer_id' => 'string', 'roles' => 'json'],
+                'schema' => ['id' => 'string', 'customer_id' => 'string', 'roles' => 'json', 'delivery' => 'string'],
                 'required' => ['id', 'customer_id', 'roles'],
-                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers', 'route' => ['id'], 'query' => [], 'body' => ['customer_id', 'roles']],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers', 'route' => ['id'], 'query' => [], 'body' => ['customer_id', 'roles', 'delivery']],
             ],
             [
                 'name' => 'contract.signer.add_self',

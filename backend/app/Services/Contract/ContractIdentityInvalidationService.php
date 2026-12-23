@@ -226,10 +226,14 @@ final class ContractIdentityInvalidationService
             // The mailable is queueable, so Mail::send() enqueues it on the
             // active queue. With the production database queue the insert is
             // part of this transaction; a rollback cannot leave a re-sign
-            // request for an invalidation that never happened.
-            Mail::to($lockedSigner->email)->send(
-                new ContractResignRequestMail($lockedContract, $lockedSigner, $deadline),
-            );
+            // request for an invalidation that never happened. A party without
+            // an address has no mail channel; the portal still shows the
+            // re-sign state.
+            if ($lockedSigner->hasEmailAddress()) {
+                Mail::to($lockedSigner->email)->send(
+                    new ContractResignRequestMail($lockedContract, $lockedSigner, $deadline),
+                );
+            }
 
             return [
                 'status' => self::RESULT_INVALIDATED,

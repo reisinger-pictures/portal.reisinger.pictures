@@ -134,6 +134,12 @@ export default function ManagementContractView() {
     const [signerCustomer, setSignerCustomer] = useState<Customer | null>(null);
     const [signerCustomerQuery, setSignerCustomerQuery] = useState('');
     const [signerRoles, setSignerRoles] = useState<string[]>([]);
+    const [signerEmail, setSignerEmail] = useState('');
+    // null = automatic default (address exists → e-mail, otherwise link);
+    // an explicit click always wins over that derivation.
+    const [signerDeliveryChoice, setSignerDeliveryChoice] = useState<'email' | 'link' | null>(null);
+    const [lastSignerDelivery, setLastSignerDelivery] = useState<'email' | 'link' | null>(null);
+    const [lastSignerMailSent, setLastSignerMailSent] = useState(false);
     const [signerSignLink, setSignerSignLink] = useState<string | null>(null);
     const [isAddingSigner, setIsAddingSigner] = useState(false);
     const [isAddingSelfSigner, setIsAddingSelfSigner] = useState(false);
@@ -162,6 +168,10 @@ export default function ManagementContractView() {
         setSignerCustomer(null);
         setSignerCustomerQuery('');
         setSignerRoles([]);
+        setSignerEmail('');
+        setSignerDeliveryChoice(null);
+        setLastSignerDelivery(null);
+        setLastSignerMailSent(false);
         setSignerSignLink(null);
         setIsAddingSigner(false);
         setIsAddingSelfSigner(false);
@@ -194,6 +204,10 @@ export default function ManagementContractView() {
         setSignerCustomerQuery('');
         // Exactly one available role is the only unambiguous preselection.
         setSignerRoles(normalized.available_roles?.length === 1 ? [normalized.available_roles[0]] : []);
+        setSignerEmail('');
+        setSignerDeliveryChoice(null);
+        setLastSignerDelivery(null);
+        setLastSignerMailSent(false);
         setSignerSignLink(null);
         setIsAddingSigner(false);
         setIsAddingSelfSigner(false);
@@ -507,22 +521,38 @@ export default function ManagementContractView() {
         });
     };
 
+    const signerEmailValue = signerEmail.trim();
+    const effectiveSignerDelivery: 'email' | 'link' = signerDeliveryChoice ?? (signerEmailValue !== '' ? 'email' : 'link');
+    const signerEmailMissing = effectiveSignerDelivery === 'email' && signerEmailValue === '';
+
     const handleAddSigner = async () => {
-        if (!editingContract || !signerCustomer || signerRoles.length === 0 || isAddingSigner) return;
+        if (!editingContract || !signerCustomer || signerRoles.length === 0 || isAddingSigner || signerEmailMissing) return;
         setIsAddingSigner(true);
         try {
             const result = await addContractSigner(editingContract.id, {
                 customer_id: signerCustomer.id,
                 roles: signerRoles,
+                delivery: effectiveSignerDelivery,
+                ...(signerEmailValue !== '' ? {email: signerEmailValue} : {}),
             });
             setSignerSignLink(result.sign_link);
+            setLastSignerDelivery(result.delivery ?? effectiveSignerDelivery);
+            setLastSignerMailSent(result.mail_sent === true);
             const fresh = await fetchContract(editingContract.id);
             setEditingContract(fresh);
             await mutateList();
             setSignerCustomer(null);
             setSignerCustomerQuery('');
             setSignerRoles([]);
-            showToast('success', t`Unterzeichner wurde hinzugefügt.`);
+            setSignerEmail('');
+            setSignerDeliveryChoice(null);
+            // A draft stores the choice but sends nothing; the toast must not
+            // claim a queued invitation.
+            showToast('success', result.mail_sent === true
+                ? t`Unterzeichner wurde hinzugefügt; die Einladung wurde per E-Mail eingereiht.`
+                : (result.delivery ?? effectiveSignerDelivery) === 'email'
+                    ? t`Unterzeichner wurde hinzugefügt; die Einladung wird erst nach dem Öffnen des Vertrags versendet.`
+                    : t`Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt.`);
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Hinzufügen des Unterzeichners.`);
         }
@@ -548,6 +578,8 @@ export default function ManagementContractView() {
         try {
             const result = await addSelfContractSigner(editingContract.id);
             setSignerSignLink(result.sign_link);
+            setLastSignerDelivery('link');
+            setLastSignerMailSent(false);
             const fresh = await fetchContract(editingContract.id);
             setEditingContract(fresh);
             // The server may have appended the studio role; the next save
@@ -1143,10 +1175,22 @@ export default function ManagementContractView() {
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    {editingContract.signers.map(s => (
+                                    {editingContract.signers.map(s => {
+                                        const delivery = s.delivery === 'email' || s.delivery === 'link'
+                                            ? s.delivery
+                                            : (s.email ? 'email' : 'link');
+                                        return (
                                         <tr key={s.id}>
                                             <td className="font-medium">{s.name}</td>
-                                            <td className="text-sm opacity-70">{s.email}</td>
+                                            <td className="text-sm opacity-70">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span>{s.email ?? t`Keine E-Mail-Adresse`}</span>
+                                                    <span data-testid={`signer-delivery-${s.id}`}
+                                                          className={delivery === 'email' ? 'badge badge-info badge-sm' : 'badge badge-ghost badge-sm'}>
+                                                        {delivery === 'email' ? <Trans>E-Mail</Trans> : <Trans>Link</Trans>}
+                                                    </span>
+                                                </div>
+                                            </td>
                                             <td className="text-xs">{s.roles.join(', ') || '—'}</td>
                                             <td>{s.status === 'signed' ? <span className="badge badge-success badge-sm"><Trans>Unterschrieben</Trans></span> : s.status === 'joined' ? <span className="badge badge-info badge-sm"><Trans>Beigetreten</Trans></span> : <span className="badge badge-ghost badge-sm"><Trans>Eingeladen</Trans></span>}</td>
                                             <td className="text-xs">
@@ -1187,7 +1231,8 @@ export default function ManagementContractView() {
                                                 </td>
                                             )}
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                     </tbody>
                                 </table>
                             </div>
@@ -1237,7 +1282,11 @@ export default function ManagementContractView() {
                                     </div>
                                     <button type="button" data-testid="signer-customer-clear"
                                             className="btn btn-ghost btn-sm min-h-11"
-                                            onClick={() => setSignerCustomer(null)}>
+                                            onClick={() => {
+                                                setSignerCustomer(null);
+                                                setSignerEmail('');
+                                                setSignerDeliveryChoice(null);
+                                            }}>
                                         <Trans>Entfernen</Trans>
                                     </button>
                                 </div>
@@ -1258,6 +1307,9 @@ export default function ManagementContractView() {
                                         onSelect={(c) => {
                                             setSignerCustomerQuery('');
                                             setSignerCustomer(c);
+                                            // Prefill only: the address stays editable and
+                                            // the delivery default follows the field.
+                                            setSignerEmail(c.email ?? '');
                                             // The invoice address follows the signer only while
                                             // staff have not entered billing data themselves.
                                             setBillingDetails(prev => billingDetailsAreEmpty(prev) ? customerToBillingDetails(c) : prev);
@@ -1265,6 +1317,48 @@ export default function ManagementContractView() {
                                     />
                                 </div>
                             )}
+                            <div className="form-control mt-3">
+                                <label className="label py-1" htmlFor="signer-email">
+                                    <span className="label-text text-sm font-bold"><Trans>E-Mail-Adresse</Trans></span>
+                                </label>
+                                <input id="signer-email"
+                                       type="email"
+                                       data-testid="signer-email"
+                                       value={signerEmail}
+                                       onChange={event => setSignerEmail(event.target.value)}
+                                       className="input input-bordered input-sm"/>
+                                <p className="text-xs opacity-60 mt-1">
+                                    <Trans>Optional. Ohne Adresse wird nur der persönliche Link angezeigt.</Trans>
+                                </p>
+                            </div>
+                            <div className="form-control mt-3">
+                                <span className="label py-1"><span className="label-text text-sm font-bold"><Trans>Zustellung</Trans></span></span>
+                                <div className="flex flex-wrap gap-4">
+                                    <label className="label cursor-pointer justify-start gap-2 p-0">
+                                        <input type="radio"
+                                               name="signer-delivery"
+                                               data-testid="signer-delivery-email"
+                                               checked={effectiveSignerDelivery === 'email'}
+                                               onChange={() => setSignerDeliveryChoice('email')}
+                                               className="radio radio-primary radio-sm"/>
+                                        <span className="label-text"><Trans>E-Mail senden</Trans></span>
+                                    </label>
+                                    <label className="label cursor-pointer justify-start gap-2 p-0">
+                                        <input type="radio"
+                                               name="signer-delivery"
+                                               data-testid="signer-delivery-link"
+                                               checked={effectiveSignerDelivery === 'link'}
+                                               onChange={() => setSignerDeliveryChoice('link')}
+                                               className="radio radio-primary radio-sm"/>
+                                        <span className="label-text"><Trans>Link anzeigen</Trans></span>
+                                    </label>
+                                </div>
+                                {signerEmailMissing && (
+                                    <p className="text-xs text-error mt-1" data-testid="signer-email-required">
+                                        <Trans>Für die E-Mail-Zustellung ist eine E-Mail-Adresse erforderlich.</Trans>
+                                    </p>
+                                )}
+                            </div>
                             <div className="form-control mt-3">
                                 <span className="label py-1"><span className="label-text text-sm font-bold"><Trans>Rollen</Trans></span></span>
                                 <div className="flex flex-wrap gap-2">
@@ -1289,7 +1383,7 @@ export default function ManagementContractView() {
                             <button type="button"
                                     data-testid="add-signer-button"
                                     className="btn btn-primary btn-sm min-h-11 mt-4"
-                                    disabled={!signerCustomer || signerRoles.length === 0 || isAddingSigner}
+                                    disabled={!signerCustomer || signerRoles.length === 0 || isAddingSigner || signerEmailMissing}
                                     onClick={() => void handleAddSigner()}>
                                 {isAddingSigner
                                     ? <span className="loading loading-spinner loading-xs"></span>
@@ -1328,7 +1422,11 @@ export default function ManagementContractView() {
                                         </button>
                                     </div>
                                     <p className="text-xs opacity-60 mt-2">
-                                        <Trans>Es wird keine E-Mail versendet. Der Link funktioniert erst, sobald die Vertragsperiode aktiv ist.</Trans>
+                                        {lastSignerDelivery === 'email'
+                                            ? lastSignerMailSent
+                                                ? <Trans>Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar.</Trans>
+                                                : <Trans>Der Vertrag ist noch ein Entwurf: Die Einladung wurde noch nicht per E-Mail versendet. Der Link funktioniert erst, sobald der Vertrag geöffnet ist.</Trans>
+                                            : <Trans>Es wird keine E-Mail versendet. Der Link funktioniert erst, sobald die Vertragsperiode aktiv ist.</Trans>}
                                     </p>
                                 </div>
                             )}

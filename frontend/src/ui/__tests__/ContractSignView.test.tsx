@@ -442,6 +442,28 @@ describe('ContractSignView stale detection', () => {
         expect(home).toHaveClass('min-h-11');
     });
 
+    // No address means no confirmation mail and no signer-facing download yet
+    // (#509): the success text must not promise documents in the portal.
+    it('does not promise portal documents when the signer has no e-mail address', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            signer: {...version1Data.signer, email: null},
+        });
+        vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'ok'});
+
+        renderWithProviders(<ContractSignView />);
+        await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', {name: 'Verbindlich unterschreiben'}));
+
+        const nextStep = await screen.findByTestId('contract-signed-next-step');
+        expect(nextStep).toHaveTextContent('Deine Unterschrift ist gespeichert.');
+        expect(nextStep).toHaveTextContent('Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen.');
+        expect(nextStep).not.toHaveTextContent('stehen im Portal bereit');
+        expect(nextStep).not.toHaveTextContent('per E-Mail an');
+    });
+
     it('resets consent, stale, error, signed and data state for a new personal token', async () => {
         const thirdTokenFetch = createDeferred<SignContractResponse>();
         vi.mocked(fetchSignContract).mockImplementation((token) => {

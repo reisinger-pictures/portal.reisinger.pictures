@@ -80,7 +80,7 @@ class ContractPdfService
             // Fail-closed: without a usable recipient filter no signer row is kept.
             $signers = $signers->filter(static fn (ContractSigner $signer): bool => $recipientFilter !== null
                 && $recipientFilter !== ''
-                && EmailNormalizer::normalize((string) $signer->email) === $recipientFilter);
+                && EmailNormalizer::normalize((string) ($signer->email ?? '')) === $recipientFilter);
         }
         $signers = $signers->values();
         // The parties block follows the same minimisation boundary: the
@@ -158,7 +158,7 @@ class ContractPdfService
             return null;
         }
 
-        return EmailNormalizer::normalize($recipient instanceof ContractSigner ? (string) $recipient->email : $recipient);
+        return EmailNormalizer::normalize($recipient instanceof ContractSigner ? (string) ($recipient->email ?? '') : $recipient);
     }
 
     /**
@@ -183,7 +183,7 @@ class ContractPdfService
             }
 
             if ($recipientEmail !== null
-                && ($recipientEmail === '' || EmailNormalizer::normalize((string) $signer->email) !== $recipientEmail)) {
+                && ($recipientEmail === '' || EmailNormalizer::normalize((string) ($signer->email ?? '')) !== $recipientEmail)) {
                 continue;
             }
 
@@ -222,7 +222,7 @@ class ContractPdfService
 
         return [
             'name' => (string) $signer->name,
-            'email' => (string) $signer->email,
+            'email' => $signer->email,
             'data_uri' => $embedded['data_uri'] ?? null,
             'width' => $embedded['width'] ?? 0,
             'height' => $embedded['height'] ?? 0,

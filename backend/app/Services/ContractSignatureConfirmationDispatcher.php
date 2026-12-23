@@ -31,6 +31,12 @@ class ContractSignatureConfirmationDispatcher
 
     protected function queueSigner(Contract $contract, ContractSigner $signer): void
     {
+        // A party without an address still signs through the personal link,
+        // but there is no recipient for the post-signature documents.
+        if (! $signer->hasEmailAddress()) {
+            return;
+        }
+
         Mail::to((string) $signer->email)
             ->queue(new ContractSignatureConfirmationMail($contract, $signer, (int) $contract->content_version));
     }

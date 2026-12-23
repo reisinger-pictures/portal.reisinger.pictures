@@ -188,12 +188,24 @@ describe('ManagementContractView customer selection and signer creation', () => 
                 contract_id: CONTRACT_ID,
                 name: 'Anna Müller',
                 email: 'anna@example.test',
+                delivery: 'email',
                 roles: ['Model'],
                 status: 'invited',
                 signed_at: null,
                 created_at: '2026-01-02T00:00:00Z',
             },
             sign_link: 'https://portal.example/contracts/sign/sign-token-123',
+            delivery: 'email',
+            mail_sent: true,
+        });
+        mocks.fetchContract.mockResolvedValue({
+            ...draftContract,
+            signers: [{
+                ...invitedSigner,
+                email: 'anna@example.test',
+                delivery: 'email',
+                roles: ['Model'],
+            }],
         });
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
@@ -206,7 +218,10 @@ describe('ManagementContractView customer selection and signer creation', () => 
         await user.type(signerSearch, 'Mü');
         await user.click(await screen.findByRole('option', {name: /Anna Müller/}, {timeout: 3000}));
 
-        // Exactly one available role is preselected.
+        // The address is prefilled and therefore the default delivery; exactly
+        // one available role is preselected.
+        expect(screen.getByTestId('signer-email')).toHaveValue('anna@example.test');
+        expect(screen.getByTestId('signer-delivery-email')).toBeChecked();
         expect(screen.getByTestId('signer-role-Model')).toBeChecked();
         const addButton = screen.getByTestId('add-signer-button');
         expect(addButton).toBeEnabled();
@@ -215,13 +230,168 @@ describe('ManagementContractView customer selection and signer creation', () => 
 
         await waitFor(() => expect(mocks.addContractSigner).toHaveBeenCalledWith(
             CONTRACT_ID,
-            {customer_id: 'customer-anna', roles: ['Model']},
+            {
+                customer_id: 'customer-anna',
+                roles: ['Model'],
+                delivery: 'email',
+                email: 'anna@example.test',
+            },
         ));
         expect(await screen.findByTestId('signer-sign-link'))
             .toHaveValue('https://portal.example/contracts/sign/sign-token-123');
-        expect(screen.getByText(/Es wird keine E-Mail versendet/)).toBeInTheDocument();
+        expect(screen.getByText(/Die Einladung wurde per E-Mail eingereiht/)).toBeInTheDocument();
         await waitFor(() => expect(mocks.mutateList).toHaveBeenCalled());
-        expect(mocks.showToast).toHaveBeenCalledWith('success', 'Unterzeichner wurde hinzugefügt.');
+        expect(mocks.showToast).toHaveBeenCalledWith(
+            'success',
+            'Unterzeichner wurde hinzugefügt; die Einladung wurde per E-Mail eingereiht.',
+        );
+        // The signer row shows the stored delivery channel as a badge.
+        expect(await screen.findByTestId('signer-delivery-signer-1')).toHaveTextContent('E-Mail');
+    });
+
+    it('lets an explicit link choice win over the prefilled address', async () => {
+        const user = userEvent.setup();
+        installCustomerFetch([anna]);
+        mocks.addContractSigner.mockResolvedValue({
+            success: true,
+            signer: {
+                id: 'signer-1',
+                contract_id: CONTRACT_ID,
+                name: 'Anna Müller',
+                email: 'anna@example.test',
+                delivery: 'link',
+                roles: ['Model'],
+                status: 'invited',
+                signed_at: null,
+                created_at: '2026-01-02T00:00:00Z',
+            },
+            sign_link: 'https://portal.example/contracts/sign/sign-token-123',
+            delivery: 'link',
+            mail_sent: false,
+        });
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        const signerSearch = within(screen.getByTestId('signer-customer-search')).getByRole('combobox');
+        await user.type(signerSearch, 'Anna');
+        await user.click(await screen.findByRole('option', {name: /Anna Müller/}, {timeout: 3000}));
+
+        // Default follows the address, then the explicit click overrides it.
+        expect(screen.getByTestId('signer-delivery-email')).toBeChecked();
+        await user.click(screen.getByTestId('signer-delivery-link'));
+        expect(screen.getByTestId('signer-delivery-link')).toBeChecked();
+
+        await user.click(screen.getByTestId('add-signer-button'));
+
+        await waitFor(() => expect(mocks.addContractSigner).toHaveBeenCalledWith(
+            CONTRACT_ID,
+            {
+                customer_id: 'customer-anna',
+                roles: ['Model'],
+                delivery: 'link',
+                email: 'anna@example.test',
+            },
+        ));
+        expect(await screen.findByText(/Es wird keine E-Mail versendet/)).toBeInTheDocument();
+        expect(mocks.showToast).toHaveBeenCalledWith(
+            'success',
+            'Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt.',
+        );
+    });
+
+    it('does not claim a queued invitation for a draft contract', async () => {
+        const user = userEvent.setup();
+        installCustomerFetch([anna]);
+        mocks.addContractSigner.mockResolvedValue({
+            success: true,
+            signer: {
+                ...invitedSigner,
+                email: 'anna@example.test',
+                delivery: 'email',
+                roles: ['Model'],
+            },
+            sign_link: 'https://portal.example/contracts/sign/sign-token-123',
+            delivery: 'email',
+            // The backend stores the choice but defers the mail until the
+            // contract is opened.
+            mail_sent: false,
+        });
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        const signerSearch = within(screen.getByTestId('signer-customer-search')).getByRole('combobox');
+        await user.type(signerSearch, 'Anna M');
+        await user.click(await screen.findByRole('option', {name: /Anna Müller/}, {timeout: 3000}));
+
+        await user.click(screen.getByTestId('add-signer-button'));
+
+        await waitFor(() => expect(mocks.addContractSigner).toHaveBeenCalled());
+        expect(mocks.showToast).toHaveBeenCalledWith(
+            'success',
+            'Unterzeichner wurde hinzugefügt; die Einladung wird erst nach dem Öffnen des Vertrags versendet.',
+        );
+        expect(screen.getByText(/Der Vertrag ist noch ein Entwurf/)).toBeInTheDocument();
+        expect(screen.queryByText(/Die Einladung wurde per E-Mail eingereiht/)).not.toBeInTheDocument();
+    });
+
+    it('defaults to link without an address and disables e-mail delivery until one is entered', async () => {
+        const user = userEvent.setup();
+        // A distinct name keeps SWR's module-global cache from serving the
+        // addressed fixture of the earlier tests under the same query key.
+        const annaWithoutEmail: Customer = {
+            ...anna,
+            id: 'customer-anna-without-email',
+            name: 'Bea Ohne Mail',
+            email: null,
+        };
+        installCustomerFetch([annaWithoutEmail]);
+        mocks.addContractSigner.mockResolvedValue({
+            success: true,
+            signer: {
+                id: 'signer-1',
+                contract_id: CONTRACT_ID,
+                name: 'Anna Müller',
+                email: 'nachgereicht@example.test',
+                delivery: 'email',
+                roles: ['Model'],
+                status: 'invited',
+                signed_at: null,
+                created_at: '2026-01-02T00:00:00Z',
+            },
+            sign_link: 'https://portal.example/contracts/sign/sign-token-123',
+            delivery: 'email',
+            mail_sent: true,
+        });
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        const signerSearch = within(screen.getByTestId('signer-customer-search')).getByRole('combobox');
+        await user.type(signerSearch, 'Bea');
+        await user.click(await screen.findByRole('option', {name: /Bea Ohne Mail/}, {timeout: 3000}));
+
+        // No address → link default, and the e-mail option cannot be submitted
+        // until an address exists.
+        expect(screen.getByTestId('signer-email')).toHaveValue('');
+        expect(screen.getByTestId('signer-delivery-link')).toBeChecked();
+        await user.click(screen.getByTestId('signer-delivery-email'));
+        expect(screen.getByTestId('signer-email-required')).toBeInTheDocument();
+        expect(screen.getByTestId('add-signer-button')).toBeDisabled();
+
+        await user.type(screen.getByTestId('signer-email'), 'nachgereicht@example.test');
+        expect(screen.queryByTestId('signer-email-required')).not.toBeInTheDocument();
+        expect(screen.getByTestId('add-signer-button')).toBeEnabled();
+
+        await user.click(screen.getByTestId('add-signer-button'));
+
+        await waitFor(() => expect(mocks.addContractSigner).toHaveBeenCalledWith(
+            CONTRACT_ID,
+            {
+                customer_id: 'customer-anna-without-email',
+                roles: ['Model'],
+                delivery: 'email',
+                email: 'nachgereicht@example.test',
+            },
+        ));
     });
 
     it('replaces the role selection when multiple roles are disabled', async () => {

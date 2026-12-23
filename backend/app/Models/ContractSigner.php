@@ -17,6 +17,12 @@ class ContractSigner extends Model
 
     public const DUPLICATE_JOIN_ERROR = 'Für diese E-Mail besteht bereits ein Vertrag.';
 
+    /** The invitation is delivered by e-mail to the stored address. */
+    public const DELIVERY_EMAIL = 'email';
+
+    /** Only the personal link is shown/shared; no mail is sent. */
+    public const DELIVERY_LINK = 'link';
+
     /**
      * Canonical role names for the studio/photographer party. Contract roles
      * are free text, so matching is case-insensitive.
@@ -52,7 +58,7 @@ class ContractSigner extends Model
     }
 
     protected $fillable = [
-        'contract_id', 'name', 'email', 'normalized_email', 'join_scope_key', 'roles',
+        'contract_id', 'name', 'email', 'normalized_email', 'delivery', 'join_scope_key', 'roles',
         'personal_token', 'status', 'signed_at', 'withdrawal_instruction_delivered_at',
     ];
 
@@ -120,6 +126,33 @@ class ContractSigner extends Model
     }
 
     /**
+     * The stored delivery channel, or the documented derivation for rows from
+     * before V112: an address exists → e-mail, otherwise link only.
+     */
+    public function effectiveDelivery(): string
+    {
+        $stored = $this->getAttribute('delivery');
+
+        if ($stored === self::DELIVERY_EMAIL || $stored === self::DELIVERY_LINK) {
+            return $stored;
+        }
+
+        $email = $this->getAttribute('email');
+
+        return is_string($email) && trim($email) !== '' ? self::DELIVERY_EMAIL : self::DELIVERY_LINK;
+    }
+
+    /**
+     * True when this party has an address the portal could deliver to.
+     */
+    public function hasEmailAddress(): bool
+    {
+        $email = $this->getAttribute('email');
+
+        return is_string($email) && trim($email) !== '';
+    }
+
+    /**
      * True when a contract edit discarded this party's signature and the
      * current version still awaits their re-signature. The audit trail is the
      * durable marker: no schema column is needed, and a later `signed` row
@@ -165,16 +198,15 @@ class ContractSigner extends Model
         }
 
         $email = $this->getAttribute('email');
-        if (! is_string($email)) {
-            throw new ContractIdentityException('Die E-Mail-Identität fehlt.');
-        }
-
-        $normalizedEmail = Contract::normalizeSignerEmail($email);
+        $normalizedEmail = is_string($email) && trim($email) !== ''
+            ? Contract::normalizeSignerEmail($email)
+            : null;
         $scopeKey = Contract::signerJoinScopeKey($contract);
 
         $providedEmail = $this->getAttribute('normalized_email');
         if ($providedEmail !== null
             && (! is_string($providedEmail)
+                || $normalizedEmail === null
                 || Contract::normalizeSignerEmail($providedEmail) !== $providedEmail
                 || $providedEmail !== $normalizedEmail)) {
             throw new ContractIdentityException('Die normalisierte E-Mail ist ungültig.');

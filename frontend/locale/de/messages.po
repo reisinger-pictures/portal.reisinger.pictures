@@ -5531,6 +5531,10 @@ msgid "Deine Unterschrift ist gespeichert."
 msgstr "Deine Unterschrift ist gespeichert."
 
 #: src/ui/ContractSignView.tsx
+#~ msgid "Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente stehen im Portal bereit."
+#~ msgstr "Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente stehen im Portal bereit."
+
+#: src/ui/ContractSignView.tsx
 msgid "Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet."
 msgstr "Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet."
 
@@ -6187,6 +6191,10 @@ msgstr "Der Upload kam nicht an"
 msgid "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
 msgstr "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Der Vertrag ist noch ein Entwurf: Die Einladung wurde noch nicht per E-Mail versendet. Der Link funktioniert erst, sobald der Vertrag geöffnet ist."
+msgstr "Der Vertrag ist noch ein Entwurf: Die Einladung wurde noch nicht per E-Mail versendet. Der Link funktioniert erst, sobald der Vertrag geöffnet ist."
+
 #: src/ui/ContractJoinView.tsx
 #: src/ui/ContractSignView.tsx
 msgid "Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat."
@@ -6681,6 +6689,14 @@ msgstr "Die eingegebene Begründung geht verloren. Soll der Verzeichniswechsel w
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Die Einkommensteuer konnte nicht berechnet werden. Prüfen Sie den Gewinn und versuchen Sie es erneut."
 msgstr "Die Einkommensteuer konnte nicht berechnet werden. Prüfen Sie den Gewinn und versuchen Sie es erneut."
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar und funktioniert erst, sobald die Vertragsperiode aktiv ist."
+#~ msgstr "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar und funktioniert erst, sobald die Vertragsperiode aktiv ist."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar."
+msgstr "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Die Einordnung entscheidet, ob Unterzeichner ein Rücktrittsrecht erhalten. Ein Preis von 0 Euro oder ein Vertragstitel rechtfertigt keine Ausnahme vom Rücktrittsrecht."
@@ -7679,6 +7695,10 @@ msgstr "E-Mail für Rückfragen"
 #~ msgid "E-Mail konnte nicht gesendet werden."
 #~ msgstr "E-Mail konnte nicht gesendet werden."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "E-Mail senden"
+msgstr "E-Mail senden"
+
 #: src/ui/management/components/ManagementGalleryActions.tsx
 msgid "E-Mail senden..."
 msgstr "E-Mail senden..."
@@ -7691,6 +7711,7 @@ msgstr "E-Mail Updates"
 #~ msgid "E-Mail wurde an den Kunden gesendet"
 #~ msgstr "E-Mail wurde an den Kunden gesendet"
 
+#: src/ui/management/ManagementContractView.tsx
 #: src/ui/WithdrawalFormView.tsx
 #: src/ui/WithdrawalLookupView.tsx
 msgid "E-Mail-Adresse"
@@ -9780,6 +9801,10 @@ msgstr "Für den gewählten Kontaktweg fehlt die hinterlegte Angabe."
 msgid "Für den Zugriff auf den Warenkorb müssen Sie sich anmelden."
 msgstr "Für den Zugriff auf den Warenkorb müssen Sie sich anmelden."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Für die E-Mail-Zustellung ist eine E-Mail-Adresse erforderlich."
+msgstr "Für die E-Mail-Zustellung ist eine E-Mail-Adresse erforderlich."
+
 #: src/ui/Privacy.tsx
 msgid "Für die Wiederaufnahme eines Checkout-Vorgangs speichert Ihr Browser bis zum Ende der Sitzung eine zufällige Checkout-Kennung und eine verkürzte Warenkorb-Markierung im Sitzungsspeicher. Diese Angaben enthalten weder Kartendaten noch Zahlungsdaten des Zahlungsdienstleisters und werden nach Abschluss, Abmeldung oder Zurücksetzen des Warenkorbs gelöscht. Der Eintrag ist dem angemeldeten Portalkonto zugeordnet und wird ersetzt, sobald sich der Warenkorb ändert."
 msgstr "Für die Wiederaufnahme eines Checkout-Vorgangs speichert Ihr Browser bis zum Ende der Sitzung eine zufällige Checkout-Kennung und eine verkürzte Warenkorb-Markierung im Sitzungsspeicher. Diese Angaben enthalten weder Kartendaten noch Zahlungsdaten des Zahlungsdienstleisters und werden nach Abschluss, Abmeldung oder Zurücksetzen des Warenkorbs gelöscht. Der Eintrag ist dem angemeldeten Portalkonto zugeordnet und wird ersetzt, sobald sich der Warenkorb ändert."
@@ -11673,6 +11698,11 @@ msgstr "Keine direkten Treffer"
 msgid "Keine E-Mail"
 msgstr "Keine E-Mail"
 
+#: src/ui/ContractSignView.tsx
+#: src/ui/management/ManagementContractView.tsx
+msgid "Keine E-Mail-Adresse"
+msgstr "Keine E-Mail-Adresse"
+
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Keine Einnahme-Kategorie verfügbar."
 msgstr "Keine Einnahme-Kategorie verfügbar."
@@ -12524,6 +12554,10 @@ msgstr "Linear anlegen"
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 msgid "Linear vollständig abgeschrieben im Jahr {completedYear}."
 msgstr "Linear vollständig abgeschrieben im Jahr {completedYear}."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Link"
+msgstr "Link"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Link anzeigen"
@@ -14789,6 +14823,10 @@ msgstr "Ohne die Anlagedaten kann die Zielgruppe nicht gewählt werden — gebuc
 msgid "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar berechnen."
 msgstr "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar berechnen."
 
+#: src/ui/ContractSignView.tsx
+msgid "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen."
+msgstr "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen."
+
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "ohne KZ"
@@ -14841,6 +14879,10 @@ msgstr "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 #: src/ui/management/ManagementContractView.tsx
 msgid "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig."
 msgstr "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
+msgstr "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Optionale Ist-Kosten"
@@ -18278,8 +18320,20 @@ msgid "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne def
 msgstr "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Unterzeichner wurde hinzugefügt."
-msgstr "Unterzeichner wurde hinzugefügt."
+msgid "Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt."
+msgstr "Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Unterzeichner wurde hinzugefügt; die Einladung wird erst nach dem Öffnen des Vertrags versendet."
+msgstr "Unterzeichner wurde hinzugefügt; die Einladung wird erst nach dem Öffnen des Vertrags versendet."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Unterzeichner wurde hinzugefügt; die Einladung wurde per E-Mail eingereiht."
+msgstr "Unterzeichner wurde hinzugefügt; die Einladung wurde per E-Mail eingereiht."
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Unterzeichner wurde hinzugefügt."
+#~ msgstr "Unterzeichner wurde hinzugefügt."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Unverbindlich anfragen"
@@ -20162,6 +20216,10 @@ msgstr "Zuständig"
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Zuständiges Finanzamt"
 msgstr "Zuständiges Finanzamt"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Zustellung"
+msgstr "Zustellung"
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Zustimmung erforderlich"

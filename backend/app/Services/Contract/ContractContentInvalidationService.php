@@ -94,10 +94,14 @@ class ContractContentInvalidationService
 
             // Queueable mailable: with the production database queue the row
             // is part of the edit transaction, so a rollback cannot announce
-            // an invalidation that never happened.
-            Mail::to($signer->email)->send(
-                new ContractResignRequestMail($contract, $signer, $deadline, 'content_changed'),
-            );
+            // an invalidation that never happened. A party without an address
+            // still sees the re-sign state in the portal, but has no mail
+            // channel.
+            if ($signer->hasEmailAddress()) {
+                Mail::to($signer->email)->send(
+                    new ContractResignRequestMail($contract, $signer, $deadline, 'content_changed'),
+                );
+            }
         }
 
         return ['signed' => $signed->count(), 'deadline' => $deadline];

@@ -66,7 +66,10 @@ export interface ContractSigner {
     id: string;
     contract_id: string;
     name: string;
-    email: string;
+    /** Null when the party has no address; the personal link is the credential. */
+    email: string | null;
+    /** Invitation channel; older payloads omit it and derive from the address. */
+    delivery?: 'email' | 'link' | null;
     roles: string[];
     status: 'invited' | 'joined' | 'signed';
     signed_at: string | null;
@@ -248,11 +251,15 @@ export interface ContractSignerAddResult {
     success: boolean;
     signer: ContractSigner;
     sign_link: string;
+    /** Channel the server stored for this invitation. */
+    delivery: 'email' | 'link';
+    /** True only when the portal actually queued the invitation mail. */
+    mail_sent: boolean;
 }
 
 export async function addContractSigner(
     contractId: string,
-    payload: {customer_id: string; roles: string[]},
+    payload: {customer_id: string; roles: string[]; email?: string; delivery?: 'email' | 'link'},
 ): Promise<ContractSignerAddResult> {
     return apiMutate(`/api/management/contracts/${contractId}/signers`, 'POST', payload);
 }

@@ -108,7 +108,7 @@
                         <th>{{ !empty($partySigner->roles) ? implode(', ', $partySigner->roles) : 'Unterzeichner' }}</th>
                         <td>
                             {{ $partySigner->name }}<br>
-                            {{ $partySigner->email }}
+                            {{ $partySigner->email ?: 'Keine E-Mail-Adresse' }}
                         </td>
                     </tr>
                 @endforeach
@@ -177,7 +177,7 @@
                     @foreach($signers as $signer)
                         <tr>
                             <td>{{ $signer->name }}</td>
-                            <td>{{ $signer->email }}</td>
+                            <td>{{ $signer->email ?: 'Keine E-Mail-Adresse' }}</td>
                             <td>{{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</td>
                             <td>{{ $signer->signed_at ? $signer->signed_at->format('d.m.Y H:i') : '-' }}</td>
                         </tr>
@@ -194,7 +194,7 @@
 
         @foreach($signers as $signer)
             <div class="audit-section">
-                <h4>{{ $signer->name }} ({{ $signer->email }}) — Rolle(n): {{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</h4>
+                <h4>{{ $signer->name }} ({{ $signer->email ?: 'Keine E-Mail-Adresse' }}) — Rolle(n): {{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</h4>
                 @php
                     $logs = ($signer->auditLogs ?? collect())->sortBy('created_at')->values();
                     // Between opening and closing the page the heartbeat endpoint
@@ -300,7 +300,7 @@
                     <tbody>
                         <tr>
                             <th>Unterzeichner</th>
-                            <td>{{ $audit['name'] }} ({{ $audit['email'] }})@if(!empty($audit['roles'])) — {{ $audit['roles'] }}@endif</td>
+                            <td>{{ $audit['name'] }} ({{ $audit['email'] ?: 'Keine E-Mail-Adresse' }})@if(!empty($audit['roles'])) — {{ $audit['roles'] }}@endif</td>
                         </tr>
                         <tr>
                             <th>Erkennungsergebnis</th>
@@ -348,7 +348,7 @@
                 @if($audit !== null)
                     <h4 class="identity-image-title">Ausweisdokument</h4>
                 @endif
-                <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] }})</p>
+                <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] ?: 'Keine E-Mail-Adresse' }})</p>
                 @if(!empty($image['data_uri']))
                     @php
                         // Dompdf does not reliably honour max-height, so the

@@ -261,7 +261,7 @@ final class ContractIdentityVerificationService
 
         return [
             'name' => (string) $signer->name,
-            'email' => (string) $signer->email,
+            'email' => $signer->email,
             'roles' => is_array($signer->roles) ? implode(', ', $signer->roles) : (string) ($signer->roles ?? ''),
             'result_label' => $invalidated !== null ? 'Für ungültig erklärt' : 'Gültig',
             'checked_at' => $latest?->checked_at,

@@ -20,6 +20,10 @@ class StoreContractSignerRequest extends FormRequest
             'customer_id' => 'required|uuid',
             'roles' => 'required|array|min:1',
             'roles.*' => 'required|string|max:255',
+            // Optional: the CRM address is the fallback, and a party may have
+            // no address at all (link-only delivery).
+            'email' => 'nullable|email|max:255',
+            'delivery' => 'nullable|in:email,link',
         ];
     }
 }

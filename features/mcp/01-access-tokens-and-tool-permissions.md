@@ -224,7 +224,7 @@ Belegs `ea.document.group` mit `id` aufrufen und `group_id` weglassen.
 | `contract.create` | `contract.create_draft` | super_admin | Schreib, Entwurf |
 | `contract.update` | `contract.update_draft`, `contract.draft.append`, `contract.draft.patch` | super_admin | Schreib, Entwurf |
 | `contract.open` | `contract.open` | super_admin | Schreib, Join-Link ohne Mail |
-| `contract.signer.add` | `contract.signer.add`, `contract.signer.add_self`, `contract.signer.link` | super_admin | Schreib/Lese, Unterzeichner aus Kunde oder angemeldetem Benutzer, persönlicher Link, kein Versand |
+| `contract.signer.add` | `contract.signer.add`, `contract.signer.add_self`, `contract.signer.link` | super_admin | Schreib/Lese, Unterzeichner aus Kunde oder angemeldetem Benutzer, persönlicher Link; `delivery` (`email`/`link`) wird gespeichert, über MCP nie versendet |
 | `text_snippet.read` | `text_snippet.list`, `text_snippet.get` | super_admin | Lese |
 | `text_snippet.create` | `text_snippet.create` | super_admin | Schreib, HTML wird bereinigt |
 | `text_snippet.update` | `text_snippet.update` | super_admin | Schreib, HTML wird bereinigt |
@@ -477,8 +477,13 @@ MCP-Tool selbst führt sie nicht aus.
 
 Die Signer-Tools erzeugen bzw. lesen den persönlichen Signaturlink einer Partei.
 Sie versenden keine Mail (D-140); der Link ist ein Bearer-Credential und
-erscheint weder in `mcp_tool_calls` noch in Logs. `contract.signer.add_self`
-legt den angemeldeten Benutzer an; seine Rolle wird automatisch bestimmt
+erscheint weder in `mcp_tool_calls` noch in Logs. `contract.signer.add` nimmt
+zusätzlich die optionale Zustellart `delivery` (`email`/`link`) entgegen und
+speichert sie am Unterzeichner; ohne Angabe gilt E-Mail bei vorhandener
+Adresse, sonst Link. Über MCP wird die Einladungsmail nie gequeued, auch nicht
+bei `delivery=email`; die Antwort enthält `delivery`, `sign_link` und
+`mail_sent: false`. Der Versand bleibt eine Portal-Aktion. `contract.signer.add_self`
+legt den angemeldeten Benutzer an und bleibt Link-only; seine Rolle wird automatisch bestimmt
 (bestehende Fotografen-/Studio-Rolle, sonst `Fotograf`, das dann in
 `available_roles` ergänzt wird). `contract.create_draft` legt bei direkten
 Verträgen den Ersteller implizit als Unterzeichner mit dieser Rolle an und
@@ -560,6 +565,10 @@ API-Aufruf ausführen.
 - Verträge besitzen `status: "draft"`; `create`/`update` bleiben im Entwurf,
   `open` erzeugt einen Join-Link ohne Mail. `close` bucht und queues
   `ContractClosedMail` und ist deshalb Mensch-Operation.
+- Unterzeichner-Einladungen sind dasselbe Muster: `contract.signer.add` legt
+  die Partei an und speichert die Zustellart (`email`/`link`), versendet aber
+  nie die Einladungsmail. Die Antwort nennt `delivery`, `sign_link` und
+  `mail_sent: false`; der Versand bleibt im Portal (D-140).
 - Die vorbereitete Rechnung (`ea_invoice_preparations`) ist die buchhalterische
   Entsprechung: sichtbar und bearbeitbar, aber ohne Buchung, bis `mark-paid`
   über MCP bucht — weiterhin ohne Mail und ohne Monatsabschluss.

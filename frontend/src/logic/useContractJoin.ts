@@ -95,7 +95,8 @@ export interface SignContract {
 export interface SignContractSigner {
     id: string;
     name: string;
-    email: string;
+    /** Null when the party has no address; the personal link is the credential. */
+    email: string | null;
     roles: string[];
     status: string;
     /**
