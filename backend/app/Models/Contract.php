@@ -122,15 +122,40 @@ class Contract extends Model
     }
 
     /**
+     * Customer parties in creation order (earliest first), `id` as
+     * deterministic tie-break. `partyKind()` also derives the kind for legacy
+     * rows, so this is the one list the invoice recipient is chosen from.
+     *
+     * @return Collection<int, ContractSigner>
+     */
+    public function customerParties(): Collection
+    {
+        return $this->orderedSigners(
+            $this->allSigners()->filter(
+                static fn (ContractSigner $signer): bool => $signer->partyKind() === ContractSigner::PARTY_CUSTOMER,
+            ),
+        )->values();
+    }
+
+    /**
+     * The invoice recipient (#510): the first created customer party. With
+     * several customer parties the choice is displayed, not re-entered. The
+     * photographer is never a fallback - null means the close path must
+     * refuse or use a legacy billing snapshot.
+     */
+    public function billingRecipientSigner(): ?ContractSigner
+    {
+        return $this->customerParties()->first();
+    }
+
+    /**
      * True when at least one party derives as a customer party (stored
      * customer kind, or a legacy non-studio role list). Two studio parties
      * (e.g. two `signers/self` rows) are not a customer party.
      */
     public function hasCustomerParty(): bool
     {
-        return $this->allSigners()->contains(
-            static fn (ContractSigner $signer): bool => $signer->partyKind() === ContractSigner::PARTY_CUSTOMER,
-        );
+        return $this->customerParties()->isNotEmpty();
     }
 
     /**

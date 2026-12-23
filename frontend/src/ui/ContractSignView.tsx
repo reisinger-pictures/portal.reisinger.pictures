@@ -366,6 +366,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                     </div>
                 )}
 
+                {/* Legacy/invoice snapshot only (#510): new contracts derive
+                    the recipient from a customer party at close, so the sign
+                    view shows nothing until then. */}
                 {data?.contract.billing_details && Object.values(data.contract.billing_details).some(v => v) && (
                     <div className="card bg-base-100 shadow-xl">
                         <div className="card-body">

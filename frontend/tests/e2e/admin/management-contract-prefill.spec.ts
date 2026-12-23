@@ -58,6 +58,22 @@ test.describe('MCP contract_close prefill', () => {
         const openRes = await request.post(`/api/management/contracts/${contract.id}/open`, { headers });
         expect(openRes.ok()).toBeTruthy();
 
+        // #510: closing requires an invoice recipient - the first customer
+        // party. Link delivery keeps the flow free of invitation mails.
+        const customerRes = await request.post('/api/management/customers', {
+            data: { name: `E2E Kunde ${suffix}`, email: `e2e-kunde-${suffix}@example.com` },
+            headers,
+        });
+        expect(customerRes.ok()).toBeTruthy();
+        const { customer } = await customerRes.json() as { customer: { id: string } };
+        helper.trackCustomer(customer.id);
+
+        const signerRes = await request.post(`/api/management/contracts/${contract.id}/signers`, {
+            data: { customer_id: customer.id, delivery: 'link' },
+            headers,
+        });
+        expect(signerRes.ok()).toBeTruthy();
+
         const draftRes = await request.post('/api/management/action-drafts', {
             data: {
                 action: 'contract_close',

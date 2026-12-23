@@ -6974,6 +6974,10 @@ msgstr "Die Rechnung konnte nicht übernommen werden."
 #~ msgid "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
 #~ msgstr "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Die Rechnungsdaten stammen aus der Kundenpartei und ihrem CRM-Datensatz; sie werden beim Abschluss übernommen."
+msgstr "Die Rechnungsdaten stammen aus der Kundenpartei und ihrem CRM-Datensatz; sie werden beim Abschluss übernommen."
+
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Die Rechnungskorrektur konnte nicht gebucht werden. Bitte erneut versuchen."
 msgstr "Die Rechnungskorrektur konnte nicht gebucht werden. Bitte erneut versuchen."
@@ -7324,6 +7328,10 @@ msgstr "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt k
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Diese Güter als neue Gruppe zusammenfassen"
 msgstr "Diese Güter als neue Gruppe zusammenfassen"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt."
+msgstr "Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt."
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Diese Nummer wurde beim Generieren reserviert und ist fest."
@@ -9500,7 +9508,6 @@ msgstr "Firewall für {ftpsValue} bzw. {sftpValue}; Passiver Modus auf Aktiviere
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
-#: src/ui/management/ManagementContractView.tsx
 msgid "Firma"
 msgstr "Firma"
 
@@ -10230,7 +10237,6 @@ msgid "Gebuchte Jahre bleiben unverändert"
 msgstr "Gebuchte Jahre bleiben unverändert"
 
 #: src/ui/management/components/CustomerModal.tsx
-#: src/ui/management/ManagementContractView.tsx
 msgid "Geburtsdatum"
 msgstr "Geburtsdatum"
 
@@ -10392,6 +10398,10 @@ msgstr "Gespeichert"
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Gespeichert!"
 msgstr "Gespeichert!"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Gespeicherte Rechnungsadresse:"
+msgstr "Gespeicherte Rechnungsadresse:"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Gespeicherte Reisen"
@@ -11560,6 +11570,14 @@ msgstr "Kein Projekt"
 msgid "Kein Rabatt (0%)"
 msgstr "Kein Rabatt (0%)"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert."
+msgstr "Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu."
+msgstr "Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu."
+
 #: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Kein Zugriff auf dieses Board."
@@ -12394,7 +12412,6 @@ msgstr "Lädt..."
 #: src/ui/components/IptcMetadataEditor.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
-#: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Land"
 msgstr "Land"
@@ -12439,6 +12456,10 @@ msgstr "Leer = Nur Magic Link"
 #: src/ui/management/ea/EaAusfuellhilfePanel.tsx
 #~ msgid "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
 #~ msgstr "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Legacy-Rechnungsdaten"
+msgstr "Legacy-Rechnungsdaten"
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Lege einen Gesamtpreis für die angefragten Bilder fest und verfasse eine Nachricht an den Kunden."
@@ -12907,6 +12928,10 @@ msgstr "Mehr laden"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Mehrere Belege zu einer Gruppe zusammenfassen"
 msgstr "Mehrere Belege zu einer Gruppe zusammenfassen"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Mehrere Kundenparteien: Rechnungsempfänger ist die zuerst angelegte Partei."
+msgstr "Mehrere Kundenparteien: Rechnungsempfänger ist die zuerst angelegte Partei."
 
 #: src/ui/ModelRegistrationView.tsx
 msgid "Mehrere Personen"
@@ -13550,8 +13575,12 @@ msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt bezie
 #~ msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
-msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
+#~ msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
+#~ msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Rechnungsempfänger: {billingRecipientLabel}. Fortfahren?"
+msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Rechnungsempfänger: {billingRecipientLabel}. Fortfahren?"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst als Fotograf und die Einladungen an die Kunden mit E-Mail-Zustellung werden versendet. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
@@ -14842,6 +14871,10 @@ msgstr "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar be
 msgid "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen."
 msgstr "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ohne Kundenpartei bleiben diese bestehenden Rechnungsdaten maßgeblich, sofern sie nicht den Fotografen nennen."
+msgstr "Ohne Kundenpartei bleiben diese bestehenden Rechnungsdaten maßgeblich, sofern sie nicht den Fotografen nennen."
+
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "ohne KZ"
@@ -15364,7 +15397,6 @@ msgstr "PHP"
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
-#: src/ui/management/ManagementContractView.tsx
 msgid "PLZ"
 msgstr "PLZ"
 
@@ -17132,7 +17164,6 @@ msgstr "SSO-Anmeldung fehlgeschlagen. Bitte erneut versuchen."
 #: src/ui/management/components/AIBatchEditModal.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
-#: src/ui/management/ManagementContractView.tsx
 msgid "Stadt"
 msgstr "Stadt"
 
@@ -17390,8 +17421,8 @@ msgid "Storniert"
 msgstr "Storniert"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Straße"
-msgstr "Straße"
+#~ msgid "Straße"
+#~ msgstr "Straße"
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/management/components/BillingDetailsCard.tsx
@@ -18047,8 +18078,8 @@ msgid "Uhrzeit"
 msgstr "Uhrzeit"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "UID"
-msgstr "UID"
+#~ msgid "UID"
+#~ msgstr "UID"
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -19450,8 +19481,8 @@ msgid "Wird automatisch befüllt..."
 msgstr "Wird automatisch befüllt..."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist."
-msgstr "Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist."
+#~ msgid "Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist."
+#~ msgstr "Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist."
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Wird durch die übergeordnete Galerie erzwungen."

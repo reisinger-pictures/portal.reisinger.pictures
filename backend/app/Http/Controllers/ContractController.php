@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ContractBillingRecipientException;
 use App\Exceptions\ContractCloseConflictException;
 use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
 use App\Http\Controllers\Concerns\SerializesContracts;
@@ -500,6 +501,11 @@ class ContractController extends Controller
             $result = $this->contractCloseService->close($contract);
         } catch (ContractCloseConflictException) {
             return $this->closeConflictResponse();
+        } catch (ContractBillingRecipientException $exception) {
+            // #510: no customer party and no usable legacy snapshot. The
+            // photographer is never billed silently, so the close is refused
+            // with a German message before any write.
+            return response()->json(['error' => $exception->getMessage()], 422);
         } catch (InvalidArgumentException) {
             return response()->json(['error' => 'Der Vertragsbetrag ist ungültig.'], 422);
         }

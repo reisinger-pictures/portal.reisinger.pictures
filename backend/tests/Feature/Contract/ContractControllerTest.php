@@ -822,7 +822,14 @@ class ContractControllerTest extends TestCase
 
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
-        $contract = Contract::factory()->create(['status' => 'active', 'brand' => Brand::B2B]);
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'billing_details' => [
+                'name' => 'Legacy Empfänger',
+                'email' => 'legacy-close@example.com',
+            ],
+        ]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/close");
         $response->assertStatus(200);
@@ -858,6 +865,8 @@ class ContractControllerTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'management-close@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 
@@ -1135,6 +1144,8 @@ class ContractControllerTest extends TestCase
             'template_id' => Contract::factory()->create(['type' => 'template', 'brand' => Brand::B2B])->id,
             'status' => 'active',
             'brand' => Brand::B2B,
+            // A legacy snapshot keeps the close billable without a party (#510).
+            'billing_details' => ['name' => 'Kunde', 'email' => 'instance-close@example.com'],
         ]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$instance->id}/close");
