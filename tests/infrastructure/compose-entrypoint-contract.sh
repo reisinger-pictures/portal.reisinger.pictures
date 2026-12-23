@@ -352,6 +352,12 @@ if grep -qE '^[[:space:]]*env_file:' "$COMPOSE"; then
     fail 'compose declares env_file; production values come from /opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env'
 fi
 
+# The deploy-agent runs compose with -p reisinger-pictures_portal-reisinger-pictures;
+# the top-level name keeps every manual render in the same project namespace
+# (and therefore on the same volumes) instead of defaulting to the directory name.
+assert_contains "$COMPOSE" 'name: reisinger-pictures_portal-reisinger-pictures' \
+    'compose must declare the deploy-agent project name reisinger-pictures_portal-reisinger-pictures'
+
 # Every image reference carries an explicit tag (P1-M37). The application
 # images take DEPLOY_IMAGE_TAG, which the deploy-agent always sets from the
 # deploy request; there is no mutable :latest fallback left for Watchtower.
@@ -379,15 +385,17 @@ frontend_service="$(awk '
 assert_block_contains '    image: ghcr.io/reisinger-pictures/portal-frontend:${DEPLOY_IMAGE_TAG:?DEPLOY_IMAGE_TAG is not set}' "$frontend_service" \
     'the frontend service must consume the deploy-pinned portal-frontend tag'
 assert_block_contains '    pull_policy: always' "$frontend_service" \
-    'the frontend service must pull :latest on every deploy'
+    'the frontend service must pull the immutable DEPLOY_IMAGE_TAG image on every rollout'
 assert_block_contains '    read_only: true' "$frontend_service" \
     'the frontend container must run with a read-only root filesystem'
 assert_block_contains '      - ALL' "$frontend_service" \
     'the frontend container must drop all capabilities'
 assert_block_contains '      - no-new-privileges:true' "$frontend_service" \
     'the frontend container must not gain privileges'
-assert_block_contains '      - webnet' "$frontend_service" \
+assert_block_contains '      webnet:' "$frontend_service" \
     'the frontend container must join webnet so the edge can reach it'
+assert_block_contains '        ipv4_address: 172.18.0.101' "$frontend_service" \
+    'the frontend container must keep its pinned webnet address'
 if grep -qE '^    ports:' <<< "$frontend_service"; then
     fail 'the frontend container must not publish a port; the edge reaches it on webnet'
 fi
