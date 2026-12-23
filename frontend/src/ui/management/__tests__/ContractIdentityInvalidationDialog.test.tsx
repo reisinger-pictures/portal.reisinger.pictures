@@ -16,7 +16,6 @@ const signer: ContractSigner = {
     name: 'Anna Müller',
     email: 'anna@example.com',
     roles: ['Model'],
-    personal_token: 'secret-token',
     status: 'signed',
     signed_at: '2026-12-08T10:00:00+00:00',
     created_at: '2026-12-07T10:00:00+00:00',

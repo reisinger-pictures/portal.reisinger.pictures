@@ -6,6 +6,7 @@ use App\Exceptions\ContractIdentityException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Throwable;
 
 class ContractSigner extends Model
@@ -16,8 +17,48 @@ class ContractSigner extends Model
 
     public const DUPLICATE_JOIN_ERROR = 'Für diese E-Mail besteht bereits ein Vertrag.';
 
+    /** The invitation is delivered by e-mail to the stored address. */
+    public const DELIVERY_EMAIL = 'email';
+
+    /** Only the personal link is shown/shared; no mail is sent. */
+    public const DELIVERY_LINK = 'link';
+
+    /**
+     * Canonical role names for the studio/photographer party. Contract roles
+     * are free text, so matching is case-insensitive.
+     *
+     * @var list<string>
+     */
+    public const SELF_ROLE_SYNONYMS = ['fotograf', 'fotografin', 'photographer', 'studio'];
+
+    public const SELF_ROLE_FALLBACK = 'Fotograf';
+
+    /**
+     * Resolve the signing role for the authenticated studio user.
+     *
+     * An existing studio role keeps its spelling; otherwise the canonical
+     * fallback is appended so the role list stays consistent with the signer.
+     *
+     * @param  list<string>  $availableRoles
+     * @return array{0: string, 1: list<string>}
+     */
+    public static function resolveSelfRole(array $availableRoles): array
+    {
+        $available = array_values($availableRoles);
+
+        foreach ($available as $role) {
+            if (in_array(mb_strtolower(trim((string) $role)), self::SELF_ROLE_SYNONYMS, true)) {
+                return [(string) $role, $available];
+            }
+        }
+
+        $available[] = self::SELF_ROLE_FALLBACK;
+
+        return [self::SELF_ROLE_FALLBACK, array_values(array_unique($available))];
+    }
+
     protected $fillable = [
-        'contract_id', 'name', 'email', 'normalized_email', 'join_scope_key', 'roles',
+        'contract_id', 'name', 'email', 'normalized_email', 'delivery', 'join_scope_key', 'roles',
         'personal_token', 'status', 'signed_at', 'withdrawal_instruction_delivered_at',
     ];
 
@@ -84,6 +125,66 @@ class ContractSigner extends Model
             && str_contains($message, 'normalized_email');
     }
 
+    /**
+     * The stored delivery channel, or the documented derivation for rows from
+     * before V112: an address exists → e-mail, otherwise link only.
+     */
+    public function effectiveDelivery(): string
+    {
+        $stored = $this->getAttribute('delivery');
+
+        if ($stored === self::DELIVERY_EMAIL || $stored === self::DELIVERY_LINK) {
+            return $stored;
+        }
+
+        $email = $this->getAttribute('email');
+
+        return is_string($email) && trim($email) !== '' ? self::DELIVERY_EMAIL : self::DELIVERY_LINK;
+    }
+
+    /**
+     * True when this party has an address the portal could deliver to.
+     */
+    public function hasEmailAddress(): bool
+    {
+        $email = $this->getAttribute('email');
+
+        return is_string($email) && trim($email) !== '';
+    }
+
+    /**
+     * True when a contract edit discarded this party's signature and the
+     * current version still awaits their re-signature. The audit trail is the
+     * durable marker: no schema column is needed, and a later `signed` row
+     * clears the state.
+     */
+    public function hasPendingContentResign(): bool
+    {
+        if ($this->status === 'signed') {
+            return false;
+        }
+
+        $logs = $this->relationLoaded('auditLogs')
+            ? $this->getRelation('auditLogs')
+            : $this->auditLogs()
+                ->whereIn('action', ['signed', 'resign_deadline_restarted'])
+                ->get();
+
+        $lastContentRestart = $logs
+            ->where('action', 'resign_deadline_restarted')
+            ->filter(static fn (ContractAuditLog $log): bool => ($log->details['reason_code'] ?? null) === 'content_changed')
+            ->max('created_at');
+
+        if ($lastContentRestart === null) {
+            return false;
+        }
+
+        $lastSigned = $logs->where('action', 'signed')->max('created_at');
+
+        return $lastSigned === null
+            || Carbon::parse($lastContentRestart)->greaterThanOrEqualTo(Carbon::parse($lastSigned));
+    }
+
     private function prepareIdentityForWrite(): void
     {
         $contractId = $this->getAttribute('contract_id');
@@ -97,16 +198,15 @@ class ContractSigner extends Model
         }
 
         $email = $this->getAttribute('email');
-        if (! is_string($email)) {
-            throw new ContractIdentityException('Die E-Mail-Identität fehlt.');
-        }
-
-        $normalizedEmail = Contract::normalizeSignerEmail($email);
+        $normalizedEmail = is_string($email) && trim($email) !== ''
+            ? Contract::normalizeSignerEmail($email)
+            : null;
         $scopeKey = Contract::signerJoinScopeKey($contract);
 
         $providedEmail = $this->getAttribute('normalized_email');
         if ($providedEmail !== null
             && (! is_string($providedEmail)
+                || $normalizedEmail === null
                 || Contract::normalizeSignerEmail($providedEmail) !== $providedEmail
                 || $providedEmail !== $normalizedEmail)) {
             throw new ContractIdentityException('Die normalisierte E-Mail ist ungültig.');

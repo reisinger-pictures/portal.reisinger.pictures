@@ -38,9 +38,21 @@ class ContractSignerIdentityMigrationTest extends TestCase
             );
             $this->assertSame(2, (int) $triggerCount);
         } else {
-            $this->assertFalse((bool) $columns['normalized_email']['nullable']);
+            // V112 made the optional e-mail identity nullable (issue #507);
+            // the contract scope is still required for every party.
+            $this->assertTrue((bool) $columns['normalized_email']['nullable']);
             $this->assertFalse((bool) $columns['join_scope_key']['nullable']);
         }
+    }
+
+    public function test_v112_adds_the_optional_delivery_channel(): void
+    {
+        $columns = collect(Schema::getColumns('contract_signers'))->keyBy('name');
+
+        $this->assertTrue((bool) $columns['email']['nullable']);
+        $this->assertTrue((bool) $columns['normalized_email']['nullable']);
+        $this->assertTrue((bool) $columns['delivery']['nullable']);
+        $this->assertFalse((bool) $columns['join_scope_key']['nullable']);
     }
 
     public function test_v039_backfills_direct_and_template_scopes_without_touching_legacy_data(): void

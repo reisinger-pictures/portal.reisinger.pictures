@@ -137,6 +137,11 @@ final class ContractIdentityInvalidationService
                 $documents,
             );
             $deadline = $now->copy()->addHours(self::RESIGN_HOURS);
+            // A later running window (for example from a content edit, #506)
+            // is never shortened by an identity invalidation.
+            if ($previousDeadline !== null && $previousDeadline->greaterThan($deadline)) {
+                $deadline = $previousDeadline;
+            }
             // Only an existing window can be restarted: an explicit `restart`
             // on the first invalidation starts the deadline but is not an
             // audit-visible restart of a previous one. A new document inside a
@@ -221,10 +226,14 @@ final class ContractIdentityInvalidationService
             // The mailable is queueable, so Mail::send() enqueues it on the
             // active queue. With the production database queue the insert is
             // part of this transaction; a rollback cannot leave a re-sign
-            // request for an invalidation that never happened.
-            Mail::to($lockedSigner->email)->send(
-                new ContractResignRequestMail($lockedContract, $lockedSigner, $deadline),
-            );
+            // request for an invalidation that never happened. A party without
+            // an address has no mail channel; the portal still shows the
+            // re-sign state.
+            if ($lockedSigner->hasEmailAddress()) {
+                Mail::to($lockedSigner->email)->send(
+                    new ContractResignRequestMail($lockedContract, $lockedSigner, $deadline),
+                );
+            }
 
             return [
                 'status' => self::RESULT_INVALIDATED,

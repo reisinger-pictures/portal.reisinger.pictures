@@ -638,7 +638,7 @@ class ContractControllerTest extends TestCase
         $this->assertSame(['Model', 'Fotograf'], $contract->fresh()->available_roles);
     }
 
-    public function test_cannot_update_active_contract_with_signed_signer(): void
+    public function test_cannot_update_fully_signed_active_contract(): void
     {
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
@@ -653,7 +653,8 @@ class ContractControllerTest extends TestCase
             'available_roles' => ['Model'],
         ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(403)
+            ->assertJsonPath('error', 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.');
     }
 
     public function test_open_contract_generates_join_link(): void

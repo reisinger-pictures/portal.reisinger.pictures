@@ -108,7 +108,7 @@ class ContractIdentityDocumentTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_flag_is_locked_after_the_first_signature(): void
+    public function test_flag_is_final_after_every_party_signed(): void
     {
         $headers = $this->authHeaders();
         $contract = Contract::factory()->create([
@@ -127,8 +127,8 @@ class ContractIdentityDocumentTest extends TestCase
             'identity_document_required' => true,
         ]);
 
-        $response->assertStatus(422);
-        $response->assertJsonPath('error', 'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.');
+        $response->assertStatus(403);
+        $response->assertJsonPath('error', 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.');
         $this->assertFalse($contract->fresh()->identity_document_required);
         $this->assertSame($auditCount, ContractAuditLog::query()->where('contract_id', $contract->id)->count());
         Mail::assertNothingSent();

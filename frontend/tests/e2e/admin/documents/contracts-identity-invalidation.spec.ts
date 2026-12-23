@@ -70,14 +70,17 @@ test.describe('Contract identity invalidation dialog', () => {
         await page.goto(`/admin-contracts?contract=${contractId}`);
         const main = page.getByRole('main');
         await expect(main.getByText('Anna Model')).toBeVisible({ timeout: 20000 });
-        await expect(main.getByTestId('identity-status')).toHaveText('Kein gültiger Nachweis');
+        // The contract also carries the implicit studio (photographer) party,
+        // so the signer-row test ids are scoped to Anna's row.
+        const annaRow = main.getByRole('row').filter({ hasText: 'Anna Model' });
+        await expect(annaRow.getByTestId('identity-status')).toHaveText('Kein gültiger Nachweis');
 
         // VT-10: no verified document → no offer. The explanation replaces
         // the button; the server stays authoritative for race cases (Vitest
         // pins the dialog, its validation and the verbatim server error).
-        await expect(main.getByTestId('identity-invalidate-unavailable')).toHaveText('Kein gültiges Ausweisdokument vorhanden');
-        await expect(main.getByTestId('identity-invalidate-button')).toHaveCount(0);
+        await expect(annaRow.getByTestId('identity-invalidate-unavailable')).toHaveText('Kein gültiges Ausweisdokument vorhanden');
+        await expect(annaRow.getByTestId('identity-invalidate-button')).toHaveCount(0);
         await expect(main.getByRole('dialog')).toHaveCount(0);
-        await expect(main.getByTestId('identity-status')).toHaveText('Kein gültiger Nachweis');
+        await expect(annaRow.getByTestId('identity-status')).toHaveText('Kein gültiger Nachweis');
     });
 });

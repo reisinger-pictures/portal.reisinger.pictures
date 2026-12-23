@@ -95,7 +95,8 @@ export interface SignContract {
 export interface SignContractSigner {
     id: string;
     name: string;
-    email: string;
+    /** Null when the party has no address; the personal link is the credential. */
+    email: string | null;
     roles: string[];
     status: string;
     /**
@@ -103,6 +104,7 @@ export interface SignContractSigner {
      * payloads omit it; the re-sign hint must then stay hidden.
      */
     resign_required?: boolean;
+    resign_reason?: 'identity' | 'content' | null;
 }
 
 export interface SignContractResponse {

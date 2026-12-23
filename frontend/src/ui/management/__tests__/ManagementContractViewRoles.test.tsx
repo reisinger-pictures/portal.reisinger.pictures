@@ -9,9 +9,9 @@ import type {Contract} from '../../../logic/useContractManagement';
 const CONTRACT_ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
 
 const ROLES_REQUIRED_MESSAGE =
-    'Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest.';
+    'Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest.';
 const EMPTY_ROLES_HINT =
-    'Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann.';
+    'Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann.';
 const ROLES_HINT =
     'Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten.';
 
@@ -116,14 +116,14 @@ describe('ManagementContractView roles (VT-01)', () => {
         expect(mocks.createContract).not.toHaveBeenCalled();
     });
 
-    it('blocks starting the contract period without roles before any confirmation or API call', async () => {
+    it('blocks opening the contract for signing without roles before any confirmation or API call', async () => {
         const user = userEvent.setup();
         mocks.contracts = [{...draftContract, available_roles: []}];
 
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', {name: /Vertragsperiode starten/}));
+        await user.click(screen.getByRole('button', {name: /Vertrag jetzt unterzeichnen/}));
 
         await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('error', ROLES_REQUIRED_MESSAGE));
         expect(mocks.confirm).not.toHaveBeenCalled();
@@ -154,14 +154,14 @@ describe('ManagementContractView roles (VT-01)', () => {
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
     });
 
-    it('starts the contract period when a role is defined', async () => {
+    it('opens the contract for signing when a role is defined', async () => {
         const user = userEvent.setup();
         mocks.contracts = [draftContract];
 
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', {name: /Vertragsperiode starten/}));
+        await user.click(screen.getByRole('button', {name: /Vertrag jetzt unterzeichnen/}));
 
         await waitFor(() => expect(mocks.openContract).toHaveBeenCalledWith(CONTRACT_ID));
     });

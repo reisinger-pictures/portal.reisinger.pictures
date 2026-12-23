@@ -22,8 +22,48 @@ class ContractSignatureConfirmationMail extends AbstractBrandAwareMailable
     public function __construct(
         public Contract $contract,
         public ContractSigner $signer,
+        /** The signed version; a later edit discards the signature. */
+        public ?int $contentVersion = null,
     ) {
         $this->initializeBrand(BrandRegistry::resolveFromContract($contract));
+    }
+
+    /**
+     * The queued mailable is rendered when the worker runs, which may be after
+     * a contract edit discarded this signature. Never deliver newer, unsigned
+     * content as if it were the signed document (#506).
+     */
+    public function send($mailer)
+    {
+        if (! $this->isStillDeliverable()) {
+            Log::info('ContractSignatureConfirmationMail skipped: signature superseded', [
+                'contract_id' => $this->contract->getKey(),
+                'contract_signer_id' => $this->signer->getKey(),
+                'queued_content_version' => $this->contentVersion,
+            ]);
+
+            return null;
+        }
+
+        return parent::send($mailer);
+    }
+
+    /**
+     * The signature still exists and the contract still has the version it
+     * was given for.
+     */
+    public function isStillDeliverable(): bool
+    {
+        $signer = ContractSigner::query()->find($this->signer->getKey());
+        $contract = Contract::query()->find($this->contract->getKey());
+
+        return $signer !== null
+            && $signer->status === 'signed'
+            && $contract !== null
+            // A mail queued before the deploy has no captured version; it is
+            // still delivered when the signature itself is intact.
+            && ($this->contentVersion === null
+                || (int) $contract->content_version === $this->contentVersion);
     }
 
     public function build()

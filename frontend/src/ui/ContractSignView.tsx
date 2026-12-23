@@ -161,7 +161,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <p className="text-base-content/70"><Trans>Vielen Dank, {signerName}.</Trans></p>
                             <div role="status" data-testid="contract-signed-next-step">
                                 <p className="text-base-content/70 mt-2"><Trans>Deine Unterschrift ist gespeichert.</Trans></p>
-                                <p className="text-base-content/70"><Trans>Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet.</Trans></p>
+                                {signerEmail
+                                    ? <p className="text-base-content/70"><Trans>Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an {signerEmail} gesendet.</Trans></p>
+                                    : <p className="text-base-content/70"><Trans>Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen.</Trans></p>}
                             </div>
                             <button type="button" onClick={() => navigate('/')} className="btn btn-primary mt-4 min-h-11"><Trans>Zur Startseite</Trans></button>
                         </div>
@@ -189,6 +191,8 @@ function ContractSignTokenView({ token }: { token: string }) {
     const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
         ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
         : null;
+    // Older payloads carry no reason; the identity hint is the established one.
+    const resignReason = data?.signer.resign_reason ?? 'identity';
 
     return (
         <PublicPageLayout>
@@ -201,7 +205,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div>
                                 <p className="font-bold text-base-content/60"><Trans>Unterzeichner</Trans></p>
                                 <p>{data?.signer.name}</p>
-                                <p>{data?.signer.email}</p>
+                                <p>{data?.signer.email ?? t`Keine E-Mail-Adresse`}</p>
                             </div>
                             <div>
                                 <p className="font-bold text-base-content/60"><Trans>Rolle</Trans></p>
@@ -228,7 +232,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div role="status" data-testid="resign-deadline-hint" className="alert alert-warning mt-4">
                                 <span className="iconify mdi--alert-circle text-xl"></span>
                                 <span>
-                                    <Trans>Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}.</Trans>
+                                    {resignReason === 'content'
+                                        ? <Trans>Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis {resignDeadline}.</Trans>
+                                        : <Trans>Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}.</Trans>}
                                 </span>
                             </div>
                         )}

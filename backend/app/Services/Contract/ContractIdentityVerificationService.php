@@ -178,9 +178,11 @@ final class ContractIdentityVerificationService
     }
 
     /**
-     * Whether this signer currently has an invalidated document. The 48-hour
-     * re-sign window gates exactly the signers whose document was invalidated,
-     * not every still-joined signer of the same contract (#345).
+     * Whether this signer was ever invalidated. The 48-hour re-sign window
+     * gates exactly the signers whose document was invalidated, not every
+     * still-joined signer of the same contract (#345), and it must survive the
+     * required re-upload: after uploading a new document the signer still has
+     * to sign inside the window.
      */
     public function hasInvalidatedDocument(ContractSigner $signer): bool
     {
@@ -192,6 +194,22 @@ final class ContractIdentityVerificationService
         }
 
         return $query->exists();
+    }
+
+    /**
+     * Whether the signer's current document is the invalidated one. A newer
+     * upload supersedes it; this is the hint text decision, not the window.
+     */
+    public function hasCurrentInvalidatedDocument(ContractSigner $signer): bool
+    {
+        $brand = $signer->contract?->brand?->value;
+
+        $query = $signer->identityDocuments();
+        if (is_string($brand) && $brand !== '') {
+            $query->where('brand', $brand);
+        }
+
+        return $query->latest('created_at')->first()?->invalidated_at !== null;
     }
 
     /**
@@ -243,7 +261,7 @@ final class ContractIdentityVerificationService
 
         return [
             'name' => (string) $signer->name,
-            'email' => (string) $signer->email,
+            'email' => $signer->email,
             'roles' => is_array($signer->roles) ? implode(', ', $signer->roles) : (string) ($signer->roles ?? ''),
             'result_label' => $invalidated !== null ? 'Für ungültig erklärt' : 'Gültig',
             'checked_at' => $latest?->checked_at,

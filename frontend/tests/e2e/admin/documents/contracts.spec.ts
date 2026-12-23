@@ -62,10 +62,10 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(page.locator('.toast')).toContainText('Vertrag wurde erstellt', { timeout: 15000 });
 
         // Open the signing period
-        await page.getByRole('button', { name: 'Vertragsperiode starten' }).click();
+        await page.getByRole('button', { name: 'Vertrag jetzt unterzeichnen' }).click();
 
         // Confirm the modal dialog
-        await page.getByRole('button', { name: 'Starten', exact: true }).click();
+        await page.getByRole('button', { name: 'Unterzeichnen', exact: true }).click();
 
         // Verify join link is displayed
         await expect(page.locator('input[readonly]')).toHaveValue(/\/contracts\/join\//, { timeout: 10000 });

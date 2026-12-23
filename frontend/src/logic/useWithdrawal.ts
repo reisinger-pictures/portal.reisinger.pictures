@@ -32,7 +32,7 @@ export function lookupWithdrawal(input: WithdrawalLookupInput): Promise<{ succes
 
 export interface PublicWithdrawalSigner {
     name: string;
-    email: string;
+    email: string | null;
 }
 
 export interface PublicWithdrawalPeriod {

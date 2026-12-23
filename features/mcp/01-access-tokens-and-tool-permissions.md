@@ -181,8 +181,8 @@ Operationen, die nach D-140 nicht im MCP angeboten werden, sondern einer
 Separataktion im Portal vorbehalten sind — insbesondere jeden
 Benachrichtigungsversand.
 
-**Katalogumfang (Messung, #365):** `McpToolRegistry::TOOLS` enthält **231
-Tool-Definitionen** in **128 Permission-IDs** mit 231 eindeutigen Tool-Namen.
+**Katalogumfang (Messung, #365):** `McpToolRegistry::TOOLS` enthält **235
+Tool-Definitionen** in **128 Permission-IDs** mit 235 eindeutigen Tool-Namen.
 Reproduzierbar im Backend:
 
 ```bash
@@ -224,6 +224,7 @@ Belegs `ea.document.group` mit `id` aufrufen und `group_id` weglassen.
 | `contract.create` | `contract.create_draft` | super_admin | Schreib, Entwurf |
 | `contract.update` | `contract.update_draft`, `contract.draft.append`, `contract.draft.patch` | super_admin | Schreib, Entwurf |
 | `contract.open` | `contract.open` | super_admin | Schreib, Join-Link ohne Mail |
+| `contract.signer.add` | `contract.signer.add`, `contract.signer.add_self`, `contract.signer.link` | super_admin | Schreib/Lese, Unterzeichner aus Kunde oder angemeldetem Benutzer, persönlicher Link; `delivery` (`email`/`link`) wird gespeichert, über MCP nie versendet |
 | `text_snippet.read` | `text_snippet.list`, `text_snippet.get` | super_admin | Lese |
 | `text_snippet.create` | `text_snippet.create` | super_admin | Schreib, HTML wird bereinigt |
 | `text_snippet.update` | `text_snippet.update` | super_admin | Schreib, HTML wird bereinigt |
@@ -474,6 +475,21 @@ enthält `portal_url` in der Form
 bestehende Editor-UI, in der er den Vertrag prüft und die Aktion ausführt; das
 MCP-Tool selbst führt sie nicht aus.
 
+Die Signer-Tools erzeugen bzw. lesen den persönlichen Signaturlink einer Partei.
+Sie versenden keine Mail (D-140); der Link ist ein Bearer-Credential und
+erscheint weder in `mcp_tool_calls` noch in Logs. `contract.signer.add` nimmt
+zusätzlich die optionale Zustellart `delivery` (`email`/`link`) entgegen und
+speichert sie am Unterzeichner; ohne Angabe gilt E-Mail bei vorhandener
+Adresse, sonst Link. Über MCP wird die Einladungsmail nie gequeued, auch nicht
+bei `delivery=email`; die Antwort enthält `delivery`, `sign_link` und
+`mail_sent: false`. Der Versand bleibt eine Portal-Aktion. `contract.signer.add_self`
+legt den angemeldeten Benutzer an und bleibt Link-only; seine Rolle wird automatisch bestimmt
+(bestehende Fotografen-/Studio-Rolle, sonst `Fotograf`, das dann in
+`available_roles` ergänzt wird). `contract.create_draft` legt bei direkten
+Verträgen den Ersteller implizit als Unterzeichner mit dieser Rolle an und
+liefert `creator_sign_link`; Vorlagen erhalten keine Unterzeichner, weil deren
+Scope erst je Instanz entsteht.
+
 Ein Vertragstext lässt sich mehrstufig aufbauen: `contract.create_draft` legt
 den Entwurf an, `contract.templates.list` und `text_snippet.list` bzw.
 `text_snippet.get` liefern Vorlagen und Bausteine der eigenen Marke,
@@ -549,6 +565,10 @@ API-Aufruf ausführen.
 - Verträge besitzen `status: "draft"`; `create`/`update` bleiben im Entwurf,
   `open` erzeugt einen Join-Link ohne Mail. `close` bucht und queues
   `ContractClosedMail` und ist deshalb Mensch-Operation.
+- Unterzeichner-Einladungen sind dasselbe Muster: `contract.signer.add` legt
+  die Partei an und speichert die Zustellart (`email`/`link`), versendet aber
+  nie die Einladungsmail. Die Antwort nennt `delivery`, `sign_link` und
+  `mail_sent: false`; der Versand bleibt im Portal (D-140).
 - Die vorbereitete Rechnung (`ea_invoice_preparations`) ist die buchhalterische
   Entsprechung: sichtbar und bearbeitbar, aber ohne Buchung, bis `mark-paid`
   über MCP bucht — weiterhin ohne Mail und ohne Monatsabschluss.

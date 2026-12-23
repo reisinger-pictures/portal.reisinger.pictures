@@ -31,6 +31,10 @@
         .identity-page img { max-width: 100%; border: 1px solid #ddd; }
         .identity-image-failed { margin-top: 12px; padding: 10px; border: 1px solid #c00; font-size: 11px; font-weight: bold; color: #c00; }
         .invoice-page { page-break-before: always; page-break-inside: auto; }
+        .parties-section { margin-top: 20px; page-break-inside: avoid; }
+        .parties-section table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        .parties-section th, .parties-section td { padding: 8px; border: 1px solid #ddd; text-align: left; vertical-align: top; }
+        .parties-section th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; width: 30%; }
     </style>
 </head>
 <body>
@@ -68,6 +72,49 @@
             </td>
         </tr>
     </table>
+
+    @php
+        // Generated parties block: the durable source is the portal (billing
+        // recipient + signer rows), never hand-typed contract text. Signer name
+        // and e-mail are frozen on the signer row, and a fully signed contract
+        // is final, so an executed contract's parties stay stable; a partially
+        // signed contract may change only by discarding those signatures.
+        $partyBilling = is_array($contract->billing_details) ? $contract->billing_details : [];
+        $partySigners = collect($partySigners ?? []);
+        $hasBillingParty = !empty($partyBilling['name']) || !empty($partyBilling['company']) || !empty($partyBilling['email']);
+    @endphp
+    @if($hasBillingParty || $partySigners->isNotEmpty())
+        <div class="section-title">Vertragsparteien</div>
+        <div class="parties-section">
+            <table>
+                @if($hasBillingParty)
+                    <tr>
+                        <th>Rechnungsempfänger</th>
+                        <td>
+                            @if(!empty($partyBilling['company'])){{ $partyBilling['company'] }}<br>@endif
+                            @if(!empty($partyBilling['name'])){{ $partyBilling['name'] }}<br>@endif
+                            @if(!empty($partyBilling['street'])){{ $partyBilling['street'] }}<br>@endif
+                            @if(!empty($partyBilling['zip']) || !empty($partyBilling['city']))
+                                {{ trim(((string) ($partyBilling['zip'] ?? '')).' '.((string) ($partyBilling['city'] ?? ''))) }}<br>
+                            @endif
+                            @if(!empty($partyBilling['country'])){{ $partyBilling['country'] }}<br>@endif
+                            @if(!empty($partyBilling['email'])){{ $partyBilling['email'] }}<br>@endif
+                            @if(!empty($partyBilling['uid']))UID: {{ $partyBilling['uid'] }}@endif
+                        </td>
+                    </tr>
+                @endif
+                @foreach($partySigners as $partySigner)
+                    <tr>
+                        <th>{{ !empty($partySigner->roles) ? implode(', ', $partySigner->roles) : 'Unterzeichner' }}</th>
+                        <td>
+                            {{ $partySigner->name }}<br>
+                            {{ $partySigner->email ?: 'Keine E-Mail-Adresse' }}
+                        </td>
+                    </tr>
+                @endforeach
+            </table>
+        </div>
+    @endif
 
     @if(!empty($contract->terms_html))
         <div class="section-title">Vertragstext</div>
@@ -130,7 +177,7 @@
                     @foreach($signers as $signer)
                         <tr>
                             <td>{{ $signer->name }}</td>
-                            <td>{{ $signer->email }}</td>
+                            <td>{{ $signer->email ?: 'Keine E-Mail-Adresse' }}</td>
                             <td>{{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</td>
                             <td>{{ $signer->signed_at ? $signer->signed_at->format('d.m.Y H:i') : '-' }}</td>
                         </tr>
@@ -147,7 +194,7 @@
 
         @foreach($signers as $signer)
             <div class="audit-section">
-                <h4>{{ $signer->name }} ({{ $signer->email }}) — Rolle(n): {{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</h4>
+                <h4>{{ $signer->name }} ({{ $signer->email ?: 'Keine E-Mail-Adresse' }}) — Rolle(n): {{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</h4>
                 @php
                     $logs = ($signer->auditLogs ?? collect())->sortBy('created_at')->values();
                     // Between opening and closing the page the heartbeat endpoint
@@ -253,7 +300,7 @@
                     <tbody>
                         <tr>
                             <th>Unterzeichner</th>
-                            <td>{{ $audit['name'] }} ({{ $audit['email'] }})@if(!empty($audit['roles'])) — {{ $audit['roles'] }}@endif</td>
+                            <td>{{ $audit['name'] }} ({{ $audit['email'] ?: 'Keine E-Mail-Adresse' }})@if(!empty($audit['roles'])) — {{ $audit['roles'] }}@endif</td>
                         </tr>
                         <tr>
                             <th>Erkennungsergebnis</th>
@@ -301,7 +348,7 @@
                 @if($audit !== null)
                     <h4 class="identity-image-title">Ausweisdokument</h4>
                 @endif
-                <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] }})</p>
+                <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] ?: 'Keine E-Mail-Adresse' }})</p>
                 @if(!empty($image['data_uri']))
                     @php
                         // Dompdf does not reliably honour max-height, so the

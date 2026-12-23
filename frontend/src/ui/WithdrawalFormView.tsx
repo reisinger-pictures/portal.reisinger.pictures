@@ -39,7 +39,7 @@ function WithdrawalFormFields({
         formState: { errors },
     } = useForm<WithdrawalFormValues>({
         resolver: zodResolver(schema),
-        defaultValues: { name: form.signer.name, email: form.signer.email, confirm: false },
+        defaultValues: { name: form.signer.name, email: form.signer.email ?? '', confirm: false },
     });
 
     return (

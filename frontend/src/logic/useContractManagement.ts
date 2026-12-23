@@ -66,9 +66,11 @@ export interface ContractSigner {
     id: string;
     contract_id: string;
     name: string;
-    email: string;
+    /** Null when the party has no address; the personal link is the credential. */
+    email: string | null;
+    /** Invitation channel; older payloads omit it and derive from the address. */
+    delivery?: 'email' | 'link' | null;
     roles: string[];
-    personal_token: string;
     status: 'invited' | 'joined' | 'signed';
     signed_at: string | null;
     created_at: string;
@@ -77,6 +79,7 @@ export interface ContractSigner {
     identity_document_checked_at?: string | null;
     identity_document_valid?: boolean;
     identity_document_invalidated_at?: string | null;
+    content_resign_pending?: boolean;
     /** Early-performance declaration of this signer; null when none was given. */
     early_performance_requested?: boolean | null;
     /** Acknowledgement declaration; null when absent in legacy audit logs. */
@@ -242,6 +245,46 @@ export async function openContract(id: string): Promise<{ success: boolean; join
 
 export async function closeContract(id: string): Promise<{ success: boolean; contract: Contract }> {
     return apiMutate(`/api/management/contracts/${id}/close`, 'POST');
+}
+
+export interface ContractSignerAddResult {
+    success: boolean;
+    signer: ContractSigner;
+    sign_link: string;
+    /** Channel the server stored for this invitation. */
+    delivery: 'email' | 'link';
+    /** True only when the portal actually queued the invitation mail. */
+    mail_sent: boolean;
+}
+
+export async function addContractSigner(
+    contractId: string,
+    payload: {customer_id: string; roles: string[]; email?: string; delivery?: 'email' | 'link'},
+): Promise<ContractSignerAddResult> {
+    return apiMutate(`/api/management/contracts/${contractId}/signers`, 'POST', payload);
+}
+
+/**
+ * Add the logged-in staff user as a signer. The server resolves the role on its
+ * own (existing studio/photographer role, otherwise "Fotograf"), so the UI must
+ * not send a role payload.
+ */
+export async function addSelfContractSigner(contractId: string): Promise<ContractSignerAddResult> {
+    return apiMutate(`/api/management/contracts/${contractId}/signers/self`, 'POST');
+}
+
+export interface ContractSignerLinkResult {
+    success: boolean;
+    signer_id: string;
+    sign_link: string;
+}
+
+/** Read the personal signing link of an existing signer. */
+export async function getContractSignerLink(
+    contractId: string,
+    signerId: string,
+): Promise<ContractSignerLinkResult> {
+    return apiMutate(`/api/management/contracts/${contractId}/signers/${signerId}/link`, 'POST');
 }
 
 export type IdentityInvalidationReason = 'document_incorrect' | 'age_proof_incorrect';

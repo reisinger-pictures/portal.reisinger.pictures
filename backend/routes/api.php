@@ -10,6 +10,7 @@ use App\Http\Controllers\ContractDownloadController;
 use App\Http\Controllers\ContractDraftController;
 use App\Http\Controllers\ContractIdentityInvalidationController;
 use App\Http\Controllers\ContractJoinController;
+use App\Http\Controllers\ContractSignerController;
 use App\Http\Controllers\ContractWithdrawalController;
 use App\Http\Controllers\ContractWithdrawalManagementController;
 use App\Http\Controllers\CouponAdminController;
@@ -654,6 +655,9 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::get('/management/contracts/{id}', [ContractController::class, 'show'])->name('api.management.contracts.show');
         Route::put('/management/contracts/{id}', [ContractController::class, 'update'])->name('api.management.contracts.update');
         Route::post('/management/contracts/{id}/open', [ContractController::class, 'open'])->name('api.management.contracts.open');
+        Route::post('/management/contracts/{id}/signers', [ContractSignerController::class, 'store'])->name('api.management.contracts.signers.store');
+        Route::post('/management/contracts/{id}/signers/self', [ContractSignerController::class, 'storeSelf'])->name('api.management.contracts.signers.self');
+        Route::post('/management/contracts/{id}/signers/{signer_id}/link', [ContractSignerController::class, 'link'])->name('api.management.contracts.signers.link');
         Route::post('/management/contracts/{id}/draft/append', [ContractDraftController::class, 'append'])->name('api.management.contracts.draft.append');
         Route::post('/management/contracts/{id}/draft/patch', [ContractDraftController::class, 'patch'])->name('api.management.contracts.draft.patch');
         Route::post('/management/contracts/{id}/close', [ContractController::class, 'close'])->name('api.management.contracts.close');
