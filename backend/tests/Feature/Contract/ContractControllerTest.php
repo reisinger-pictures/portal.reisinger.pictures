@@ -660,6 +660,9 @@ class ContractControllerTest extends TestCase
             'status' => 'draft',
             'brand' => Brand::B2B,
             'available_roles' => ['Model'],
+            // Pin the factory's random flag so the assertion below proves the
+            // update did not write it (#508).
+            'allow_multiple_roles_per_signer' => false,
         ]);
 
         $response = $this->withHeaders($headers)->putJson("/api/management/contracts/{$contract->id}", [
