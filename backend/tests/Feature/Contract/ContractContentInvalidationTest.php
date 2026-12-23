@@ -47,13 +47,21 @@ class ContractContentInvalidationTest extends TestCase
         BrandRegistry::set(Brand::B2B);
     }
 
-    private function activeContract(array $attributes = []): Contract
+    private function activeContract(array $attributes = [], bool $pendingParty = true): Contract
     {
-        return Contract::factory()->active()->create(array_merge([
+        $contract = Contract::factory()->active()->create(array_merge([
             'brand' => Brand::B2B,
             'available_roles' => ['Model', 'Fotograf'],
             'terms_html' => '<p>Alt</p>',
         ], $attributes));
+
+        // A contract is final once every party signed; keep one party pending
+        // so the tests below exercise the edit/invalidation path.
+        if ($pendingParty) {
+            ContractSigner::factory()->invited()->create(['contract_id' => $contract->id]);
+        }
+
+        return $contract;
     }
 
     public function test_editing_after_a_signature_discards_it_and_starts_a_resign_window(): void
@@ -97,7 +105,7 @@ class ContractContentInvalidationTest extends TestCase
     {
         Mail::fake();
         $user = $this->createSuperAdmin();
-        $contract = $this->activeContract(['closes_at' => now()->addWeek()]);
+        $contract = $this->activeContract(['closes_at' => now()->addWeek()], pendingParty: false);
         ContractSigner::factory()->signed()->create(['contract_id' => $contract->id]);
         $version = (int) $contract->content_version;
         $auditCount = ContractAuditLog::query()->where('contract_id', $contract->id)->count();

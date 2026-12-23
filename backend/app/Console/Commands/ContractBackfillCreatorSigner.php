@@ -89,7 +89,7 @@ class ContractBackfillCreatorSigner extends Command
             'Contract %s (%s, %s): add %s <%s> as signer with role "%s"%s.',
             $contract->contract_number ?? $contract->getKey(),
             $contract->status,
-            $contract->brand,
+            $contract->brand->value,
             (string) $user->name,
             (string) $user->email,
             $plan['role'],
