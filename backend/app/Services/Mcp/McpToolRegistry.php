@@ -392,7 +392,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.create_draft',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
+                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. `billing_details` ist nur noch ein optionaler Legacy-Eingang: der Rechnungsempfänger wird beim Abschluss aus einer Kundenpartei abgeleitet, der Fotograf wird nie fakturiert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
@@ -408,7 +408,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.update_draft',
                 'capability' => 'super_admin',
-                'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst. Mitgesendete Rollenfelder (`available_roles`, `allow_multiple_roles_per_signer`) sind Altwerte und werden nicht geschrieben.',
+                'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst. Mitgesendete Rollenfelder (`available_roles`, `allow_multiple_roles_per_signer`) sind Altwerte und werden nicht geschrieben. `billing_details` bleibt ein optionaler Legacy-Eingang für bestehende Verträge; neue Rechnungsdaten leitet das Portal beim Abschluss aus einer Kundenpartei ab.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'id' => 'string', 'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',

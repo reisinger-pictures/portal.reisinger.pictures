@@ -148,6 +148,32 @@ describe('ContractSignView stale detection', () => {
         expect(screen.getByText('test@example.com')).toBeInTheDocument();
     });
 
+    it('shows the billing card only for a legacy snapshot', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                billing_details: {name: 'Alt Kunde', email: 'alt@example.com'},
+            },
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByText('Rechnungsempfänger')).toBeInTheDocument();
+        expect(screen.getByText('Alt Kunde')).toBeInTheDocument();
+    });
+
+    it('shows no billing card for a new contract without a snapshot', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce(version1Data);
+
+        renderWithProviders(<ContractSignView />);
+
+        await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
+        // #510: the recipient is derived at close; nothing is entered or
+        // displayed during signing.
+        expect(screen.queryByText('Rechnungsempfänger')).not.toBeInTheDocument();
+    });
+
     it('shows stale warning when heartbeat triggers isStale', async () => {
         vi.mocked(fetchSignContract).mockResolvedValueOnce(version1Data);
 

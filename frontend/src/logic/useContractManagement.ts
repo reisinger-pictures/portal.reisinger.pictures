@@ -70,6 +70,8 @@ export interface ContractSigner {
     email: string | null;
     /** Invitation channel; older payloads omit it and derive from the address. */
     delivery?: 'email' | 'link' | null;
+    /** Resolved party role (`photographer`/`customer`); legacy rows derive it server-side. */
+    party_kind?: 'photographer' | 'customer' | null;
     /** Legacy role labels; the portal assigns Fotograf/Kunde itself (#508). */
     roles?: string[];
     status: 'invited' | 'joined' | 'signed';
@@ -88,6 +90,17 @@ export interface ContractSigner {
     withdrawal?: ContractSignerWithdrawal | null;
 }
 
+/**
+ * Derived invoice recipient (#510): the first created customer party. Display
+ * only - the editor never re-enters billing data.
+ */
+export interface ContractBillingRecipient {
+    signer_id: string;
+    name: string | null;
+    email: string | null;
+    customer_id: string | null;
+}
+
 /** Staff-chosen takeover source for the signer's identity document (#351). */
 export interface ContractIdentityDocumentSource {
     customer_id: string;
@@ -102,7 +115,12 @@ export interface Contract {
     id: string;
     type: 'contract' | 'template';
     status: 'draft' | 'active' | 'closed' | 'cancelled';
+    /** Legacy/invoice snapshot; the editor no longer sends it (#510). */
     billing_details: BillingDetails | null;
+    /** Derived invoice recipient (first customer party), never the photographer. */
+    billing_recipient?: ContractBillingRecipient | null;
+    has_customer_party?: boolean;
+    customer_party_count?: number;
     items: ContractItem[];
     discounts: ContractDiscount[];
     /** Authoritative server-calculated cents. */
@@ -211,7 +229,6 @@ export interface ContractFormData {
     withdrawal_exclusion_basis: WithdrawalExclusionBasis | null;
     /** Optional staff-chosen source; the signer's own upload stays the fallback. */
     identity_document_source_customer_id: string | null;
-    billing_details: BillingDetails;
     closes_at: string | null;
     type: 'contract' | 'template';
     expires_at: string | null;

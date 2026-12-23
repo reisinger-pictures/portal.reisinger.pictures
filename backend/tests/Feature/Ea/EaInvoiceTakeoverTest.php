@@ -184,6 +184,8 @@ class EaInvoiceTakeoverTest extends EaBookkeepingTestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'rechnung@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 

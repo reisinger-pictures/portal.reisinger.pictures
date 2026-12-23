@@ -161,10 +161,11 @@ class ContractSigner extends Model
      *
      * Known limitation: the legacy role list alone cannot say whether a party
      * was the creator. A historical join party that happens to carry a studio
-     * role is therefore derived as photographer. Signing on the creator's
+     * role is therefore derived as photographer, while a legacy creator row
+     * without a studio synonym derives as customer. Signing on the creator's
      * behalf requires Contract::storedCreatorParty() (stored party_kind only,
      * #509); this local derivation stays deliberately unchanged and never
-     * authorizes a signature.
+     * authorizes a signature. Only a stored `party_kind` is authoritative.
      */
     public function partyKind(): string
     {

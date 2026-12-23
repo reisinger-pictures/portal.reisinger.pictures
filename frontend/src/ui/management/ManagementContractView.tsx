@@ -31,7 +31,6 @@ import {
     Contract,
     ContractIdentityDocumentSource,
     ContractSigner,
-    BillingDetails,
     LegalClassification,
     WithdrawalExclusionBasis,
 } from '../../logic/useContractManagement';
@@ -42,30 +41,6 @@ import {
 } from '../../logic/contractPricing';
 import {apiDownload} from '../../api';
 import type {Customer, InvoiceItem, InvoiceDiscount} from '../../api';
-
-const emptyBilling: BillingDetails = {
-    name: '', company: '', street: '', zip: '', city: '', country: '', email: '', uid: '', birthdate: '',
-};
-
-/** True while staff have not entered any billing detail yet. */
-function billingDetailsAreEmpty(details: BillingDetails): boolean {
-    return Object.values(details).every(value => !value);
-}
-
-/** Invoice-address prefill from the selected signer customer. */
-function customerToBillingDetails(customer: Customer): BillingDetails {
-    return {
-        name: customer.name || '',
-        company: customer.company || '',
-        street: customer.street || '',
-        zip: customer.zip || '',
-        city: customer.city || '',
-        country: customer.country || '',
-        email: customer.email || '',
-        uid: customer.uid || '',
-        birthdate: customer.birthdate || '',
-    };
-}
 
 function getEditorTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {subtotal: number; total: number} {
     try {
@@ -122,7 +97,6 @@ export default function ManagementContractView() {
     const [withdrawalExclusionBasis, setWithdrawalExclusionBasis] = useState<WithdrawalExclusionBasis | null>(null);
     const [identityDocumentSource, setIdentityDocumentSource] = useState<ContractIdentityDocumentSource | null>(null);
     const [identitySourceQuery, setIdentitySourceQuery] = useState('');
-    const [billingDetails, setBillingDetails] = useState<BillingDetails>({...emptyBilling});
     const [closesAt, setClosesAt] = useState('');
     const [contractType, setContractType] = useState<'contract' | 'template'>('contract');
     const [expiresAt, setExpiresAt] = useState('');
@@ -155,7 +129,6 @@ export default function ManagementContractView() {
         setWithdrawalExclusionBasis(null);
         setIdentityDocumentSource(null);
         setIdentitySourceQuery('');
-        setBillingDetails({...emptyBilling});
         setClosesAt('');
         setContractType('contract');
         setExpiresAt('');
@@ -188,7 +161,6 @@ export default function ManagementContractView() {
         setWithdrawalExclusionBasis(normalized.withdrawal_exclusion_basis ?? null);
         setIdentityDocumentSource(normalized.identity_document_source ?? null);
         setIdentitySourceQuery('');
-        setBillingDetails(normalized.billing_details ?? {...emptyBilling});
         setClosesAt(normalized.closes_at || '');
         setContractType(normalized.type || 'contract');
         setExpiresAt(normalized.expires_at || '');
@@ -275,7 +247,6 @@ export default function ManagementContractView() {
                 legal_classification: legalClassification,
                 withdrawal_exclusion_basis: legalClassification === 'consumer_no_withdrawal' ? withdrawalExclusionBasis : null,
                 identity_document_source_customer_id: identityDocumentSource?.customer_id ?? null,
-                billing_details: billingDetails,
                 closes_at: closesAt || null,
                 type: contractType,
                 expires_at: expiresAt || null,
@@ -363,11 +334,46 @@ export default function ManagementContractView() {
         closeDraftCompletionInFlightRef.current = false;
     };
 
+    // Invoice recipient (#510): derived server-side from the first created
+    // customer party. The editor only displays it - billing data is never
+    // re-entered, and the photographer is never a fallback.
+    const customerPartyCount = editingContract?.customer_party_count
+        ?? (editingContract?.has_customer_party === true ? 1 : 0);
+    const hasCustomerParty = customerPartyCount > 0;
+    const billingRecipient = editingContract?.billing_recipient ?? null;
+    const legacyBilling = editingContract?.billing_details ?? null;
+    const legacyBillingSummary = [
+        legacyBilling?.name, legacyBilling?.company, legacyBilling?.street,
+        [legacyBilling?.zip, legacyBilling?.city].filter(Boolean).join(' '),
+        legacyBilling?.country,
+        legacyBilling?.uid ? `UID: ${legacyBilling.uid}` : null,
+        legacyBilling?.email,
+    ].filter(Boolean).join(' • ');
+    const legacyBillingIsEmpty = !legacyBilling
+        || Object.values(legacyBilling).every(value => !value);
+    const billingLegacyMatchesRecipient = billingRecipient?.email != null
+        && legacyBilling?.email != null
+        && billingRecipient.email.toLowerCase() === legacyBilling.email.toLowerCase();
+    // A customer party without any identity (no name, no e-mail) is refused by
+    // the server with a German 422, so the button is gated here as well. Without
+    // a customer party the legacy snapshot decides.
+    const recipientHasIdentity = billingRecipient == null
+        || Boolean(billingRecipient.name || billingRecipient.email);
+    const canCloseContract = hasCustomerParty ? recipientHasIdentity : !legacyBillingIsEmpty;
+    const billingRecipientLabel = billingRecipient?.name || billingRecipient?.email
+        || legacyBilling?.name || legacyBilling?.company || legacyBilling?.email || t`Unbekannt`;
+
     const handleClose = async () => {
         if (!editingContract) return;
+        if (!canCloseContract) {
+            showToast('error', hasCustomerParty
+                ? t`Kein Rechnungsempfänger: Die Kundenpartei braucht einen Namen oder eine E-Mail-Adresse.`
+                : t`Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu.`);
+            return;
+        }
         const ok = await confirm({
             title: t`Vertrag schließen`,
-            message: t`Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?`,
+            message: t`Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Rechnungsempfänger: ${billingRecipientLabel}. Fortfahren?`,
             confirmText: t`Schließen`,
             confirmColor: 'warning',
         });
@@ -481,10 +487,6 @@ export default function ManagementContractView() {
 
     const moveDiscountDown = (index: number) => {
         setDiscounts(prev => moveArrayItemDown(prev, index));
-    };
-
-    const handleBillingField = (field: keyof BillingDetails, value: string) => {
-        setBillingDetails(prev => ({...prev, [field]: value}));
     };
 
     const signerEmailValue = signerEmail.trim();
@@ -931,74 +933,58 @@ export default function ManagementContractView() {
                         )}
                     </div>
 
-                    {/* Billing section */}
-                    <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
-                        <details className="group">
-                            <summary className="cursor-pointer font-bold text-xl list-none flex items-center gap-2">
-                                <span className="iconify mdi--chevron-right group-open:rotate-90 transition-transform"></span>
-                                <Trans>Rechnungsempfänger</Trans>
-                            </summary>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                                <p className="text-xs opacity-60 md:col-span-2">
-                                    <Trans>Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist.</Trans>
-                                </p>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-name"><span className="label-text text-sm font-bold"><Trans>Name</Trans></span></label>
-                                    <input id="contract-billing-name" type="text" value={billingDetails.name || ''}
-                                           onChange={e => handleBillingField('name', e.target.value)}
-                                           className="input input-sm input-bordered"/>
+                    {/* Invoice recipient (#510): derived from the first customer party, read-only. */}
+                    {!isNew && editingContract && (
+                        <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm"
+                             data-testid="contract-billing-recipient">
+                            <h2 className="font-bold text-xl mb-4"><Trans>Rechnungsempfänger</Trans></h2>
+                            {billingRecipient ? (
+                                <div className="space-y-2 text-sm">
+                                    <p className="font-bold" data-testid="billing-recipient-name">
+                                        {billingRecipient.name || t`Unbekannt`}
+                                    </p>
+                                    {billingRecipient.email ? (
+                                        <p className="opacity-70" data-testid="billing-recipient-email">{billingRecipient.email}</p>
+                                    ) : (
+                                        <p role="alert" data-testid="billing-recipient-missing-email" className="text-warning">
+                                            <Trans>Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt.</Trans>
+                                        </p>
+                                    )}
+                                    {billingRecipient.customer_id == null && (
+                                        <p role="alert" data-testid="billing-recipient-no-crm" className="text-warning">
+                                            <Trans>Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und Adresse können daher fehlen.</Trans>
+                                        </p>
+                                    )}
+                                    {customerPartyCount > 1 && (
+                                        <p className="text-xs opacity-60" data-testid="billing-recipient-multiple">
+                                            <Trans>Mehrere Kundenparteien: Rechnungsempfänger ist die zuerst angelegte Partei.</Trans>
+                                        </p>
+                                    )}
+                                    {billingLegacyMatchesRecipient && !legacyBillingIsEmpty && (
+                                        <p className="text-xs opacity-60" data-testid="billing-recipient-legacy-address">
+                                            <Trans>Gespeicherte Rechnungsadresse:</Trans> {legacyBillingSummary}
+                                        </p>
+                                    )}
+                                    <p className="text-xs opacity-60">
+                                        <Trans>Name und E-Mail stammen aus der Kundenpartei, Firma und Adresse aus dem verknüpften CRM-Datensatz, sofern vorhanden. Übernommen wird beim Abschluss.</Trans>
+                                    </p>
                                 </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-company"><span className="label-text text-sm font-bold"><Trans>Firma</Trans></span></label>
-                                    <input id="contract-billing-company" type="text" value={billingDetails.company || ''}
-                                           onChange={e => handleBillingField('company', e.target.value)}
-                                           className="input input-sm input-bordered"/>
+                            ) : legacyBillingIsEmpty ? (
+                                <div role="alert" data-testid="billing-recipient-missing" className="alert alert-warning">
+                                    <span className="iconify mdi--alert-circle text-xl" aria-hidden="true"></span>
+                                    <span><Trans>Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert.</Trans></span>
                                 </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-street"><span className="label-text text-sm font-bold"><Trans>Straße</Trans></span></label>
-                                    <input id="contract-billing-street" type="text" value={billingDetails.street || ''}
-                                           onChange={e => handleBillingField('street', e.target.value)}
-                                           className="input input-sm input-bordered"/>
+                            ) : (
+                                <div className="space-y-1 text-sm" data-testid="billing-recipient-legacy">
+                                    <p className="font-bold"><Trans>Legacy-Rechnungsdaten</Trans></p>
+                                    <p className="opacity-70" data-testid="billing-recipient-legacy-summary">{legacyBillingSummary}</p>
+                                    <p className="text-xs opacity-60">
+                                        <Trans>Ohne Kundenpartei bleiben diese bestehenden Rechnungsdaten maßgeblich, sofern sie nicht den Fotografen nennen.</Trans>
+                                    </p>
                                 </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-zip"><span className="label-text text-sm font-bold"><Trans>PLZ</Trans></span></label>
-                                    <input id="contract-billing-zip" type="text" value={billingDetails.zip || ''}
-                                           onChange={e => handleBillingField('zip', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-city"><span className="label-text text-sm font-bold"><Trans>Stadt</Trans></span></label>
-                                    <input id="contract-billing-city" type="text" value={billingDetails.city || ''}
-                                           onChange={e => handleBillingField('city', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-country"><span className="label-text text-sm font-bold"><Trans>Land</Trans></span></label>
-                                    <input id="contract-billing-country" type="text" value={billingDetails.country || ''}
-                                           onChange={e => handleBillingField('country', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-email"><span className="label-text text-sm font-bold"><Trans>E-Mail</Trans></span></label>
-                                    <input id="contract-billing-email" type="email" value={billingDetails.email || ''}
-                                           onChange={e => handleBillingField('email', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-uid"><span className="label-text text-sm font-bold"><Trans>UID</Trans></span></label>
-                                    <input id="contract-billing-uid" type="text" value={billingDetails.uid || ''}
-                                           onChange={e => handleBillingField('uid', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                                <div className="form-control">
-                                    <label className="label py-1" htmlFor="contract-billing-birthdate"><span className="label-text text-sm font-bold"><Trans>Geburtsdatum</Trans></span></label>
-                                    <input id="contract-billing-birthdate" type="date" value={billingDetails.birthdate || ''}
-                                           onChange={e => handleBillingField('birthdate', e.target.value)}
-                                           className="input input-sm input-bordered"/>
-                                </div>
-                            </div>
-                        </details>
-                    </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Vertragsperiode */}
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
@@ -1231,9 +1217,6 @@ export default function ManagementContractView() {
                                             // Prefill only: the address stays editable and
                                             // the delivery default follows the field.
                                             setSignerEmail(c.email ?? '');
-                                            // The invoice address follows the signer only while
-                                            // staff have not entered billing data themselves.
-                                            setBillingDetails(prev => billingDetailsAreEmpty(prev) ? customerToBillingDetails(c) : prev);
                                         }}
                                     />
                                 </div>
@@ -1414,7 +1397,7 @@ export default function ManagementContractView() {
                                         {isSaving ? <span className="loading loading-spinner"></span> : <span className="iconify mdi--content-save"></span>}
                                         <Trans>Änderungen speichern</Trans>
                                     </button>
-                                    <button onClick={handleClose} disabled={isSaving}
+                                    <button onClick={handleClose} disabled={isSaving || !canCloseContract}
                                             className="btn btn-warning shadow-xl">
                                         <span className="iconify mdi--stop-circle"></span>
                                         <Trans>Vertrag schließen</Trans>

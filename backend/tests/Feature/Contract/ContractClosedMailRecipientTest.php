@@ -39,23 +39,29 @@ final class ContractClosedMailRecipientTest extends TestCase
             'brand' => Brand::B2B,
             'items' => [],
             'discounts' => [],
-            'billing_details' => ['name' => 'Buchhaltung', 'email' => 'billing@example.com'],
+            // The invoice recipient is the first customer party (#510), not a
+            // separately entered address; the legacy snapshot matches it.
+            'billing_details' => ['name' => 'Anna Model', 'email' => 'anna@example.com'],
         ]);
         ContractSigner::factory()->signed()->create([
             'contract_id' => $contract->getKey(),
             'name' => 'Anna Model',
             'email' => 'anna@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
         ]);
         ContractSigner::factory()->signed()->create([
             'contract_id' => $contract->getKey(),
             'name' => 'Ben Model',
             'email' => 'ben@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
         ]);
 
         app(ContractCloseService::class)->close($contract);
 
-        Mail::assertQueued(ContractClosedMail::class, 3);
-        foreach (['anna@example.com', 'ben@example.com', 'billing@example.com'] as $email) {
+        Mail::assertQueued(ContractClosedMail::class, 2);
+        foreach (['anna@example.com', 'ben@example.com'] as $email) {
             Mail::assertQueued(
                 ContractClosedMail::class,
                 static fn (ContractClosedMail $mail): bool => $mail->recipientEmail === $email,

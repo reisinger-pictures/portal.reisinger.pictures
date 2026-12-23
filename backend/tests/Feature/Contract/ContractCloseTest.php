@@ -69,6 +69,8 @@ class ContractCloseTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'signer1@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
         ContractSigner::factory()->create([
@@ -127,7 +129,7 @@ class ContractCloseTest extends TestCase
         ]);
     }
 
-    public function test_close_with_priced_items_and_missing_billing_recipient_still_creates_accounting(): void
+    public function test_close_with_priced_items_and_a_customer_party_creates_accounting_without_a_manual_recipient(): void
     {
         Mail::fake();
 
@@ -143,6 +145,13 @@ class ContractCloseTest extends TestCase
             ]],
             'discounts' => [],
             'billing_details' => null,
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Kunde Signer',
+            'email' => 'kunde-signer@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
         ]);
 
         $result = app(ContractCloseService::class)->close($contract);
@@ -161,6 +170,9 @@ class ContractCloseTest extends TestCase
             'id' => $contract->id,
             'status' => 'closed',
         ]);
+        $snapshot = InvoiceSnapshot::query()->sole();
+        $this->assertSame('kunde-signer@example.com', $snapshot->customer_details['email']);
+        $this->assertSame('Kunde Signer', $contract->fresh()->billing_details['name']);
     }
 
     public function test_rolled_back_close_leaves_no_queued_closure_mail_and_retry_queues_once(): void
@@ -183,6 +195,8 @@ class ContractCloseTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'rollback-signer@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 
@@ -237,6 +251,8 @@ class ContractCloseTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'signer-recipient@example.com',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
             'status' => 'signed',
         ]);
 
@@ -318,6 +334,8 @@ class ContractCloseTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'close-idempotent@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 
@@ -361,6 +379,8 @@ class ContractCloseTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'zero-value-close@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 
@@ -399,6 +419,8 @@ class ContractCloseTest extends TestCase
         ]);
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 
@@ -528,6 +550,12 @@ class ContractCloseTest extends TestCase
             'items' => [],
             'discounts' => [],
             'billing_details' => null,
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'email' => 'zero-total@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
         ]);
 
         $response = $this->withHeaders($headers)

@@ -726,6 +726,8 @@ class ContractJoinTest extends TestCase
         $signer = ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'personal_token' => 'consumer-queue-failure',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
             'status' => 'joined',
         ]);
         // A pending party keeps the contract open after the signature, so the
@@ -842,6 +844,8 @@ class ContractJoinTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'personal_token' => 'single-signature-path',
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
             'status' => 'joined',
         ]);
         // A pending party keeps the contract open after the first signature, so
@@ -1794,10 +1798,13 @@ class ContractJoinTest extends TestCase
             'status' => 'active',
             'terms_html' => '<p>Instance</p>',
             'brand' => Brand::B2B,
+            'billing_details' => null,
         ]);
         ContractSigner::factory()->create([
             'contract_id' => $instance->id,
             'personal_token' => 'auto-close-token',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'joined',
         ]);
 
@@ -1843,6 +1850,8 @@ class ContractJoinTest extends TestCase
         $signer = ContractSigner::factory()->create([
             'contract_id' => $instance->id,
             'email' => 'auto-close@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'joined',
         ]);
 
@@ -1900,6 +1909,17 @@ class ContractJoinTest extends TestCase
             'contract_id' => $instance->id,
             'personal_token' => 'template-partial-queue',
             'email' => 'template-signer@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'status' => 'joined',
+        ]);
+        // A second addressable party keeps the close round at two recipients
+        // (the derived recipient is the first customer party, #510).
+        ContractSigner::factory()->create([
+            'contract_id' => $instance->id,
+            'email' => 'template-second@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'joined',
         ]);
 
@@ -1933,7 +1953,13 @@ class ContractJoinTest extends TestCase
         }
 
         $this->withExceptionHandling();
-        $this->assertSame(['template-signer@example.com'], $queueDispatcher->queuedRecipients);
+        // The signer relation has no guaranteed order, so the partial round
+        // pins the count and the recipient set, not which address went first.
+        $this->assertCount(1, $queueDispatcher->queuedRecipients);
+        $this->assertContains($queueDispatcher->queuedRecipients[0], [
+            'template-signer@example.com',
+            'template-second@example.com',
+        ]);
         $this->assertDatabaseHas('contracts', ['id' => $instance->id, 'status' => 'active']);
         $this->assertDatabaseHas('contract_signers', ['id' => $signer->id, 'status' => 'joined']);
         $this->assertDatabaseCount('orders', 0);
@@ -1950,10 +1976,12 @@ class ContractJoinTest extends TestCase
             'content_version' => $instance->content_version,
         ])->assertOk();
 
+        $retriedRecipients = $queueDispatcher->queuedRecipients;
+        sort($retriedRecipients);
         $this->assertSame([
+            'template-second@example.com',
             'template-signer@example.com',
-            'template-billing@example.com',
-        ], $queueDispatcher->queuedRecipients);
+        ], $retriedRecipients);
         $this->assertDatabaseHas('contracts', ['id' => $instance->id, 'status' => 'closed']);
         $this->assertDatabaseHas('contract_signers', ['id' => $signer->id, 'status' => 'signed']);
         $this->assertDatabaseCount('orders', 1);
@@ -2064,9 +2092,10 @@ class ContractJoinTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('invoice_snapshots', 1);
 
-        // Every party with an address plus the billing recipient.
-        Mail::assertQueued(ContractClosedMail::class, 3);
-        foreach (['studio-direct@example.com', 'customer-direct@example.com', 'billing-direct@example.com'] as $recipient) {
+        // Every party with an address; the billing recipient is the first
+        // customer party (#510), already in that list.
+        Mail::assertQueued(ContractClosedMail::class, 2);
+        foreach (['studio-direct@example.com', 'customer-direct@example.com'] as $recipient) {
             Mail::assertQueued(
                 ContractClosedMail::class,
                 static fn (ContractClosedMail $mail): bool => $mail->recipientEmail === $recipient,
@@ -2124,7 +2153,7 @@ class ContractJoinTest extends TestCase
         ]);
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('invoice_snapshots', 0);
-        Mail::assertQueued(ContractClosedMail::class, 3);
+        Mail::assertQueued(ContractClosedMail::class, 2);
     }
 
     public function test_a_closed_direct_contract_does_not_close_or_mail_twice(): void
@@ -2186,7 +2215,7 @@ class ContractJoinTest extends TestCase
         ]);
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('invoice_snapshots', 1);
-        Mail::assertQueued(ContractClosedMail::class, 3);
+        Mail::assertQueued(ContractClosedMail::class, 2);
     }
 
     /**

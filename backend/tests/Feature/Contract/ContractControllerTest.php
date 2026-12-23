@@ -559,6 +559,34 @@ class ContractControllerTest extends TestCase
         $this->assertStringNotContainsString('must-not-leak-token', $index->getContent());
     }
 
+    public function test_management_contract_exposes_the_derived_billing_recipient(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
+        $customer = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'name' => 'Anna Model',
+            'email' => 'anna@example.com',
+            'status' => 'joined',
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'joined',
+        ]);
+
+        $show = $this->withHeaders($headers)->getJson("/api/management/contracts/{$contract->id}");
+        $show->assertOk();
+        $show->assertJsonPath('contract.has_customer_party', true);
+        $show->assertJsonPath('contract.customer_party_count', 1);
+        $show->assertJsonPath('contract.billing_recipient.signer_id', $customer->id);
+        $show->assertJsonPath('contract.billing_recipient.name', 'Anna Model');
+        $show->assertJsonPath('contract.billing_recipient.email', 'anna@example.com');
+    }
+
     public function test_active_contract_content_and_version_are_persisted_atomically(): void
     {
         $user = $this->createSuperAdmin();
@@ -632,6 +660,9 @@ class ContractControllerTest extends TestCase
             'status' => 'draft',
             'brand' => Brand::B2B,
             'available_roles' => ['Model'],
+            // Pin the factory's random flag so the assertion below proves the
+            // update did not write it (#508).
+            'allow_multiple_roles_per_signer' => false,
         ]);
 
         $response = $this->withHeaders($headers)->putJson("/api/management/contracts/{$contract->id}", [
@@ -822,7 +853,14 @@ class ContractControllerTest extends TestCase
 
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
-        $contract = Contract::factory()->create(['status' => 'active', 'brand' => Brand::B2B]);
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'billing_details' => [
+                'name' => 'Legacy Empfänger',
+                'email' => 'legacy-close@example.com',
+            ],
+        ]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/close");
         $response->assertStatus(200);
@@ -858,6 +896,8 @@ class ContractControllerTest extends TestCase
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
             'email' => 'management-close@example.com',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
         ]);
 
@@ -1135,6 +1175,8 @@ class ContractControllerTest extends TestCase
             'template_id' => Contract::factory()->create(['type' => 'template', 'brand' => Brand::B2B])->id,
             'status' => 'active',
             'brand' => Brand::B2B,
+            // A legacy snapshot keeps the close billable without a party (#510).
+            'billing_details' => ['name' => 'Kunde', 'email' => 'instance-close@example.com'],
         ]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$instance->id}/close");

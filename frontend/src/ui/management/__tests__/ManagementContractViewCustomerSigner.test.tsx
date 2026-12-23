@@ -138,7 +138,7 @@ describe('ManagementContractView customer selection and signer creation', () => 
         vi.unstubAllGlobals();
     });
 
-    it('fills the billing details from the selected signer customer only while they are empty', async () => {
+    it('does not prefill or render editable billing fields when a signer customer is selected', async () => {
         const user = userEvent.setup();
         installCustomerFetch([anna]);
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
@@ -151,31 +151,13 @@ describe('ManagementContractView customer selection and signer creation', () => 
         await user.type(signerSearch, 'Anna');
         await user.click(await screen.findByRole('option', {name: /Anna Müller/}, {timeout: 3000}));
 
-        await user.click(screen.getByText('Rechnungsempfänger'));
-        expect(screen.getByText('Wird beim Auswählen eines Unterzeichners übernommen, solange hier nichts eingetragen ist.')).toBeInTheDocument();
-        expect(screen.getByLabelText('Name')).toHaveValue('Anna Müller');
-        expect(screen.getByLabelText('Firma')).toHaveValue('Müller GmbH');
-        expect(screen.getByLabelText('Straße')).toHaveValue('Hauptstraße 1');
-        expect(screen.getByLabelText('PLZ')).toHaveValue('4020');
-        expect(screen.getByLabelText('Stadt')).toHaveValue('Linz');
-        expect(screen.getByLabelText('Land')).toHaveValue('Österreich');
-        expect(screen.getByLabelText('E-Mail')).toHaveValue('anna@example.test');
-        expect(screen.getByLabelText('UID')).toHaveValue('ATU12345678');
-        expect(screen.getByLabelText('Geburtsdatum')).toHaveValue('1990-05-01');
-
-        // The prefill is only a starting point: a manual edit is never
-        // overwritten by a later signer selection.
-        const nameInput = screen.getByLabelText('Name');
-        await user.clear(nameInput);
-        await user.type(nameInput, 'Manuell geändert');
-
-        await user.click(screen.getByTestId('signer-customer-clear'));
-        const laterSearch = within(screen.getByTestId('signer-customer-search')).getByRole('combobox');
-        await user.type(laterSearch, 'Anna');
-        await user.click(await screen.findByRole('option', {name: /Anna Müller/}, {timeout: 3000}));
-
-        expect(screen.getByLabelText('Name')).toHaveValue('Manuell geändert');
-        expect(screen.getByLabelText('Firma')).toHaveValue('Müller GmbH');
+        // #510: the invoice recipient is derived from the customer party. The
+        // editor neither prefills nor exposes billing inputs any more.
+        expect(screen.getByTestId('contract-billing-recipient')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Firma')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('UID')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Geburtsdatum')).not.toBeInTheDocument();
     });
 
     it('adds a signer for the selected customer and role and shows the returned sign link', async () => {

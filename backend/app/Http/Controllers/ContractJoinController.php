@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Brand;
+use App\Exceptions\ContractBillingRecipientException;
 use App\Exceptions\ContractCloseConflictException;
 use App\Exceptions\ContractIdentityException;
 use App\Exceptions\ContractUnavailableException;
@@ -955,6 +956,14 @@ class ContractJoinController extends Controller
             ], 409);
         } catch (ContractCloseConflictException) {
             return $this->closeConflictResponse();
+        } catch (ContractBillingRecipientException $exception) {
+            // #510: an automatic close after the last signature can hit a
+            // contract without a customer party and without a usable legacy
+            // snapshot. The signature and every close side effect are rolled
+            // back; the German message is the same as the management close.
+            return response()->json([
+                'error' => $exception->getMessage(),
+            ], 422);
         } catch (InvalidArgumentException) {
             return response()->json([
                 'error' => 'Der Vertragsbetrag ist ungültig.',

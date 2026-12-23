@@ -214,6 +214,20 @@ trait SerializesContracts
         // paths - final only with a customer party and all signed.
         $data['is_fully_signed'] = $contract->isFullySigned();
 
+        // #510 invoice recipient read model: the first created customer party,
+        // never the photographer. With several customer parties this choice is
+        // displayed, not re-entered; the legacy snapshot stays in
+        // `billing_details` and is only a fallback for old contracts.
+        $recipient = $contract->billingRecipientSigner();
+        $data['billing_recipient'] = $recipient === null ? null : [
+            'signer_id' => $recipient->getKey(),
+            'name' => $recipient->name,
+            'email' => $recipient->email,
+            'customer_id' => $recipient->customer_id,
+        ];
+        $data['has_customer_party'] = $contract->hasCustomerParty();
+        $data['customer_party_count'] = $contract->customerParties()->count();
+
         return $data;
     }
 }
