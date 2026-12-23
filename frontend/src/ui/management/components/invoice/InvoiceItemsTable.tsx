@@ -107,7 +107,7 @@ export default function InvoiceItemsTable({
                         : t`Position ${position} löschen`;
                     const priceLabel = t`Preis pro Stück für Position ${position}`;
                     return (
-                    <div key={idx} className="flex flex-col xl:flex-row flex-wrap gap-3 items-start p-3 bg-base-200 rounded-box border border-base-300">
+                    <div key={idx} className="flex flex-col xl:flex-row flex-wrap gap-3 items-start xl:items-end p-3 bg-base-200 rounded-box border border-base-300">
                         <div className="flex flex-col gap-1 self-center shrink-0 mr-2">
                             <button
                                 type="button"
@@ -208,7 +208,7 @@ export default function InvoiceItemsTable({
                             type="button"
                             onClick={() => onRemoveItem(idx)}
                             aria-label={deleteLabel}
-                            className="btn btn-sm btn-ghost text-error shrink-0 mt-7 ml-auto min-h-11 md:min-h-0"
+                            className="btn btn-sm btn-ghost text-error shrink-0 mt-7 xl:mt-0 ml-auto min-h-11 md:min-h-0"
                         >
                             <span className="iconify mdi--trash-can text-lg"></span>
                         </button>
