@@ -108,7 +108,9 @@ test.describe('Digital Contracts Workflow', () => {
         const joinToken = joinLink.split('/contracts/join/')[1];
         expect(joinToken).toBeDefined();
 
-        // CLIENT 1: Join and sign
+        // Both clients join before anyone signs: since #509 the photographer's
+        // publish signature already counts, so the last signature closes the
+        // contract automatically and no further party could join afterwards.
         const join1Res = await request.post(`/api/contracts/join/${joinToken}`, {
             data: {
                 name: 'Anna Model',
@@ -122,21 +124,6 @@ test.describe('Digital Contracts Workflow', () => {
         const token1 = join1Data.personal_token;
         expect(token1).toBeDefined();
 
-        // Fetch content_version before signing
-        const content1Res = await request.get(`/api/contracts/sign/${token1}`, {
-            headers: { 'Accept': 'application/json' },
-        });
-        expect(content1Res.ok()).toBeTruthy();
-        const content1Data = await content1Res.json();
-        const contentVersion1 = content1Data.contract.content_version;
-
-        const sign1Res = await request.post(`/api/contracts/sign/${token1}`, {
-            data: { accept_contract: true, content_version: contentVersion1 },
-            headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
-        });
-        expect(sign1Res.ok()).toBeTruthy();
-
-        // CLIENT 2: Join and sign
         const join2Res = await request.post(`/api/contracts/join/${joinToken}`, {
             data: {
                 name: 'Ben Fotograf',
@@ -150,7 +137,21 @@ test.describe('Digital Contracts Workflow', () => {
         const token2 = join2Data.personal_token;
         expect(token2).toBeDefined();
 
-        // Fetch content_version before signing
+        // CLIENT 1 signs; client 2 is still unsigned, so the contract stays open.
+        const content1Res = await request.get(`/api/contracts/sign/${token1}`, {
+            headers: { 'Accept': 'application/json' },
+        });
+        expect(content1Res.ok()).toBeTruthy();
+        const content1Data = await content1Res.json();
+        const contentVersion1 = content1Data.contract.content_version;
+
+        const sign1Res = await request.post(`/api/contracts/sign/${token1}`, {
+            data: { accept_contract: true, content_version: contentVersion1 },
+            headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
+        });
+        expect(sign1Res.ok()).toBeTruthy();
+
+        // CLIENT 2 signs last: the contract auto-closes (#509).
         const content2Res = await request.get(`/api/contracts/sign/${token2}`, {
             headers: { 'Accept': 'application/json' },
         });
@@ -164,7 +165,7 @@ test.describe('Digital Contracts Workflow', () => {
         });
         expect(sign2Res.ok()).toBeTruthy();
 
-        // ADMIN: Close the contract
+        // ADMIN: closing an already auto-closed contract stays idempotent.
         const closeRes = await request.post(`/api/management/contracts/${contractId}/close`, {
             headers: {
                 'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()),

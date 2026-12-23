@@ -210,6 +210,10 @@ trait SerializesContracts
             )
             : [];
 
+        // #509 finality read model: the UI mirrors the same rule as the write
+        // paths - final only with a customer party and all signed.
+        $data['is_fully_signed'] = $contract->isFullySigned();
+
         return $data;
     }
 }

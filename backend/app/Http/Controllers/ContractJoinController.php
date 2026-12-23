@@ -15,6 +15,7 @@ use App\Services\Contract\WithdrawalInstructionService;
 use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
+use App\Services\ContractPdfService;
 use App\Services\ContractSignatureConfirmationDispatcher;
 use App\Services\ContractTemplateService;
 use App\Services\Ea\EaReceiptOcrService;
@@ -211,6 +212,10 @@ class ContractJoinController extends Controller
                         'status' => 410,
                         'error' => $deadlineError,
                         'payload' => null,
+                        // A party of an already closed contract may still
+                        // download the archive; an unsigned party of an
+                        // active contract may not (#509).
+                        'download_available' => $lockedSigner->status === 'signed' || $lockedContract->status === 'closed',
                     ];
                 }
 
@@ -224,6 +229,9 @@ class ContractJoinController extends Controller
                         'status' => 410,
                         'error' => $availabilityError,
                         'payload' => null,
+                        // Same rule as the deadline 410: closed contracts stay
+                        // downloadable for every party (#509).
+                        'download_available' => $lockedSigner->status === 'signed' || $lockedContract->status === 'closed',
                     ];
                 }
 
@@ -232,6 +240,8 @@ class ContractJoinController extends Controller
                         'status' => 409,
                         'error' => 'Bereits unterschrieben',
                         'payload' => null,
+                        // The signer's own signed PDF is available (#509).
+                        'download_available' => true,
                     ];
                 }
 
@@ -361,10 +371,64 @@ class ContractJoinController extends Controller
         if (($result['status'] ?? 500) !== 200) {
             return response()->json([
                 'error' => $result['error'] ?? 'Der Vertrag konnte nicht gelesen werden.',
+                ...(array_key_exists('download_available', $result)
+                    ? ['download_available' => (bool) $result['download_available']]
+                    : []),
             ], (int) ($result['status'] ?? 500));
         }
 
         return response()->json($result['payload']);
+    }
+
+    /**
+     * Token-scoped PDF download for one signer (#509).
+     *
+     * The personal token is the credential (link-only parties included): the
+     * party may download after its own signature or once the contract is
+     * closed. The PDF is generated for this signer - scoped by signer id, so a
+     * party without an e-mail address still receives its own identity page -
+     * with the contract's brand context set like the close mail.
+     */
+    public function download($personalToken)
+    {
+        $signer = ContractSigner::where('personal_token', $personalToken)->with('contract')->first();
+        if (! $signer || ! $signer->contract) {
+            return response()->json(['error' => 'Ungültiger persönlicher Link'], 404);
+        }
+
+        $contract = $signer->contract;
+
+        if ($signer->status !== 'signed' && $contract->status !== 'closed') {
+            return response()->json([
+                'error' => 'Der Vertrag kann erst nach Ihrer Unterschrift oder nach Abschluss heruntergeladen werden.',
+            ], 403);
+        }
+
+        $brand = BrandRegistry::resolveFromContract($contract);
+        // Keep the exact previous context (a custom BrandConfig included).
+        $previousBrand = BrandRegistry::config();
+        BrandRegistry::set($brand);
+
+        try {
+            // Recipient-scoped by signer id: the party sees its own signer row
+            // and identity audit only, never a co-signer's - and a party
+            // without an e-mail address still matches by id. The management
+            // archive remains the complete, unscoped document.
+            $pdf = app(ContractPdfService::class)->generate(
+                $contract,
+                $signer,
+                scopeSignersToRecipient: true,
+            );
+        } finally {
+            BrandRegistry::set($previousBrand);
+        }
+
+        return response()->streamDownload(function () use ($pdf): void {
+            echo $pdf;
+        }, 'Vertrag_'.$contract->id.'.pdf', [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     /**
@@ -841,6 +905,27 @@ class ContractJoinController extends Controller
                         }
 
                         $lockedContract = $closeResult['contract'];
+                    } else {
+                        // #509: a direct contract closes after the last
+                        // signature so the close mail (every party with an
+                        // address plus the billing recipient) goes out
+                        // automatically. The guard is the same finality rule:
+                        // a creator-only contract never closes here.
+                        $lockedContract->load('signers');
+                        if ($lockedContract->isFullySigned()) {
+                            $closeResult = $this->contractCloseService->close($lockedContract);
+                            if (! in_array(
+                                $closeResult['status'],
+                                [ContractCloseService::RESULT_CLOSED, ContractCloseService::RESULT_ALREADY_CLOSED],
+                                true,
+                            )) {
+                                // Signature and automatic close share the outer
+                                // transaction: roll both back on a lost claim.
+                                throw new ContractCloseConflictException;
+                            }
+
+                            $lockedContract = $closeResult['contract'];
+                        }
                     }
 
                     // Every consumer contract gets its signed contract on a

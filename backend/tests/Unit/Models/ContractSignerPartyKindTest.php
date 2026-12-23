@@ -22,16 +22,15 @@ class ContractSignerPartyKindTest extends TestCase
 
         $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->partyKind());
         $this->assertTrue($signer->isCustomerParty());
-        $this->assertFalse($signer->isCreatorParty());
     }
 
-    public function test_legacy_studio_role_is_derived_as_the_creator_party(): void
+    public function test_legacy_studio_role_is_derived_as_the_photographer_party(): void
     {
         foreach (['Fotograf', 'fotografin', 'Photographer', ' Studio '] as $role) {
             $signer = new ContractSigner(['roles' => [$role, 'Model']]);
 
-            $this->assertTrue($signer->isCreatorParty(), "role: {$role}");
-            $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->partyKind());
+            $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->partyKind(), "role: {$role}");
+            $this->assertFalse($signer->isCustomerParty(), "role: {$role}");
         }
     }
 

@@ -703,7 +703,7 @@ class ContractSignerDirectAddTest extends TestCase
 
         $signer = ContractSigner::query()->firstOrFail();
         $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->party_kind);
-        $this->assertTrue($signer->isCreatorParty());
+        $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->partyKind());
         $this->assertStringContainsString(
             '/contracts/sign/'.rawurlencode($signer->personal_token),
             (string) $response->json('sign_link'),
@@ -832,7 +832,19 @@ class ContractSignerDirectAddTest extends TestCase
             'brand' => Brand::B2B,
             'available_roles' => ['Model'],
         ]);
-        ContractSigner::factory()->signed()->create(['contract_id' => $contract->id]);
+        // Finality requires a customer party (#509): creator and customer signed.
+        ContractSigner::factory()->signed()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'signed_at' => now()->subMinute(),
+        ]);
+        ContractSigner::factory()->signed()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'signed_at' => now(),
+        ]);
         $customer = Customer::factory()->create(['brand' => Brand::B2B]);
 
         $this->addSigner($user, $contract->id, [
@@ -841,7 +853,7 @@ class ContractSignerDirectAddTest extends TestCase
         ])->assertStatus(403)
             ->assertJsonPath('error', 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr geändert werden.');
 
-        $this->assertSame(1, ContractSigner::query()->count());
+        $this->assertSame(2, ContractSigner::query()->count());
     }
 
     public function test_a_template_instance_with_a_signer_rejects_another_one(): void

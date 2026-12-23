@@ -285,6 +285,9 @@ Route::middleware(AtomicThrottleRequests::class.':contract-content')
 // content GET above already carries the count-first `contract-content`
 // limiter); the token is the credential here too.
 Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])->middleware('throttle:api')->name('api.contracts.sign.sign');
+// #509: token-scoped PDF download (after own signature or once closed). The
+// personal token is the credential and the response must never be cached.
+Route::middleware('throttle:10,1')->get('/contracts/sign/{personalToken}/download', [ContractJoinController::class, 'download'])->name('api.contracts.sign.download');
 Route::middleware('throttle:20,1')->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])->name('api.contracts.sign.identity-document');
 Route::middleware('throttle:60,1')->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
 

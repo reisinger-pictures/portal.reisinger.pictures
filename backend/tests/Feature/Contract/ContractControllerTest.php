@@ -650,8 +650,19 @@ class ContractControllerTest extends TestCase
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
         $contract = Contract::factory()->create(['status' => 'active', 'brand' => Brand::B2B]);
+        // Since #509 finality needs a customer party: the creator's signature
+        // alone keeps the contract editable, so both parties sign here.
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'status' => 'signed',
+            'signed_at' => now()->subMinute(),
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
             'status' => 'signed',
             'signed_at' => now(),
         ]);

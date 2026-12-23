@@ -9189,6 +9189,10 @@ msgid "Fehler beim Generieren (Bitte Eingaben prüfen)."
 msgstr "Fehler beim Generieren (Bitte Eingaben prüfen)."
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Fehler beim Herunterladen."
+msgstr "Fehler beim Herunterladen."
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Fehler beim Hinzufügen als Unterzeichner."
 msgstr "Fehler beim Hinzufügen als Unterzeichner."
 
@@ -13550,8 +13554,12 @@ msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder u
 msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Nach dem Start beginnt die Signaturphase. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
-msgstr "Nach dem Start beginnt die Signaturphase. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
+msgid "Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst als Fotograf und die Einladungen an die Kunden mit E-Mail-Zustellung werden versendet. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
+msgstr "Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst als Fotograf und die Einladungen an die Kunden mit E-Mail-Zustellung werden versendet. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Nach dem Start beginnt die Signaturphase. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
+#~ msgstr "Nach dem Start beginnt die Signaturphase. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?"
@@ -14827,8 +14835,12 @@ msgid "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar ber
 msgstr "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar berechnen."
 
 #: src/ui/ContractSignView.tsx
-msgid "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen."
-msgstr "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen."
+#~ msgid "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen."
+#~ msgstr "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Bitte bewahre deinen persönlichen Link auf – nur darüber kannst du den Vertrag weiterhin aufrufen."
+
+#: src/ui/ContractSignView.tsx
+msgid "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen."
+msgstr "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst deinen unterschriebenen Vertrag aber jederzeit über den Download-Button herunterladen."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
@@ -18598,6 +18610,10 @@ msgstr "Versuche es erneut. Wenn es weiterhin nicht klappt, wende dich bitte dir
 msgid "Vertrag"
 msgstr "Vertrag"
 
+#: src/ui/ContractSignView.tsx
+msgid "Vertrag als PDF herunterladen"
+msgstr "Vertrag als PDF herunterladen"
+
 #: src/ui/ContractJoinView.tsx
 msgid "Vertrag ansehen und unterschreiben"
 msgstr "Vertrag ansehen und unterschreiben"
@@ -18613,6 +18629,10 @@ msgstr "Vertrag beitreten"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertrag erstellen"
 msgstr "Vertrag erstellen"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Vertrag herunterladen"
+msgstr "Vertrag herunterladen"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Vertrag jetzt unterzeichnen"

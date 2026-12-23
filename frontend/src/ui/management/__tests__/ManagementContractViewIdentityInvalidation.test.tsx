@@ -51,6 +51,9 @@ function activeContract(signers: ContractSigner[]): Contract {
         created_at: '2026-12-01T00:00:00Z',
         updated_at: '2026-12-08T00:00:00Z',
         signers,
+        // Server read model (#509): final only with a customer party and every
+        // party signed; the fixture mirrors exactly that rule.
+        is_fully_signed: signers.length > 0 && signers.every(candidate => candidate.status === 'signed'),
     };
 }
 

@@ -106,7 +106,20 @@ class ContractContentInvalidationTest extends TestCase
         Mail::fake();
         $user = $this->createSuperAdmin();
         $contract = $this->activeContract(['closes_at' => now()->addWeek()], pendingParty: false);
-        ContractSigner::factory()->signed()->create(['contract_id' => $contract->id]);
+        // Finality requires a customer party (#509), so the creator and a
+        // customer both sign here.
+        ContractSigner::factory()->signed()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'roles' => [ContractSigner::SELF_ROLE_FALLBACK],
+            'signed_at' => now()->subMinute(),
+        ]);
+        ContractSigner::factory()->signed()->create([
+            'contract_id' => $contract->id,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'signed_at' => now(),
+        ]);
         $version = (int) $contract->content_version;
         $auditCount = ContractAuditLog::query()->where('contract_id', $contract->id)->count();
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
 use App\Http\Controllers\Concerns\SerializesContracts;
 use App\Http\Requests\StoreContractRequest;
 use App\Http\Requests\UpdateContractRequest;
+use App\Mail\ContractSignerInvitationMail;
 use App\Models\Contract;
 use App\Models\ContractSigner;
 use App\Models\Customer;
@@ -20,10 +21,12 @@ use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
 use App\Services\ContractPricingService;
+use App\Services\Mcp\McpExecutionContext;
 use App\Support\BrandRegistry;
 use App\Support\ContractLegalClassification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -239,9 +242,9 @@ class ContractController extends Controller
                     ];
                 }
 
-                $signers = $locked->signers()->count();
-                $signed = $locked->signers()->where('status', 'signed')->count();
-                if ($signers > 0 && $signed === $signers) {
+                // Finality needs a customer party: a creator-only contract
+                // stays editable after the photographer's publish signature.
+                if ($locked->isFullySigned()) {
                     return [
                         'status' => 403,
                         'error' => 'Alle Parteien haben unterschrieben. Der Vertrag ist endgültig und kann nicht mehr bearbeitet werden.',
@@ -311,7 +314,7 @@ class ContractController extends Controller
         ]);
     }
 
-    public function open($id)
+    public function open(Request $request, $id)
     {
         $contract = Contract::findOrFail($id);
 
@@ -325,7 +328,7 @@ class ContractController extends Controller
             // land together or not at all. The status checks are repeated
             // inside the transaction so two concurrent opens cannot both
             // allocate a number and overwrite each other's join token.
-            $result = DB::transaction(function () use ($contract): array {
+            $result = DB::transaction(function () use ($contract, $request): array {
                 $locked = Contract::query()
                     ->whereKey($contract->getKey())
                     ->lockForUpdate()
@@ -368,7 +371,70 @@ class ContractController extends Controller
 
                 $locked->save();
 
-                return ['contract' => $locked];
+                // #509: publishing records the photographer's own signature on
+                // their behalf. It lands in the same transaction as the publish
+                // state, binds to the current content version and deliberately
+                // sends no mail and stamps no withdrawal delivery. Only a
+                // STORED studio party may be signed: a legacy role list is no
+                // proof of creator identity and must never authorize a
+                // signature (such drafts keep the old behaviour: nobody is
+                // auto-signed and the party signs for themselves).
+                $parties = $locked->signers()->get();
+                $locked->setRelation('signers', $parties);
+                $studio = $locked->storedCreatorParty();
+                $signedPartyId = null;
+
+                if ($locked->type === 'contract' && $studio !== null) {
+                    $signedAtPublish = ContractSigner::query()
+                        ->whereKey($studio->getKey())
+                        ->where('contract_id', $locked->getKey())
+                        ->where('status', '!=', 'signed')
+                        ->update([
+                            'status' => 'signed',
+                            'signed_at' => DB::raw('CURRENT_TIMESTAMP'),
+                            'updated_at' => DB::raw('CURRENT_TIMESTAMP'),
+                        ]);
+
+                    if ($signedAtPublish === 1) {
+                        $signedPartyId = $studio->getKey();
+                        $this->contractAuditService->log(
+                            $locked->getKey(),
+                            $studio->getKey(),
+                            'signed',
+                            $request,
+                            [
+                                'signed_at_publish' => true,
+                                'content_version' => (int) $locked->content_version,
+                            ],
+                        );
+                    }
+                }
+
+                // #509: an e-mail invitation waits for the active contract.
+                // The draft add only stores the delivery choice (#507). Only
+                // the party signed in THIS request is excluded - never a
+                // creatorParty() fallback that may be a customer - and MCP
+                // never queues a notification (D-140). Recipients are only
+                // collected here: queueing happens after commit, so a rolled
+                // back (or retried) transaction never sends twice.
+                $invitations = [];
+                if (! app(McpExecutionContext::class)->isActive()) {
+                    foreach ($parties as $party) {
+                        if ($signedPartyId !== null && $party->getKey() === $signedPartyId) {
+                            continue;
+                        }
+
+                        if ($party->status === 'signed'
+                            || $party->effectiveDelivery() !== ContractSigner::DELIVERY_EMAIL
+                            || ! $party->hasEmailAddress()) {
+                            continue;
+                        }
+
+                        $invitations[] = $party;
+                    }
+                }
+
+                return ['contract' => $locked, 'invitations' => $invitations];
             }, 3);
         } catch (InvalidArgumentException $exception) {
             return response()->json(['error' => $exception->getMessage()], 422);
@@ -379,6 +445,13 @@ class ContractController extends Controller
         }
 
         $contract = $result['contract'];
+
+        // Queue only after the publishing transaction committed: a rollback
+        // sends nothing, and a deadlock retry queues each invitation once.
+        foreach ($result['invitations'] as $party) {
+            Mail::to((string) $party->email)->queue(new ContractSignerInvitationMail($contract, $party));
+        }
+
         $frontendUrl = BrandRegistry::frontendUrl();
 
         return response()->json([

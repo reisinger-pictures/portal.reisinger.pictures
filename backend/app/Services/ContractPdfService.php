@@ -33,7 +33,7 @@ class ContractPdfService
      * identity page at all. The signer list and contract body are part of
      * the contract for every recipient and are never filtered.
      *
-     * @param  string|ContractSigner|null  $recipientEmail  Recipient address (or the signer model) the identity pages are filtered to; `null` keeps the complete archive.
+     * @param  string|ContractSigner|null  $recipientEmail  Recipient the identity pages are filtered to: a signer model is matched by id (link-only parties included), a string by e-mail; `null` keeps the complete archive.
      * @param  string|ContractSigner|null  $recipient  Alias of $recipientEmail for callers holding the recipient as a signer model.
      * @param  bool  $scopeSignersToRecipient  When true the signer rows are scoped to the recipient as well, not only the identity pages; the signature confirmation mail uses this so no co-signer name or e-mail reaches that recipient.
      */
@@ -78,9 +78,8 @@ class ContractPdfService
         $recipientFilter = $this->recipientFilter($recipient ?? $recipientEmail);
         if ($scopeSignersToRecipient) {
             // Fail-closed: without a usable recipient filter no signer row is kept.
-            $signers = $signers->filter(static fn (ContractSigner $signer): bool => $recipientFilter !== null
-                && $recipientFilter !== ''
-                && EmailNormalizer::normalize((string) ($signer->email ?? '')) === $recipientFilter);
+            $signers = $signers->filter(fn (ContractSigner $signer): bool => $recipientFilter !== null
+                && $this->matchesRecipient($signer, $recipientFilter));
         }
         $signers = $signers->values();
         // The parties block follows the same minimisation boundary: the
@@ -147,18 +146,41 @@ class ContractPdfService
     }
 
     /**
-     * Normalised recipient filter for the identity pages: `null` means the
-     * complete management archive, a string keeps only that signer's own
-     * page (matched case-insensitively by e-mail), and an empty string —
-     * a recipient who is not a signer — keeps none (fail-closed).
+     * Recipient filter for the identity pages. `null` means the complete
+     * management archive. A signer model is matched by its id, so a link-only
+     * party without an e-mail address still receives its own identity page
+     * (#509); string callers keep the documented e-mail behaviour (matched
+     * case-insensitively), and an empty string - a recipient who is not a
+     * signer - keeps none (fail-closed).
+     *
+     * @return array{signer_id: string}|array{email: string}|null
      */
-    private function recipientFilter(string|ContractSigner|null $recipient): ?string
+    private function recipientFilter(string|ContractSigner|null $recipient): ?array
     {
         if ($recipient === null) {
             return null;
         }
 
-        return EmailNormalizer::normalize($recipient instanceof ContractSigner ? (string) ($recipient->email ?? '') : $recipient);
+        if ($recipient instanceof ContractSigner) {
+            return ['signer_id' => (string) $recipient->getKey()];
+        }
+
+        return ['email' => EmailNormalizer::normalize($recipient)];
+    }
+
+    /**
+     * @param  array{signer_id?: string, email?: string}  $filter
+     */
+    private function matchesRecipient(ContractSigner $signer, array $filter): bool
+    {
+        if (isset($filter['signer_id'])) {
+            return (string) $signer->getKey() === $filter['signer_id'];
+        }
+
+        $email = $filter['email'] ?? '';
+
+        return $email !== ''
+            && EmailNormalizer::normalize((string) ($signer->email ?? '')) === $email;
     }
 
     /**
@@ -166,12 +188,14 @@ class ContractPdfService
      * the identity image share a page so the heading and the image are not
      * split across two pages (#364). The audit carries metadata only, never
      * image data (#346). With a recipient filter (#355 minimisation
-     * correction) only the recipient's own page is included; the complete
-     * archive keeps every signer's page.
+     * correction) only the recipient's own page is included - by signer id for
+     * a signer model, by e-mail for string callers; the complete archive keeps
+     * every signer's page.
      *
+     * @param  array{signer_id: string}|array{email: string}|null  $recipientFilter
      * @return list<array{audit: array<string, mixed>|null, image: array<string, mixed>|null}>
      */
-    private function identityPages(Contract $contract, ?string $recipientEmail = null): array
+    private function identityPages(Contract $contract, ?array $recipientFilter = null): array
     {
         $brand = BrandRegistry::normalizeId($contract->brand);
         $withImage = (bool) $contract->identity_document_required && $brand !== null;
@@ -182,8 +206,7 @@ class ContractPdfService
                 continue;
             }
 
-            if ($recipientEmail !== null
-                && ($recipientEmail === '' || EmailNormalizer::normalize((string) ($signer->email ?? '')) !== $recipientEmail)) {
+            if ($recipientFilter !== null && ! $this->matchesRecipient($signer, $recipientFilter)) {
                 continue;
             }
 

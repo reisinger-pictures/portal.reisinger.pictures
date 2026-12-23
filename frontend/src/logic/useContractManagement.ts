@@ -130,6 +130,8 @@ export interface Contract {
     closes_at: string | null;
     /** Re-sign deadline of the current invalidation round (#345). */
     resign_deadline_at?: string | null;
+    /** Final only with a customer party and every party signed (#509). */
+    is_fully_signed?: boolean;
     template_id: string | null;
     expires_at: string | null;
     created_at: string;
