@@ -11,6 +11,9 @@ name: Build and Push portal application images
 # a moving :latest would silently update the portal outside the deploy-agent.
 # The base and e2e images keep their versioned tags (base-image.yml,
 # e2e-image.yml).
+#
+# Pushing is gated on refs/heads/main: a workflow_dispatch on any other ref
+# still builds all three images but cannot publish an unreviewed tag.
 on:
   push:
     branches: [ "main" ]
@@ -56,7 +59,7 @@ jobs:
         with:
           context: .
           file: deployment/Dockerfile.backend
-          push: true
+          push: ${{ github.ref == 'refs/heads/main' }}
           platforms: linux/amd64
           provenance: true
           sbom: true
@@ -121,7 +124,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: frontend
-          push: true
+          push: ${{ github.ref == 'refs/heads/main' }}
           platforms: linux/amd64
           provenance: true
           sbom: true
@@ -153,7 +156,7 @@ jobs:
         with:
           context: deployment
           file: deployment/Dockerfile.ftp-events
-          push: true
+          push: ${{ github.ref == 'refs/heads/main' }}
           platforms: linux/amd64
           provenance: true
           sbom: true
