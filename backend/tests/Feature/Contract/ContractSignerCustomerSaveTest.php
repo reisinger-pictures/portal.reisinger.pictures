@@ -129,18 +129,16 @@ final class ContractSignerCustomerSaveTest extends TestCase
 
     public function test_email_matching_uses_the_unicode_normalizer_on_every_driver(): void
     {
-        [$contract, $signer] = $this->contractWithDocument();
-        // The signer model's write guard only accepts ASCII addresses, so the
-        // row is updated directly to exercise the matcher's Unicode path.
-        DB::table('contract_signers')->where('id', $signer->getKey())->update(['email' => 'änna@example.test']);
+        [$contract, $signer] = $this->contractWithDocument([], ['email' => 'kate@example.test']);
         $legacy = Customer::factory()->create(['brand' => Brand::B2B, 'email' => 'placeholder@example.test']);
-        // Legacy rows may predate the write normalizer; SQL LOWER is ASCII-only
-        // on SQLite, so only the PHP EmailNormalizer can match this row.
-        DB::table('customers')->where('id', $legacy->getKey())->update(['email' => 'ÄNNA@Example.TEST']);
+        // Legacy rows may predate the write normalizer. The Kelvin sign (K)
+        // folds to "k" in mb_strtolower but not in SQLite's ASCII-only LOWER,
+        // so only the PHP EmailNormalizer can match this row there.
+        DB::table('customers')->where('id', $legacy->getKey())->update(['email' => "\u{212A}ATE@EXAMPLE.TEST"]);
 
         $response = $this->saveAs($this->createUser('super_admin', 'rp'), $contract, $signer, [
             'save' => true,
-            'email' => 'änna@example.test',
+            'email' => 'kate@example.test',
         ]);
 
         $response->assertOk();

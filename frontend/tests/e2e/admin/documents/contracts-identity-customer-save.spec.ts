@@ -66,7 +66,30 @@ test.describe('Contract identity customer save', () => {
         expect(joinRes.ok()).toBeTruthy();
 
         // The real contract read model, patched to a verified document (OCR
-        // would need Tesseract). The studio party keeps its photographer kind.
+        // would need Tesseract). The editor reads the list, the post-save
+        // refresh reads the single contract, so both are patched.
+        const patchSigners = (signers: Array<Record<string, unknown>>) => {
+            const customerSigner = signers.find(signer => signer.email === signerEmail);
+            if (!customerSigner) throw new Error('customer signer missing from the contract read model');
+            customerSigner.identity_document_status = 'verified';
+            customerSigner.identity_document_valid = true;
+            customerSigner.identity_document_invalidated_at = null;
+            customerSigner.party_kind = 'customer';
+        };
+
+        await page.route('**/api/management/contracts', async route => {
+            if (route.request().method() !== 'GET') {
+                await route.continue();
+                return;
+            }
+            const response = await route.fetch();
+            const json = await response.json() as Array<{ id: string; signers: Array<Record<string, unknown>> }>;
+            const contract = json.find(entry => entry.id === contractId);
+            if (!contract) throw new Error('contract missing from the contract list');
+            patchSigners(contract.signers);
+            await route.fulfill({ response, json });
+        });
+
         await page.route(`**/api/management/contracts/${contractId}`, async route => {
             if (route.request().method() !== 'GET') {
                 await route.continue();
@@ -74,12 +97,7 @@ test.describe('Contract identity customer save', () => {
             }
             const response = await route.fetch();
             const json = await response.json() as { contract: { signers: Array<Record<string, unknown>> } };
-            const customerSigner = json.contract.signers.find(signer => signer.email === signerEmail);
-            if (!customerSigner) throw new Error('customer signer missing from the contract read model');
-            customerSigner.identity_document_status = 'verified';
-            customerSigner.identity_document_valid = true;
-            customerSigner.identity_document_invalidated_at = null;
-            customerSigner.party_kind = 'customer';
+            patchSigners(json.contract.signers);
             await route.fulfill({ response, json });
         });
 
