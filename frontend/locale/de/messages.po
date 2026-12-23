@@ -4398,8 +4398,12 @@ msgid "Bitte gib das Datum der Rückerstattung an."
 msgstr "Bitte gib das Datum der Rückerstattung an."
 
 #: src/ui/ContractJoinView.tsx
-msgid "Bitte gib deine Daten an und wähle deine Rolle."
-msgstr "Bitte gib deine Daten an und wähle deine Rolle."
+#~ msgid "Bitte gib deine Daten an und wähle deine Rolle."
+#~ msgstr "Bitte gib deine Daten an und wähle deine Rolle."
+
+#: src/ui/ContractJoinView.tsx
+msgid "Bitte gib deine Daten an."
+msgstr "Bitte gib deine Daten an."
 
 #: src/ui/WithdrawalFormView.tsx
 #: src/ui/WithdrawalLookupView.tsx
@@ -4568,8 +4572,8 @@ msgid "Bitte versuchen Sie es erneut oder kehren Sie zur Startseite zurück."
 msgstr "Bitte versuchen Sie es erneut oder kehren Sie zur Startseite zurück."
 
 #: src/ui/ContractJoinView.tsx
-msgid "Bitte wähle eine Rolle"
-msgstr "Bitte wähle eine Rolle"
+#~ msgid "Bitte wähle eine Rolle"
+#~ msgstr "Bitte wähle eine Rolle"
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -5519,8 +5523,8 @@ msgid "Deine neuesten Uploads & Galerien"
 msgstr "Deine neuesten Uploads & Galerien"
 
 #: src/ui/ContractJoinView.tsx
-msgid "Deine Rolle"
-msgstr "Deine Rolle"
+#~ msgid "Deine Rolle"
+#~ msgstr "Deine Rolle"
 
 #: src/ui/components/ApiTokensCard.tsx
 msgid "Deine Sitzung ist abgelaufen. Bitte melde dich neu an."
@@ -7350,8 +7354,8 @@ msgid "Diesem Link fehlt der Anmelde-Token. Bitte fordere eine neue E-Mail an."
 msgstr "Diesem Link fehlt der Anmelde-Token. Bitte fordere eine neue E-Mail an."
 
 #: src/ui/ContractJoinView.tsx
-msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
-msgstr "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
+#~ msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
+#~ msgstr "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
 
 #: src/ui/components/SidebarLoginForm.tsx
 msgid "Dieser Account ist für ein anderes Portal registriert."
@@ -10814,7 +10818,6 @@ msgstr "Hinweistext (Gültigkeit & Annahme)"
 #: src/ui/management/components/GalleryAccessModal.tsx
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
-#: src/ui/management/ManagementContractView.tsx
 msgid "Hinzufügen"
 msgstr "Hinzufügen"
 
@@ -11854,12 +11857,12 @@ msgstr "Keine Rolle"
 #~ msgstr "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und die Vertragsperiode gestartet werden kann."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann."
-msgstr "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann."
+#~ msgid "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann."
+#~ msgstr "Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Keine Rollen definiert. Ohne Rolle kann kein Unterzeichner hinzugefügt werden."
-msgstr "Keine Rollen definiert. Ohne Rolle kann kein Unterzeichner hinzugefügt werden."
+#~ msgid "Keine Rollen definiert. Ohne Rolle kann kein Unterzeichner hinzugefügt werden."
+#~ msgstr "Keine Rollen definiert. Ohne Rolle kann kein Unterzeichner hinzugefügt werden."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Keine Rollen definiert. Unterzeichner können ohne Rollenzuweisung beitreten."
@@ -12906,12 +12909,12 @@ msgid "Mehrere Personen"
 msgstr "Mehrere Personen"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Mehrere Rollen pro Unterzeichner erlauben"
-msgstr "Mehrere Rollen pro Unterzeichner erlauben"
+#~ msgid "Mehrere Rollen pro Unterzeichner erlauben"
+#~ msgstr "Mehrere Rollen pro Unterzeichner erlauben"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
-msgstr "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
+#~ msgid "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
+#~ msgstr "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Mehrere Unterzeichner auf einem Vertrag"
@@ -12922,8 +12925,8 @@ msgid "mehrfach ({receiptCount})"
 msgstr "mehrfach ({receiptCount})"
 
 #: src/ui/ContractJoinView.tsx
-msgid "Mehrfachauswahl möglich"
-msgstr "Mehrfachauswahl möglich"
+#~ msgid "Mehrfachauswahl möglich"
+#~ msgstr "Mehrfachauswahl möglich"
 
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Mein Model-Profil"
@@ -13140,8 +13143,8 @@ msgid "Mindestens eine Preisstaffel erforderlich"
 msgstr "Mindestens eine Preisstaffel erforderlich"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest."
-msgstr "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest."
+#~ msgid "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest."
+#~ msgstr "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder die Vertragsperiode startest."
@@ -13839,8 +13842,8 @@ msgid "Neue Positionen werden eigene Anlagegüter mit eigener Nutzungsdauer. Fü
 msgstr "Neue Positionen werden eigene Anlagegüter mit eigener Nutzungsdauer. Für ein bestehendes Gut wählen Sie es je Position aus — sein Anschaffungswert bleibt unverändert."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Neue Rolle"
-msgstr "Neue Rolle"
+#~ msgid "Neue Rolle"
+#~ msgstr "Neue Rolle"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Neue Selbständige (GSVG)"
@@ -14837,8 +14840,8 @@ msgstr "ohne KZ"
 #~ msgstr "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
 
 #: src/ui/ContractJoinView.tsx
-msgid "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
-msgstr "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
+#~ msgid "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
+#~ msgstr "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Ohne Zugang"
@@ -16325,8 +16328,8 @@ msgid "Rolle"
 msgstr "Rolle"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Rolle {role} entfernen"
-msgstr "Rolle {role} entfernen"
+#~ msgid "Rolle {role} entfernen"
+#~ msgstr "Rolle {role} entfernen"
 
 #: src/ui/management/components/UserPermissionsModal.tsx
 #: src/ui/management/components/UserTable.tsx
@@ -16335,8 +16338,8 @@ msgid "Rollen"
 msgstr "Rollen"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Rollen (verfügbar für Unterzeichner)"
-msgstr "Rollen (verfügbar für Unterzeichner)"
+#~ msgid "Rollen (verfügbar für Unterzeichner)"
+#~ msgstr "Rollen (verfügbar für Unterzeichner)"
 
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Rollen durchsuchen"
@@ -18316,8 +18319,8 @@ msgid "Unterzeichner hinzufügen"
 msgstr "Unterzeichner hinzufügen"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
-msgstr "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
+#~ msgid "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
+#~ msgstr "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt."
@@ -19046,8 +19049,12 @@ msgid "Wähle deine Favoriten aus."
 msgstr "Wähle deine Favoriten aus."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Wähle einen Kunden und die Rollen für die Einladung. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
-msgstr "Wähle einen Kunden und die Rollen für die Einladung. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
+msgid "Wähle einen Kunden für die Einladung. Die Rolle vergibt das Portal als „Kunde“. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
+msgstr "Wähle einen Kunden für die Einladung. Die Rolle vergibt das Portal als „Kunde“. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Wähle einen Kunden und die Rollen für die Einladung. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
+#~ msgstr "Wähle einen Kunden und die Rollen für die Einladung. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
 
 #: src/ui/components/McpPermissionPicker.tsx
 msgid "Wähle nur die Operationen, die der Assistent wirklich braucht. Weniger ist sicherer."
@@ -19617,8 +19624,8 @@ msgid "Z.B. Exklusivrecht erforderlich..."
 msgstr "Z.B. Exklusivrecht erforderlich..."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "z.B. Fotograf, Model, Agentur"
-msgstr "z.B. Fotograf, Model, Agentur"
+#~ msgid "z.B. Fotograf, Model, Agentur"
+#~ msgstr "z.B. Fotograf, Model, Agentur"
 
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
 msgid "z.B. Fotoshooting"

@@ -59,7 +59,9 @@ class UpdateContractRequest extends FormRequest
             'discounts.*.notes' => 'nullable|string|max:2000',
             'discounts.*.price' => 'integer|min:0|max:'.ContractPricingService::MAX_SAFE_INTEGER,
             'terms_html' => 'nullable|string',
-            'available_roles' => 'nullable|array|min:1',
+            // Legacy role metadata (#508): accepted for older clients, never
+            // written by an update.
+            'available_roles' => 'sometimes|array',
             'available_roles.*' => 'string|max:255',
             'allow_multiple_roles_per_signer' => 'boolean',
             'identity_document_required' => 'boolean',

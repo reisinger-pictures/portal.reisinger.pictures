@@ -36,12 +36,9 @@ test.describe('Contract list horizontal scroll on mobile', () => {
         const cookie = await helper.loginAs(superAdmin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
-        const roleName = `Mobil-${suffix}-Model-Fotograf`;
 
         const createRes = await request.post('/api/management/contracts', {
             data: {
-                available_roles: [roleName],
-                allow_multiple_roles_per_signer: false,
                 terms_html: `<p>Mobile Tabelle ${suffix}</p>`,
                 items: [{ type: 'item', description: `Shooting ${suffix}`, qty: 1, price: 10000, notes: '' }],
                 discounts: [],
@@ -60,7 +57,9 @@ test.describe('Contract list horizontal scroll on mobile', () => {
             has: page.getByRole('columnheader', { name: 'Erstellt', exact: true }),
         });
         await expect(table).toBeVisible();
-        await expect(table.getByRole('row').filter({ hasText: roleName })).toBeVisible();
+        // Party roles are fixed since #508 and cannot identify a contract;
+        // the row carries the contract id from the create response.
+        await expect(table.getByTestId(`contract-row-${contract.id}`)).toBeVisible();
 
         const overflow = await table.evaluate((element) => {
             const container = element.parentElement as HTMLElement;

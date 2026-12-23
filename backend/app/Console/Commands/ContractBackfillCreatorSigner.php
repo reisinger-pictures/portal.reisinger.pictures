@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Contract;
+use App\Models\ContractSigner;
 use App\Models\User;
 use App\Services\Contract\ContractPartyService;
 use Illuminate\Console\Command;
@@ -84,16 +85,14 @@ class ContractBackfillCreatorSigner extends Command
             return self::FAILURE;
         }
 
-        $plan = $parties->studioRolePlan($contract);
         $this->line(sprintf(
-            'Contract %s (%s, %s): add %s <%s> as signer with role "%s"%s.',
+            'Contract %s (%s, %s): add %s <%s> as signer with role "%s".',
             $contract->contract_number ?? $contract->getKey(),
             $contract->status,
             $contract->brand->value,
             (string) $user->name,
             (string) $user->email,
-            $plan['role'],
-            $plan['changes_roles'] ? ' and append that role to available_roles' : '',
+            ContractSigner::SELF_ROLE_FALLBACK,
         ));
 
         if ($dryRun) {

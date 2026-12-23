@@ -98,11 +98,9 @@ test.describe('Public contract sign flow on mobile', () => {
         await main.getByLabel('Dein Name').fill('Anna Model');
         await main.getByLabel('Deine E-Mail').fill(signerEmail);
 
-        const roleButton = main.getByRole('button', { name: roleName });
-        const roleBox = await roleButton.boundingBox();
-        expect(roleBox?.height ?? 0, 'Der Rollen-Button muss mindestens 44 px hoch sein.').toBeGreaterThanOrEqual(44);
-        await roleButton.click();
-        await expect(roleButton).toHaveAttribute('aria-pressed', 'true');
+        // Since #508 there is no role selection: the portal assigns the party
+        // roles itself (Fotograf for the creator, Kunde for join parties).
+        await expect(main.getByRole('button', { name: roleName })).toHaveCount(0);
 
         await main.getByRole('checkbox').check();
         const joinButton = main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' });

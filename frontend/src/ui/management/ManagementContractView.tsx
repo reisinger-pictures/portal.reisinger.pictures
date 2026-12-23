@@ -116,8 +116,6 @@ export default function ManagementContractView() {
     const [items, setItems] = useState<InvoiceItem[]>(() => [{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
     const [discounts, setDiscounts] = useState<InvoiceDiscount[]>([]);
     const [termsHtml, setTermsHtml] = useState('');
-    const [availableRoles, setAvailableRoles] = useState<string[]>([]);
-    const [allowMultipleRoles, setAllowMultipleRoles] = useState(false);
     const [identityDocumentRequired, setIdentityDocumentRequired] = useState(false);
     const [legalClassification, setLegalClassification] = useState<LegalClassification>(DEFAULT_LEGAL_CLASSIFICATION);
     const [withdrawalExclusionBasis, setWithdrawalExclusionBasis] = useState<WithdrawalExclusionBasis | null>(null);
@@ -128,12 +126,10 @@ export default function ManagementContractView() {
     const [contractType, setContractType] = useState<'contract' | 'template'>('contract');
     const [expiresAt, setExpiresAt] = useState('');
     const [instances, setInstances] = useState<Contract[]>([]);
-    const [roleInput, setRoleInput] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [joinLink, setJoinLink] = useState<string | null>(null);
     const [signerCustomer, setSignerCustomer] = useState<Customer | null>(null);
     const [signerCustomerQuery, setSignerCustomerQuery] = useState('');
-    const [signerRoles, setSignerRoles] = useState<string[]>([]);
     const [signerEmail, setSignerEmail] = useState('');
     // null = automatic default (address exists → e-mail, otherwise link);
     // an explicit click always wins over that derivation.
@@ -152,8 +148,6 @@ export default function ManagementContractView() {
         setItems([{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
         setDiscounts([]);
         setTermsHtml('');
-        setAvailableRoles([]);
-        setAllowMultipleRoles(false);
         setIdentityDocumentRequired(false);
         setLegalClassification(DEFAULT_LEGAL_CLASSIFICATION);
         setWithdrawalExclusionBasis(null);
@@ -167,7 +161,6 @@ export default function ManagementContractView() {
         setJoinLink(null);
         setSignerCustomer(null);
         setSignerCustomerQuery('');
-        setSignerRoles([]);
         setSignerEmail('');
         setSignerDeliveryChoice(null);
         setLastSignerDelivery(null);
@@ -186,8 +179,6 @@ export default function ManagementContractView() {
         setItems(normalized.items.length > 0 ? normalized.items.map(contractItemToEditor) : [{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
         setDiscounts(normalized.discounts.map(contractDiscountToEditor));
         setTermsHtml(normalized.terms_html || '');
-        setAvailableRoles(normalized.available_roles || []);
-        setAllowMultipleRoles(normalized.allow_multiple_roles_per_signer);
         setIdentityDocumentRequired(normalized.identity_document_required === true);
         // Legacy rows carry no classification; "unclear" is the honest display
         // and never silently reclassifies the contract as a consumer contract.
@@ -202,8 +193,6 @@ export default function ManagementContractView() {
         setJoinLink(null);
         setSignerCustomer(null);
         setSignerCustomerQuery('');
-        // Exactly one available role is the only unambiguous preselection.
-        setSignerRoles(normalized.available_roles?.length === 1 ? [normalized.available_roles[0]] : []);
         setSignerEmail('');
         setSignerDeliveryChoice(null);
         setLastSignerDelivery(null);
@@ -272,19 +261,7 @@ export default function ManagementContractView() {
         resetForm();
     };
 
-    // VT-01: the backend requires at least one available role — creating a
-    // contract (`StoreContractRequest`), saving a role list
-    // (`UpdateContractRequest`, `min:1`), opening a contract period and
-    // joining (`roles` must be a non-empty subset of `available_roles`) all
-    // fail without one. Block here with a clear German message instead of
-    // letting the admin create a public join link that dead-ends.
-    const rolesRequiredMessage = t`Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest.`;
-
     const handleSave = async () => {
-        if (availableRoles.length === 0) {
-            showToast('error', rolesRequiredMessage);
-            return;
-        }
         setIsSaving(true);
         try {
             const snapshot = serializeContractSnapshot(items, discounts);
@@ -292,8 +269,6 @@ export default function ManagementContractView() {
                 items: snapshot.items,
                 discounts: snapshot.discounts,
                 terms_html: termsHtml,
-                available_roles: availableRoles,
-                allow_multiple_roles_per_signer: allowMultipleRoles,
                 identity_document_required: identityDocumentRequired,
                 legal_classification: legalClassification,
                 withdrawal_exclusion_basis: legalClassification === 'consumer_no_withdrawal' ? withdrawalExclusionBasis : null,
@@ -307,9 +282,6 @@ export default function ManagementContractView() {
             if (isNew) {
                 const created = await createContract(payload);
                 setEditingContract(created);
-                // The server may append the studio role; the next save must
-                // not send the stale list and drop it again.
-                setAvailableRoles(created.available_roles ?? []);
                 setIsNew(false);
                 showToast('success', t`Vertrag wurde erstellt.`);
             } else if (editingContract) {
@@ -328,17 +300,13 @@ export default function ManagementContractView() {
 
     // VT-13: a contract period must not start without a readable contract
     // text — signers would otherwise confirm a text they never saw. Saving a
-    // draft stays free; the gate sits at "start", mirroring the role gate.
+    // draft stays free; the gate sits at "start".
     // Positions stay optional: the backend accepts contracts without items.
     const termsRequiredMessage = t`Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du den Vertrag zur Unterschrift öffnest.`;
     const hasTermsText = termsHtml.replace(/<[^>]*>/g, '').trim().length > 0;
 
     const handleOpen = async () => {
         if (!editingContract) return;
-        if (availableRoles.length === 0) {
-            showToast('error', rolesRequiredMessage);
-            return;
-        }
         if (!hasTermsText) {
             showToast('error', termsRequiredMessage);
             return;
@@ -443,22 +411,6 @@ export default function ManagementContractView() {
         }
     };
 
-    const handleAddRole = () => {
-        const trimmed = roleInput.trim();
-        if (trimmed && !availableRoles.includes(trimmed)) {
-            setAvailableRoles(prev => [...prev, trimmed]);
-            // Exactly one role is the only unambiguous preselection.
-            if (availableRoles.length === 0) setSignerRoles([trimmed]);
-        }
-        setRoleInput('');
-    };
-
-    const handleRemoveRole = (index: number) => {
-        const removed = availableRoles[index];
-        setAvailableRoles(prev => prev.filter((_, i) => i !== index));
-        setSignerRoles(prev => prev.filter(role => role !== removed));
-    };
-
     const handleItemChange = (index: number, field: string, value: string | number) => {
         setItems(prev => {
             const next = [...prev];
@@ -511,27 +463,16 @@ export default function ManagementContractView() {
         setBillingDetails(prev => ({...prev, [field]: value}));
     };
 
-    const handleSignerRoleToggle = (role: string, checked: boolean) => {
-        setSignerRoles(prev => {
-            if (!checked) return prev.filter(selected => selected !== role);
-            // Without multi-role support a signer may never carry more than one
-            // role, so a new selection replaces the previous one.
-            if (!allowMultipleRoles) return [role];
-            return prev.includes(role) ? prev : [...prev, role];
-        });
-    };
-
     const signerEmailValue = signerEmail.trim();
     const effectiveSignerDelivery: 'email' | 'link' = signerDeliveryChoice ?? (signerEmailValue !== '' ? 'email' : 'link');
     const signerEmailMissing = effectiveSignerDelivery === 'email' && signerEmailValue === '';
 
     const handleAddSigner = async () => {
-        if (!editingContract || !signerCustomer || signerRoles.length === 0 || isAddingSigner || signerEmailMissing) return;
+        if (!editingContract || !signerCustomer || isAddingSigner || signerEmailMissing) return;
         setIsAddingSigner(true);
         try {
             const result = await addContractSigner(editingContract.id, {
                 customer_id: signerCustomer.id,
-                roles: signerRoles,
                 delivery: effectiveSignerDelivery,
                 ...(signerEmailValue !== '' ? {email: signerEmailValue} : {}),
             });
@@ -543,7 +484,6 @@ export default function ManagementContractView() {
             await mutateList();
             setSignerCustomer(null);
             setSignerCustomerQuery('');
-            setSignerRoles([]);
             setSignerEmail('');
             setSignerDeliveryChoice(null);
             // A draft stores the choice but sends nothing; the toast must not
@@ -569,8 +509,8 @@ export default function ManagementContractView() {
         }
     };
 
-    // One-click self invitation: the server resolves the role, so no role
-    // picker is involved here.
+    // One-click self invitation: the server always assigns "Fotograf" to the
+    // studio party (#508), so no role picker is involved here.
     const handleAddSelfSigner = async () => {
         if (!editingContract || isAddingSelfSigner) return;
         setIsAddingSelfSigner(true);
@@ -582,9 +522,6 @@ export default function ManagementContractView() {
             setLastSignerMailSent(false);
             const fresh = await fetchContract(editingContract.id);
             setEditingContract(fresh);
-            // The server may have appended the studio role; the next save
-            // must not send the stale list and drop it again.
-            setAvailableRoles(fresh.available_roles ?? []);
             await mutateList();
             showToast('success', t`Du wurdest als Unterzeichner hinzugefügt.`);
         } catch (err: unknown) {
@@ -742,6 +679,7 @@ export default function ManagementContractView() {
                                 <tbody>
                                 {contracts.map(c => (
                                     <tr key={c.id}
+                                        data-testid={`contract-row-${c.id}`}
                                         className={`cursor-pointer hover:bg-base-200 ${editingContract?.id === c.id ? 'bg-base-200' : ''}`}
                                         onClick={() => handleSelectContract(c)}>
                                         <td>{statusBadge(c.status)}</td>
@@ -858,50 +796,6 @@ export default function ManagementContractView() {
                             </div>
                         </div>
                     )}
-
-                    {/* Roles section */}
-                    <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
-                        <h2 className="font-bold text-xl mb-4"><Trans>Rollen (verfügbar für Unterzeichner)</Trans></h2>
-                        <div className="flex gap-2 mb-3">
-                            <label className="label" htmlFor="contract-role-input"><span className="label-text"><Trans>Neue Rolle</Trans></span></label>
-                            <input
-                                id="contract-role-input"
-                                type="text"
-                                value={roleInput}
-                                onChange={e => setRoleInput(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddRole(); }}}
-                                placeholder={t`z.B. Fotograf, Model, Agentur`}
-                                className="input input-sm input-bordered flex-1"
-                            />
-                            <button type="button" onClick={handleAddRole} className="btn btn-sm btn-outline btn-primary min-h-11">
-                                + <Trans>Hinzufügen</Trans>
-                            </button>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            {availableRoles.map((role, idx) => (
-                                <span key={idx} className="badge badge-primary gap-1 py-3 px-3">
-                                    {role}
-                                    <button type="button" onClick={() => handleRemoveRole(idx)}
-                                            aria-label={t`Rolle ${role} entfernen`}
-                                            className="ml-1 hover:text-error transition-colors inline-flex items-center justify-center min-h-11 min-w-11">
-                                        <span className="iconify mdi--close text-sm"></span>
-                                    </button>
-                                </span>
-                            ))}
-                            {availableRoles.length === 0 && (
-                                <p className="text-sm opacity-50 italic"><Trans>Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann.</Trans></p>
-                            )}
-                        </div>
-                        <p className="text-xs opacity-60 mt-3"><Trans>Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten.</Trans></p>
-                        <div className="form-control mt-4">
-                            <label className="label cursor-pointer justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                <input type="checkbox" checked={allowMultipleRoles}
-                                       onChange={e => setAllowMultipleRoles(e.target.checked)}
-                                       className="checkbox checkbox-primary"/>
-                                <span className="label-text font-bold"><Trans>Mehrere Rollen pro Unterzeichner erlauben</Trans></span>
-                            </label>
-                        </div>
-                    </div>
 
                     {/* Identity document section */}
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
@@ -1191,7 +1085,7 @@ export default function ManagementContractView() {
                                                     </span>
                                                 </div>
                                             </td>
-                                            <td className="text-xs">{s.roles.join(', ') || '—'}</td>
+                                            <td className="text-xs">{(s.roles ?? []).join(', ') || '—'}</td>
                                             <td>{s.status === 'signed' ? <span className="badge badge-success badge-sm"><Trans>Unterschrieben</Trans></span> : s.status === 'joined' ? <span className="badge badge-info badge-sm"><Trans>Beigetreten</Trans></span> : <span className="badge badge-ghost badge-sm"><Trans>Eingeladen</Trans></span>}</td>
                                             <td className="text-xs">
                                                 {s.identity_document_valid === true
@@ -1272,7 +1166,7 @@ export default function ManagementContractView() {
                         <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm" data-testid="add-signer-card">
                             <h2 className="font-bold text-xl mb-2"><Trans>Unterzeichner hinzufügen</Trans></h2>
                             <p className="text-sm opacity-60 mb-3">
-                                <Trans>Wähle einen Kunden und die Rollen für die Einladung. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden.</Trans>
+                                <Trans>Wähle einen Kunden für die Einladung. Die Rolle vergibt das Portal als „Kunde“. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden.</Trans>
                             </p>
                             {signerCustomer ? (
                                 <div data-testid="signer-customer" className="flex items-center justify-between gap-3 rounded-box bg-base-200 p-3">
@@ -1359,31 +1253,10 @@ export default function ManagementContractView() {
                                     </p>
                                 )}
                             </div>
-                            <div className="form-control mt-3">
-                                <span className="label py-1"><span className="label-text text-sm font-bold"><Trans>Rollen</Trans></span></span>
-                                <div className="flex flex-wrap gap-2">
-                                    {availableRoles.map(role => (
-                                        <label key={role} className="label cursor-pointer justify-start gap-2 p-2 rounded-box hover:bg-base-300/50 transition-colors">
-                                            <input type="checkbox"
-                                                   data-testid={`signer-role-${role}`}
-                                                   checked={signerRoles.includes(role)}
-                                                   onChange={e => handleSignerRoleToggle(role, e.target.checked)}
-                                                   className="checkbox checkbox-primary checkbox-sm"/>
-                                            <span className="label-text">{role}</span>
-                                        </label>
-                                    ))}
-                                    {availableRoles.length === 0 && (
-                                        <p className="text-sm opacity-50 italic"><Trans>Keine Rollen definiert. Ohne Rolle kann kein Unterzeichner hinzugefügt werden.</Trans></p>
-                                    )}
-                                </div>
-                                {!allowMultipleRoles && availableRoles.length > 1 && (
-                                    <p className="text-xs opacity-60 mt-1"><Trans>Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle.</Trans></p>
-                                )}
-                            </div>
                             <button type="button"
                                     data-testid="add-signer-button"
                                     className="btn btn-primary btn-sm min-h-11 mt-4"
-                                    disabled={!signerCustomer || signerRoles.length === 0 || isAddingSigner || signerEmailMissing}
+                                    disabled={!signerCustomer || isAddingSigner || signerEmailMissing}
                                     onClick={() => void handleAddSigner()}>
                                 {isAddingSigner
                                     ? <span className="loading loading-spinner loading-xs"></span>

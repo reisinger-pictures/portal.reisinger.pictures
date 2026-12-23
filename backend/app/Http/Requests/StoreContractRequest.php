@@ -56,8 +56,10 @@ class StoreContractRequest extends FormRequest
             'discounts.*.notes' => 'nullable|string|max:2000',
             'discounts.*.price' => 'required|integer|min:0|max:'.ContractPricingService::MAX_SAFE_INTEGER,
             'terms_html' => 'nullable|string',
-            'available_roles' => 'required|array|min:1',
-            'available_roles.*' => 'required|string|max:255',
+            // Legacy role metadata (#508): accepted for older clients, the
+            // portal assigns the party roles itself and never writes these.
+            'available_roles' => 'sometimes|array',
+            'available_roles.*' => 'string|max:255',
             'allow_multiple_roles_per_signer' => 'boolean',
             'identity_document_required' => 'boolean',
             'is_consumer_contract' => 'sometimes|boolean',

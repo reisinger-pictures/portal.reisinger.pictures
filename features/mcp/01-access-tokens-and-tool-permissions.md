@@ -482,11 +482,12 @@ zusätzlich die optionale Zustellart `delivery` (`email`/`link`) entgegen und
 speichert sie am Unterzeichner; ohne Angabe gilt E-Mail bei vorhandener
 Adresse, sonst Link. Über MCP wird die Einladungsmail nie gequeued, auch nicht
 bei `delivery=email`; die Antwort enthält `delivery`, `sign_link` und
-`mail_sent: false`. Der Versand bleibt eine Portal-Aktion. `contract.signer.add_self`
-legt den angemeldeten Benutzer an und bleibt Link-only; seine Rolle wird automatisch bestimmt
-(bestehende Fotografen-/Studio-Rolle, sonst `Fotograf`, das dann in
-`available_roles` ergänzt wird). `contract.create_draft` legt bei direkten
-Verträgen den Ersteller implizit als Unterzeichner mit dieser Rolle an und
+`mail_sent: false`. Der Versand bleibt eine Portal-Aktion. Die Parteirolle
+vergibt das Portal: `contract.signer.add` erzeugt einen `Kunde`,
+`contract.signer.add_self` die Fotografen-Partei des angemeldeten Benutzers mit
+`Fotograf` (Link-only). Mitgesendete `roles` bzw. `available_roles` sind
+Altwerte und werden ignoriert. `contract.create_draft` legt bei direkten
+Verträgen den Ersteller implizit als Unterzeichner mit `Fotograf` an und
 liefert `creator_sign_link`; Vorlagen erhalten keine Unterzeichner, weil deren
 Scope erst je Instanz entsteht.
 

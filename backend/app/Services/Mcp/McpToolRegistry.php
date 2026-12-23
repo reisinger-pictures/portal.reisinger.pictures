@@ -392,14 +392,14 @@ final class McpToolRegistry
             [
                 'name' => 'contract.create_draft',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Vertragsentwurf an. Bei direkten Verträgen wird der angemeldete Ersteller implizit als Unterzeichner mit der Rolle Fotograf angelegt; die Antwort enthält creator_sign_link.',
+                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
                     'billing_details' => 'json', 'items' => 'json', 'discounts' => 'json',
                     'expires_at' => 'string', 'closes_at' => 'string', 'allow_multiple_roles_per_signer' => 'bool',
                 ],
-                'required' => ['available_roles'],
+                'required' => [],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts', 'route' => [], 'query' => [],
                     'body' => ['available_roles', 'type', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
             ],
@@ -408,7 +408,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.update_draft',
                 'capability' => 'super_admin',
-                'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst.',
+                'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst. Mitgesendete Rollenfelder (`available_roles`, `allow_multiple_roles_per_signer`) sind Altwerte und werden nicht geschrieben.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'id' => 'string', 'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
@@ -458,16 +458,16 @@ final class McpToolRegistry
             [
                 'name' => 'contract.signer.add',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an und liefert den persönlichen Signaturlink. Die Zustellart (`delivery`: `email` oder `link`) wird gespeichert; ohne Angabe E-Mail, wenn eine Adresse vorliegt, sonst Link. Über MCP wird keine Einladungsmail versendet (D-140) — der Versand bleibt im Portal.',
+                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an und liefert den persönlichen Signaturlink. Die Rolle vergibt das Portal als „Kunde“; mitgesendete `roles` sind Altwerte und werden ignoriert. Die Zustellart (`delivery`: `email` oder `link`) wird gespeichert; ohne Angabe E-Mail, wenn eine Adresse vorliegt, sonst Link. Über MCP wird keine Einladungsmail versendet (D-140) — der Versand bleibt im Portal.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string', 'customer_id' => 'string', 'roles' => 'json', 'delivery' => 'string'],
-                'required' => ['id', 'customer_id', 'roles'],
+                'required' => ['id', 'customer_id'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/signers', 'route' => ['id'], 'query' => [], 'body' => ['customer_id', 'roles', 'delivery']],
             ],
             [
                 'name' => 'contract.signer.add_self',
                 'capability' => 'super_admin',
-                'description' => 'Legt den angemeldeten Benutzer als Unterzeichner an und liefert dessen persönlichen Signaturlink. Die Rolle wird automatisch bestimmt (bestehende Studio-/Fotografen-Rolle, sonst Fotograf); es wird keine Mail versendet.',
+                'description' => 'Legt den angemeldeten Benutzer als Unterzeichner mit der Rolle „Fotograf“ an und liefert dessen persönlichen Signaturlink. Es wird keine Mail versendet.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],

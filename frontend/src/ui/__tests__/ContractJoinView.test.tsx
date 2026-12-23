@@ -59,7 +59,7 @@ describe('ContractJoinView token state', () => {
         routerState.navigate.mockReset();
     });
 
-    it('resets identity, role selection, consent, error and data state when a reusable join token changes', async () => {
+    it('resets identity, consent, error and data state when a reusable join token changes', async () => {
         const secondTokenFetch = createDeferred<JoinContractResponse>();
         vi.mocked(fetchJoinContract).mockImplementation((token) => {
             return token === 'join-token-1'
@@ -69,34 +69,29 @@ describe('ContractJoinView token state', () => {
         vi.mocked(submitJoin).mockRejectedValueOnce(new Error('Token 1 join failed'));
 
         const { rerender } = renderWithProviders(<ContractJoinView />);
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Model' })).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByLabelText('Dein Name')).toBeInTheDocument());
 
         fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'First User' } });
         fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'first@example.com' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Model' }));
-        expect(screen.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
 
         await waitFor(() => expect(screen.getByText('Token 1 join failed')).toBeInTheDocument());
-        expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'First User', 'first@example.com', ['Model']);
+        // No role is sent: the portal assigns "Kunde" to every join party (#508).
+        expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'First User', 'first@example.com');
 
         routerState.token = 'join-token-2';
         rerender(<ContractJoinView />);
 
         expect(screen.queryByText('Token 1 join failed')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Model' })).not.toBeInTheDocument();
         expect(screen.getByTestId('page-layout').querySelector('.loading-spinner.loading-lg')).toBeInTheDocument();
 
         act(() => { secondTokenFetch.resolve(secondContract); });
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Fotograf' })).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByLabelText('Dein Name')).toBeInTheDocument());
 
         expect(screen.getByPlaceholderText('z.B. Maria Muster')).toHaveValue('');
         expect(screen.getByPlaceholderText('maria@beispiel.de')).toHaveValue('');
         expect(screen.getByRole('checkbox')).not.toBeChecked();
-        expect(screen.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'false');
-        expect(screen.getByRole('button', { name: 'Fotograf' })).toHaveAttribute('aria-pressed', 'false');
-        expect(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeDisabled();
         expect(screen.queryByText('Token 1 join failed')).not.toBeInTheDocument();
     });
 
@@ -108,18 +103,17 @@ describe('ContractJoinView token state', () => {
         vi.mocked(submitJoin).mockReturnValue(submission.promise);
 
         const { rerender } = renderWithProviders(<ContractJoinView />);
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Model' })).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByLabelText('Dein Name')).toBeInTheDocument());
 
         fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'First User' } });
         fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'first@example.com' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Model' }));
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
         expect(submitJoin).toHaveBeenCalledOnce();
 
         routerState.token = 'join-token-2';
         rerender(<ContractJoinView />);
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Fotograf' })).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByLabelText('Dein Name')).toBeInTheDocument());
 
         await act(async () => {
             submission.resolve({ personal_token: 'old-personal-token', name: 'First User', roles: ['Model'] });
@@ -127,11 +121,10 @@ describe('ContractJoinView token state', () => {
         });
 
         expect(routerState.navigate).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Fotograf' })).toBeInTheDocument();
     });
 
     // VT-08: labels are programmatically linked (getByLabel works, a label
-    // click focuses the field); VT-05: role/submit are 44px targets.
+    // click focuses the field); VT-05: the submit is a 44px target.
     it('links labels to inputs and gives public controls 44px targets (VT-05/VT-08)', async () => {
         vi.mocked(fetchJoinContract).mockResolvedValue(firstContract);
 
@@ -146,9 +139,6 @@ describe('ContractJoinView token state', () => {
         // (plus getByLabelText above) is the programmatic association.
         expect(screen.getByText('Dein Name').closest('label')).toHaveAttribute('for', 'contract-join-name');
 
-        const roleButton = screen.getByRole('button', {name: 'Model'});
-        expect(roleButton).toHaveClass('min-h-11');
-        expect(roleButton).not.toHaveClass('btn-sm');
         expect(screen.getByRole('button', {name: 'Vertrag ansehen und unterschreiben'})).toHaveClass('min-h-11');
 
         // VT-11: the join button must not promise confidentiality the flow
@@ -172,32 +162,27 @@ describe('ContractJoinView token state', () => {
         expect(screen.queryByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).not.toBeInTheDocument();
     });
 
-    // VT-01: the backend requires a non-empty role selection from
-    // `available_roles`, so a contract without roles can never be joined.
-    // The public flow must explain that instead of a dead submit button.
-    it('shows an explanatory state without a dead submit when no roles are offered', async () => {
+    // #508: no role is offered or required anymore; the form renders and
+    // submits even when the legacy role list is empty.
+    it('offers no role selection and joins a contract without roles', async () => {
         vi.mocked(fetchJoinContract).mockResolvedValue({
             ...firstContract,
             available_roles: [],
         });
+        vi.mocked(submitJoin).mockResolvedValue({ personal_token: 'pt-1', name: 'Maria', roles: ['Kunde'] });
 
         renderWithProviders(<ContractJoinView />);
 
-        expect(await screen.findByText(
-            'Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter.',
-        )).toBeInTheDocument();
-        expect(screen.getByRole('alert')).toHaveTextContent(
-            'Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter.',
-        );
-        // No misleading role hint and no permanently disabled primary action.
-        expect(screen.queryByText('Bitte wähle eine Rolle')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.getByLabelText('Dein Name')).toBeInTheDocument());
+        expect(screen.queryByText('Deine Rolle')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Model' })).not.toBeInTheDocument();
-        expect(submitJoin).not.toHaveBeenCalled();
 
-        // Contact/exit path: back to the start page (provider contact there).
-        fireEvent.click(screen.getByRole('button', { name: 'Zur Startseite' }));
-        expect(routerState.navigate).toHaveBeenCalledWith('/');
-        expect(submitJoin).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'Maria' } });
+        fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'maria@example.com' } });
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
+
+        await waitFor(() => expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'Maria', 'maria@example.com'));
+        await waitFor(() => expect(routerState.navigate).toHaveBeenCalledWith('/contracts/sign/pt-1', { replace: true }));
     });
 });

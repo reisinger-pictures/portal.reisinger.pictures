@@ -24,12 +24,9 @@ test.describe('Contract identity document switch', () => {
         const cookie = await helper.loginAs(admin.email);
         const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
         const suffix = Math.random().toString(36).substring(2, 10);
-        const roleName = `Ausweis-${suffix}`;
 
         const createRes = await request.post('/api/management/contracts', {
             data: {
-                available_roles: [roleName],
-                allow_multiple_roles_per_signer: false,
                 terms_html: `<p>Ausweisdokument ${suffix}</p>`,
                 items: [{ type: 'item', description: `Shooting ${suffix}`, qty: 1, price: 10000, notes: '' }],
                 discounts: [],
@@ -46,7 +43,10 @@ test.describe('Contract identity document switch', () => {
         await sidebar.navigateTo('Verträge');
 
         const main = page.locator('main');
-        await main.getByRole('row').filter({ hasText: roleName }).click();
+        // The row carries the contract id: party roles are fixed since #508
+        // and can no longer identify a contract.
+        const row = main.getByTestId(`contract-row-${contract.id}`);
+        await row.click();
         const checkbox = main.getByTestId('identity-document-required');
         await expect(checkbox).toBeVisible();
         await expect(checkbox).not.toBeChecked();
@@ -57,7 +57,7 @@ test.describe('Contract identity document switch', () => {
         await expect(page.getByRole('alert').filter({ hasText: 'Vertrag wurde aktualisiert' })).toBeVisible();
 
         await page.reload();
-        await main.getByRole('row').filter({ hasText: roleName }).click();
+        await main.getByTestId(`contract-row-${contract.id}`).click();
         await expect(main.getByTestId('identity-document-required')).toBeChecked();
     });
 });

@@ -35,7 +35,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Throwable;
 
@@ -107,7 +106,7 @@ class ContractJoinController extends Controller
             return $availabilityResponse;
         }
 
-        $validated = $this->validateJoinRequest($request, $contract);
+        $validated = $this->validateJoinRequest($request);
 
         try {
             $email = Contract::normalizeSignerEmail($validated['email']);
@@ -115,7 +114,6 @@ class ContractJoinController extends Controller
                 ? $this->contractTemplateService->createInstance($contract, [
                     'name' => $validated['name'],
                     'email' => $email,
-                    'roles' => $validated['roles'],
                     'personal_token' => Str::random(64),
                 ])
                 : $this->createStandardJoin($contract, $request, $email);
@@ -1005,19 +1003,8 @@ class ContractJoinController extends Controller
                     ];
                 }
 
-                $validated = $this->validateJoinRequest($request, $lockedContract);
+                $validated = $this->validateJoinRequest($request);
                 $email = Contract::normalizeSignerEmail($validated['email']);
-                $roles = array_values($validated['roles']);
-
-                if (count($roles) > 1 && ! $lockedContract->allow_multiple_roles_per_signer) {
-                    return [
-                        'created' => false,
-                        'instance' => null,
-                        'signer' => null,
-                        'error' => 'Mehrere Rollen pro Unterzeichner sind nicht erlaubt',
-                        'status' => 422,
-                    ];
-                }
 
                 // The cache lock, locked contract row, canonical duplicate
                 // SELECT and signer INSERT are one transaction. The V039
@@ -1069,7 +1056,9 @@ class ContractJoinController extends Controller
                     'email' => $email,
                     'normalized_email' => $email,
                     'join_scope_key' => $scopeKey,
-                    'roles' => $roles,
+                    // Fixed party role (#508): every join party is a customer.
+                    'roles' => [ContractSigner::CUSTOMER_ROLE],
+                    'party_kind' => ContractSigner::PARTY_CUSTOMER,
                     'personal_token' => $personalToken,
                     'status' => 'joined',
                 ]);
@@ -1126,7 +1115,7 @@ class ContractJoinController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validateJoinRequest(Request $request, Contract $contract): array
+    private function validateJoinRequest(Request $request): array
     {
         $email = $request->input('email');
         if (is_string($email)) {
@@ -1139,8 +1128,9 @@ class ContractJoinController extends Controller
         return $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
-            'roles' => 'required|array|min:1',
-            'roles.*' => ['required', 'string', Rule::in($contract->available_roles ?? [])],
+            // Legacy role choice (#508): older join pages still send it, but
+            // the portal assigns "Kunde" to every joining party.
+            'roles' => 'sometimes|array',
         ]);
     }
 
