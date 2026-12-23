@@ -5,9 +5,11 @@ services:
   # backup plus archived WAL segments; WAL archiving and retention are NOT set
   # here, so this service alone does not provide PITR.
   #
-  # This file is the source and is transferred by deployment/deploy.sh to
-  # /opt/stacks/portal-reisinger-pictures/compose.yaml; the host .env is left
-  # untouched. A change to the topology requires a recreate, not a restart.
+  # This file is the production source. It is rolled out by the deploy-agent
+  # (GitHub Actions, OIDC) to
+  # /opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml. The
+  # host .env is left untouched. Every service resolves to a published image
+  # (no `build:`), and DEPLOY_IMAGE_TAG selects the artifact.
   db_pg:
     image: postgres:16
     container_name: portal_db_pg
@@ -51,32 +53,21 @@ services:
     networks:
       - portal_internal
 
-  composer_init:
-    image: composer:2.10.3
-    # Der gemountete Website-Baum gehört 1002:82 (webgroup) — dieselbe
-    # Identitaet wie Backend und sftpgo. Muss composer install ein Paket
-    # ersetzen oder löschen, scheitert es ohne Schreibrecht auf dem
-    # Elternverzeichnis mit "Could not delete .../LICENSE" (Exit 1); dadurch
-    # blockiert depends_on: service_completed_successfully den Backend-Start und
-    # die Website bleibt ohne Backend-Logzeile down.
-    user: "1002:82"
-    container_name: portal_composer
-    volumes:
-      - /home/webadmin/websites/api-portal.reisinger.pictures:/app:Z
-    command: install --ignore-platform-reqs --no-interaction --optimize-autoloader
-
   backend:
-    image: ghcr.io/reisinger-pictures/portal-base:8.6
-    # UID 1002 = Eigentuemer des Website-Baums, GID 82 = webgroup.
+    # The application artifact: deployment/Dockerfile.backend bakes this
+    # commit's code and its locked vendor/ tree into portal-base. The host pulls
+    # the tag; it never receives files. DEPLOY_IMAGE_TAG is set by the
+    # deploy-agent from the deploy request; a missing value aborts the compose
+    # render instead of falling back to a mutable tag.
+    image: ghcr.io/reisinger-pictures/portal-backend:${DEPLOY_IMAGE_TAG:?DEPLOY_IMAGE_TAG is not set}
+    # UID 1002 = Eigentuemer der gemounteten Website-Baeume, GID 82 = webgroup.
     # D-1 in features/infrastructure/19-ftp-upload-pipeline.md (OPS-3,
-    # Issue #31): erst die Identitaet angleichen, dann die Dateirechte
-    # schliessen. Vorher stand hier 1000:82 —
-    # der Prozess war nicht der Eigentuemer des Baums, und nur deshalb musste
-    # sync.sh F666/D2777 schreiben, damit er ueberhaupt schreiben konnte.
-    # Mit 1002:82 schreibt er als Eigentuemer; `App\Support\FtpInboxDirectory`
-    # und 19-ftp 7.9 nennen dieselbe Zahl ("der Prozess muss als uid des Baums
-    # laufen"). Start-Guard weiter unten (UID- und GID-Zeile) muss mit dieser
-    # Zahl uebereinstimmen.
+    # Issue #31). Der Code liegt jetzt im Image; die Identitaet gilt fuer die
+    # Daten-Bind-Mounts (storage, bootstrap/cache, Fotos, FTP-Inbox), die
+    # weiterhin 1002:82 gehoeren. `App\Support\FtpInboxDirectory` und 19-ftp 7.9
+    # nennen dieselbe Zahl ("der Prozess muss als uid des Baums laufen").
+    # Start-Guard weiter unten (UID- und GID-Zeile) muss mit dieser Zahl
+    # uebereinstimmen.
     user: "1002:82"
     container_name: portal_backend
     restart: unless-stopped
@@ -85,14 +76,17 @@ services:
       # selected DB_CONNECTION only, so no database service is listed here.
       search:
         condition: service_healthy
-      composer_init:
-        condition: service_completed_successfully
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
     volumes:
-      - /home/webadmin/websites/api-portal.reisinger.pictures:/var/www/html:Z
+      # Only mutable data is mounted now. The code and vendor/ come from the
+      # image; storage/ holds private uploads (age checks, model files) and
+      # bootstrap/cache the compiled config/routes, so both survive a redeploy
+      # and stay owned by the runtime identity instead of the image build user.
+      - /home/webadmin/websites/api-portal.reisinger.pictures/storage:/var/www/html/storage:Z
+      - /home/webadmin/websites/api-portal.reisinger.pictures/bootstrap/cache:/var/www/html/bootstrap/cache:Z
       - /home/webadmin/portal/images:/var/www/photos:Z
       - /home/webadmin/websites/ftp:/var/www/ftp:Z
     environment:
@@ -354,7 +348,8 @@ services:
       printenv PHOTO_STORAGE_PATH | grep -q '^/' || { echo 'FATAL: PHOTO_STORAGE_PATH muss ein absoluter Mount-Pfad sein. Start verweigert!'; exit 1; };
       printenv AI_SESSION_HEADER | grep -qE '^[A-Za-z0-9-]*$' || { echo 'FATAL: AI_SESSION_HEADER darf nur Buchstaben, Ziffern und Bindestriche enthalten. Start verweigert (fail-closed)!'; exit 1; };
       printenv AI_SESSION_PREFIX | grep -qE '^[A-Za-z0-9._-]*$' || { echo 'FATAL: AI_SESSION_PREFIX darf nur Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich enthalten. Start verweigert (fail-closed)!'; exit 1; };
-      [ -d /var/www/html ] && [ -w /var/www/html ] || { echo 'FATAL: /var/www/html fehlt oder ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
+      [ -d /var/www/html/storage ] && [ -w /var/www/html/storage ] || { echo 'FATAL: /var/www/html/storage fehlt oder ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
+      [ -d /var/www/html/bootstrap/cache ] && [ -w /var/www/html/bootstrap/cache ] || { echo 'FATAL: /var/www/html/bootstrap/cache fehlt oder ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
       [ -d /var/www/ftp ] && [ -w /var/www/ftp ] || { echo 'FATAL: /var/www/ftp fehlt oder ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | xargs -r -I{} test -d {} || { echo 'FATAL: PHOTO_STORAGE_PATH ist kein Verzeichnis. Start verweigert!'; exit 1; };
       printenv PHOTO_STORAGE_PATH | xargs -r -I{} test -w {} || { echo 'FATAL: PHOTO_STORAGE_PATH ist fuer UID 1002 nicht schreibbar. Start verweigert!'; exit 1; };
@@ -385,13 +380,15 @@ services:
   # Statische Auslieferung der SPA (Owner-Entscheidung #501). Der Edge-Caddy
   # terminiert TLS, routet /api und /up zum Backend und setzt alle
   # Security-Header; dieser Container liefert nur die gebauten Dateien und die
-  # Cache-Metadaten. Image aus .github/workflows/frontend-image.yml.
+  # Cache-Metadaten. Image aus .github/workflows/images.yml.
   frontend:
-    image: ghcr.io/reisinger-pictures/portal-frontend:latest
+    # Same deploy parameter as the backend: one tag rolls out the whole stack,
+    # and a rollback is redeploying the previous tag. No mutable :latest is
+    # consumed any more, so Watchtower has no portal tag to move; #501's
+    # :<git-sha> rollback pin is now the only channel.
+    image: ghcr.io/reisinger-pictures/portal-frontend:${DEPLOY_IMAGE_TAG:?DEPLOY_IMAGE_TAG is not set}
     container_name: portal_frontend
     restart: unless-stopped
-    # Owner decision (#501): :latest is consumed deliberately so Watchtower can
-    # update it; every deploy pulls it anyway.
     pull_policy: always
     logging:
       driver: "json-file"
@@ -424,25 +421,14 @@ services:
   # FTP_EVENT_SECRET muss im Docker-Netz bleiben. Dieser Dienst ist der einzige
   # interne HTTP-Pfad und leitet genau einen Endpoint weiter; alles andere gibt
   # 404 zurueck.
-  # UID 1002 = Eigentuemer des Website-Baums, GID 82 = webgroup. Dieser Dienst
-  # liest den Baum nur (`:ro`); die Identitaet ist trotzdem dieselbe wie im
-  # Backend, damit die Compose-Datei genau eine Identitaet kennt und ein
-  # Lesefehler nicht von einer zweiten, zufaelligen uid abhaengt
-  # (D-1 in features/infrastructure/19-ftp-upload-pipeline.md, OPS-3).
-  # Der Caddyfile-Mount ist ABSOLUT: die Datei wird von sync.sh unter dem
-  # festen Host-Pfad abgelegt. Ein relatives Bind-Ziel würde relativ zum
-  # Compose-Projektverzeichnis /opt/stacks/portal-reisinger-pictures aufgelöst
-  # und dort als Verzeichnis angelegt, falls die Datei fehlt. Deshalb liest der
-  # Mount genau den festen Host-Pfad. Dieser und CADDY_DEST in sync.sh müssen
-  # identisch bleiben; tests/infrastructure/rsync-sync-regression.sh prüft das.
+  # Eigene Image-Auslieferung: deployment/Dockerfile.ftp-events kopiert die
+  # Caddyfile in das Image. Kein Host-Datei-Mount und kein Backend-Baum mehr —
+  # die FastCGI-Konfiguration nennt SCRIPT_FILENAME fest, wie der Edge-Caddy es
+  # auch tut. Laufzeit-Identitaet 1002:82 steht im Dockerfile.
   ftp-events:
-    image: caddy:2.11-alpine
+    image: ghcr.io/reisinger-pictures/portal-ftp-events:${DEPLOY_IMAGE_TAG:?DEPLOY_IMAGE_TAG is not set}
     container_name: portal_ftp_events
     restart: unless-stopped
-    user: "1002:82"
-    volumes:
-      - /home/webadmin/websites/api-portal.reisinger.pictures:/var/www/html:ro,Z
-      - /home/webadmin/portal/caddy/Caddyfile.ftp-events:/etc/caddy/Caddyfile:ro
     environment:
       - XDG_DATA_HOME=/tmp/caddy/data
       - XDG_CONFIG_HOME=/tmp/caddy/config

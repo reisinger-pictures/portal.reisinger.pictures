@@ -391,7 +391,7 @@ class ProductionOperationsPolicyTest extends TestCase
 
     public function test_deployment_wires_the_production_policy_and_worker_health_contract(): void
     {
-        $compose = $this->read('deployment/docker-compose.yml');
+        $compose = $this->read('deploy/compose.yaml');
         $supervisor = $this->read('deployment/backend-supervisor.sh');
         $preflight = $this->read('deployment/validate-production-env.sh');
         $dockerfile = $this->read('deployment/Dockerfile');

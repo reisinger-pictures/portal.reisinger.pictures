@@ -44,7 +44,7 @@ aktuellen Commits werden weiterhin im Job installiert.
    **Namensraum-Invariante:** `e2e-image.yml` und `base-image.yml` publizieren
    beide über `OWNER: ${{ github.repository_owner }}`, also in den
    **Org-Namespace `ghcr.io/reisinger-pictures/`**. Jeder Konsument
-   (`Dockerfile.e2e`, `ci.yml`, `deployment/docker-compose.yml`, `scripts/`,
+   (`Dockerfile.e2e`, `ci.yml`, `deployment/Dockerfile.backend`, `scripts/`,
    Doku) muss denselben Namespace nennen; ein Verweis auf einen persönlichen
    `ghcr.io`-Namespace stillt den Rebuild aus, weil dort kein neues Image
    ankommt.

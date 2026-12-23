@@ -33,7 +33,7 @@ fi
 if grep -Eq '\|\|[[:space:]]*true' "$FRESHNESS_GATE"; then
     fail 'the freshness gate must fail closed, not degrade to a no-op'
 fi
-for workflow in base-image e2e-image frontend-image; do
+for workflow in base-image e2e-image images; do
     grep -Fq -- '          provenance: true' "$ROOT_DIR/.github/workflows/$workflow.yml" \
         || fail "$workflow.yml must attach build provenance"
     grep -Fq -- '          sbom: true' "$ROOT_DIR/.github/workflows/$workflow.yml" \
@@ -47,11 +47,10 @@ cp "$FRESHNESS_GATE" "$FIXTURE_REPO/tests/infrastructure/verify-image-freshness.
 # The gate sources the shared registry helpers; the isolated fixture needs them too.
 cp -R "$ROOT_DIR/tests/infrastructure/lib" "$FIXTURE_REPO/tests/infrastructure/"
 
-cat > "$FIXTURE_REPO/deployment/docker-compose.yml" <<'YAML'
-services:
-  backend:
-    image: ghcr.io/reisinger-pictures/portal-base:8.5
-YAML
+cat > "$FIXTURE_REPO/deployment/Dockerfile.backend" <<'DOCKERFILE'
+FROM ghcr.io/reisinger-pictures/portal-base:8.5
+USER www-data
+DOCKERFILE
 cat > "$FIXTURE_REPO/deployment/Dockerfile" <<'DOCKERFILE'
 FROM scratch
 USER www-data

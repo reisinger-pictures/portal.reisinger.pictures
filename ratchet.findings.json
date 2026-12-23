@@ -189,7 +189,7 @@
       "status_since": "2026-10-25",
       "regression_test": "tests/scripts/ftp-transport-test/verify.sh Teil 5, plaintext_refusal_assert in self-test.sh",
       "path": "features/security/findings-registry.md",
-      "note": "Kein Risiko, sondern ein Doku-Fehler: TLS_MODE=1 ist in ftpserverlib MandatoryEncryption. Gemessen am 2026-10-25 gegen die laufende SFTPGo 2.7.6: USER ohne AUTH TLS -> 421 TLS is required, Verbindung geschlossen. Die frueher in deployment/docker-compose.yml behauptete Klartext-Oeffnung ist zurueckgezogen; die Probe im Harness pinnt die Ablehnung."
+      "note": "Kein Risiko, sondern ein Doku-Fehler: TLS_MODE=1 ist in ftpserverlib MandatoryEncryption. Gemessen am 2026-10-25 gegen die laufende SFTPGo 2.7.6: USER ohne AUTH TLS -> 421 TLS is required, Verbindung geschlossen. Die frueher in deploy/compose.yaml behauptete Klartext-Oeffnung ist zurueckgezogen; die Probe im Harness pinnt die Ablehnung."
     },
     {
       "id": "MEDIA-5",
@@ -218,7 +218,7 @@
       "severity": "medium",
       "status": "fixed",
       "status_since": "2026-10-25",
-      "regression_test": "InfrastructureSupplyChainPolicyTest, tests/infrastructure/rsync-sync-regression.sh, tests/infrastructure/sync-permissions-contract.sh",
+      "regression_test": "InfrastructureSupplyChainPolicyTest, tests/infrastructure/compose-entrypoint-contract.sh",
       "path": "features/security/findings-registry.md",
       "note": "Ursache war der uid-Konflikt: Baum 1002, Backend 1000; sync.sh setzte F666/D2777. Behoben und am 2026-10-25 ausgerollt: Backend 1002:82, Code 0644/0755, 2775 nur fuer storage/ und bootstrap/cache/, Foto-Speicher 1002:82. Entscheidend war die Default-ACL (default:other::rwx) — sie ueberschrieb umask 0022 und machte jede neue Datei wieder 0666; Schritt 0 setzt jetzt zusaetzlich o::r-x/d:o::r-x und o::r--. Gemessen nach dem Recreate: 0 welt-schreibbare Pfade, Schreibprobe 0644, /up 200, 0 Restarts."
     }

@@ -26,10 +26,11 @@
 
 ## 2. Docker-Compose-Stack (Repository)
 
-- [ ] **Host-Verzeichnis vorhanden:** `/opt/stacks/portal-reisinger-pictures`
-      (genau dieser Name erhält den Volume-Namespace).
+- [ ] **Host-Verzeichnis vorhanden:** `/opt/stacks/reisinger-pictures_portal-reisinger-pictures`
+      (Stack-/Compose-Projektname, erhält den Volume-Namespace). Einmalige
+      Migration vom alten Verzeichnis: `deployment/README.md` Abschnitt 1.
 - [ ] **Host-`.env` vorhanden und geschützt:**
-      `/opt/stacks/portal-reisinger-pictures/.env`, `root:root`, Modus `0600`;
+      `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env`, `root:root`, Modus `0600`;
       bisherige Betriebswerte und Geheimnisse werden dort gepflegt, niemals im
       Repo. Die Datei muss im geschützten Backup liegen.
 - [ ] Variablennamen ohne Werte gegen `deployment/production-env.keys` prüfen.
@@ -39,13 +40,14 @@
       `SFTPGO_API_KEY` bleibt optional und ist in Produktion nicht gesetzt:
       der JWT-Fallback über das Admin-Wertepaar ist der endgültige Weg
       (Owner-Entscheidung 2026-10-22, D-53, §7.15).
-- [ ] **Deploy aus dem Repo:** `./deployment/deploy.sh`. Das Skript überträgt
-      ausschließlich `deployment/docker-compose.yml`, prüft vorher, dass die
-      Host-`.env` existiert, und führt danach `docker compose up -d --wait` aus.
-      Es erzeugt oder überschreibt die `.env` nicht.
+- [ ] **Deploy aus dem Repo:** `images.yml`-Tag über
+      `.github/workflows/deploy.yml` (Deploy-Agent) ausrollen. Der Agent
+      schreibt `deploy/compose.yaml` in das Stack-Verzeichnis und führt
+      `docker compose -p reisinger-pictures_portal-reisinger-pictures pull` +
+      `up -d --wait` aus. Er erzeugt oder überschreibt die `.env` nicht.
 - [ ] Portainer-Migration/Abbau gemäß
       [`strato-vps/docs/plans/portainer-exit.md`](../../../strato-vps/docs/plans/portainer-exit.md).
-- [ ] **Feste Compose-Werte** (stehen in `deployment/docker-compose.yml` und
+- [ ] **Feste Compose-Werte** (stehen in `deploy/compose.yaml` und
       gehören **nicht** in die Host-`.env` — sie haben keinen Secret-Bezug und
       müssen ohne zusätzlichen Host-`.env`-Eintrag wirken):
   - `SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN=true` (sonst keine Admins —

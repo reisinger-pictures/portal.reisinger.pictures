@@ -1,28 +1,28 @@
 # Image pin freshness policy (INFRA-10)
 
-The container images consumed by this repository are built outside the
-application pipelines and published as **mutable tags**:
+The container images consumed by this repository are either **mutable tags**
+built outside the application pipelines or **immutable application artifacts**:
 
 | Image | Published tags | Built by | Consumed by |
 |-------|----------------|----------|-------------|
-| `portal-base` | `8.6`, `latest` | `.github/workflows/base-image.yml` (push to `main`, nightly cron, manual) | `deployment/docker-compose.yml` (production) and `.github/workflows/ci.yml` (backend job) |
+| `portal-base` | `8.6`, `latest` | `.github/workflows/base-image.yml` (push to `main`, nightly cron, manual) | `deployment/Dockerfile.backend` (production backend image base) and `.github/workflows/ci.yml` (backend jobs) |
 | `portal-e2e` | `<playwright-version>`, `latest` | `.github/workflows/e2e-image.yml` (push to `main`, weekly cron, manual) | `.github/workflows/ci.yml` (e2e job `container:`) |
-| `portal-frontend` | `latest`, `<git-sha>` | `.github/workflows/frontend-image.yml` (push to `main` under `frontend/**`, manual) | `deployment/docker-compose.yml` (production) |
+| `portal-backend`, `portal-frontend`, `portal-ftp-events` | `<git-sha>` only | `.github/workflows/images.yml` (push to `main` under the application paths, manual) | `deploy/compose.yaml` (production, through `DEPLOY_IMAGE_TAG`) |
 
 Per `features/infrastructure/29-production-operations-runbook.md` the consumers
-pin a **concrete tag** (`portal-base:8.6`, `portal-e2e:<playwright-version>`)
-and never `latest`. The earlier `@sha256` digest pin was dropped: a digest froze
-and required a manual update for every patch release, so a base-image security
-fix stayed on the tag while the repository kept booting the older digest.
+of the mutable tags pin a **concrete tag** (`portal-base:8.6`,
+`portal-e2e:<playwright-version>`) and never `latest`. The earlier `@sha256`
+digest pin was dropped: a digest froze and required a manual update for every
+patch release, so a base-image security fix stayed on the tag while the
+repository kept booting the older digest.
 
-`portal-frontend` is the one documented exception: it is consumed through
-`:latest` on purpose (owner decision #501) so Watchtower can update it and every
-deploy pulls the current build; `:<git-sha>` is published next to it for a
-manual rollback. `verify-image-freshness.sh` therefore deliberately does **not**
-inspect it (it rejects `latest` by policy). That is a recorded decision, not a
-covered case: a silently stale `portal-frontend` would not be caught by the
-gate, so the green `frontend-image` workflow run is the only freshness proof.
-The gate stays out until a decision changes it.
+The three application images are the opposite case: `images.yml` publishes only
+the immutable `:<git-sha>` tag, the deploy-agent rolls out exactly that tag via
+`DEPLOY_IMAGE_TAG`, and a rollback is redeploying the previous tag. They are
+deliberately **not** part of the freshness gate: their tag never moves, and a
+missing or stale artifact fails the rollout itself (the agent's `pull` cannot
+resolve it), not an age check. Deliberately no `:latest` exists for them, so
+Watchtower has no portal tag to move.
 
 ## The gap this policy closes
 
@@ -43,7 +43,7 @@ artifact's age, which this policy enforces.
 `tests/infrastructure/verify-image-freshness.sh`:
 
 1. resolves the consumed tag from the repository's own pins
-   (`deployment/docker-compose.yml` for `portal-base`, `.github/workflows/ci.yml`
+   (`deployment/Dockerfile.backend` for `portal-base`, `.github/workflows/ci.yml`
    for `portal-base` and `portal-e2e`) and rejects `latest`;
 2. resolves the digest the tag currently points at, anonymously;
 3. reads the artifact's own `created` timestamp from the published image config;
@@ -71,8 +71,8 @@ package fails the job instead of silently skipping it.
 There is no digest pin to bump any more; a rebuild under the consumed tag
 refreshes the artifact every consumer follows:
 
-- `portal-base`: `base-image.yml` republishes `8.6` (and `latest`). Production
-  and the backend CI job pick the new build up on the next pull.
+- `portal-base`: `base-image.yml` republishes `8.6` (and `latest`). The backend
+  image build and the backend CI jobs pick the new build up on the next pull.
 - `portal-e2e`: `e2e-image.yml` republishes `portal-e2e:<playwright-version>`
   (and `latest`), where the version is the **lower bound of the
   `@playwright/test` range** in `frontend/package.json` — the extraction strips
@@ -89,10 +89,12 @@ refreshes the artifact every consumer follows:
   Playwright moves to a new minor and the old version tag stops being rebuilt,
   the age gate fails and the consumer must move to the new version tag in
   `ci.yml`.
+- Application images: `images.yml` publishes `:<git-sha>` for all three
+  services; the deploy-agent consumes the tag passed to `deploy.yml`.
 - Verify locally after a change (both need network access):
   `bash tests/infrastructure/verify-image-nonroot.sh` and
   `bash tests/infrastructure/verify-image-freshness.sh`.
 
-`provenance: true` and `sbom: true` are set on all three build-push steps
-(`base-image.yml`, `e2e-image.yml`, `frontend-image.yml`) so each published
-artifact carries a signed provenance attestation and an SBOM.
+`provenance: true` and `sbom: true` are set on the build-push steps of
+`base-image.yml`, `e2e-image.yml` and `images.yml` so each published artifact
+carries a signed provenance attestation and an SBOM.

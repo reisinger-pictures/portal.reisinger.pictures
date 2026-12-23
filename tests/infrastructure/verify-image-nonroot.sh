@@ -34,7 +34,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMPOSE_FILE="$ROOT_DIR/deployment/docker-compose.yml"
+BACKEND_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile.backend"
 CI_WORKFLOW="$ROOT_DIR/.github/workflows/ci.yml"
 BASE_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile"
 E2E_DOCKERFILE="$ROOT_DIR/deployment/Dockerfile.e2e"
@@ -241,7 +241,7 @@ not match the reviewed source; rebuild and republish from the current Dockerfile
 
 require_command curl
 require_command python3
-require_file "$COMPOSE_FILE"
+require_file "$BACKEND_DOCKERFILE"
 require_file "$CI_WORKFLOW"
 require_file "$BASE_DOCKERFILE"
 require_file "$E2E_DOCKERFILE"
@@ -251,7 +251,8 @@ if [[ "$REGISTRY_BASE_URL" != "$DEFAULT_REGISTRY_BASE_URL" ]]; then
         "$REGISTRY_BASE_URL" >&2
 fi
 
-# portal-base is consumed by production (docker-compose.yml) and the CI backend
-# job (ci.yml). portal-e2e is consumed only by the CI e2e job's container image.
-verify_image 'portal-base' "$BASE_DOCKERFILE" "$COMPOSE_FILE" "$CI_WORKFLOW"
+# portal-base is consumed by the backend application image (Dockerfile.backend)
+# and the CI backend job (ci.yml). portal-e2e is consumed only by the CI e2e
+# job's container image.
+verify_image 'portal-base' "$BASE_DOCKERFILE" "$BACKEND_DOCKERFILE" "$CI_WORKFLOW"
 verify_image 'portal-e2e' "$E2E_DOCKERFILE" "$CI_WORKFLOW"

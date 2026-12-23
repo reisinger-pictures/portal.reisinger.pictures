@@ -1196,7 +1196,7 @@ class FtpCredentialService
      * It is derived from the `ftp_inbox` disk root, not from a second constant:
      * both containers mount the same host directory at the same in-container
      * path (`/home/webadmin/websites/ftp` -> `/var/www/ftp`, see
-     * `deployment/docker-compose.yml`), so the portal and SFTPGo agree on one
+     * `deploy/compose.yaml`), so the portal and SFTPGo agree on one
      * string. The disk stays local on purpose — no `sftp` Flysystem driver
      * (feature doc 7.8, P1-M25).
      */

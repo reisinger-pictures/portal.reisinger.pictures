@@ -48,7 +48,7 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
      * @var list<string>
      */
     private const COMPOSE_FILES = [
-        'deployment/docker-compose.yml',
+        'deploy/compose.yaml',
         'docker-compose.local.yml',
         'docker-compose.test.yml',
     ];
@@ -129,7 +129,7 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
             );
         }
 
-        foreach (['deployment/Dockerfile', 'deployment/Dockerfile.e2e', 'frontend/Dockerfile'] as $dockerfile) {
+        foreach (['deployment/Dockerfile', 'deployment/Dockerfile.e2e', 'deployment/Dockerfile.ftp-events', 'frontend/Dockerfile'] as $dockerfile) {
             $contents = $this->read($dockerfile);
             preg_match_all('/^FROM\s+(\S+)/m', $contents, $fromMatches);
             preg_match_all('/^COPY\s+--from=(\S+)/m', $contents, $copyMatches);
@@ -142,26 +142,17 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
             // deliberately not required: it freezes an image to one build and
             // requires a manual update for every patch release. On a server with
             // a running workload that is the worse trade. The guard still rejects
-            // `latest` and any unpinned floating tag, except for the documented
-            // portal-frontend exception below.
+            // `latest` and any unpinned floating tag.
             //
             // Build-args (e.g. `php:${PHP_VERSION}-fpm`) are resolved at build time
             // and are therefore treated as tag-pinned: the tag is concrete by the
-            // time the image is pulled.
-            if (str_contains($reference, '${PHP_VERSION}') || str_contains($reference, '${BASE_PIN}')) {
-                continue;
-            }
-            if (str_ends_with($reference, ':latest')) {
-                // Owner decision #501: the frontend delivery image is consumed
-                // through :latest on purpose so Watchtower can update it; the
-                // :<git-sha> tag next to it is the rollback pin. Every other
-                // image must stay on a concrete tag.
-                $this->assertSame(
-                    'ghcr.io/'.self::IMAGE_NAMESPACE.'/portal-frontend:latest',
-                    $reference,
-                    'portal-frontend is the only image allowed to float on :latest'
-                );
-
+            // time the image is pulled. DEPLOY_IMAGE_TAG is the same for the
+            // application images: the deploy-agent always supplies it from the
+            // deploy request, and a missing value aborts the compose render
+            // instead of falling back to a mutable tag.
+            if (str_contains($reference, '${PHP_VERSION}')
+                || str_contains($reference, '${BASE_PIN}')
+                || str_contains($reference, '${DEPLOY_IMAGE_TAG')) {
                 continue;
             }
             $this->assertMatchesRegularExpression(
@@ -227,11 +218,10 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
     {
         $tags = [];
 
-        // Only the production compose and CI workflow pin the artifact that
-        // actually boots. Other files (docs, templates, local test compose)
-        // reference portal-base with placeholders or in prose, and a stray
-        // mention must not fail the gate.
-        foreach (['deployment/docker-compose.yml', '.github/workflows/ci.yml'] as $consumer) {
+        // The production compose consumes the application image, not the bare
+        // runtime; the Dockerfile is where portal-base is pinned, and the CI
+        // workflow builds against it directly.
+        foreach (['deployment/Dockerfile.backend', '.github/workflows/ci.yml'] as $consumer) {
             $contents = $this->read($consumer);
             if (preg_match_all(
                 '#\bghcr\.io/'.preg_quote(self::IMAGE_NAMESPACE, '#').'/portal-base:([^\s\'"@]+)#',
@@ -350,16 +340,16 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
         );
 
         $tags = [];
-        // Only the compose file declares portal-base as an actual `image:`
-        // pin. In the CI workflow it appears as a build argument (not a pin),
-        // so scanning it would find nothing and fail.
-        $contents = $this->read('deployment/docker-compose.yml');
+        // The application image is the only pin of the base image now; the CI
+        // workflow builds against it as a build argument (not a pin), so
+        // scanning it would find nothing and fail.
+        $contents = $this->read('deployment/Dockerfile.backend');
         preg_match_all(
-            '#^\s*image:\s*ghcr\.io/reisinger-pictures/portal-base:([^\s\'"@]+)#m',
+            '#^\s*(?:FROM|ARG\s+BASE_IMAGE=)\s*ghcr\.io/reisinger-pictures/portal-base:([^\s\'"@]+)#m',
             $contents,
             $matches
         );
-        $this->assertNotEmpty($matches[1], 'deployment/docker-compose.yml must pin the portal-base tag');
+        $this->assertNotEmpty($matches[1], 'deployment/Dockerfile.backend must pin the portal-base tag');
         foreach ($matches[1] as $tag) {
             $tags[$tag] = true;
         }
@@ -385,7 +375,7 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
 
     public function test_image_publishing_workflows_derive_the_owner_from_the_repository(): void
     {
-        foreach (['.github/workflows/base-image.yml', '.github/workflows/e2e-image.yml', '.github/workflows/frontend-image.yml'] as $workflow) {
+        foreach (['.github/workflows/base-image.yml', '.github/workflows/e2e-image.yml', '.github/workflows/images.yml'] as $workflow) {
             $contents = $this->read($workflow);
 
             $this->assertStringContainsString(
@@ -484,26 +474,21 @@ PHP;
 
     public function test_backend_runtime_and_startup_gate_are_non_root_and_fail_closed(): void
     {
-        $compose = $this->read('deployment/docker-compose.yml');
+        $compose = $this->read('deploy/compose.yaml');
         $dockerfile = $this->read('deployment/Dockerfile');
         $e2eDockerfile = $this->read('deployment/Dockerfile.e2e');
 
         // No service runs on the old 1000:1000 identity any more; every one of
-        // them carries the website tree's identity, because that is what lets it
-        // write without world-writable modes:
+        // them carries the identity of the host data it writes:
         //   - sftpgo as 1002:82 — an upload must inherit group webgroup via
         //     setgid instead of landing in the uploader's own group;
-        //   - backend as 1002:82 — the tree's owner. Until 2026-10-25 it ran as
-        //     1000:82, was therefore *not* the owner, and only the world-
-        //     writable modes F666/D2777 from `sync.sh` let it write (finding
-        //     OPS-3). With the aligned uid the owner bit is enough, and the
-        //     `unlink` in `FtpController::process()` works because the process
-        //     owns the inbox parent it creates;
-        //   - composer_init as 1002:82, the tree owner — a `composer install`
-        //     that has to replace a package deletes inside 1002-owned
-        //     directories, and as 1000:1000 it failed with "Could not delete
-        //     .../LICENSE", exit 1, after which `depends_on:
-        //     service_completed_successfully` kept the backend in `Created`.
+        //   - backend as 1002:82 — the owner of the mounted data trees
+        //     (storage, bootstrap/cache, photos, FTP inbox). Until 2026-10-25 it
+        //     ran as 1000:82, was therefore *not* the owner, and only the
+        //     world-writable modes F666/D2777 from the old sync script let it
+        //     write (finding OPS-3). With the aligned uid the owner bit is
+        //     enough, and the `unlink` in `FtpController::process()` works
+        //     because the process owns the inbox parent it creates;
         // The count is the regression guard: a new service that brings 1000:1000
         // back means its runtime user was copied rather than derived from the
         // write rules above.
@@ -511,11 +496,6 @@ PHP;
         // ... and the old non-owner identity must not come back either: it is
         // the exact precondition that made the world-writable modes necessary.
         $this->assertSame(0, substr_count($compose, 'user: "1000:82"'));
-        $this->assertMatchesRegularExpression(
-            '/^\s*user:\s*"1002:82"$/m',
-            $this->composeService('composer_init'),
-            'composer_init must run as the website-tree owner 1002:82, or a package replacement exits 1 and blocks the backend start'
-        );
         // The sftpgo user is asserted inside its own stanza, not file-wide: a
         // global `user: "1002:82"` elsewhere would satisfy a plain
         // assertStringContainsString while the service itself stayed on 1000.
@@ -535,7 +515,7 @@ PHP;
         );
         // Same two steps for the backend, whose identity is the OPS-3 subject:
         // as 1000:82 it recreated exactly the ownership mismatch that made the
-        // world-writable `F666`/`D2777` sync modes look necessary, and nothing
+        // world-writable `F666`/`D2777` modes look necessary, and nothing
         // at runtime would show it — the app kept working only because every
         // file was writable by everyone.
         $this->assertMatchesRegularExpression(
@@ -551,12 +531,13 @@ PHP;
                 $this->composeService('backend')
             )
         );
-        // The read-only sidecar only reads the tree, but it carries the same
-        // identity: one identity in the compose file, not two.
+        // The ftp-events sidecar reads no host tree any more: its Caddyfile is
+        // baked into its image, so its identity is declared there, not in the
+        // compose file. Assert the image source keeps the non-root identity.
         $this->assertMatchesRegularExpression(
-            '/^\s*user:\s*"1002:82"$/m',
-            $this->composeService('ftp-events'),
-            'the ftp-events sidecar must carry the same identity as the tree it mounts read-only'
+            '/^\s*USER\s+1002:82$/m',
+            $this->read('deployment/Dockerfile.ftp-events'),
+            'the ftp-events image must declare its non-root runtime identity itself'
         );
         // The fail-closed startup guard pins uid *and* gid as a shell string
         // inside `command:`. Both literals have to agree with the `user:`
@@ -615,101 +596,55 @@ PHP;
     }
 
     /**
-     * Finding OPS-3 had exactly one cause: the container identity and the
-     * identity of the files it writes were two different numbers, and the
-     * world-writable modes in `sync.sh` (`F666`/`D2777`) were the workaround
-     * that hid it. Nothing compared the two numbers, so the mismatch could live
-     * in production for weeks.
-     *
-     * This is that comparison. `sync.sh` declares the tree owner once
-     * (`TREE_OWNER`, with `PORTAL_TREE_OWNER` as the regression test's seam) and
-     * applies it as `--chown` to every rsync step; the backend container must
-     * run as exactly that identity. Both halves of the finding are pinned:
-     *   - the owner is the one the sync writes,
-     *   - the modes are 0644/0755 for code and 2775+setgid (the
-     *     `FtpInboxDirectory::MODE` convention) only for the two runtime trees
-     *     Laravel actually writes, with no world-writable mode anywhere.
+     * Finding OPS-3: the container identity and the identity of the files it
+     * writes were two different numbers, and world-writable modes were the
+     * workaround that hid it. The code now ships as an image, so the host
+     * files are only the mutable data trees. This pins what remains:
+     *   - the backend runs as the owner of those trees (1002:82),
+     *   - storage/ and bootstrap/cache/ are the two writable trees mounted in,
+     *   - no deploy artifact hands out a world-writable mode.
      */
-    public function test_backend_identity_is_the_tree_owner_written_by_sync_and_no_mode_is_world_writable(): void
+    public function test_backend_runs_as_the_owner_of_its_data_mounts_and_no_mode_is_world_writable(): void
     {
-        $sync = $this->read('sync.sh');
-        $owner = $this->treeOwnerDeclaredInSync($sync);
+        $backend = $this->composeService('backend');
 
-        $this->assertStringContainsString(
-            'CHOWN="--chown=${TREE_OWNER}"',
-            $sync,
-            'sync.sh must apply its declared tree owner to every transfer, otherwise a root-owned file lands unwritable for the app'
-        );
-        $this->assertSame(
-            3,
-            substr_count($sync, '"$CHOWN"'),
-            'every rsync step of sync.sh (backend, Caddyfile, runtime trees) must pass "$CHOWN"'
-        );
-
-        $backendUser = $this->composeService('backend');
-        $matched = preg_match('/^\s*user:\s*"(\d+:\d+)"$/m', $backendUser, $matches);
+        $matched = preg_match('/^\s*user:\s*"(\d+:\d+)"$/m', $backend, $matches);
         $this->assertSame(1, $matched, 'the backend service must declare a numeric `user:`');
         $this->assertSame(
-            $owner,
+            '1002:82',
             $matches[1],
-            'the backend uid:gid must equal the tree owner sync.sh writes ('
-                .$owner.'); a difference is the OPS-3 cause and needs world-writable files to work'
+            'the backend uid:gid must equal the owner of the mounted data trees; a difference is the OPS-3 cause and needs world-writable files to work'
         );
 
-        $syncCode = $this->withoutFullLineComments($sync);
+        $this->assertMatchesRegularExpression(
+            '#^\s*image:\s*ghcr\.io/reisinger-pictures/portal-backend:#m',
+            $backend,
+            'the backend must consume the application image, not the bare runtime'
+        );
 
-        foreach (['F666', 'D2777', 'chmod 666', 'chmod 777'] as $widening) {
-            $this->assertStringNotContainsString(
-                $widening,
-                $syncCode,
-                "sync.sh must not hand out world-writable modes ({$widening}); "
-                    .'the running uid is the tree owner and needs only 0644/0755'
+        foreach ([
+            '/home/webadmin/websites/api-portal.reisinger.pictures/storage:/var/www/html/storage',
+            '/home/webadmin/websites/api-portal.reisinger.pictures/bootstrap/cache:/var/www/html/bootstrap/cache',
+        ] as $mount) {
+            $this->assertStringContainsString(
+                $mount,
+                $backend,
+                "the backend must keep {$mount} as a host mount; it is the only writable application state"
             );
         }
 
-        $this->assertStringContainsString(
-            'CHMOD="--chmod=D755,F644"',
-            $sync,
-            'transferred files must be 0644 and transferred directories 0755 — the world-writable F666/D2777 pair is the OPS-3 finding'
-        );
-        // Exactly two chmod specifications: the 0755/0644 default and the
-        // 2775 one for the runtime trees. A third one is how a wider mode
-        // slipped in unnoticed.
-        $this->assertSame(
-            2,
-            substr_count($syncCode, '--chmod='),
-            'sync.sh must use exactly two --chmod specifications: D755,F644 and D2775 for the runtime trees'
-        );
-        $this->assertStringContainsString(
-            '--chmod=D2775',
-            $syncCode,
-            'storage/ and bootstrap/cache/ stay group-writable with setgid (2775); the app and host maintenance share group webgroup'
-        );
-        // Only the trees Laravel writes may be widened. The step is a directory
-        // walk (no content transfer, no --delete), so it cannot resurrect
-        // private storage that the exclude file protects.
-        $this->assertStringContainsString(
-            '"$RSYNC_BIN" ./backend/./storage/ ./backend/./bootstrap/cache/ "$API_DEST"',
-            $syncCode,
-            'the 2775 step must cover storage/ and bootstrap/cache/ and nothing else'
-        );
-    }
+        foreach (['deployment/Dockerfile.backend', 'deploy/compose.yaml', '.github/workflows/images.yml', '.github/workflows/deploy.yml'] as $artifact) {
+            $code = $this->withoutFullLineComments($this->read($artifact));
 
-    /**
-     * The uid:gid `sync.sh` chowns transfers to.
-     */
-    private function treeOwnerDeclaredInSync(string $sync): string
-    {
-        $matched = preg_match('/^TREE_OWNER="\$\{PORTAL_TREE_OWNER:-(\d+:\d+)\}"$/m', $sync, $matches);
-
-        $this->assertSame(
-            1,
-            $matched,
-            'sync.sh must declare the tree owner as TREE_OWNER="${PORTAL_TREE_OWNER:-<uid>:<gid>}": '
-                .'PORTAL_TREE_OWNER is the regression test seam, the default is production'
-        );
-
-        return $matches[1];
+            foreach (['F666', 'D2777', 'chmod 666', 'chmod 777'] as $widening) {
+                $this->assertStringNotContainsString(
+                    $widening,
+                    $code,
+                    "{$artifact} must not hand out world-writable modes ({$widening}); "
+                        .'the running uid is the tree owner and needs only 0644/0755'
+                );
+            }
+        }
     }
 
     /**
@@ -830,14 +765,14 @@ PHP;
     }
 
     /**
-     * Raw YAML of a single service from deployment/docker-compose.yml. Service
+     * Raw YAML of a single service from deploy/compose.yaml. Service
      * keys sit at two-space indentation under `services:`, so the next key on
      * that level — or any top-level key such as `networks:` — closes the block,
      * without needing a YAML parser.
      */
     private function composeService(string $name): string
     {
-        $contents = $this->read('deployment/docker-compose.yml');
+        $contents = $this->read('deploy/compose.yaml');
         $pattern = '/^  '.preg_quote($name, '/').':[ \t]*$(.*?)(?=^  [\w-]+:[ \t]*$|^[\w-]+:[ \t]*$|\z)/ms';
         $matched = preg_match($pattern, $contents, $matches);
 

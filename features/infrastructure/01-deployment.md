@@ -7,9 +7,9 @@ status: active
 # Technical Concept: Deployment & Production
 
 ## 1. Repository-managed Docker Compose Stack
-- `deployment/docker-compose.yml` is the source of truth. `deployment/deploy.sh` transfers only that file to `/opt/stacks/portal-reisinger-pictures/compose.yaml` and runs `docker compose -f /opt/stacks/portal-reisinger-pictures/compose.yaml up -d --wait` on the host. Images are pulled from GHCR; this deploy does not build them.
-- Keep the host project directory named exactly `portal-reisinger-pictures`; Compose uses it as the project/volume namespace. Watchtower remains global and needs no label changes.
-- The real production `.env` is host-only at `/opt/stacks/portal-reisinger-pictures/.env` (`root:root`, mode `0600`). The deploy script never creates or overwrites it and aborts if it is missing. Include it in protected backups. The names-only inventory is [`deployment/production-env.keys`](../../deployment/production-env.keys); the migration plan is [here](../../../strato-vps/docs/plans/portainer-exit.md).
+- `deploy/compose.yaml` is the single production Compose source. `.github/workflows/deploy.yml` rolls it out through the deploy-agent (GitHub Actions OIDC, audience `deploy-vps`, no SSH key) to `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml` and runs `docker compose -p reisinger-pictures_portal-reisinger-pictures -f compose.yaml pull` + `up -d --wait` with `DEPLOY_IMAGE_TAG` from the request. Every service resolves to a published image; the stack does not build anything.
+- The Compose project (stack) is `reisinger-pictures_portal-reisinger-pictures`: the deploy-agent derives `<owner>_<repo>` and normalizes dots to dashes because Compose project names cannot contain dots. It determines the volume namespace; do not change it without migrating the named volumes. Watchtower remains global and needs no label changes.
+- The real production `.env` is host-only at `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env` (`root:root`, mode `0600`). The deploy-agent never creates or overwrites it; include it in protected backups. The names-only inventory is [`deployment/production-env.keys`](../../deployment/production-env.keys); the migration plan is [here](../../../strato-vps/docs/plans/portainer-exit.md).
 - **Automated Init:** The initialization logic is embedded directly into the `command` block of the `backend` container. It waits for the database and search services to be ready, then performs the fail-closed migration/seed gate below before starting background workers and PHP-FPM. Missing application keys are **not** generated implicitly during production startup; the container refuses to start without them.
 - **Database:** PostgreSQL 16 (D-64) as the `db_pg` service and the `portal_db_pg` container; the backend selects it with `DB_CONNECTION=pgsql`, `DB_HOST=db_pg`, `DB_PORT=5432`. The legacy MariaDB service and its `db_data` volume are no longer part of the repository stack; the old container and volume were removed from the production host on 2026-11-23 after the manual gate was measured (D-64, [30-postgres-cutover.md](30-postgres-cutover.md)). PostgreSQL uses `DB_PASSWORD` only.
 
@@ -20,19 +20,19 @@ status: active
 - Production SMTP requires `MAIL_MAILER=smtp`, `MAIL_SCHEME=smtp|smtps`, `MAIL_REQUIRE_TLS=true`, a host/port, credentials, and a real `MAIL_FROM_ADDRESS`/`MAIL_FROM_NAME`. `MAIL_ENCRYPTION` is ignored by Laravel 13/Symfony and is not a TLS control. Local Mailpit and CI fixtures are intentionally exempt because the policy is production-only.
 
 ## 3. Frontend & Routing
-- Since #501 the SPA is delivered by its own container `portal_frontend` (`frontend/Dockerfile`, image `ghcr.io/reisinger-pictures/portal-frontend`), built and published by `.github/workflows/frontend-image.yml` on every push to `main` under `frontend/**` (tags `:latest` and `:<git-sha>`). One container serves all static artifacts: SPA shell, hashed assets, service workers and PWA manifests.
+- Since #501 the SPA is delivered by its own container `portal_frontend` (`frontend/Dockerfile`, nginx-unprivileged, port 8080), built and published by `.github/workflows/images.yml` together with the backend and ftp-events images as the immutable `portal-frontend:<git-sha>` (no `:latest`). One container serves all static artifacts: SPA shell, hashed assets, service workers and PWA manifests.
 - The edge Caddy (external `caddyfile` repository, not part of this checkout) terminates TLS and routes:
   - `/api*` and `/up` -> `portal_backend` (PHP-FPM via FastCGI on port 9000)
   - everything else -> `reverse_proxy portal_frontend:8080`
 - **Header-Ownership (Owner-Entscheidung #501, D3):** der Edge setzt CSP, X-Frame-Options, HSTS und Referrer-Policy. Der Frontend-Container setzt keinen davon; `tests/infrastructure/frontend-container-contract.sh` prüft ihre Abwesenheit. Die Header bleiben eine einzige Quelle am Edge.
 - **Cache-Vertrag (D4, Kompression bleibt am Edge):** `/` und jeder SPA-Fallback sind `no-store`; `/sw.js` und `/steuern/sw.js` sind `no-cache`; `/assets/*` ist `public, max-age=31536000, immutable`; übrige öffentliche Dateien (Favicon, robots.txt, Webmanifest, Demo-Videos, ...) sind `public, max-age=3600`. Eine fehlende statische Datei aus der ausgelieferten Typ-Allowlist (und alles unter `/assets/`) ist ein 404, nie die SPA-Shell; eine fehlende Route fällt auf die Shell zurück. `/steuern` und `/steuern/` liefern die Shell mit `no-store`, weil `dist/steuern/` ohne `index.html` existiert (sonst 403). Der Container komprimiert nicht (im Contract geprüft); Kompression macht der Edge.
 - **Verfügbarkeit:** Fällt `portal_frontend` aus oder startet neu, liefert der Edge für alle Nicht-API-Pfade 502, bis der Container wieder antwortet; `/api*` bleibt erreichbar. Der Edge fragt keinen Health-Endpoint ab, der Docker-Healthcheck markiert den Container nur als `unhealthy` (Docker startet ihn deshalb nicht neu) – ein Ausfall wird über Monitoring/Alarm am 502 sichtbar, nicht über einen Edge-Healthcheck.
-- **Rollout-Reihenfolge:** Image veröffentlichen (Workflow auf `main`) -> `./deployment/deploy.sh` (Compose zieht `:latest`) -> erst dann am Edge in der externen `caddyfile`-Repo auf `portal_frontend:8080` routen. **Rollback:** `portal-frontend:<git-sha>` in `deployment/docker-compose.yml` pinnen, `./deployment/deploy.sh` erneut; das Edge-Routing bleibt unverändert.
+- **Rollout-Reihenfolge:** grüne vollständige CI für den gepushten Head -> `images.yml` hat den Tag für alle drei Images veröffentlicht -> `deploy.yml` mit diesem `image_tag` (Deploy-Agent zieht und führt `up -d --wait` aus) -> das Edge-Routing auf `portal_frontend:8080` bleibt unverändert (externes `caddyfile`-Repo, Host-Arbeit). **Rollback:** den vorherigen `image_tag` erneut über `deploy.yml` ausrollen (oder auf dem Host `DEPLOY_IMAGE_TAG=<sha> docker compose -p reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`); in der Compose wird nichts gepinnt.
 - **CSP & X-Frame-Options** werden im Caddyfile gesetzt (Block `portal.reisinger.pictures`). Das Brand-Favicon-Script ist eine statische Datei unter `/brand-favicon-rewrite.js` (siehe `frontend/public/brand-favicon-rewrite.js`), die über `script-src 'self'` abgedeckt ist — der früher nötige `sha256`-Hash des Inline-Scripts kann aus dem Caddyfile entfernt werden. Der Header wird nur noch geändert, wenn sich die übrige CSP-Policy ändert.
 
 ## 4. Caddy + PHP-FPM Architektur (Apache abgelöst)
-- **Basis-Image:** `ghcr.io/reisinger-pictures/portal-base:8.6` (Spezial-Image, gebaut per Cron aus diesem Repo — siehe `.github/workflows/base-image.yml`). Der Workflow publiziert über `OWNER: ${{ github.repository_owner }}` in den **Org-Namespace `ghcr.io/reisinger-pictures/`**; alle Verbraucher (Compose, `ci.yml`, `Dockerfile.e2e`, Doku) müssen denselben Namespace pinnen, sonst steht der gepinnte Tag auf einem Image, das nicht mehr neu gebaut wird. Gepinnt wird seit der Owner-Entscheidung 2026-09-26 über einen **konkreten Tag**, nicht über `@sha256` — ein Digest friert ein Image auf einen Build ein und bräuchte für jeden Patch-Release eine manuelle Aktualisierung (siehe `deployment/image-pin-freshness.md`, INFRA-10). Der verbleibende Sicherheitsnetz ist deshalb das Alter des Artefakts: `tests/infrastructure/verify-image-freshness.sh` löst den konsumierten Tag auf und schlägt fehl, sobald das Artefakt dahinter älter als `MAX_IMAGE_PIN_AGE_DAYS` (dokumentiert 14 Tage) ist.
-- **GHCR-Paket-ACL:** `packages: write` im Workflow ist nur eine Token-Fähigkeit; zusätzlich muss das jeweilige GHCR-Paket dem Repo unter *Package settings → Manage Actions access* **Write** gewähren. Das gilt für `portal-base`, `portal-e2e` **und** `portal-frontend` (seit #501 aus `frontend-image.yml`). Die paketbezogene Verknüpfung übersteht keine Repository-Neuanlage oder keinen Transfer; fehlt sie, scheitert der Push mit `permission_denied: write_package`, obwohl Build und Registry-Login erfolgreich sind. Der Grant ist nur in der GitHub-Oberfläche setzbar (nicht über die REST-API) und ist nach einer Neuanlage/erneut zu prüfen.
+- **Basis-Image:** `ghcr.io/reisinger-pictures/portal-base:8.6` (Spezial-Image, gebaut per Cron aus diesem Repo — siehe `.github/workflows/base-image.yml`). Der Workflow publiziert über `OWNER: ${{ github.repository_owner }}` in den **Org-Namespace `ghcr.io/reisinger-pictures/`**; alle Verbraucher (`deployment/Dockerfile.backend`, `ci.yml`, `Dockerfile.e2e`, Doku) müssen denselben Namespace pinnen, sonst steht der gepinnte Tag auf einem Image, das nicht mehr neu gebaut wird. Gepinnt wird seit der Owner-Entscheidung 2026-09-26 über einen **konkreten Tag**, nicht über `@sha256` — ein Digest friert ein Image auf einen Build ein und bräuchte für jeden Patch-Release eine manuelle Aktualisierung (siehe `deployment/image-pin-freshness.md`, INFRA-10). Der verbleibende Sicherheitsnetz ist deshalb das Alter des Artefakts: `tests/infrastructure/verify-image-freshness.sh` löst den konsumierten Tag aus `deployment/Dockerfile.backend` und `ci.yml` auf und schlägt fehl, sobald das Artefakt dahinter älter als `MAX_IMAGE_PIN_AGE_DAYS` (dokumentiert 14 Tage) ist.
+- **GHCR-Paket-ACL:** `packages: write` im Workflow ist nur eine Token-Fähigkeit; zusätzlich muss das jeweilige GHCR-Paket dem Repo unter *Package settings → Manage Actions access* **Write** gewähren. Das gilt für `portal-base`, `portal-e2e` **und** die drei App-Images aus `images.yml` (`portal-backend`, `portal-frontend`, `portal-ftp-events`). Die paketbezogene Verknüpfung übersteht keine Repository-Neuanlage oder keinen Transfer; fehlt sie, scheitert der Push mit `permission_denied: write_package`, obwohl Build und Registry-Login erfolgreich sind. Der Grant ist nur in der GitHub-Oberfläche setzbar (nicht über die REST-API) und ist nach einer Neuanlage/erneut zu prüfen.
 - **Webserver:** PHP-FPM statt Apache – Caddy spricht via FastCGI-Protokoll mit dem Backend
 - **File Delivery:** `X-Accel-Redirect` statt `X-Sendfile` – Caddy fängt den Header via `handle_response` ab und serviert Dateien direkt von der Festplatte
 - **Pfad-Mapping:** Der `PROXY_DELIVERY_HEADER` ist fest auf `X-Accel-Redirect` gesetzt. Der Pfad `/var/www/photos/...` wird in Caddy via `handle_path` auf das gemountete Volume `/srv/photos` umgeschrieben
@@ -40,7 +40,7 @@ status: active
 - **Vorteil:** Kein Apache mehr – einheitliche PHP-FPM-Images für alle Projekte (form2email + portal)
 
 ## 5. Deployment-Pfade (Server-Dateisystem)
-- **Pfad-Trennung:** Das Backend liegt unter `/home/webadmin/websites/api-portal.reisinger.pictures`. Das Frontend hat seit #501 **keinen Deploy-Pfad mehr auf dem Host**: es wird als Container `portal_frontend` aus GHCR ausgeliefert, weil der Deploy-Weg nur das Compose-Deck ausrollen kann, keine Dateien. `sync.sh` beschreibt den früheren Pfad `/home/webadmin/websites/web-portal.reisinger.pictures/dist` nicht mehr.
+- **Pfad-Trennung:** Der Anwendungscode liegt nicht mehr auf dem Host; das Backend-Image liefert ihn. Unter `/home/webadmin/websites/api-portal.reisinger.pictures` existieren nur noch die beschreibbaren Daten-Bäume, die als Bind-Mounts in den Backend-Container gehen: `storage` und `bootstrap/cache`; dazu kommen `/home/webadmin/portal/images` (Fotos) und `/home/webadmin/websites/ftp` (FTP-Inbox). Das Frontend hat **keinen Deploy-Pfad auf dem Host**: es wird als Container `portal_frontend` aus GHCR ausgeliefert.
 - **Hinweis:** `api-portal.reisinger.pictures` ist lediglich ein Deployment-Pfad auf dem Server-Dateisystem und **keine DNS-Subdomain** — die API wird same-origin unter `portal.reisinger.pictures/api/*` ausgeliefert.
 - **Caddy Routing:** Caddy routet `/api*` und `/up` per FastCGI an `portal_backend:9000` und alles andere per Reverse Proxy an `portal_frontend:8080`.
 
@@ -89,8 +89,8 @@ All sensitive config is read strictly via `env(...)` with **no hardcoded fallbac
 | `ADMIN_EMAIL` | `config/admin.php` | `env(...)`, required, no fallback (identity only, no password) |
 
 - **Fail closed:** Missing `APP_KEY`/`JWT_SECRET`/`FILE_ENCRYPTION_KEY`/`ADMIN_EMAIL` aborts the production start (see §9). Blank env values are treated as unset — never silently replaced.
-- **Debug mode:** `APP_DEBUG` defaults to **`false`** (`config/app.php`) and MUST stay `false` in production. Verbose error pages are a local-dev-only opt-in (`.env.example` ships `APP_DEBUG=true`); `deployment/docker-compose.yml` defaults to `${APP_DEBUG:-false}`.
-- **Production secrets are machine-local:** `backend/.env.production` (and `deployment/.env.production`) is **untracked/gitignored**. The repo contains development/CI fixtures and production key names only; real production values (DB, SMTP app password, Mollie live key, `FTP_EVENT_SECRET`) are provided through `/opt/stacks/portal-reisinger-pictures/.env` on the host. Never commit or quote secret values. The provider-neutral checkout switches `CHECKOUT_ENABLED` and `CHECKOUT_NEW_ACCOUNT_HOURS` are names in the same inventory (`deployment/production-env.keys`), not secrets: they carry a default and block nothing at start.
+- **Debug mode:** `APP_DEBUG` defaults to **`false`** (`config/app.php`) and MUST stay `false` in production. Verbose error pages are a local-dev-only opt-in (`.env.example` ships `APP_DEBUG=true`); `deploy/compose.yaml` defaults to `${APP_DEBUG:-false}`.
+- **Production secrets are machine-local:** `backend/.env.production` (and `deployment/.env.production`) is **untracked/gitignored**. The repo contains development/CI fixtures and production key names only; real production values (DB, SMTP app password, Mollie live key, `FTP_EVENT_SECRET`) are provided through `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env` on the host. Never commit or quote secret values. The provider-neutral checkout switches `CHECKOUT_ENABLED` and `CHECKOUT_NEW_ACCOUNT_HOURS` are names in the same inventory (`deployment/production-env.keys`), not secrets: they carry a default and block nothing at start.
 
 ## 9. Produktion-Sicherheits-Gatekeeper
 - **Identitäts-Guard:** Der `backend`-Container verweigert den Start, wenn er
@@ -177,10 +177,11 @@ All sensitive config is read strictly via `env(...)` with **no hardcoded fallbac
   ungültige Werte beenden den Stack fail-closed. Lokale/CI-Fixtures mit
   `sync`/`array`/Mailpit werden nicht durch diese Produktionsregel
   fälschlich blockiert.
-- **Image-Gate:** `deployment/docker-compose.yml` pinnt heute
+- **Image-Gate:** `deployment/Dockerfile.backend` baut auf
   `ghcr.io/reisinger-pictures/portal-base:8.6` — **keinen** `@sha256`-Digest
   mehr (Owner-Entscheidung 2026-09-26, siehe
-  `deployment/image-pin-freshness.md`). *Historie:* der bis dahin gepinnte
+  `deployment/image-pin-freshness.md`); `deploy/compose.yaml` konsumiert das
+  daraus gebaute App-Image über `DEPLOY_IMAGE_TAG`. *Historie:* der bis dahin gepinnte
   Digest `…portal-base:8.5@sha256:d762d47c…` stammte aus dem
   `base-image.yml`-Lauf vom 2026-09-25, dessen Build-Log die Kopier-Schritte
   für `backend-supervisor.sh` und `validate-production-env.sh` ausweist; der
@@ -205,14 +206,14 @@ All sensitive config is read strictly via `env(...)` with **no hardcoded fallbac
 
 ## 10. Meilisearch Upgrade — Deployment Procedure
 
-Wenn das `search`-Image in `deployment/docker-compose.yml` auf eine neue Major/Minor-Version gehoben wird (z.B. v1.42 → v1.48):
+Wenn das `search`-Image in `deploy/compose.yaml` auf eine neue Major/Minor-Version gehoben wird (z.B. v1.42 → v1.48):
 
 ```bash
 # 1. Vor dem Deploy: Alte Suchdaten löschen (optional, aber empfohlen)
-docker volume rm portal-reisinger-pictures_search_data
+docker volume rm reisinger-pictures_portal-reisinger-pictures_search_data
 
-# 2. Compose-Datei aus dem Repo übertragen und den Stack aktualisieren
-./deployment/deploy.sh
+# 2. Den Tag über deploy.yml ausrollen (oder die Compose-Änderung committen und
+#    den daraus gebauten Tag deployen)
 #    → scout:sync-index-settings + queue:restart laufen automatisch beim Container-Start
 
 # 3. Nach erfolgreichem Start: Suchindex komplett neu aufbauen
@@ -221,48 +222,47 @@ docker exec portal_backend php artisan app:search-rebuild
 
 Das `app:search-rebuild`-Command flushed alle 5 Indizes (Photo, Gallery, Location, Customer, TextSnippet), synchronisiert die Index-Settings aus `config/scout.php`, importiert alle Daten neu und restartet die Queue-Worker.
 
-**Ohne Volume-Löschung:** Meilisearch migriert bestehende Daten automatisch — in der Praxis stabil, aber bei Major-Upgrades nicht garantiert. Bei Problemen: das zum Projekt `portal-reisinger-pictures` gehörende Search-Volume nur nach bestätigtem Backup gezielt löschen und den Index rebuilden lassen. Produktions-Stack-Befehle verwenden `/opt/stacks/portal-reisinger-pictures/compose.yaml`; niemals einen anderen Projektnamen verwenden.
+**Ohne Volume-Löschung:** Meilisearch migriert bestehende Daten automatisch — in der Praxis stabil, aber bei Major-Upgrades nicht garantiert. Bei Problemen: das zum Projekt `reisinger-pictures_portal-reisinger-pictures` gehörende Search-Volume nur nach bestätigtem Backup gezielt löschen und den Index rebuilden lassen. Produktions-Stack-Befehle verwenden `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml`; niemals einen anderen Projektnamen verwenden.
 
 **Normale Code-Deploys (kein Meilisearch-Upgrade):** `scout:sync-index-settings` + `queue:restart` laufen bei jedem Container-Start automatisch. Kein manuelles Eingreifen nötig.
 
-## 11. OPcache & Live-Updates (rsync-Sync)
-- **Die Falle:** Wenn PHP-Dateien im laufenden Betrieb über `rsync` (durch `sync.sh`) auf den Produktionsserver synchronisiert werden, greifen Backend-Änderungen unter Umständen nicht sofort.
-- **Der Grund:** In Produktionsumgebungen ist der PHP OPcache aus Performancegründen scharf geschaltet (meist `opcache.validate_timestamps=0`). PHP liest geänderte Dateien nicht neu von der Festplatte ein, sondern nutzt den alten Bytecode aus dem RAM.
-- **Die Lösung:** Nach einem rsync-Sync von Backend-Dateien muss der PHP-Container (PHP-FPM) zwingend neu gestartet werden, um den Cache zu leeren:
-  `docker restart portal_backend`
-- **Offene Lücke (Stand 2026-09-26):** `sync.sh` führt diesen Restart **nicht** aus. Das Verhalten ist seit dem Wechsel von rclone auf rsync unverändert, der Schritt bleibt aber manuell. Nach jedem Backend-Deploy ist `docker restart portal_backend` erforderlich, sonst liefert die Live-Instanz veralteten Bytecode.
+## 11. OPcache & Live-Updates (Image-Rollout)
+- **Kein Datei-Sync mehr:** Der Backend-Code liegt unveränderlich im Image. Ein Deploy ist ein neuer `:<git-sha>`-Tag und ein Recreate des Containers durch den Deploy-Agenten; damit startet PHP-FPM immer mit frischem Bytecode.
+- **Der Grund, warum das genügt:** In Produktionsumgebungen ist der PHP OPcache aus Performancegründen scharf geschaltet (meist `opcache.validate_timestamps=0`). Ein laufender Prozess würde geänderte Dateien nicht neu von der Festplatte einlesen, sondern den alten Bytecode aus dem RAM nutzen; ein Recreate ersetzt den Prozess samt OPcache.
+- **Kein `docker restart` nach einem Rollout:** Ein Restart behielte die alte Container-Konfiguration und wäre nach einer Compose-Änderung falsch; der Rollout erzeugt den Container neu. Ein Rollback ist das erneute Ausrollen des vorherigen Tags.
 - **App-Cache (2026-08-17):** Das `command`-Block des Backend-Containers führt bei jedem Start `php artisan cache:clear` aus. Damit werden forever-gecachte Werte wie `laravel_build_time` (System-Info-Seite) bei jedem Deploy/Neustart frisch berechnet — der Timestamp ist die neueste mtime **aller** PHP-Dateien (exkl. `vendor/`, `storage/`, `bootstrap/cache/`), nicht nur einzelner Verzeichnisse.
 
 ## 12. Frontend E2E-Artefakte (Playwright, CI)
 - **Traces werden im CI nie aufgezeichnet oder hochgeladen.** `frontend/playwright.config.ts` setzt `trace` unter `CI` auf `off`; Grund: Ein Trace serialisiert den Browser-Storage inkl. httpOnly-Auth-Cookies, und dieses Repository ist öffentlich — CI-Artefakte wären weltlesbar. Lokales Tracing ist explizit per `PW_TRACE=1` opt-in (`on-first-retry`).
 - **Video ist global deaktiviert** (`video: 'off'`).
 
-## 13. Sync and deploy contract
+## 13. Image deploy contract
 
-- `sync.sh` copies files only: it does not build, restart, migrate or seed.
-- Every deploy installs its dependencies — even without a `composer.lock`
-  change. `sync.sh` transfers no `vendor/` and a restart installs no packages,
-  so the order is binding: `./sync.sh`, then
-  `docker compose -f compose.yaml run --rm composer_init`, then
-  `restart backend`. `composer_init` runs as `1002:82`, installs exactly the
-  locked versions into the mounted website tree and is repeatable (`Nothing to
-  install, update or remove`); never `composer update` or a manual
-  `composer require` on the host. The same order applies after a recreate or
-  when the website tree on the host was replaced.
-- Frontend: the SPA is delivered as the `portal-frontend` container image. A
-  push to `main` under `frontend/**` publishes `:latest` and `:<git-sha>`;
-  `./deployment/deploy.sh` pulls `:latest` (`pull_policy: always`). No `dist/`
-  transfer and no build on the host. Watchtower may also update `:latest`
-  (owner decision #501); the `:<git-sha>` tag is the rollback pin.
-- Frontend content is static: a new image needs no restart, only the compose
-  rollout from `deploy.sh`. After PHP changes restart `portal_backend` so
-  OPcache and the route/config caches load the new files. Recreate instead of
-  restart after Compose runtime changes (`command`, `entrypoint`,
-  `environment`, `volumes`, `user`).
-- Deploy order: sync → required restart/recreate → health check and a request
-  exercising the changed behavior. Require green full CI for the exact pushed
-  head; the matching-tree exception for auto-merged Dependabot heads is
-  recorded in [`28-ci-test-image.md`](28-ci-test-image.md#d-34-ci-evidence-for-auto-merged-dependabot-heads).
+- Production is image-only. `.github/workflows/images.yml` builds
+  `portal-backend`, `portal-frontend` and `portal-ftp-events` from one commit as
+  immutable `:<git-sha>` tags (no `:latest`); `.github/workflows/deploy.yml`
+  rolls out exactly one tag through the deploy-agent, which writes
+  `deploy/compose.yaml` into the stack directory and runs `pull` +
+  `up -d --wait` with `DEPLOY_IMAGE_TAG`. The host `.env` is never created or
+  overwritten from the repository.
+- The backend image contains the commit's code and its locked production
+  `vendor/` tree (built from `composer.lock` in
+  `deployment/Dockerfile.backend`); there is no dependency install on the host.
+  A `composer.lock` change needs a new image tag, not a host command.
+- Backend container start runs migrations, `app:seed-if-fresh` and
+  `admin:update` fail-closed, then provisions FTP folders/events, syncs Scout
+  index settings and restarts the queue workers before the supervisor. A
+  redeploy is therefore also the migration/seed path; a rollback to an older
+  tag brings the older code and vendor tree.
+- Rollback is redeploying the previous `image_tag` through `deploy.yml` (or on
+  the host `DEPLOY_IMAGE_TAG=<sha> docker compose -p
+  reisinger-pictures_portal-reisinger-pictures -f compose.yaml up -d --wait`).
+  Nothing is pinned in the compose file.
+- Deploy order: green full CI for the exact pushed head → the image tag exists
+  → `deploy.yml` → deploy-agent rollout → health check and a request exercising
+  the changed behavior. The matching-tree exception for auto-merged Dependabot
+  heads is recorded in
+  [`28-ci-test-image.md`](28-ci-test-image.md#d-34-ci-evidence-for-auto-merged-dependabot-heads).
 - One-time host provisioning belongs in the backend `command:` block, not in
   the runbook: idempotent, fails closed (`|| exit 1`) with a named `FATAL`
   line. Remove the manual runbook step when the start step lands; see

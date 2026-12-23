@@ -42,7 +42,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMPOSE="$ROOT_DIR/deployment/docker-compose.yml"
+COMPOSE="$ROOT_DIR/deploy/compose.yaml"
 
 fail() {
     printf 'FAIL: %s\n' "$*" >&2
@@ -182,23 +182,11 @@ for needed in 'id -u | grep -qx 1002' 'id -g | grep -qx 82' 'printenv APP_ENV' \
         || fail "the fail-closed guard lost this check: $needed"
 done
 
-# composer_init must run as the website-tree owner. Otherwise Composer cannot
-# delete/replace a package file, exits 1, and service_completed_successfully
-# blocks the backend before it can emit a log line.
-composer_init_service="$(awk '
-    /^  composer_init:$/ { in_service = 1; next }
-    in_service && /^  [^ #]/ { in_service = 0 }
-    in_service { print }
-' "$COMPOSE")"
-assert_block_contains '    user: "1002:82"' "$composer_init_service" \
-    'composer_init must run as 1002:82, the website-tree owner, or package replacement blocks backend startup'
-
 # The backend must run as the tree owner, and no service may keep the old
 # non-owner identity: 1000:82 was the precondition that forced the
-# world-writable F666/D2777 sync modes (OPS-3). One identity in the compose
-# file, and it is the one sync.sh chowns to.
+# world-writable F666/D2777 sync modes (OPS-3).
 assert_block_contains '    user: "1002:82"' "$backend_service" \
-    'the backend must run as 1002:82, the uid of the tree it writes (D-1, OPS-3)'
+    'the backend must run as 1002:82, the uid of the data trees it writes (D-1, OPS-3)'
 
 # Registration hardening (D-92, issue #67) is gone with the registration
 # endpoints: the five REGISTRATION_* keys were removed from the compose file and
@@ -207,11 +195,6 @@ assert_block_contains '    user: "1002:82"' "$backend_service" \
 if grep -qF 'user: "1000:82"' "$COMPOSE"; then
     fail 'a service still runs as 1000:82; that non-owner identity is what made the world-writable sync modes necessary'
 fi
-sync_tree_owner="$(sed -n 's/^TREE_OWNER="\${PORTAL_TREE_OWNER:-\([0-9]*:[0-9]*\)}"$/\1/p' "$ROOT_DIR/sync.sh")"
-[[ -n "$sync_tree_owner" ]] \
-    || fail 'sync.sh declares no TREE_OWNER default; the tree owner cannot be compared'
-assert_block_contains "    user: \"${sync_tree_owner}\"" "$backend_service" \
-    "the backend does not run as the tree owner sync.sh writes (${sync_tree_owner}) — that drift is the OPS-3 cause"
 
 # Every name in the inventory must still be referenced by the compose file.
 # The five REGISTRATION_* keys were once listed there since 117785c8 while the
@@ -366,13 +349,12 @@ assert_block_contains '      - SFTPGO_BASE_URL=${SFTPGO_BASE_URL:-http://sftpgo:
 # Production values stay in the host .env at the Compose project directory.
 # Do not add env_file: it would introduce a second source of production values.
 if grep -qE '^[[:space:]]*env_file:' "$COMPOSE"; then
-    fail 'compose declares env_file; production values come from /opt/stacks/portal-reisinger-pictures/.env'
+    fail 'compose declares env_file; production values come from /opt/stacks/reisinger-pictures_portal-reisinger-pictures/.env'
 fi
 
-# Every image reference carries an explicit tag (P1-M37), and no image floats
-# on `latest` - except portal-frontend, whose :latest is the deliberate
-# delivery channel (owner decision #501: Watchtower updates it, the
-# :<git-sha> tag is the rollback pin).
+# Every image reference carries an explicit tag (P1-M37). The application
+# images take DEPLOY_IMAGE_TAG, which the deploy-agent always sets from the
+# deploy request; there is no mutable :latest fallback left for Watchtower.
 while IFS= read -r line; do
     stripped="${line#"${line%%[![:space:]]*}"}"
     [[ "$stripped" == \#* ]] && continue
@@ -381,10 +363,8 @@ while IFS= read -r line; do
     reference="${reference%%[[:space:]]*}"
     [[ "$reference" == *:* || "$reference" == *@* ]] \
         || fail "image reference carries no explicit tag: $line"
-    if [[ "$reference" == *:latest ]]; then
-        [[ "$reference" == 'ghcr.io/reisinger-pictures/portal-frontend:latest' ]] \
-            || fail "image reference uses the mutable 'latest' tag: $line"
-    fi
+    [[ "$reference" != *:latest ]] \
+        || fail "image reference uses the mutable 'latest' tag: $line"
 done <"$COMPOSE"
 
 # The frontend delivery container (owner decision #501) is only hardened if
@@ -396,8 +376,8 @@ frontend_service="$(awk '
     in_service { print }
 ' "$COMPOSE")"
 [[ -n "$frontend_service" ]] || fail 'compose has no frontend service'
-assert_block_contains '    image: ghcr.io/reisinger-pictures/portal-frontend:latest' "$frontend_service" \
-    'the frontend service must consume the documented portal-frontend:latest image'
+assert_block_contains '    image: ghcr.io/reisinger-pictures/portal-frontend:${DEPLOY_IMAGE_TAG:?DEPLOY_IMAGE_TAG is not set}' "$frontend_service" \
+    'the frontend service must consume the deploy-pinned portal-frontend tag'
 assert_block_contains '    pull_policy: always' "$frontend_service" \
     'the frontend service must pull :latest on every deploy'
 assert_block_contains '    read_only: true' "$frontend_service" \

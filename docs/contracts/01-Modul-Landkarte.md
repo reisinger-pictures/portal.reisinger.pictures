@@ -26,7 +26,7 @@
 | `CORE-CANCEL` | Storno & Ausfall | Fristen, Ersatztermin, höhere Gewalt | ja |
 | `CORE-DELIVERY` | Lieferung | Bildanzahl, Auswahl, Frist, Galerie, kein RAW | ja |
 | `CORE-COPYRIGHT` | Urheberrecht | Urheber bleibt Fotograf; Nutzungsrechte; Weitergabe; Bearbeitung | ja |
-| `CORE-PORTFOLIO` | Eigenwerbung Fotograf | Portfolio, Website, Social, Wettbewerbe, Ausstellungen; Opt-out | ja |
+| `CORE-PORTFOLIO` | Eigenwerbung Fotograf | Portfolio, Website, Social, Wettbewerbe, Ausstellungen; nur mit gesonderter Freigabe, keine Gebühr für fehlende Freigabe | ja |
 | `CORE-PRIVACY` | Datenschutz | DSGVO, Kontaktbogen, Aufbewahrung, Löschung | ja |
 | `CORE-LIABILITY` | Haftung | Haftungsumfang, Datenverlust, Backup | ja |
 | `CORE-LAW` | Schlussbestimmungen | Recht, Gerichtsstand, Salvatorisch, Schriftform | ja |
@@ -152,7 +152,7 @@ Beim Zusammenstellen prüfen:
 | `kern-storno` | Kern – Termin und Absage | 14/3-Regel, Ersatztermin |
 | `kern-lieferung` | Kern – Lieferung | Bildanzahl, Auswahl, Frist, Abnahme |
 | `kern-urheberrecht` | Kern – Urheberrecht und Nutzung | Nutzungsrechte, Weitergabe, Bearbeitung, Credit |
-| `kern-portfolio` | Kern – Eigenwerbung | Portfolio, Privacy-Fee € 200, Rabattregel |
+| `kern-portfolio` | Kern – Eigenwerbung | Eigenwerbung nur mit gesonderter Freigabe; Rabatt-/Flex-Regel; keine Gebühr für fehlende Freigabe |
 | `kern-datenschutz` | Kern – Datenschutz | DSGVO, Aufbewahrung, Rechte |
 | `kern-haftung` | Kern – Haftung | Haftungsumfang, Datenverlust, höhere Gewalt |
 | `kern-schluss` | Kern – Schlussbestimmungen | Recht, Gerichtsstand, Salvatorisch, Textform |

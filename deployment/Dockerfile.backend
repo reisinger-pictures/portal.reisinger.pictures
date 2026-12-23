@@ -1,0 +1,64 @@
+# Production application image: the Laravel backend with its locked
+# dependency tree baked in.
+#
+# Until this image, production ran `portal-base:8.5` (runtime only) and
+# bind-mounted /home/webadmin/websites/api-portal.reisinger.pictures into it;
+# `sync.sh` copied the code and `composer_init` installed vendor/ into the
+# mounted tree on every deploy. That made the running code a host file tree
+# with no artifact, no tag and no rollback. This image is the artifact:
+# source and vendor come from one commit, and the host pulls instead of
+# receiving files.
+#
+# The base image stays the runtime contract (PHP-FPM, extensions, ops scripts,
+# the non-root www-data identity). CI keeps consuming it directly; only the
+# production stack consumes this image.
+ARG PHP_VERSION=8.5
+ARG BASE_IMAGE=ghcr.io/reisinger-pictures/portal-base:8.5
+ARG COMPOSER_VERSION=2.10.3
+
+# --- vendor stage -----------------------------------------------------------
+# Only the two lockfile inputs are copied, so a code-only change reuses the
+# dependency layer. --no-scripts keeps artisan out of the build: package
+# discovery runs at container start (`php artisan optimize`), which is also
+# where the mounted bootstrap/cache lives. --ignore-platform-reqs matches the
+# former composer_init call: the composer image has no GD/Intl/Postgres
+# extensions, and the runtime base image is the one that must satisfy them.
+FROM composer:${COMPOSER_VERSION} AS vendor
+WORKDIR /app
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install \
+        --no-dev \
+        --ignore-platform-reqs \
+        --no-interaction \
+        --no-progress \
+        --no-scripts \
+        --prefer-dist \
+        --optimize-autoloader
+
+# --- application stage ------------------------------------------------------
+FROM ${BASE_IMAGE}
+
+# Root only for the copy and the ownership of the two writable trees; the
+# base image ends as www-data and every other instruction would inherit it.
+USER root
+
+# The .dockerignore keeps secrets (backend/.env*), the local vendor tree and
+# every runtime file out. storage/ and bootstrap/cache are recreated empty:
+# production binds the existing host trees over them, and a local smoke run
+# gets a writable skeleton.
+COPY backend/ /var/www/html/
+COPY --from=vendor /app/vendor /var/www/html/vendor
+
+RUN mkdir -p \
+        storage/app/private \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+# No ENTRYPOINT on purpose: the compose `command` owns the fail-closed start
+# sequence (guards, migrations, seed gate, admin sync, supervisor). The image
+# only provides the code and the runtime.
+USER www-data

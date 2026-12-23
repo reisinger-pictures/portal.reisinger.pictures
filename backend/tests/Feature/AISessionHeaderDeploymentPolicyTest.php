@@ -8,7 +8,7 @@ class AISessionHeaderDeploymentPolicyTest extends TestCase
 {
     public function test_production_compose_uses_config_defaults_and_rejects_invalid_session_values(): void
     {
-        $compose = $this->read('deployment/docker-compose.yml');
+        $compose = $this->read('deploy/compose.yaml');
 
         $this->assertStringContainsString(
             '- AI_SESSION_HEADER=${AI_SESSION_HEADER-x-opencode-session}',
@@ -69,7 +69,7 @@ class AISessionHeaderDeploymentPolicyTest extends TestCase
      */
     public function test_the_guards_reject_unsafe_values(): void
     {
-        $compose = $this->read('deployment/docker-compose.yml');
+        $compose = $this->read('deploy/compose.yaml');
         preg_match_all('/^\s+printenv AI_SESSION_(?:HEADER|PREFIX) .*$/m', $compose, $matches);
         $this->assertCount(2, $matches[0], 'both session guards must be present in the compose command');
 
@@ -167,7 +167,7 @@ class AISessionHeaderDeploymentPolicyTest extends TestCase
 
     public function test_user_agent_remains_hardcoded_and_not_deployment_configurable(): void
     {
-        $compose = $this->read('deployment/docker-compose.yml');
+        $compose = $this->read('deploy/compose.yaml');
         $servicesConfig = $this->read('backend/config/services.php');
         $userAgent = $this->read('backend/app/AI/Concerns/HasUserAgent.php');
 

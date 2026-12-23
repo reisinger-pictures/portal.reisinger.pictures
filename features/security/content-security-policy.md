@@ -54,7 +54,7 @@ The EA upload dialogs show a local file preview before anything is uploaded. The
 
 Decision (owner-approved for #303): widen `frame-src` by exactly `blob:` in the Caddy fragment and in this mirror, rather than replacing the frame with a different render path. The allowance is narrow — self-generated object URLs only — and leaves `object-src 'none'`, `form-action 'self'` and every script/connect origin untouched. The alternative (rendering the PDF without a blob frame, e.g. via a canvas/pdf.js path) would add a dependency and a new render boundary without changing what the user sees.
 
-Rolled out with caddyfile commit `b4fdd85` (`./sync.sh` validate + reload, exit 0). Measured after the rollout: the served header is 319 bytes and byte-identical with `deployment/content-security-policy.txt`; `x-frame-options: DENY` stayed unchanged because #227 is a separate edge task. The production preview then rendered the document in the dialog frame. The E2E suite runs without a CSP header and cannot cover this; the production check above is the evidence.
+Rolled out with caddyfile commit `b4fdd85` (`caddy validate` + reload, exit 0). Measured after the rollout: the served header is 319 bytes and byte-identical with `deployment/content-security-policy.txt`; `x-frame-options: DENY` stayed unchanged because #227 is a separate edge task. The production preview then rendered the document in the dialog frame. The E2E suite runs without a CSP header and cannot cover this; the production check above is the evidence.
 
 ## Other policies in this repository
 

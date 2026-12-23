@@ -57,7 +57,7 @@ class SettingsController extends Controller
         // flushes or composer installs never masquerade as a code deploy.
         // Cached forever for performance, but the cache is cleared on every
         // container start (php artisan cache:clear in the backend command block
-        // of docker-compose.yml) — a deploy + restart therefore always shows the
+        // of deploy/compose.yaml) — a deploy + restart therefore always shows the
         // fresh timestamp. Without that reset the value froze at the first
         // request and survived rclone syncs (2026-08-17 regression).
         $timestamp = Cache::rememberForever('laravel_build_time', function () {

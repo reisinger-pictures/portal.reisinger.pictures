@@ -35,7 +35,7 @@ FTPS_IMPLICIT_PORT="${FTP_HARNESS_FTPS_IMPLICIT_PORT:-19990}"
 # Der Harness nimmt 20000-20050 statt des Produktionswerts 50000-50100.
 # Grund: auf macOS liegt der Kernel-Ephemeralbereich bei 49152-65535, und
 # 101 Ports daraus kann Docker Desktop nicht dauerhaft binden. Der
-# Produktionswert bleibt unveraendert in deployment/docker-compose.yml; das
+# Produktionswert bleibt unveraendert in deploy/compose.yaml; das
 # Harness weicht nur deshalb ab, weil es lokal laufen muss. Beide Werte
 # werden im Report genannt, damit die Abweichung sichtbar bleibt.
 PASV_PORT_START="${FTP_HARNESS_PASV_PORT_START:-20000}"
