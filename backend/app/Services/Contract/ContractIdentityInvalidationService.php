@@ -150,6 +150,12 @@ final class ContractIdentityInvalidationService
             $restarted = $previousDeadline !== null && ($restart || $documents !== []);
 
             if ($documents !== []) {
+                // Known retention limitation (#522): a copy saved on a CRM
+                // customer is deliberate long-term reuse data and is NOT
+                // invalidated here. Invalidation only governs the contract
+                // document; the customer copy follows the CRM customer's
+                // lifecycle (CustomerObserver removes it on deletion). The
+                // owner decision for #522 does not cover changing that.
                 ContractIdentityDocument::query()
                     ->whereIn('id', $documentIds)
                     ->update([

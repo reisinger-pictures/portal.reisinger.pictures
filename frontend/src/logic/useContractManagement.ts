@@ -355,6 +355,8 @@ export interface ContractSignerCustomerSavePayload {
     uid?: string;
     birthdate?: string | null;
     confirm_create_without_email?: boolean;
+    /** Explicit staff confirmation before an existing customer document is replaced. */
+    replace_identity_document?: boolean;
 }
 
 export interface ContractSignerCustomerSaveResult {

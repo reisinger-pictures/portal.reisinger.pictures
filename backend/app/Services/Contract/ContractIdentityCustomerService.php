@@ -10,6 +10,7 @@ use App\Models\ContractSigner;
 use App\Models\Customer;
 use App\Models\User;
 use App\Services\ContractAuditService;
+use App\Services\CustomerSearchSyncService;
 use App\Services\ModelFileCleanupService;
 use App\Services\ModelFileStore;
 use App\Support\BoundFileEncryption;
@@ -24,12 +25,18 @@ use Throwable;
  * Saves a verified contract identity document on a CRM customer (#522), so a
  * returning customer does not have to upload the same ID for every contract.
  *
+ * The target customer is never chosen by client input alone: an existing
+ * signer link wins (brand-checked), otherwise the supplied e-mail must equal
+ * the signer's own normalized address. Overwriting an existing customer
+ * document requires an explicit replacement confirmation.
+ *
  * The contract document stays untouched: its encrypted bytes are decrypted
  * with the contract context and written as a *separate*, customer-owned copy
  * (the same unbound `ModelFileStore` envelope the CRM upload and the #351
- * takeover already use). Invalidating or retaining the contract can therefore
- * never break the customer copy, and deleting the customer still removes its
- * copy through CustomerObserver.
+ * takeover already use). Invalidating the contract document deliberately does
+ * not touch the customer copy: the two records have independent retention
+ * (known limitation, documented in features/crm/04-birthdate-age-verification).
+ * Deleting the customer removes its copy through CustomerObserver.
  */
 final class ContractIdentityCustomerService
 {
@@ -42,6 +49,18 @@ final class ContractIdentityCustomerService
     public const RESULT_DOCUMENT_UNREADABLE = 'document_unreadable';
 
     public const RESULT_UNKNOWN_SIGNER = 'unknown_signer';
+
+    public const RESULT_EMAIL_MISMATCH = 'email_mismatch';
+
+    public const RESULT_CUSTOMER_CONFLICT = 'customer_conflict';
+
+    public const RESULT_NOT_CUSTOMER_PARTY = 'not_customer_party';
+
+    /** The staff member must confirm creating a customer without an e-mail. */
+    public const CONFIRM_CREATE_WITHOUT_EMAIL = 'create_without_email';
+
+    /** The staff member must confirm replacing an existing customer document. */
+    public const CONFIRM_REPLACE_IDENTITY_DOCUMENT = 'replace_identity_document';
 
     /** Fields a staff member may hand over when the customer is created. */
     private const CUSTOMER_FIELDS = [
@@ -61,6 +80,7 @@ final class ContractIdentityCustomerService
         private readonly BoundFileEncryption $boundFileEncryption,
         private readonly ContractAuditService $audit,
         private readonly ModelFileCleanupService $cleanup,
+        private readonly CustomerSearchSyncService $searchSync,
     ) {}
 
     /**
@@ -72,7 +92,9 @@ final class ContractIdentityCustomerService
      *     created: bool,
      *     duplicate_warning: ?string,
      *     duplicates: list<array{id: string, name: ?string, email: ?string}>,
-     *     document: ?array{id: int, checked_at: ?string}
+     *     document: ?array{id: int, checked_at: ?string},
+     *     confirmation: ?string,
+     *     existing_document: ?array{customer_id: string, sha256: ?string, uploaded_at: ?string}
      * }
      */
     public function save(Contract $contract, ContractSigner $signer, array $data, User $actor, Request $request): array
@@ -82,9 +104,14 @@ final class ContractIdentityCustomerService
             return $this->result(self::RESULT_NOT_VERIFIED);
         }
 
+        if (! $signer->isCustomerParty()) {
+            return $this->result(self::RESULT_NOT_CUSTOMER_PARTY);
+        }
+
         $email = trim((string) ($data['email'] ?? ''));
         $normalizedEmail = $email === '' ? null : EmailNormalizer::normalize($email);
         $confirmWithoutEmail = (bool) ($data['confirm_create_without_email'] ?? false);
+        $replaceDocument = (bool) ($data['replace_identity_document'] ?? false);
         $name = trim((string) ($data['name'] ?? ''));
         if ($name === '') {
             // Same fallback as the created customer row: the party name.
@@ -107,6 +134,7 @@ final class ContractIdentityCustomerService
                 $brand,
                 $normalizedEmail,
                 $confirmWithoutEmail,
+                $replaceDocument,
                 $name,
                 &$storedPaths,
                 &$replacedPaths,
@@ -123,6 +151,10 @@ final class ContractIdentityCustomerService
 
                 if ($lockedSigner === null) {
                     return $this->result(self::RESULT_UNKNOWN_SIGNER);
+                }
+
+                if (! $lockedSigner->isCustomerParty()) {
+                    return $this->result(self::RESULT_NOT_CUSTOMER_PARTY);
                 }
 
                 $document = ContractIdentityDocument::query()
@@ -167,6 +199,10 @@ final class ContractIdentityCustomerService
                     $confirmWithoutEmail,
                 );
 
+                if ($resolution['status'] !== null) {
+                    return $this->result($resolution['status']);
+                }
+
                 if ($resolution['confirmation_required'] === true) {
                     return [
                         'status' => self::RESULT_CONFIRMATION_REQUIRED,
@@ -176,6 +212,8 @@ final class ContractIdentityCustomerService
                         'duplicate_warning' => null,
                         'duplicates' => $resolution['duplicates'],
                         'document' => null,
+                        'confirmation' => self::CONFIRM_CREATE_WITHOUT_EMAIL,
+                        'existing_document' => null,
                     ];
                 }
 
@@ -187,12 +225,36 @@ final class ContractIdentityCustomerService
                 $customer = Customer::query()
                     ->whereKey($resolvedCustomer->getKey())
                     ->lockForUpdate()
-                    ->firstOrFail();
+                    ->first();
+
+                if ($customer === null) {
+                    return $this->result(self::RESULT_CUSTOMER_CONFLICT);
+                }
                 $customerId = (string) $customer->getKey();
 
                 $previousPath = is_string($customer->identity_document_path) && $customer->identity_document_path !== ''
                     ? $customer->identity_document_path
                     : null;
+                $previousSha256 = $customer->identity_document_sha256;
+                $previousUploadedAt = $customer->identity_document_uploaded_at;
+
+                if ($previousPath !== null && ! $replaceDocument) {
+                    return [
+                        'status' => self::RESULT_CONFIRMATION_REQUIRED,
+                        'error' => 'Für diesen Kunden ist bereits ein Ausweisdokument gespeichert. Bitte bestätigen Sie ausdrücklich, dass es ersetzt werden soll.',
+                        'customer' => null,
+                        'created' => false,
+                        'duplicate_warning' => null,
+                        'duplicates' => [],
+                        'document' => null,
+                        'confirmation' => self::CONFIRM_REPLACE_IDENTITY_DOCUMENT,
+                        'existing_document' => [
+                            'customer_id' => (string) $customer->getKey(),
+                            'sha256' => $previousSha256,
+                            'uploaded_at' => $previousUploadedAt?->toIso8601String(),
+                        ],
+                    ];
+                }
 
                 $path = 'customer-identity/'.$customer->getKey().'/'.bin2hex(random_bytes(20)).'.'.$extension;
                 // Written inside the transaction like the contract upload: a
@@ -200,13 +262,19 @@ final class ContractIdentityCustomerService
                 $this->files->putEncrypted($path, $bytes);
                 $storedPaths[] = $path;
 
-                $customer->forceFill([
-                    'identity_document_path' => $path,
-                    'identity_document_sha256' => hash('sha256', $bytes),
-                    'identity_document_uploaded_at' => now(),
-                ])->save();
+                // Search is not transactional: keep Scout out of the write and
+                // index the committed row afterwards (CustomerController
+                // pattern).
+                $this->searchSync->withoutSync(function () use ($customer, $path, $bytes): void {
+                    $customer->forceFill([
+                        'identity_document_path' => $path,
+                        'identity_document_sha256' => hash('sha256', $bytes),
+                        'identity_document_uploaded_at' => now(),
+                    ])->save();
+                });
 
-                if ($previousPath !== null && $previousPath !== $path) {
+                $replaced = $previousPath !== null;
+                if ($replaced) {
                     $replacedPaths[] = $previousPath;
                 }
 
@@ -226,6 +294,7 @@ final class ContractIdentityCustomerService
                     'matched_by' => $resolution['matched_by'],
                     'has_email' => $normalizedEmail !== null,
                     'duplicate_count' => count($resolution['duplicates']),
+                    'replaced_identity_document' => $replaced,
                 ]);
 
                 $this->audit->log($contract->getKey(), $lockedSigner->getKey(), 'customer_identity_linked', $request, [
@@ -234,6 +303,9 @@ final class ContractIdentityCustomerService
                     'customer_id' => $customer->getKey(),
                     'document_id' => $document->getKey(),
                     'linked_at' => now()->toIso8601String(),
+                    'replacement_confirmed' => $replaced && $replaceDocument,
+                    'replaced_document_sha256' => $replaced ? $previousSha256 : null,
+                    'replaced_document_uploaded_at' => $replaced ? $previousUploadedAt?->toIso8601String() : null,
                 ]);
 
                 $committedPath = $path;
@@ -249,12 +321,19 @@ final class ContractIdentityCustomerService
                         'id' => $document->getKey(),
                         'checked_at' => $document->checked_at?->toIso8601String(),
                     ],
+                    'confirmation' => null,
+                    'existing_document' => null,
                 ];
             }, 3);
         } catch (Throwable $exception) {
             $this->cleanup->immediately($storedPaths, 'customer_identity_rollback', $customerId);
 
             throw $exception;
+        }
+
+        // Only the committed row is indexed, and only after the commit.
+        if ($result['status'] === self::RESULT_SAVED && $customerId !== null) {
+            $this->searchSync->defer($customerId);
         }
 
         // A deadlock retry may have written several files; only the committed
@@ -273,12 +352,14 @@ final class ContractIdentityCustomerService
     }
 
     /**
-     * Find-or-create the customer in the contract's brand. With an e-mail the
-     * normalized address is the unique match; without one staff must confirm
-     * deliberately and gets the same-name customers as a duplicate warning.
+     * Resolve the target customer in the contract's brand. An existing signer
+     * link is authoritative (but brand-checked). Otherwise the supplied e-mail
+     * must be the signer's own address before it may select a customer; without
+     * an e-mail staff must confirm the creation deliberately.
      *
      * @param  array<string, mixed>  $data
      * @return array{
+     *     status: ?string,
      *     customer: ?Customer,
      *     created: bool,
      *     matched_by: string,
@@ -296,30 +377,36 @@ final class ContractIdentityCustomerService
         bool $confirmWithoutEmail,
     ): array {
         // A party already linked to a customer of this brand is authoritative:
-        // that link was a deliberate CRM add, never re-pointed here.
+        // that link was a deliberate CRM add, never re-pointed here. A stale or
+        // foreign link is refused instead of silently saving on another row.
         if (is_string($signer->customer_id) && $signer->customer_id !== '') {
             $linked = Customer::query()
                 ->where('brand', $brand)
                 ->whereKey($signer->customer_id)
                 ->first();
 
-            if ($linked !== null) {
-                return $this->resolution($linked, false, 'signer_link');
+            if ($linked === null) {
+                return $this->failedResolution(self::RESULT_CUSTOMER_CONFLICT);
             }
+
+            return $this->resolution($linked, false, 'signer_link');
         }
 
         if ($normalizedEmail !== null) {
-            $matched = Customer::query()
-                ->where('brand', $brand)
-                // Legacy rows may not be normalized yet; compare canonically.
-                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
-                // Duplicates are not enforceable by a unique index: prefer the
-                // row that already carries a document, then the oldest.
-                ->orderByRaw("CASE WHEN identity_document_path IS NULL OR identity_document_path = '' THEN 1 ELSE 0 END")
-                ->orderBy('created_at')
-                ->orderBy('id')
-                ->first();
+            $signerEmail = is_string($signer->email) && trim($signer->email) !== ''
+                ? EmailNormalizer::normalize($signer->email)
+                : null;
 
+            // The client-supplied address may only select a customer when it
+            // is the signer's own address; otherwise the ID would be filed
+            // under an unrelated customer.
+            if ($signerEmail === null || $signerEmail !== $normalizedEmail) {
+                return $this->failedResolution(self::RESULT_EMAIL_MISMATCH);
+            }
+
+            $this->serializeEmailMatch($brand, $normalizedEmail);
+
+            $matched = $this->findCustomerByEmail($brand, $normalizedEmail);
             if ($matched !== null) {
                 return $this->resolution($matched, false, 'email');
             }
@@ -329,6 +416,7 @@ final class ContractIdentityCustomerService
 
         if ($normalizedEmail === null && ! $confirmWithoutEmail) {
             return [
+                'status' => null,
                 'customer' => null,
                 'created' => false,
                 'matched_by' => 'none',
@@ -338,7 +426,9 @@ final class ContractIdentityCustomerService
             ];
         }
 
-        $customer = Customer::create($this->customerAttributes($data, $brand, $signer, $normalizedEmail));
+        $customer = $this->searchSync->withoutSync(
+            fn (): Customer => Customer::create($this->customerAttributes($data, $brand, $signer, $normalizedEmail)),
+        );
 
         $warning = null;
         if ($normalizedEmail === null) {
@@ -352,6 +442,7 @@ final class ContractIdentityCustomerService
         }
 
         return [
+            'status' => null,
             'customer' => $customer,
             'created' => true,
             'matched_by' => 'created',
@@ -359,6 +450,63 @@ final class ContractIdentityCustomerService
             'duplicate_warning' => $warning,
             'duplicates' => $duplicates,
         ];
+    }
+
+    /**
+     * Serialize find-or-create for one brand+address across signers.
+     *
+     * PostgreSQL is the canonical database and gets a transaction-scoped
+     * advisory lock (released on commit/rollback, so a deadlock retry cannot
+     * leave it behind). SQLite serializes writers at the database level, and no
+     * other driver is canonical here.
+     */
+    private function serializeEmailMatch(string $brand, string $normalizedEmail): void
+    {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))', [
+            'customer_identity',
+            $brand.':'.$normalizedEmail,
+        ]);
+    }
+
+    /**
+     * Canonical e-mail match in PHP, so every driver compares with the same
+     * Unicode-aware normalizer as the writer (SQL LOWER is ASCII-only on
+     * SQLite). Duplicates are not enforceable by a unique index: prefer the
+     * row that already carries a document, then the oldest.
+     */
+    private function findCustomerByEmail(string $brand, string $normalizedEmail): ?Customer
+    {
+        $match = null;
+
+        Customer::query()
+            ->where('brand', $brand)
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->select(['id', 'email', 'identity_document_path'])
+            ->cursor()
+            ->each(function (Customer $customer) use ($normalizedEmail, &$match): void {
+                if (EmailNormalizer::normalize((string) $customer->email) !== $normalizedEmail) {
+                    return;
+                }
+
+                $hasDocument = is_string($customer->identity_document_path)
+                    && $customer->identity_document_path !== '';
+                $matchHasDocument = $match instanceof Customer
+                    && is_string($match->identity_document_path)
+                    && $match->identity_document_path !== '';
+
+                if ($match === null || (! $matchHasDocument && $hasDocument)) {
+                    $match = $customer;
+                }
+            });
+
+        return $match;
     }
 
     /**
@@ -417,6 +565,7 @@ final class ContractIdentityCustomerService
 
     /**
      * @return array{
+     *     status: null,
      *     customer: ?Customer,
      *     created: bool,
      *     matched_by: string,
@@ -428,9 +577,34 @@ final class ContractIdentityCustomerService
     private function resolution(Customer $customer, bool $created, string $matchedBy): array
     {
         return [
+            'status' => null,
             'customer' => $customer,
             'created' => $created,
             'matched_by' => $matchedBy,
+            'confirmation_required' => false,
+            'duplicate_warning' => null,
+            'duplicates' => [],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     status: string,
+     *     customer: null,
+     *     created: false,
+     *     matched_by: string,
+     *     confirmation_required: false,
+     *     duplicate_warning: null,
+     *     duplicates: list<array{id: string, name: ?string, email: ?string}>
+     * }
+     */
+    private function failedResolution(string $status): array
+    {
+        return [
+            'status' => $status,
+            'customer' => null,
+            'created' => false,
+            'matched_by' => 'none',
             'confirmation_required' => false,
             'duplicate_warning' => null,
             'duplicates' => [],
@@ -445,7 +619,9 @@ final class ContractIdentityCustomerService
      *     created: bool,
      *     duplicate_warning: ?string,
      *     duplicates: list<array{id: string, name: ?string, email: ?string}>,
-     *     document: ?array{id: int, checked_at: ?string}
+     *     document: ?array{id: int, checked_at: ?string},
+     *     confirmation: ?string,
+     *     existing_document: ?array{customer_id: string, sha256: ?string, uploaded_at: ?string}
      * }
      */
     private function result(string $status): array
@@ -456,6 +632,9 @@ final class ContractIdentityCustomerService
                 self::RESULT_NOT_VERIFIED => 'Für diesen Unterzeichner liegt kein gültiges, verifiziertes Ausweisdokument vor.',
                 self::RESULT_DOCUMENT_UNREADABLE => 'Das Ausweisdokument konnte nicht gelesen werden.',
                 self::RESULT_UNKNOWN_SIGNER => 'Unterzeichner nicht gefunden.',
+                self::RESULT_EMAIL_MISMATCH => 'Die eingegebene E-Mail-Adresse stimmt nicht mit der E-Mail-Adresse des Unterzeichners überein.',
+                self::RESULT_CUSTOMER_CONFLICT => 'Der verknüpfte Kunde gehört nicht zu diesem Brand oder existiert nicht mehr. Bitte prüfen Sie die Verknüpfung des Unterzeichners.',
+                self::RESULT_NOT_CUSTOMER_PARTY => 'Nur Kundenparteien können einen Ausweis beim Kunden speichern.',
                 default => 'Der Kunde konnte nicht gespeichert werden.',
             },
             'customer' => null,
@@ -463,6 +642,8 @@ final class ContractIdentityCustomerService
             'duplicate_warning' => null,
             'duplicates' => [],
             'document' => null,
+            'confirmation' => null,
+            'existing_document' => null,
         ];
     }
 
