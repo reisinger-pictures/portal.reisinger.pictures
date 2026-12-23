@@ -20,7 +20,11 @@ single Compose source of truth for production.
   for every service. Provenance and SBOM are attached.
 - `.github/workflows/deploy.yml` rolls out exactly one tag through the
   deploy-agent (`workflow_dispatch` with the required `image_tag`, environment
-  `production`, OIDC audience `deploy-vps`, no SSH key). It POSTs
+  `production` restricted to `main` without a reviewer gate, OIDC audience
+  `deploy-vps`, no SSH key). The `deploy` job of `images.yml` dispatches it
+  automatically after a successful publish on `main`; a manual dispatch is the
+  rollback path. `rebuild-on-base.yml` re-dispatches `images.yml` with a
+  `<git-sha>-b<base-config>` tag only when `portal-base` content changed. It POSTs
   `{stack, image_tag}` to `$DEPLOY_URL/v1/deploy`; the agent writes the compose
   file to `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml`
   and runs `docker compose -p reisinger-pictures_portal-reisinger-pictures -f

@@ -6240,6 +6240,10 @@ msgstr "Der vorhandene Beleg hat noch keine Belegnummer; sie folgt mit der Absch
 msgid "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
 msgstr "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Der Vorschau-Tab wurde vom Browser blockiert."
+msgstr "Der Vorschau-Tab wurde vom Browser blockiert."
+
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert."
 msgstr "Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert."
@@ -7216,6 +7220,10 @@ msgstr "Die Vorschau konnte nicht angezeigt werden."
 msgid "Die Vorschau konnte nicht geladen werden."
 msgstr "Die Vorschau konnte nicht geladen werden."
 
+#: src/ui/ContractSignView.tsx
+msgid "Die Vorschau konnte nicht geladen werden. Bitte versuche es erneut."
+msgstr "Die Vorschau konnte nicht geladen werden. Bitte versuche es erneut."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
 #~ msgstr "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
@@ -7491,6 +7499,10 @@ msgstr "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte lade die Seite n
 #~ msgid "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
 #~ msgstr "Dieser Vertrag wurde nach dem Öffnen bearbeitet. Bitte laden Sie die Seite neu, um die aktuelle Version zu lesen und zu unterschreiben."
 
+#: src/ui/ContractSignView.tsx
+msgid "Dieser Vertrag wurde nicht gefunden."
+msgstr "Dieser Vertrag wurde nicht gefunden."
+
 #: src/ui/management/components/ProfileSettingsCard.tsx
 msgid "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten anwendet."
 msgstr "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten anwendet."
@@ -7655,6 +7667,10 @@ msgstr "Du hast bisher keine kostenpflichtigen Lizenzen erworben."
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Du hast bisher noch keine Abrechnungen erhalten."
 msgstr "Du hast bisher noch keine Abrechnungen erhalten."
+
+#: src/ui/ContractSignView.tsx
+msgid "Du hast keine Berechtigung für diese Vorschau."
+msgstr "Du hast keine Berechtigung für diese Vorschau."
 
 #: src/ui/management/ManagementDashboard.tsx
 msgid "Du hast noch keine eigenen Galerien oder Bilder."
@@ -11107,6 +11123,10 @@ msgstr "In den Warenkorb"
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "In den Warenkorb gelegt"
 msgstr "In den Warenkorb gelegt"
+
+#: src/ui/ContractSignView.tsx
+msgid "In der Vorschau ist keine Unterschrift möglich. Es werden keine Daten gespeichert oder versendet."
+msgstr "In der Vorschau ist keine Unterschrift möglich. Es werden keine Daten gespeichert oder versendet."
 
 #: src/ui/management/ManagementTrashView.tsx
 msgid "In diesem Bereich gibt es aktuell keine wiederherstellbaren Einträge."
@@ -19066,6 +19086,7 @@ msgstr "Vorlage"
 
 #: src/ui/client/components/CartItemList.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "Vorschau"
 msgstr "Vorschau"
@@ -19142,6 +19163,10 @@ msgstr "Vorschau: {name}"
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Vorschau: {previewSubject}"
 #~ msgstr "Vorschau: {previewSubject}"
+
+#: src/ui/ContractSignView.tsx
+msgid "Vorschau: So sieht der Kunde den Vertrag. Es wird nichts unterschrieben oder versendet."
+msgstr "Vorschau: So sieht der Kunde den Vertrag. Es wird nichts unterschrieben oder versendet."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Vorschlag — keine Buchungsquelle"

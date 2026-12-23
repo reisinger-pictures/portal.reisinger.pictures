@@ -1,4 +1,5 @@
 name: Build and Push portal application images
+run-name: images:${{ inputs.tag || github.sha }}
 
 # Every application image is built from the same commit and tagged with the
 # same immutable :<git-sha>. The deploy-agent rolls out exactly that tag via
@@ -26,6 +27,11 @@ on:
       - '.dockerignore'
       - '.github/workflows/images.yml'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Immutable tag to publish (default: the commit sha)'
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,6 +40,9 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   OWNER: ${{ github.repository_owner }}
+  # A base-image rebuild passes a tag that names the base it was built from
+  # (`<sha>-b<base-config>`); a normal run keeps the plain commit sha.
+  IMAGE_TAG: ${{ inputs.tag || github.sha }}
 
 jobs:
   backend:
@@ -66,7 +75,7 @@ jobs:
           cache-from: type=gha,scope=portal-backend
           cache-to: type=gha,mode=max,scope=portal-backend
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-backend:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-backend:${{ env.IMAGE_TAG }}
 
   frontend:
     runs-on: ubuntu-latest
@@ -131,7 +140,7 @@ jobs:
           cache-from: type=gha,scope=portal-frontend
           cache-to: type=gha,mode=max,scope=portal-frontend
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-frontend:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-frontend:${{ env.IMAGE_TAG }}
 
   ftp-events:
     runs-on: ubuntu-latest
@@ -163,4 +172,5 @@ jobs:
           cache-from: type=gha,scope=portal-ftp-events
           cache-to: type=gha,mode=max,scope=portal-ftp-events
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-ftp-events:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-ftp-events:${{ env.IMAGE_TAG }}
+

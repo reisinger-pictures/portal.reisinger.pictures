@@ -1,0 +1,47 @@
+name: Deploy a published application tag
+
+# Every successful publish of the application images on main is deployed:
+# this workflow reads the tag from the run name of that exact run (so a
+# base-image rebuild deploys its `<git-sha>-b<base-config>` tag too) and
+# dispatches deploy.yml. A manual deploy.yml dispatch stays available for a
+# rollback.
+on:
+  workflow_run:
+    workflows: ["Build and Push portal application images"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: deploy-portal-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.repository == 'reisinger-pictures/portal.reisinger.pictures'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the published tag
+        # images.yml sets run-name to `images:<tag>`; the completed run carries
+        # it as display_title, so this deploys exactly what was pushed.
+        env:
+          DISPLAY_TITLE: ${{ github.event.workflow_run.display_title }}
+        run: |
+          case "$DISPLAY_TITLE" in
+            images:*) tag="${DISPLAY_TITLE#images:}" ;;
+            *) echo "::error::unexpected run name: $DISPLAY_TITLE"; exit 1 ;;
+          esac
+          case "$tag" in
+            ''|*[!A-Za-z0-9._-]*) echo "::error::run name contains an invalid tag"; exit 1 ;;
+          esac
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - name: Dispatch the deploy workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f image_tag="$TAG"

@@ -10,6 +10,7 @@ use App\Http\Controllers\ContractDownloadController;
 use App\Http\Controllers\ContractDraftController;
 use App\Http\Controllers\ContractIdentityInvalidationController;
 use App\Http\Controllers\ContractJoinController;
+use App\Http\Controllers\ContractPreviewController;
 use App\Http\Controllers\ContractSignerController;
 use App\Http\Controllers\ContractSignerCustomerController;
 use App\Http\Controllers\ContractWithdrawalController;
@@ -671,6 +672,9 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::post('/management/contracts/{id}/close', [ContractController::class, 'close'])->name('api.management.contracts.close');
         Route::get('/management/contracts/{id}/instances', [ContractController::class, 'instances'])->name('api.management.contracts.instances');
         Route::get('/management/contracts/{id}/download', [ContractDownloadController::class, 'downloadContract'])->name('api.management.contracts.download');
+        // Issue #517: read-only preview of the signer page, no token and no
+        // writes. Same super_admin/brand-scoped group as the other routes.
+        Route::get('/management/contracts/{id}/preview', [ContractPreviewController::class, 'preview'])->name('api.management.contracts.preview');
 
         // Super-Admin SMTP-Verbindungstest: sendet eine Test-Mail an die eigene Adresse.
         Route::post('/management/settings/test-email', [MailController::class, 'sendTest'])->name('api.management.settings.test-email');

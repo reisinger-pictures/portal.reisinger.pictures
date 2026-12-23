@@ -66,6 +66,26 @@ Verträge sind nicht mehr strikt 1:1, sondern 1:n (Vertrag zu Unterzeichnern).
 | Legacy-Ersteller ohne Studio-Rolle (bekannte Grenze gepinnt) | `ContractBillingRecipientTest::test_a_legacy_creator_without_a_studio_role_is_picked_as_customer_party` |
 | UI: keine Billing-Felder, Anzeige, Close-Gate, CRM-Warnung | `ManagementContractViewBilling.test.tsx`, `ManagementContractViewCustomerSigner.test.tsx`, `ContractSignView.test.tsx` |
 
+### Vorschau der Signieransicht (#517)
+
+* **Zweck und Route.** Vor dem Versenden kann der Ersteller sehen, wie der Kunde den Vertrag sieht. `GET /api/management/contracts/{id}/preview` liegt in derselben `super_admin`- und marken-isolierten Gruppe wie die übrigen Management-Vertragsrouten und antwortet mit demselben JSON-Aufbau wie `GET /api/contracts/sign/{personalToken}`. Eine fremde Marke und jede Vorlage (`type=template`) ergeben 404 „Nicht gefunden"; der Vertrag muss nicht geöffnet sein, und Deadline-/Lifecycle-Fehler (410) werden bewusst nicht angewendet. Ein ungültiger Vertragsbetrag bleibt 422 wie im öffentlichen Endpunkt.
+* **Gemeinsame Nutzlast statt Kopie.** `ContractSignContentService::payload()` baut den `contract`-/`signer`-Block für den öffentlichen Content-Endpunkt und die Vorschau. Der öffentliche Endpunkt behält davor unverändert seine Row-Locks (Vertrag, optionale Vorlage, Signer), Deadline-/Verfügbarkeitsprüfungen, den `heartbeat`-Audit-Eintrag sowie das Einfrieren/Zustellen der Widerrufsbelehrung; die Vorschau ruft den Service ohne diese Schritte auf.
+* **Signer-Kontext.** Ist eine Kundenpartei vorhanden, wird die erste (`Contract::billingRecipientSigner()`) mit ihrer gespeicherten ID/Name/E-Mail verwendet. Sonst entsteht ein rein speicherinterner Kontext (`name = "Vorschau"`, keine E-Mail, keine ID, `status = joined`, Rolle `Kunde`), der nie persistiert wird; `personal_token` ist in der Antwort grundsätzlich nicht enthalten. Das Re-Sign-Hinweisfeld ist in der Vorschau nicht gesetzt.
+* **Keine Nebenwirkungen.** Die Vorschau schreibt nichts: keinen Status, keinen `content_version`-Wechsel, keinen Join-/Personal-Token, keine Einladungs-/Bestätigungsmail, keine Audit-Zeile, keinen Zustellzeitpunkt an Signer oder Vertrag und keine Widerrufs-Einfrierung.
+* **Frontend.** `ManagementContractView` bietet für Verträge (nicht Vorlagen) im Entwurf einen „Vorschau"-Knopf. Er speichert zuerst über den bestehenden Speicherpfad (auch ohne Änderungen), öffnet den Tab synchron im Klick (`window.open('', '_blank')`) und setzt seine Adresse erst nach erfolgreichem Speichern; bei einem Speicherfehler wird der Tab geschlossen und der Fehler-Toast gezeigt. Die Route `/admin-contracts/preview/:contractId` steht außerhalb der Admin-Shell (eigener Tab). `ContractSignView` erhält dafür ein `preview`-Flag: Banner „Vorschau: So sieht der Kunde den Vertrag. Es wird nichts unterschrieben oder versendet.", kein Accept-/Early-Performance-Kästchen, kein Sign-Button, kein Ausweis-Upload, keine Widerrufs-Aktionskarte, kein Download, kein Heartbeat und kein Page-Exit-Beacon. Der echte Token-Flow bleibt unverändert.
+
+#### Verifikationsmatrix #517
+
+| Verhalten | Testnachweis |
+|---|---|
+| Auth erforderlich, nur Super-Admin, fremde Marke 404, Vorlage 404 | `ContractPreviewTest::test_preview_requires_authentication`, `::test_preview_is_super_admin_only`, `::test_preview_of_a_foreign_brand_contract_is_404`, `::test_preview_rejects_a_template` |
+| Entwurf ohne Signer: synthetischer Kontext, kein `personal_token`, nichts persistiert | `ContractPreviewTest::test_preview_of_a_draft_without_signers_uses_a_synthetic_context` |
+| Entwurf mit Kundenpartei: deren Kontext, kein Token im Payload | `ContractPreviewTest::test_preview_of_a_draft_with_a_customer_party_uses_that_party` |
+| Keine Nebenwirkungen (Status, Version, Token, Mail, Audit, Zustellstempel) | `ContractPreviewTest::test_preview_has_no_side_effects` |
+| Abgelaufener/geschlossener Vertrag bleibt Vorschau ohne 410 | `ContractPreviewTest::test_preview_ignores_deadlines_and_lifecycle_errors` |
+| UI: Speichern vor dem Tab, Tab bei Fehler zu + Toast, keine Vorschau für Vorlagen | `ManagementContractViewPreview.test.tsx` |
+| UI: Banner, ausgeblendete Sign-/Accept-/Ausweis-/Widerruf-/Download-Bereiche, kein Polling/Page-Exit, Token-Flow unverändert | `ContractSignViewPreview.test.tsx` |
+
 ### Ausweisdokument-Schalter (Issue #343)
 
 * `contracts.identity_document_required` ist ein pro Vertrag/Vorlage gesetzter Boolean mit Default `false` und das **einzige** Signal für die Ausweispflicht vor der Online-Unterschrift. Es gibt **keinen automatischen Default** aus Profil, Order, Galerie oder Shooting-Kategorie. Das Vertragsformular leitet ebenfalls nichts ab: `shooting_categories` wird vom Backend nicht geliefert, und der frühere, nur bei explizit vorhandener Kategorie sichtbare Hinweis ist mit #352 entfernt (Owner-Entscheidung 2026-12-08: der Editor kennt die Shooting-Kategorie nicht; der Ersteller setzt das Häkchen bewusst, es wird am Vertrag persistiert und blockiert dann den Sign-Flow nach #344). Die Kategorien `akt`/`boudoir` liegen ausschließlich in den verschlüsselten `ModelProfile.answers`.
@@ -434,6 +454,7 @@ POST   /api/management/contracts/{id}/open    → open (draft → active, create
 POST   /api/management/contracts/{id}/close   → close (active → closed, trigger PDF+Mail+AutoInvoice)
 POST   /api/management/contracts/{contract}/signers/{signer}/identity/invalidate → Ausweis invalidieren + 48-h-Wiederunterschrift (#345)
 POST   /api/management/contracts/{contract}/signers/{signer}/customer → geprüften Ausweis beim Kunden speichern (#522)
+GET    /api/management/contracts/{id}/preview       → schreibgeschützte Signieransicht für die Vorschau (#517)
 ```
 
 ### Public (no auth, token-based)
@@ -462,6 +483,8 @@ POST   /api/contracts/sign/{personal_token}/identity-document → Ausweis-Upload
 | `database/factories/ContractAuditLogFactory.php` | Test factory |
 | `app/Http/Controllers/ContractController.php` | Management CRUD + open/close |
 | `app/Http/Controllers/ContractJoinController.php` | Public join/sign endpoints |
+| `app/Services/Contract/ContractSignContentService.php` | Shared signer-facing content payload for the public sign page and the staff preview (#517) |
+| `app/Http/Controllers/ContractPreviewController.php` | Read-only management preview endpoint (#517) |
 | `app/Http/Requests/StoreContractRequest.php` | Validation |
 | `app/Http/Requests/UpdateContractRequest.php` | Validation |
 | `app/Services/ContractAuditService.php` | IP + User-Agent logging |
@@ -490,9 +513,9 @@ POST   /api/contracts/sign/{personal_token}/identity-document → Ausweis-Upload
 | `src/logic/contractPricing.ts` | Safe-integer contract/manual pricing, fixed-point serialization, display metadata |
 | `src/logic/useContractManagement.ts` | SWR hooks for management API |
 | `src/ui/ContractJoinView.tsx` | Public join page (token-based) |
-| `src/ui/ContractSignView.tsx` | Public sign page (personal token) |
+| `src/ui/ContractSignView.tsx` | Public sign page (personal token) and read-only staff preview (`preview` flag, #517) |
 | `src/logic/useContractJoin.ts` | SWR hooks for public API |
-| `src/App.tsx` | Add /admin-contracts, /contracts/join/:token, /contracts/sign/:token |
+| `src/App.tsx` | Add /admin-contracts, /admin-contracts/preview/:contractId, /contracts/join/:token, /contracts/sign/:token |
 | `src/ui/management/ManagementDashboard.tsx` | Add contract view switch |
 | `src/ui/components/Sidebar.tsx` | Add "Verträge" menu entry |
 
@@ -501,6 +524,7 @@ POST   /api/contracts/sign/{personal_token}/identity-document → Ausweis-Upload
 |------|---------|
 | `tests/Feature/Contract/ContractControllerTest.php` | Management API CRUD tests |
 | `tests/Feature/Contract/ContractJoinTest.php` | Public join/sign token flow |
+| `tests/Feature/Contract/ContractPreviewTest.php` | Management preview: auth, brand, template, signer context, no side effects (#517) |
 | `tests/Feature/Contract/ContractSignerIdentityTest.php` | Model identity, direct/template conflicts, raw-writer email/scope/relation guards, PostgreSQL case-variant uniqueness, unique rollback |
 | `tests/Feature/Contract/ContractSignerIdentityMigrationTest.php` | V039 schema, deterministic backfill, replay, bounded duplicate report |
 | `tests/Feature/Contract/ContractSignerIdentityRaceTest.php` | Driver-gated real PostgreSQL multi-connection race (skipped on other drivers; required by the PostgreSQL CI contract job) |

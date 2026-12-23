@@ -12,8 +12,8 @@ use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
 use App\Services\Contract\ContractIdentityTakeoverService;
 use App\Services\Contract\ContractIdentityVerificationService;
+use App\Services\Contract\ContractSignContentService;
 use App\Services\Contract\WithdrawalInstructionService;
-use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
 use App\Services\ContractPdfService;
@@ -62,7 +62,7 @@ class ContractJoinController extends Controller
         EaReceiptOcrService $identityOcr,
         ContractIdentityTakeoverService $identityTakeover,
         private WithdrawalInstructionService $withdrawalInstruction,
-        private WithdrawalPeriodService $withdrawalPeriod,
+        private ContractSignContentService $signContent,
         private ContractSignatureConfirmationDispatcher $signatureConfirmation,
     ) {
         $this->contractTemplateService = $contractTemplateService;
@@ -247,7 +247,6 @@ class ContractJoinController extends Controller
                 }
 
                 $this->contractAuditService->log($lockedContract->getKey(), $lockedSigner->getKey(), 'heartbeat', request());
-                $snapshot = $this->contractCloseService->normalizedSnapshot($lockedContract);
 
                 $classification = ContractLegalClassification::resolve(
                     $lockedContract->legal_classification,
@@ -276,13 +275,6 @@ class ContractJoinController extends Controller
                     }
                 }
 
-                $withdrawalWindow = $hasWithdrawalRight
-                    ? $this->withdrawalPeriod->window($lockedContract, $lockedSigner)
-                    : null;
-                $brandConfig = BrandRegistry::configForBrand(
-                    BrandRegistry::resolveFromContract($lockedContract)->value,
-                ) ?? BrandRegistry::configOrDefault();
-
                 // Signer-scoped display reason (#345, #506): an invalidated
                 // document asks for a new one, an edited contract asks for a
                 // re-read of the current version. The 410 stays authoritative.
@@ -293,76 +285,7 @@ class ContractJoinController extends Controller
                 return [
                     'status' => 200,
                     'error' => null,
-                    'payload' => [
-                        'contract' => [
-                            'id' => $lockedContract->id,
-                            'contract_number' => $lockedContract->contract_number ?? $lockedContract->getKey(),
-                            'terms_html' => $lockedContract->terms_html,
-                            'items' => $snapshot['items'],
-                            'discounts' => $snapshot['discounts'],
-                            'total' => $this->contractCloseService->calculateTotal($lockedContract),
-                            'billing_details' => $lockedContract->billing_details,
-                            'available_roles' => $lockedContract->available_roles,
-                            'content_version' => $lockedContract->content_version,
-                            // UI info for the signer. The authoritative signing
-                            // gate is sign(), which checks a verified document
-                            // inside its transaction (#344). This payload field
-                            // is never used as an authorization check.
-                            'identity_document_required' => (bool) $lockedContract->identity_document_required,
-                            // UI info only, like identity_document_required
-                            // above: sign() repeats the check inside its
-                            // transaction and stays authoritative (#467).
-                            'is_consumer_contract' => (bool) $lockedContract->is_consumer_contract,
-                            // V108: resolved legal classification, the
-                            // withdrawal window of this signer and the frozen
-                            // instruction. Display only; the public withdrawal
-                            // endpoint repeats every check server-side.
-                            'legal_classification' => $classification,
-                            'withdrawal' => [
-                                'available' => $hasWithdrawalRight,
-                                'ends_at' => $withdrawalWindow === null ? null : $withdrawalWindow['ends_at']->toIso8601String(),
-                                'ends_at_label' => $withdrawalWindow === null ? null : $withdrawalWindow['ends_at']->format('d.m.Y'),
-                                'open' => $withdrawalWindow !== null && $withdrawalWindow['ends_at']->isFuture(),
-                                'instruction_text' => $lockedContract->withdrawal_instruction_text,
-                                'model_form_text' => $lockedContract->withdrawal_model_form_text,
-                                'function_url' => $this->withdrawalInstruction->functionUrl($brandConfig),
-                            ],
-                            ...($hasWithdrawalRight ? [
-                                // Two independent declarations (#467): the sign
-                                // view renders both and the client sends each one
-                                // separately. `early_performance_text` is kept for
-                                // one release and carries the request sentence.
-                                'early_performance' => [
-                                    ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT_KEY => ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT,
-                                    ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT_KEY => ContractAuditService::EARLY_PERFORMANCE_ACKNOWLEDGEMENT_TEXT,
-                                ],
-                                'early_performance_text' => ContractAuditService::EARLY_PERFORMANCE_REQUEST_TEXT,
-                            ] : []),
-                            // #351: a staff-chosen profile/customer document
-                            // exists. UI info only — sign() repeats the OCR
-                            // check and stays the authoritative gate. A bare
-                            // boolean, never a path, name or customer id.
-                            'identity_document_on_file' => $this->identityDocumentOnFile($lockedContract),
-                            // Display only. The deadline is enforced in the
-                            // locked read/sign paths, never from this payload.
-                            'resign_deadline_at' => $lockedContract->resign_deadline_at?->toIso8601String(),
-                        ],
-                        'signer' => [
-                            'id' => $lockedSigner->id,
-                            'name' => $lockedSigner->name,
-                            'email' => $lockedSigner->email,
-                            'roles' => $lockedSigner->roles,
-                            'status' => $lockedSigner->status,
-                            // Signer-scoped display flag (#345): only the signer
-                            // whose document was invalidated (or whose
-                            // signature a contract edit discarded) sees the
-                            // re-sign hint. The 410 itself stays authoritative.
-                            // The reason picks the hint text: an edited contract
-                            // never asks for a new identity document.
-                            'resign_required' => $resignReason !== null,
-                            'resign_reason' => $resignReason,
-                        ],
-                    ],
+                    'payload' => $this->signContent->payload($lockedContract, $lockedSigner, $resignReason),
                 ];
             }, 3);
         } catch (InvalidArgumentException) {
@@ -430,22 +353,6 @@ class ContractJoinController extends Controller
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'no-store',
         ]);
-    }
-
-    /**
-     * Whether the contract names a source whose document could be taken over
-     * (#351). Presence only: no path, customer id or name reaches the signer.
-     */
-    private function identityDocumentOnFile(Contract $contract): bool
-    {
-        if (! (bool) $contract->identity_document_required) {
-            return false;
-        }
-
-        $source = $contract->identityDocumentSource;
-
-        return $source !== null
-            && ($source->hasModelAgeProof() || $source->hasIdentityDocument());
     }
 
     /**
