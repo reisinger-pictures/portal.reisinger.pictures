@@ -30,6 +30,7 @@ final class McpCatalogCompletenessTest extends TestCase
         'App\Http\Controllers\ActionDraftController@complete' => 'D-140: Entwurf-Ausführung bleibt Mensch-Aktion.',
         'App\Http\Controllers\ContractController@close' => 'D-140: Vertragsabschluss versendet die Contract-Closed-Mail.',
         'App\Http\Controllers\ContractIdentityInvalidationController@invalidate' => 'D-140: die Ungültigerklärung versendet die Resign-Anfrage per Mail.',
+        'App\Http\Controllers\ContractPreviewController@preview' => 'Die Vorschau ist eine schreibgeschützte Ansicht der Kundensignaturseite für den Admin-Browser und bleibt Mensch-Aktion.',
         'App\Http\Controllers\ContractWithdrawalManagementController@index' => 'Vertragswiderrufe sind interne Admin-Workflows und bleiben außerhalb von MCP.',
         'App\Http\Controllers\ContractWithdrawalManagementController@show' => 'Vertragswiderrufe sind interne Admin-Workflows und bleiben außerhalb von MCP.',
         'App\Http\Controllers\ContractWithdrawalManagementController@update' => 'Vertragswiderrufe sind interne Admin-Workflows und bleiben außerhalb von MCP.',

@@ -201,6 +201,8 @@ export default function App() {
                             <Route path="/admin-snippets" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-payouts" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-contracts" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                            {/* #517: read-only signer preview in its own tab, deliberately outside the admin shell. */}
+                            <Route path="/admin-contracts/preview/:contractId" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ContractSignView preview/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-withdrawals" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-model-invites" element={<Navigate to="/admin-models" replace/>}/>
                             <Route path="/admin-models" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>

@@ -6,7 +6,7 @@ import PublicPageLayout from './components/PublicPageLayout';
 import ErrorMessage from './components/ErrorMessage';
 import ContractIdentityUpload from './ContractIdentityUpload';
 import { apiDownload } from '../api';
-import { fetchSignContract, sendPageExit, submitSign, SignContractResponse } from '../logic/useContractJoin';
+import { fetchPreviewContract, fetchSignContract, sendPageExit, submitSign, SignContractResponse } from '../logic/useContractJoin';
 import { useContractHeartbeat } from '../logic/useContractHeartbeat';
 import { calcAge } from '../logic/utils';
 import { formatEuro, formatPercent } from '../logic/formatCurrency';
@@ -48,6 +48,13 @@ function errorStatus(err: unknown): number | null {
     return null;
 }
 
+/** Preview errors are management errors, not a dead personal signing link. */
+function previewLoadHint(status: number | null): string {
+    if (status === 401 || status === 403) return t`Du hast keine Berechtigung für diese Vorschau.`;
+    if (status === 404) return t`Dieser Vertrag wurde nicht gefunden.`;
+    return t`Die Vorschau konnte nicht geladen werden. Bitte versuche es erneut.`;
+}
+
 /**
  * 409/410 responses of the content endpoint carry `download_available`
  * (`signed || closed`) in the JSON body, which `handleApiError` exposes as
@@ -70,17 +77,26 @@ function ContractLoadingView() {
     </PublicPageLayout>;
 }
 
-export default function ContractSignView() {
-    const { token } = useParams<{ token: string }>();
+export default function ContractSignView({ preview = false }: { preview?: boolean }) {
+    const { token, contractId } = useParams<{ token?: string; contractId?: string }>();
+
+    if (preview) {
+        if (!contractId) return <ContractLoadingView />;
+        return <ContractContentView key={`preview-${contractId}`} preview contractId={contractId} />;
+    }
 
     if (!token) return <ContractLoadingView />;
 
     // A personal token identifies a separate consent/signing scope. Remounting
     // this boundary prevents any state or in-flight result from crossing tokens.
-    return <ContractSignTokenView key={token} token={token} />;
+    return <ContractContentView key={token} token={token} />;
 }
 
-function ContractSignTokenView({ token }: { token: string }) {
+function ContractContentView({ token, contractId, preview = false }: {
+    token?: string;
+    contractId?: string;
+    preview?: boolean;
+}) {
     const navigate = useNavigate();
 
     const [loading, setLoading] = useState(true);
@@ -102,7 +118,10 @@ function ContractSignTokenView({ token }: { token: string }) {
 
     useEffect(() => {
         let active = true;
-        fetchSignContract(token)
+        const request = preview
+            ? fetchPreviewContract(contractId ?? '')
+            : fetchSignContract(token ?? '');
+        request
             .then(result => {
                 if (!active) return;
                 setData(result);
@@ -113,17 +132,19 @@ function ContractSignTokenView({ token }: { token: string }) {
                 if (!active) return;
                 setError(err instanceof Error ? err.message : String(err));
                 setErrorCode(errorStatus(err));
-                setDownloadAvailable(downloadAvailableFromError(err));
+                setDownloadAvailable(!preview && downloadAvailableFromError(err));
                 setLoading(false);
             });
         return () => { active = false; };
-    }, [token]);
+    }, [preview, contractId, token]);
 
     const handleStale = () => setIsStale(true);
-    useContractHeartbeat(token, contentVersion, signed, handleStale);
+    // The preview never polls: no heartbeat, no stale detection, no audit row.
+    useContractHeartbeat(preview ? undefined : token, contentVersion, signed, handleStale);
 
     useEffect(() => {
-        if (!token) return;
+        // Page-exit telemetry belongs to a real signing session only.
+        if (preview || !token) return;
         pageExitSent.current = false;
         const onPageExit = () => {
             if (pageExitSent.current) return;
@@ -135,10 +156,10 @@ function ContractSignTokenView({ token }: { token: string }) {
         return () => {
             document.removeEventListener('visibilitychange', onPageExit);
         };
-    }, [token]);
+    }, [preview, token]);
 
     const handleSign = async () => {
-        if (!token || contentVersion === null) return;
+        if (preview || !token || contentVersion === null) return;
         setIsSigning(true);
         setError('');
         try {
@@ -157,7 +178,7 @@ function ContractSignTokenView({ token }: { token: string }) {
      * the button is only the UI offer.
      */
     const handleDownload = async () => {
-        if (!token || isDownloading) return;
+        if (preview || !token || isDownloading) return;
         setIsDownloading(true);
         setDownloadError('');
         try {
@@ -197,17 +218,17 @@ function ContractSignTokenView({ token }: { token: string }) {
         <PublicPageLayout>
             <div className="flex h-full items-center justify-center p-4 flex-col">
                 <ErrorMessage message={error} className="max-w-md shadow-lg mx-auto" />
-                <p className="text-sm text-base-content/70 mt-4 max-w-md text-center" role="status" data-testid="contract-token-load-hint">{tokenLoadHint(errorCode)}</p>
+                <p className="text-sm text-base-content/70 mt-4 max-w-md text-center" role="status" data-testid="contract-token-load-hint">{preview ? previewLoadHint(errorCode) : tokenLoadHint(errorCode)}</p>
                 <div className="flex flex-wrap gap-2 mt-4 justify-center">
                     <button type="button" onClick={() => window.location.reload()} className="btn btn-outline min-h-11"><Trans>Erneut versuchen</Trans></button>
                     <button onClick={() => navigate('/')} className="btn btn-ghost min-h-11"><Trans>Zurück zur Startseite</Trans></button>
                 </div>
-                {downloadAvailable && downloadAction}
+                {!preview && downloadAvailable && downloadAction}
             </div>
         </PublicPageLayout>
     );
 
-    if (signed) {
+    if (signed && !preview) {
         const signerName = data?.signer.name;
         const signerEmail = data?.signer.email;
         return (
@@ -257,6 +278,12 @@ function ContractSignTokenView({ token }: { token: string }) {
     return (
         <PublicPageLayout>
             <div className="max-w-4xl mx-auto p-4 md:p-10 space-y-8">
+                {preview && (
+                    <div role="status" data-testid="contract-preview-banner" className="alert alert-info shadow-lg">
+                        <span className="iconify mdi--eye-outline text-xl" aria-hidden="true"></span>
+                        <span><Trans>Vorschau: So sieht der Kunde den Vertrag. Es wird nichts unterschrieben oder versendet.</Trans></span>
+                    </div>
+                )}
                 <div className="card bg-base-100 shadow-xl">
                     <div className="card-body">
                         <h1 className="text-3xl font-bold"><Trans>Vertrag</Trans></h1>
@@ -406,14 +433,14 @@ function ContractSignTokenView({ token }: { token: string }) {
                     </div>
                 )}
 
-                {data?.contract.identity_document_required === true && (
+                {!preview && token && data?.contract.identity_document_required === true && (
                     <ContractIdentityUpload
                         personalToken={token}
                         onVerified={document => setIdentityVerified(document !== null)}
                     />
                 )}
 
-                {withdrawal && (withdrawal.available || withdrawal.instruction_text) && (
+                {!preview && withdrawal && (withdrawal.available || withdrawal.instruction_text) && (
                     <div className="card bg-base-100 shadow-xl" data-testid="contract-withdrawal">
                         <div className="card-body">
                             <h2 className="text-xl font-bold"><Trans>Widerruf und Rücktritt</Trans></h2>
@@ -466,7 +493,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                     <div className="card-body">
                         <h2 className="text-xl font-bold mb-4 text-primary"><Trans>Verbindliche Unterzeichnung</Trans></h2>
 
-                        {error && <ErrorMessage message={error} className="mb-4" />}
+                        {!preview && error && <ErrorMessage message={error} className="mb-4" />}
 
                         <div className="mb-4" data-testid="contract-legal-links">
                             <h3 className="font-bold mb-1"><Trans>Rechtliche Texte</Trans></h3>
@@ -483,6 +510,13 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <span><Trans>Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert. Details stehen in der </Trans><a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary"><Trans>Datenschutzerklärung</Trans></a><Trans>.</Trans></span>
                         </div>
 
+                        {preview && (
+                            <p className="text-sm text-base-content/70" data-testid="contract-preview-readonly">
+                                <Trans>In der Vorschau ist keine Unterschrift möglich. Es werden keine Daten gespeichert oder versendet.</Trans>
+                            </p>
+                        )}
+
+                        {!preview && (
                         <div className="form-control">
                             <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
                                 <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptContract} onChange={e => setAcceptContract(e.target.checked)} />
@@ -491,8 +525,9 @@ function ContractSignTokenView({ token }: { token: string }) {
                                 </span>
                             </label>
                         </div>
+                        )}
 
-                        {earlyPerformance && (
+                        {!preview && earlyPerformance && (
                             <div className="mt-4" data-testid="contract-early-performance-consent">
                                 <h3 className="font-bold mb-1"><Trans>Vorzeitiger Leistungsbeginn</Trans></h3>
                                 <p className="text-sm text-base-content/70 mb-2">
@@ -521,6 +556,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                             </div>
                         )}
 
+                        {!preview && (
                         <div className="mt-6 flex flex-col items-end">
                             {isStale && <p className="text-warning text-sm text-right mb-2"><Trans>Bitte Seite neu laden, um den aktualisierten Vertrag zu unterschreiben.</Trans></p>}
                             {data?.contract.identity_document_required === true && !identityGateSatisfied && (
@@ -536,6 +572,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                                 {grandTotal > 0 ? t`Zahlungspflichtig abschließen` : t`Verbindlich unterschreiben`}
                             </button>
                         </div>
+                        )}
                     </div>
                 </div>
             </div>
