@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import {apiMutate, fetcher} from '../api';
-import type {InvoiceDiscount, InvoiceItem} from '../api';
+import type {Customer, InvoiceDiscount, InvoiceItem} from '../api';
 import {
     calculateContractTotal,
     fixedPointToMajorUnits,
@@ -72,6 +72,8 @@ export interface ContractSigner {
     delivery?: 'email' | 'link' | null;
     /** Resolved party role (`photographer`/`customer`); legacy rows derive it server-side. */
     party_kind?: 'photographer' | 'customer' | null;
+    /** CRM customer of this party, if linked (#510/#522). */
+    customer_id?: string | null;
     /** Legacy role labels; the portal assigns Fotograf/Kunde itself (#508). */
     roles?: string[];
     status: 'invited' | 'joined' | 'signed';
@@ -331,6 +333,49 @@ export async function invalidateContractIdentity(
 ): Promise<IdentityInvalidationResult> {
     return apiMutate<IdentityInvalidationResult>(
         `/api/management/contracts/${contractId}/signers/${signerId}/identity/invalidate`,
+        'POST',
+        payload,
+    );
+}
+
+/**
+ * Staff fields for #522. `save` is the persisted "Kunde speichern" decision;
+ * without an e-mail the server only creates a customer after
+ * `confirm_create_without_email` and reports same-name customers as duplicates.
+ */
+export interface ContractSignerCustomerSavePayload {
+    save: boolean;
+    name?: string;
+    email?: string | null;
+    company?: string;
+    street?: string;
+    zip?: string;
+    city?: string;
+    country?: string;
+    uid?: string;
+    birthdate?: string | null;
+    confirm_create_without_email?: boolean;
+    /** Explicit staff confirmation before an existing customer document is replaced. */
+    replace_identity_document?: boolean;
+}
+
+export interface ContractSignerCustomerSaveResult {
+    success: boolean;
+    signer_id: string;
+    customer: Customer;
+    created: boolean;
+    duplicate_warning: string | null;
+    document: {id: number; checked_at: string | null} | null;
+}
+
+/** Copy the verified identity document onto a CRM customer of the contract brand (#522). */
+export async function saveContractSignerCustomer(
+    contractId: string,
+    signerId: string,
+    payload: ContractSignerCustomerSavePayload,
+): Promise<ContractSignerCustomerSaveResult> {
+    return apiMutate<ContractSignerCustomerSaveResult>(
+        `/api/management/contracts/${contractId}/signers/${signerId}/customer`,
         'POST',
         payload,
     );

@@ -12,6 +12,7 @@ import InvoiceItemsTable from './components/invoice/InvoiceItemsTable';
 import InvoiceDiscountsSection from './components/invoice/InvoiceDiscountsSection';
 import InvoiceTotalSummary from './components/invoice/InvoiceTotalSummary';
 import ContractIdentityInvalidationDialog from './ContractIdentityInvalidationDialog';
+import ContractIdentityCustomerSave from './ContractIdentityCustomerSave';
 import {moveArrayItemUp, moveArrayItemDown} from '../../logic/utils';
 import {
     useContracts,
@@ -201,7 +202,7 @@ export default function ManagementContractView() {
         }
     };
 
-    const handleIdentityInvalidated = async () => {
+    const handleSignerIdentityChanged = async () => {
         if (!editingContract) return;
         const fresh = await fetchContract(editingContract.id);
         setEditingContract(fresh);
@@ -1150,7 +1151,12 @@ export default function ManagementContractView() {
                                                         <ContractIdentityInvalidationDialog
                                                             contractId={editingContract.id}
                                                             signer={s}
-                                                            onInvalidated={handleIdentityInvalidated}
+                                                            onInvalidated={handleSignerIdentityChanged}
+                                                        />
+                                                        <ContractIdentityCustomerSave
+                                                            contractId={editingContract.id}
+                                                            signer={s}
+                                                            onSaved={handleSignerIdentityChanged}
                                                         />
                                                         {editingContract.type === 'contract' && s.status !== 'signed' && (
                                                             <button type="button"

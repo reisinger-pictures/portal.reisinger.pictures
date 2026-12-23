@@ -12,6 +12,7 @@ use App\Http\Controllers\ContractIdentityInvalidationController;
 use App\Http\Controllers\ContractJoinController;
 use App\Http\Controllers\ContractPreviewController;
 use App\Http\Controllers\ContractSignerController;
+use App\Http\Controllers\ContractSignerCustomerController;
 use App\Http\Controllers\ContractWithdrawalController;
 use App\Http\Controllers\ContractWithdrawalManagementController;
 use App\Http\Controllers\CouponAdminController;
@@ -662,6 +663,10 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::post('/management/contracts/{id}/signers', [ContractSignerController::class, 'store'])->name('api.management.contracts.signers.store');
         Route::post('/management/contracts/{id}/signers/self', [ContractSignerController::class, 'storeSelf'])->name('api.management.contracts.signers.self');
         Route::post('/management/contracts/{id}/signers/{signer_id}/link', [ContractSignerController::class, 'link'])->name('api.management.contracts.signers.link');
+        // Issue #522: staff save a verified signer identity document on a CRM
+        // customer (find-or-create by normalized e-mail) for later reuse.
+        Route::post('/management/contracts/{contract}/signers/{signer}/customer', [ContractSignerCustomerController::class, 'save'])
+            ->name('api.management.contracts.signers.customer.save');
         Route::post('/management/contracts/{id}/draft/append', [ContractDraftController::class, 'append'])->name('api.management.contracts.draft.append');
         Route::post('/management/contracts/{id}/draft/patch', [ContractDraftController::class, 'patch'])->name('api.management.contracts.draft.patch');
         Route::post('/management/contracts/{id}/close', [ContractController::class, 'close'])->name('api.management.contracts.close');
