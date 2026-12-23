@@ -23,9 +23,15 @@ class ContractSigner extends Model
     /** Only the personal link is shown/shared; no mail is sent. */
     public const DELIVERY_LINK = 'link';
 
+    /** The studio/creator party (stored in `party_kind`). */
+    public const PARTY_PHOTOGRAPHER = 'photographer';
+
+    /** Every non-creator party, including join parties (stored in `party_kind`). */
+    public const PARTY_CUSTOMER = 'customer';
+
     /**
-     * Canonical role names for the studio/photographer party. Contract roles
-     * are free text, so matching is case-insensitive.
+     * Canonical role names for the studio/photographer party. Legacy contract
+     * roles are free text, so matching is case-insensitive.
      *
      * @var list<string>
      */
@@ -33,32 +39,21 @@ class ContractSigner extends Model
 
     public const SELF_ROLE_FALLBACK = 'Fotograf';
 
+    /** Canonical role label of a customer party; legacy values stay readable. */
+    public const CUSTOMER_ROLE = 'Kunde';
+
     /**
-     * Resolve the signing role for the authenticated studio user.
-     *
-     * An existing studio role keeps its spelling; otherwise the canonical
-     * fallback is appended so the role list stays consistent with the signer.
-     *
-     * @param  list<string>  $availableRoles
-     * @return array{0: string, 1: list<string>}
+     * The studio party always signs as "Fotograf" (#508): the free role
+     * concept is gone, legacy role lists are only read.
      */
-    public static function resolveSelfRole(array $availableRoles): array
+    public static function resolveSelfRole(): string
     {
-        $available = array_values($availableRoles);
-
-        foreach ($available as $role) {
-            if (in_array(mb_strtolower(trim((string) $role)), self::SELF_ROLE_SYNONYMS, true)) {
-                return [(string) $role, $available];
-            }
-        }
-
-        $available[] = self::SELF_ROLE_FALLBACK;
-
-        return [self::SELF_ROLE_FALLBACK, array_values(array_unique($available))];
+        return self::SELF_ROLE_FALLBACK;
     }
 
     protected $fillable = [
         'contract_id', 'name', 'email', 'normalized_email', 'delivery', 'join_scope_key', 'roles',
+        'party_kind', 'customer_id',
         'personal_token', 'status', 'signed_at', 'withdrawal_instruction_delivered_at',
     ];
 
@@ -94,6 +89,11 @@ class ContractSigner extends Model
     public function contract()
     {
         return $this->belongsTo(Contract::class);
+    }
+
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     public function auditLogs()
@@ -150,6 +150,41 @@ class ContractSigner extends Model
         $email = $this->getAttribute('email');
 
         return is_string($email) && trim($email) !== '';
+    }
+
+    /**
+     * The stored party kind, or the documented derivation for rows from
+     * before V113: a studio synonym among the legacy roles means photographer,
+     * every other role list is a customer. Legacy role values are only read,
+     * never rewritten.
+     */
+    public function partyKind(): string
+    {
+        $stored = $this->getAttribute('party_kind');
+
+        if ($stored === self::PARTY_PHOTOGRAPHER || $stored === self::PARTY_CUSTOMER) {
+            return $stored;
+        }
+
+        foreach ((array) ($this->getAttribute('roles') ?? []) as $role) {
+            if (in_array(mb_strtolower(trim((string) $role)), self::SELF_ROLE_SYNONYMS, true)) {
+                return self::PARTY_PHOTOGRAPHER;
+            }
+        }
+
+        return self::PARTY_CUSTOMER;
+    }
+
+    /** The studio/creator party (photographer). */
+    public function isCreatorParty(): bool
+    {
+        return $this->partyKind() === self::PARTY_PHOTOGRAPHER;
+    }
+
+    /** Any other party, including join parties (customer). */
+    public function isCustomerParty(): bool
+    {
+        return $this->partyKind() === self::PARTY_CUSTOMER;
     }
 
     /**

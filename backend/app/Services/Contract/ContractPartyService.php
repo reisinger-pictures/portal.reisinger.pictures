@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  * Staff-side creation of contract parties (signers).
  *
  * Shared by the management endpoints, the contract create path and the
- * one-off backfill command so the role resolution, availability checks and
+ * one-off backfill command so the fixed party roles, availability checks and
  * duplicate handling cannot drift apart. No mail is sent from here.
  */
 class ContractPartyService
@@ -26,9 +26,9 @@ class ContractPartyService
     }
 
     /**
-     * Add the studio/photographer party for a user. The role is resolved
-     * automatically: an existing studio role keeps its spelling, otherwise
-     * the canonical "Fotograf" role is appended to the contract.
+     * Add the studio/photographer party for a user. Since #508 the role is
+     * fixed: the creator always signs as "Fotograf" and the party kind marks
+     * them as the studio party. Legacy role lists on the contract are untouched.
      *
      * @return array{status: int, error: ?string, signer?: ContractSigner, contract?: Contract}
      */
@@ -41,14 +41,18 @@ class ContractPartyService
             null,
             $lock,
             ContractSigner::DELIVERY_LINK,
+            null,
+            ContractSigner::PARTY_PHOTOGRAPHER,
         );
     }
 
     /**
      * Create one signer for a contract instance.
      *
-     * @param  list<string>|null  $roles  null resolves the studio role
+     * @param  list<string>|null  $roles  Legacy role input: accepted for API compatibility and ignored.
      * @param  string|null  $delivery  stored channel (`email`/`link`); null derives on read
+     * @param  string|null  $customerId  CRM customer behind this party, when it was created from one
+     * @param  string  $partyKind  `photographer` for the studio party, otherwise `customer`
      * @return array{status: int, error: ?string, signer?: ContractSigner, contract?: Contract}
      */
     public function addSigner(
@@ -58,12 +62,14 @@ class ContractPartyService
         ?array $roles = null,
         bool $lock = true,
         ?string $delivery = null,
+        ?string $customerId = null,
+        string $partyKind = ContractSigner::PARTY_CUSTOMER,
     ): array {
         $name = trim($name);
         $email = trim($email);
 
         try {
-            return DB::transaction(function () use ($contract, $name, $email, $roles, $lock, $delivery): array {
+            return DB::transaction(function () use ($contract, $name, $email, $lock, $delivery, $customerId, $partyKind): array {
                 // Without an explicit lock the caller's instance is reused: it
                 // was just created (or is already the locked row), and the
                 // caller serializes it afterwards, so a second instance would
@@ -77,24 +83,6 @@ class ContractPartyService
                     return $rejection;
                 }
 
-                if ($roles === null) {
-                    $roles = $this->syncStudioRole($locked);
-                }
-
-                if (array_diff($roles, $locked->available_roles ?? []) !== []) {
-                    return [
-                        'status' => 422,
-                        'error' => 'Mindestens eine Rolle ist für diesen Vertrag nicht verfügbar.',
-                    ];
-                }
-
-                if (count($roles) > 1 && ! $locked->allow_multiple_roles_per_signer) {
-                    return [
-                        'status' => 422,
-                        'error' => 'Mehrere Rollen pro Unterzeichner sind nicht erlaubt',
-                    ];
-                }
-
                 if ($name === '') {
                     return [
                         'status' => 422,
@@ -102,10 +90,10 @@ class ContractPartyService
                     ];
                 }
 
-                // Narrow pre-check while there is no customer_id on the party
-                // (issue #508): a second address-less party with the same name
-                // would bypass the identity unique index, whose NULLs never
-                // collide. The locked contract serializes concurrent adds.
+                // Narrow pre-check for address-less parties: the identity
+                // unique index never collides on NULL e-mails, so a second
+                // party with the same name would otherwise bypass it. The
+                // locked contract serializes concurrent adds.
                 if ($email === '' && ContractSigner::query()
                     ->where('contract_id', $locked->getKey())
                     ->whereNull('normalized_email')
@@ -122,7 +110,13 @@ class ContractPartyService
                     'name' => $name,
                     'email' => $email === '' ? null : $email,
                     'delivery' => $delivery,
-                    'roles' => $roles,
+                    // Fixed party roles (#508): the portal assigns them, the
+                    // legacy `$roles` input is never persisted.
+                    'roles' => [$partyKind === ContractSigner::PARTY_PHOTOGRAPHER
+                        ? ContractSigner::SELF_ROLE_FALLBACK
+                        : ContractSigner::CUSTOMER_ROLE],
+                    'party_kind' => $partyKind,
+                    'customer_id' => $customerId,
                     'personal_token' => Str::random(64),
                     'status' => 'invited',
                 ]);
@@ -141,23 +135,6 @@ class ContractPartyService
 
             return ['status' => 409, 'error' => ContractSigner::DUPLICATE_JOIN_ERROR];
         }
-    }
-
-    /**
-     * Plan the studio role without writing: used by the backfill dry-run.
-     *
-     * @return array{role: string, available_roles: list<string>, changes_roles: bool}
-     */
-    public function studioRolePlan(Contract $contract): array
-    {
-        $current = array_values($contract->available_roles ?? []);
-        [$role, $available] = ContractSigner::resolveSelfRole($current);
-
-        return [
-            'role' => $role,
-            'available_roles' => $available,
-            'changes_roles' => $available !== $current,
-        ];
     }
 
     /**
@@ -224,25 +201,5 @@ class ContractPartyService
         }
 
         return null;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function syncStudioRole(Contract $contract): array
-    {
-        $plan = $this->studioRolePlan($contract);
-
-        if ($plan['changes_roles']) {
-            $contract->available_roles = $plan['available_roles'];
-
-            // The role list is party metadata, not signed contract content:
-            // roles are validated when a party joins, and appending one is
-            // monotonic, so an existing choice stays valid. It therefore does
-            // not move `content_version` and does not discard signatures.
-            $contract->save();
-        }
-
-        return [$plan['role']];
     }
 }

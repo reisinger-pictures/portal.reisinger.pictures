@@ -31,16 +31,10 @@ test.describe('Digital Contracts Workflow', () => {
 
         // Click "Neuer Vertrag" to show the form
         await page.getByRole('button', { name: 'Neuer Vertrag' }).click();
-        await expect(page.locator('h2').filter({ hasText: 'Rollen' })).toBeVisible({ timeout: 5000 });
 
-        // Add a role
-        const roleInput = page.getByPlaceholder('z.B. Fotograf, Model, Agentur');
-        await expect(roleInput).toBeVisible({ timeout: 5000 });
-        await roleInput.fill('Model');
-        await page.getByRole('button', { name: '+ Hinzufügen' }).click();
-
-        // Verify the role badge appears
-        await expect(page.locator('.badge').filter({ hasText: 'Model' })).toBeVisible({ timeout: 5000 });
+        // Since #508 the portal assigns the party roles itself; the free role
+        // editor is gone from the management view.
+        await expect(page.getByPlaceholder('z.B. Fotograf, Model, Agentur')).toHaveCount(0);
 
         // Fill the default item
         const itemTitleInput = page.locator('.form-control').filter({ hasText: 'Titel / Name' }).locator('input').first();
@@ -296,8 +290,8 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByRole('heading', { name: 'Vertrag beitreten' })).toBeVisible({ timeout: 10000 });
         await main.getByPlaceholder('z.B. Maria Muster').fill('Old Identity');
         await main.getByPlaceholder('maria@beispiel.de').fill(`old-${uniqueSuffix}@example.com`);
-        await main.getByRole('button', { name: 'Model' }).click();
-        await expect(main.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'true');
+        // No role selection exists anymore (#508).
+        await expect(main.getByRole('button', { name: 'Model' })).toHaveCount(0);
         await main.getByRole('checkbox').check();
 
         // Keep one mounted React Router instance so the next transition exercises
@@ -308,15 +302,12 @@ test.describe('Digital Contracts Workflow', () => {
         }, `/contracts/join/${joinTokens[1]}`);
 
         await expect(page).toHaveURL(new RegExp(`/contracts/join/${joinTokens[1]}$`));
-        await expect(main.getByRole('button', { name: 'Fotograf' })).toBeVisible({ timeout: 10000 });
         await expect(main.getByPlaceholder('z.B. Maria Muster')).toHaveValue('');
         await expect(main.getByPlaceholder('maria@beispiel.de')).toHaveValue('');
         await expect(main.getByRole('checkbox')).not.toBeChecked();
-        // Both contracts intentionally expose the same role catalog. The role
-        // selection, identity, and consent must still reset for the new token.
-        await expect(main.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-pressed', 'false');
-        await expect(main.getByRole('button', { name: 'Fotograf' })).toHaveAttribute('aria-pressed', 'false');
-        await expect(main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeDisabled();
+        // Identity and consent must reset for the new token; the submit stays
+        // available and native `required` guards the empty fields.
+        await expect(main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeEnabled();
 
         await page.goto(`/contracts/sign/${firstJoinData.personal_token}`);
         await expect(main.getByRole('heading', { name: 'Vertrag', exact: true })).toBeVisible({ timeout: 10000 });

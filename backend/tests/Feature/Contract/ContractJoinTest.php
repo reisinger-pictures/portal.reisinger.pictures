@@ -113,15 +113,16 @@ class ContractJoinTest extends TestCase
         $response = $this->postJson('/api/contracts/join/joinme', [
             'name' => 'Anna Test',
             'email' => 'anna@example.com',
-            'roles' => ['Model'],
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonStructure(['personal_token', 'name', 'roles']);
+        $response->assertJsonPath('roles', [ContractSigner::CUSTOMER_ROLE]);
         $this->assertDatabaseHas('contract_signers', [
             'name' => 'Anna Test',
             'email' => 'anna@example.com',
             'status' => 'joined',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
         ]);
     }
 
@@ -258,7 +259,7 @@ class ContractJoinTest extends TestCase
         $this->assertDatabaseCount('contract_signers', 1);
     }
 
-    public function test_multiple_roles_rejected(): void
+    public function test_multiple_legacy_roles_are_ignored_and_the_party_is_kunde(): void
     {
         $contract = Contract::factory()->create([
             'status' => 'active',
@@ -274,7 +275,11 @@ class ContractJoinTest extends TestCase
             'roles' => ['Model', 'Fotograf'],
         ]);
 
-        $response->assertStatus(422);
+        $response->assertCreated()
+            ->assertJsonPath('roles', [ContractSigner::CUSTOMER_ROLE]);
+        $signer = ContractSigner::query()->where('contract_id', $contract->id)->firstOrFail();
+        $this->assertSame([ContractSigner::CUSTOMER_ROLE], $signer->roles);
+        $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
     }
 
     public function test_audit_log_written_on_join(): void
@@ -298,7 +303,7 @@ class ContractJoinTest extends TestCase
         ]);
     }
 
-    public function test_invalid_role_rejected(): void
+    public function test_unknown_legacy_roles_are_ignored(): void
     {
         $contract = Contract::factory()->create([
             'status' => 'active',
@@ -313,15 +318,19 @@ class ContractJoinTest extends TestCase
             'roles' => ['Hacker'],
         ]);
 
-        $response->assertStatus(422);
+        $response->assertCreated()
+            ->assertJsonPath('roles', [ContractSigner::CUSTOMER_ROLE]);
+        $this->assertSame(
+            ContractSigner::PARTY_CUSTOMER,
+            ContractSigner::query()->where('contract_id', $contract->id)->firstOrFail()->party_kind,
+        );
     }
 
-    public function test_join_without_offered_roles_is_rejected(): void
+    public function test_join_without_roles_succeeds(): void
     {
-        // VT-01 backend pin: the join check exposes the empty role list and
-        // joining stays impossible (roles are `required|array|min:1` and must
-        // be a subset of `available_roles`), so the public join view shows
-        // its explanatory state instead of a dead submit button.
+        // #508: joining no longer needs a role. A contract with an empty
+        // legacy role list stays joinable, and the party gets the fixed
+        // customer role.
         $contract = Contract::factory()->create([
             'status' => 'active',
             'join_token' => 'no-roles-offered',
@@ -336,11 +345,44 @@ class ContractJoinTest extends TestCase
         $response = $this->postJson('/api/contracts/join/no-roles-offered', [
             'name' => 'Test',
             'email' => 'test@test.com',
-            'roles' => [],
         ]);
 
-        $response->assertStatus(422);
-        $this->assertDatabaseCount('contract_signers', 0);
+        $response->assertCreated()
+            ->assertJsonPath('roles', [ContractSigner::CUSTOMER_ROLE]);
+        $signer = ContractSigner::query()->where('contract_id', $contract->id)->firstOrFail();
+        $this->assertSame([ContractSigner::CUSTOMER_ROLE], $signer->roles);
+        $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
+        $this->assertNull($signer->customer_id);
+    }
+
+    public function test_legacy_stored_roles_stay_visible_and_unchanged(): void
+    {
+        // #508: legacy role values remain readable; a new join never rewrites
+        // the contract role list or an existing signer's stored roles.
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'join_token' => 'legacy-roles',
+            'available_roles' => ['Model'],
+            'brand' => Brand::B2B,
+        ]);
+        $legacySigner = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Legacy Party',
+            'email' => 'legacy@example.com',
+            'roles' => ['Model'],
+            'personal_token' => 'legacy-personal-token',
+        ]);
+
+        $this->postJson('/api/contracts/join/legacy-roles', [
+            'name' => 'New Party',
+            'email' => 'new@example.com',
+        ])->assertCreated();
+
+        $this->assertSame(['Model'], $contract->fresh()->available_roles);
+        $this->assertSame(['Model'], $legacySigner->fresh()->roles);
+        $this->getJson('/api/contracts/sign/legacy-personal-token')
+            ->assertOk()
+            ->assertJsonPath('signer.roles', ['Model']);
     }
 
     public function test_view_contract_content(): void
@@ -1413,7 +1455,6 @@ class ContractJoinTest extends TestCase
         $response = $this->postJson('/api/contracts/join/tpl-join', [
             'name' => 'Max Mustermann',
             'email' => 'max@example.com',
-            'roles' => ['Model'],
         ]);
 
         $response->assertStatus(201);
@@ -1432,7 +1473,12 @@ class ContractJoinTest extends TestCase
             'name' => 'Max Mustermann',
             'email' => 'max@example.com',
             'status' => 'joined',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
         ]);
+        $this->assertSame(
+            [ContractSigner::CUSTOMER_ROLE],
+            ContractSigner::query()->where('contract_id', $instance->id)->firstOrFail()->roles,
+        );
     }
 
     public function test_repeated_template_join_with_same_email_waits_for_the_normalized_lock_and_fails_closed_without_disclosure(): void

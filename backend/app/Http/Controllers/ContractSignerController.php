@@ -62,13 +62,14 @@ class ContractSignerController extends Controller
             // Creation and the queue push share one transaction: a blocked or
             // failed enqueue rolls the signer back instead of leaving a party
             // whose promised invitation was never queued.
-            $result = DB::transaction(function () use ($contract, $customer, $email, $delivery, $validated, $isMcpCall): array {
+            $result = DB::transaction(function () use ($contract, $customer, $email, $delivery, $isMcpCall): array {
                 $result = $this->parties->addSigner(
                     $contract,
                     (string) $customer->name,
                     $email,
-                    array_values(array_unique($validated['roles'])),
+                    null,
                     delivery: $delivery,
+                    customerId: (string) $customer->getKey(),
                 );
 
                 $mailSent = false;
@@ -100,9 +101,9 @@ class ContractSignerController extends Controller
     }
 
     /**
-     * Add the authenticated staff user as a signer. The role is resolved
-     * automatically: an existing studio role wins, otherwise the canonical
-     * "Fotograf" role is appended to the contract. Delivery stays link-only.
+     * Add the authenticated staff user as a signer. Since #508 the role is
+     * fixed: the studio party always carries "Fotograf". Delivery stays
+     * link-only.
      */
     public function storeSelf(Request $request, $id): JsonResponse
     {

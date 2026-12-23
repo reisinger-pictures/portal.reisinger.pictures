@@ -218,11 +218,9 @@ describe('ManagementContractView customer selection and signer creation', () => 
         await user.type(signerSearch, 'Mü');
         await user.click(await screen.findByRole('option', {name: /Anna Müller/}, {timeout: 3000}));
 
-        // The address is prefilled and therefore the default delivery; exactly
-        // one available role is preselected.
+        // The address is prefilled and therefore the default delivery.
         expect(screen.getByTestId('signer-email')).toHaveValue('anna@example.test');
         expect(screen.getByTestId('signer-delivery-email')).toBeChecked();
-        expect(screen.getByTestId('signer-role-Model')).toBeChecked();
         const addButton = screen.getByTestId('add-signer-button');
         expect(addButton).toBeEnabled();
 
@@ -232,7 +230,6 @@ describe('ManagementContractView customer selection and signer creation', () => 
             CONTRACT_ID,
             {
                 customer_id: 'customer-anna',
-                roles: ['Model'],
                 delivery: 'email',
                 email: 'anna@example.test',
             },
@@ -287,7 +284,6 @@ describe('ManagementContractView customer selection and signer creation', () => 
             CONTRACT_ID,
             {
                 customer_id: 'customer-anna',
-                roles: ['Model'],
                 delivery: 'link',
                 email: 'anna@example.test',
             },
@@ -387,25 +383,10 @@ describe('ManagementContractView customer selection and signer creation', () => 
             CONTRACT_ID,
             {
                 customer_id: 'customer-anna-without-email',
-                roles: ['Model'],
                 delivery: 'email',
                 email: 'nachgereicht@example.test',
             },
         ));
-    });
-
-    it('replaces the role selection when multiple roles are disabled', async () => {
-        const user = userEvent.setup();
-        installCustomerFetch([anna]);
-        mocks.contracts = [{...draftContract, available_roles: ['Model', 'Fotograf']}];
-        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
-        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
-
-        await user.click(screen.getByTestId('signer-role-Model'));
-        expect(screen.getByTestId('signer-role-Model')).toBeChecked();
-        await user.click(screen.getByTestId('signer-role-Fotograf'));
-        expect(screen.getByTestId('signer-role-Fotograf')).toBeChecked();
-        expect(screen.getByTestId('signer-role-Model')).not.toBeChecked();
     });
 
     it('adds the logged-in staff user with one click and shows the returned link', async () => {

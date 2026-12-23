@@ -624,18 +624,25 @@ class ContractControllerTest extends TestCase
         $response->assertJsonPath('contract.id', $contract->id);
     }
 
-    public function test_can_update_draft(): void
+    public function test_update_draft_never_rewrites_legacy_roles(): void
     {
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
-        $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'brand' => Brand::B2B,
+            'available_roles' => ['Model'],
+        ]);
 
         $response = $this->withHeaders($headers)->putJson("/api/management/contracts/{$contract->id}", [
             'available_roles' => ['Model', 'Fotograf'],
+            'allow_multiple_roles_per_signer' => true,
         ]);
 
         $response->assertStatus(200);
-        $this->assertSame(['Model', 'Fotograf'], $contract->fresh()->available_roles);
+        // Legacy role metadata is accepted but never written (#508).
+        $this->assertSame(['Model'], $contract->fresh()->available_roles);
+        $this->assertFalse((bool) $contract->fresh()->allow_multiple_roles_per_signer);
     }
 
     public function test_cannot_update_fully_signed_active_contract(): void
@@ -761,11 +768,10 @@ class ContractControllerTest extends TestCase
             ->assertJsonMissingPath('contract.withdrawal_model_form_text');
     }
 
-    public function test_cannot_open_contract_without_roles(): void
+    public function test_can_open_contract_without_roles(): void
     {
-        // VT-01: joining requires a non-empty role selection from
-        // `available_roles`, so a role-less contract must never be opened
-        // (it would publish a join link that dead-ends for signers).
+        // #508: joining no longer requires a role, so an empty legacy role
+        // list must not block publishing the join link.
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
         $contract = Contract::factory()->create([
@@ -777,16 +783,15 @@ class ContractControllerTest extends TestCase
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
 
-        $response->assertStatus(422);
-        $response->assertJsonPath('error', 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.');
+        $response->assertOk();
         $this->assertDatabaseHas('contracts', [
             'id' => $contract->id,
-            'status' => 'draft',
+            'status' => 'active',
         ]);
-        $this->assertNull($contract->fresh()->join_token);
+        $this->assertNotNull($contract->fresh()->join_token);
     }
 
-    public function test_cannot_create_contract_without_roles(): void
+    public function test_creating_contract_without_roles_uses_the_fixed_default(): void
     {
         $user = $this->createSuperAdmin();
         $headers = $this->authHeaders($user);
@@ -795,9 +800,9 @@ class ContractControllerTest extends TestCase
             'available_roles' => [],
         ]);
 
-        $response->assertStatus(422);
-        $response->assertJsonValidationErrors('available_roles');
-        $this->assertDatabaseCount('contracts', 0);
+        $response->assertCreated()
+            ->assertJsonPath('contract.available_roles', ['Fotograf', 'Kunde']);
+        $this->assertDatabaseCount('contracts', 1);
     }
 
     public function test_close_active_contract(): void

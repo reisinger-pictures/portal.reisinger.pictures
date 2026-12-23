@@ -120,12 +120,12 @@ final class McpBrandWriteAndCookieTest extends TestCase
         ])->assertJsonPath('result.structuredContent.status', 'ok');
         $this->assertDatabaseHas('galleries', ['name' => 'MCP Galerie', 'brand' => 'rp']);
 
-        // Contract routes sit behind `super_admin` middleware.
+        // Contract routes sit behind `super_admin` middleware. Roles are
+        // optional legacy input: the portal assigns the party roles itself.
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
         [, $contractSecret] = $this->issue($admin, ['contract.create']);
-        $this->rpcTool($contractSecret, 'contract.create_draft', [
-            'available_roles' => '["Fotograf"]',
-        ], 2)->assertJsonPath('result.structuredContent.status', 'ok');
+        $this->rpcTool($contractSecret, 'contract.create_draft', [], 2)
+            ->assertJsonPath('result.structuredContent.status', 'ok');
         $this->assertSame(1, Contract::query()->where('status', 'draft')->count());
 
         // An accounting write tool runs with a minimal valid payload; the

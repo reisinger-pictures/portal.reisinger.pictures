@@ -83,37 +83,18 @@ describe('submitJoin', () => {
         vi.mocked(apiMutate).mockResolvedValue({
             personal_token: 'pt_123',
             name: 'Max Mustermann',
-            roles: ['Model'],
+            roles: ['Kunde'],
         });
 
-        const result = await submitJoin('token-abc', 'Max Mustermann', 'max@test.com', ['Model']);
+        const result = await submitJoin('token-abc', 'Max Mustermann', 'max@test.com');
 
         expect(apiMutate).toHaveBeenCalledWith(
             '/api/contracts/join/token-abc',
             'POST',
-            { name: 'Max Mustermann', email: 'max@test.com', roles: ['Model'] },
+            { name: 'Max Mustermann', email: 'max@test.com' },
         );
         expect(result.personal_token).toBe('pt_123');
         expect(result.name).toBe('Max Mustermann');
-    });
-
-    it('submits with multiple roles', async () => {
-        const { apiMutate } = await import('../../api');
-
-        vi.mocked(apiMutate).mockResolvedValue({
-            personal_token: 'pt_456',
-            name: 'Jane Doe',
-            roles: ['Model', 'Hair'],
-        });
-
-        const result = await submitJoin('token-xyz', 'Jane Doe', 'jane@test.com', ['Model', 'Hair']);
-
-        expect(apiMutate).toHaveBeenCalledWith(
-            '/api/contracts/join/token-xyz',
-            'POST',
-            { name: 'Jane Doe', email: 'jane@test.com', roles: ['Model', 'Hair'] },
-        );
-        expect(result.roles).toEqual(['Model', 'Hair']);
     });
 
     it('propagates API errors', async () => {
@@ -121,6 +102,6 @@ describe('submitJoin', () => {
 
         vi.mocked(apiMutate).mockRejectedValue(new Error('Submission failed'));
 
-        await expect(submitJoin('token-abc', 'Max', 'max@test.com', ['Model'])).rejects.toThrow('Submission failed');
+        await expect(submitJoin('token-abc', 'Max', 'max@test.com')).rejects.toThrow('Submission failed');
     });
 });

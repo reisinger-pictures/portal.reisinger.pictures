@@ -80,6 +80,17 @@ class ContractController extends Controller
             ['status' => 'draft', 'brand' => BrandRegistry::currentOrDefault()]
         );
 
+        // Roles are legacy party metadata (#508): the portal assigns
+        // "Fotograf" to the creator and "Kunde" to every other party. Older
+        // clients may still send role fields; they are accepted but never
+        // written. A new row gets the fixed default so old readers and older
+        // clients keep working.
+        unset($data['available_roles'], $data['allow_multiple_roles_per_signer']);
+        $data['available_roles'] = [
+            ContractSigner::SELF_ROLE_FALLBACK,
+            ContractSigner::CUSTOMER_ROLE,
+        ];
+
         $this->assertIdentitySourceBrand($data['identity_document_source_customer_id'] ?? null);
 
         if (empty($data['type'])) {
@@ -161,6 +172,10 @@ class ContractController extends Controller
         }
 
         $data = $this->normalizeWriteSnapshot($request->validated(), $contract);
+
+        // Legacy role metadata is never rewritten (#508): the fields stay
+        // accepted for older clients, but the free role concept is gone.
+        unset($data['available_roles'], $data['allow_multiple_roles_per_signer']);
 
         if (array_key_exists('identity_document_source_customer_id', $data)) {
             $this->assertIdentitySourceBrand($data['identity_document_source_customer_id']);
@@ -307,7 +322,7 @@ class ContractController extends Controller
         try {
             // Publishing is one unit under the contract row lock: lifecycle
             // state, frozen instruction, contract number and join token must
-            // land together or not at all. The status/role checks are repeated
+            // land together or not at all. The status checks are repeated
             // inside the transaction so two concurrent opens cannot both
             // allocate a number and overwrite each other's join token.
             $result = DB::transaction(function () use ($contract): array {
@@ -318,17 +333,6 @@ class ContractController extends Controller
 
                 if ($locked->status !== 'draft') {
                     return ['status' => 400, 'error' => 'Nur Entwürfe können geöffnet werden'];
-                }
-
-                // VT-01: joining requires a non-empty `roles` subset of
-                // `available_roles` (ContractJoinController), so opening a
-                // role-less contract would publish a join link that can never
-                // be used.
-                if (empty($locked->available_roles)) {
-                    return [
-                        'status' => 422,
-                        'error' => 'Für diesen Vertrag sind keine Rollen definiert. Bitte definiere mindestens eine Rolle, bevor die Vertragsperiode gestartet wird.',
-                    ];
                 }
 
                 if ($locked->type === 'template' && (! $locked->expires_at || $locked->expires_at->isPast())) {

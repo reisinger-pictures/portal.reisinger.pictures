@@ -93,9 +93,6 @@ describe('ManagementContractView identity document switch', () => {
         renderAt('/admin-contracts');
 
         await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
-        // VT-01: a contract can only be saved with at least one role.
-        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
-        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
         const checkbox = screen.getByTestId('identity-document-required');
         expect(checkbox).not.toBeChecked();
         await user.click(checkbox);
@@ -103,7 +100,7 @@ describe('ManagementContractView identity document switch', () => {
 
         await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
         await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(
-            expect.objectContaining({identity_document_required: true, available_roles: ['Model']}),
+            expect.objectContaining({identity_document_required: true}),
         ));
     });
 
@@ -124,9 +121,6 @@ describe('ManagementContractView identity document switch', () => {
         renderAt('/admin-contracts');
 
         await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
-        // VT-01: a contract can only be saved with at least one role.
-        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
-        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
         await user.click(screen.getByTestId('identity-document-required'));
 
         await user.click(screen.getByRole('button', {name: 'Kunde oder Modell suchen'}));
@@ -140,7 +134,6 @@ describe('ManagementContractView identity document switch', () => {
             expect.objectContaining({
                 identity_document_required: true,
                 identity_document_source_customer_id: 'customer-anna',
-                available_roles: ['Model'],
             }),
         ));
     });
@@ -255,9 +248,6 @@ describe('ManagementContractView identity document switch', () => {
 
         await user.selectOptions(exclusion, 'sec18_1_10_leisure_fixed_date');
 
-        // VT-01: a contract can only be saved with at least one role.
-        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
-        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
         await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
 
         await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(
@@ -280,8 +270,6 @@ describe('ManagementContractView identity document switch', () => {
         await user.selectOptions(screen.getByTestId('contract-withdrawal-exclusion'), 'sec18_1_11_digital_content');
         await user.selectOptions(screen.getByTestId('contract-legal-classification'), 'business');
 
-        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
-        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
         await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
 
         await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(

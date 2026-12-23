@@ -8,13 +8,6 @@ import type {Contract} from '../../../logic/useContractManagement';
 
 const CONTRACT_ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
 
-const ROLES_REQUIRED_MESSAGE =
-    'Mindestens eine Rolle ist erforderlich. Bitte füge mindestens eine Rolle hinzu, bevor du speicherst oder den Vertrag zur Unterschrift öffnest.';
-const EMPTY_ROLES_HINT =
-    'Keine Rollen definiert. Mindestens eine Rolle muss definiert sein, bevor der Vertrag gespeichert und zur Unterschrift geöffnet werden kann.';
-const ROLES_HINT =
-    'Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten.';
-
 const draftContract: Contract = {
     id: CONTRACT_ID,
     type: 'contract',
@@ -70,7 +63,7 @@ function renderAt(path: string) {
     );
 }
 
-describe('ManagementContractView roles (VT-01)', () => {
+describe('ManagementContractView roles (#508)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.contracts = [];
@@ -84,39 +77,44 @@ describe('ManagementContractView roles (VT-01)', () => {
         mocks.mutateList.mockResolvedValue(undefined);
     });
 
-    // The admin wording must mirror the public join behaviour pinned in
-    // ContractJoinView.test.tsx: joining requires choosing a role from
-    // `available_roles`, so a role-less contract can never be joined.
-    it('describes the role requirement in both the empty and the non-empty branch', async () => {
+    it('renders no role editor, no signer role checkboxes and no role-required message', async () => {
         const user = userEvent.setup();
-        renderAt('/admin-contracts');
+        mocks.contracts = [draftContract];
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
 
-        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
 
-        expect(screen.getByText(EMPTY_ROLES_HINT)).toBeInTheDocument();
-        expect(screen.getByText(ROLES_HINT)).toBeInTheDocument();
-        expect(screen.queryByText(/ohne Rollenzuweisung beitreten/)).not.toBeInTheDocument();
+        expect(screen.queryByText('Rollen (verfügbar für Unterzeichner)')).not.toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('z.B. Fotograf, Model, Agentur')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Mindestens eine Rolle ist erforderlich/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('signer-role-Model')).not.toBeInTheDocument();
+        expect(screen.queryByText('Mehrere Rollen pro Unterzeichner erlauben')).not.toBeInTheDocument();
 
-        await user.type(screen.getByPlaceholderText('z.B. Fotograf, Model, Agentur'), 'Model');
-        await user.click(screen.getByRole('button', {name: /Hinzufügen/}));
+        // The saved contract keeps its legacy role list read-only in the table.
+        expect(screen.getByText('Model')).toBeInTheDocument();
 
-        expect(screen.queryByText(EMPTY_ROLES_HINT)).not.toBeInTheDocument();
-        expect(screen.getByText(ROLES_HINT)).toBeInTheDocument();
-        expect(screen.queryByText(/ohne Rollenzuweisung beitreten/)).not.toBeInTheDocument();
+        // Saving never sends role fields.
+        await user.click(screen.getByRole('button', {name: /Entwurf speichern/}));
+        await waitFor(() => expect(mocks.updateContract).toHaveBeenCalled());
+        const payload = mocks.updateContract.mock.calls[0][1] as Record<string, unknown>;
+        expect(payload.available_roles).toBeUndefined();
+        expect(payload.allow_multiple_roles_per_signer).toBeUndefined();
     });
 
-    it('blocks creating a contract without roles with a German message', async () => {
+    it('creates a contract without a role list', async () => {
         const user = userEvent.setup();
         renderAt('/admin-contracts');
 
         await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
         await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
 
-        await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('error', ROLES_REQUIRED_MESSAGE));
-        expect(mocks.createContract).not.toHaveBeenCalled();
+        await waitFor(() => expect(mocks.createContract).toHaveBeenCalled());
+        const payload = mocks.createContract.mock.calls[0][0] as Record<string, unknown>;
+        expect(payload.available_roles).toBeUndefined();
+        expect(mocks.showToast).toHaveBeenCalledWith('success', 'Vertrag wurde erstellt.');
     });
 
-    it('blocks opening the contract for signing without roles before any confirmation or API call', async () => {
+    it('opens the contract for signing without a role gate', async () => {
         const user = userEvent.setup();
         mocks.contracts = [{...draftContract, available_roles: []}];
 
@@ -125,14 +123,8 @@ describe('ManagementContractView roles (VT-01)', () => {
 
         await user.click(screen.getByRole('button', {name: /Vertrag jetzt unterzeichnen/}));
 
-        await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('error', ROLES_REQUIRED_MESSAGE));
-        expect(mocks.confirm).not.toHaveBeenCalled();
-        expect(mocks.openContract).not.toHaveBeenCalled();
-
-        await user.click(screen.getByRole('button', {name: /Entwurf speichern/}));
-
-        await waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(2));
-        expect(mocks.updateContract).not.toHaveBeenCalled();
+        await waitFor(() => expect(mocks.openContract).toHaveBeenCalledWith(CONTRACT_ID));
+        expect(mocks.confirm).toHaveBeenCalled();
     });
 
     // VT-19: opening a contract must not be mouse-only — the list row carries
@@ -152,17 +144,5 @@ describe('ManagementContractView roles (VT-01)', () => {
         await user.click(openButton);
 
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
-    });
-
-    it('opens the contract for signing when a role is defined', async () => {
-        const user = userEvent.setup();
-        mocks.contracts = [draftContract];
-
-        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
-        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
-
-        await user.click(screen.getByRole('button', {name: /Vertrag jetzt unterzeichnen/}));
-
-        await waitFor(() => expect(mocks.openContract).toHaveBeenCalledWith(CONTRACT_ID));
     });
 });

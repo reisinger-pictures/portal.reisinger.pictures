@@ -18,8 +18,10 @@ class StoreContractSignerRequest extends FormRequest
     {
         return [
             'customer_id' => 'required|uuid',
-            'roles' => 'required|array|min:1',
-            'roles.*' => 'required|string|max:255',
+            // Legacy role input (#508): accepted and ignored, the portal
+            // assigns "Kunde" to every customer party.
+            'roles' => 'sometimes|array',
+            'roles.*' => 'string|max:255',
             // Optional: the CRM address is the fallback, and a party may have
             // no address at all (link-only delivery).
             'email' => 'nullable|email|max:255',

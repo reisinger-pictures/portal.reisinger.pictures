@@ -88,7 +88,7 @@ class ContractSignerDirectAddTest extends TestCase
             ->assertJsonPath('signer.name', 'Anna Müller')
             ->assertJsonPath('signer.email', 'anna@example.test')
             ->assertJsonPath('signer.delivery', 'link')
-            ->assertJsonPath('signer.roles', ['Model'])
+            ->assertJsonPath('signer.roles', [ContractSigner::CUSTOMER_ROLE])
             ->assertJsonPath('signer.status', 'invited')
             ->assertJsonPath('delivery', 'link')
             ->assertJsonPath('mail_sent', false)
@@ -98,6 +98,9 @@ class ContractSignerDirectAddTest extends TestCase
         $this->assertSame('invited', $signer->status);
         $this->assertSame('anna@example.test', $signer->normalized_email);
         $this->assertNotNull($signer->join_scope_key);
+        $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
+        $this->assertSame($customer->id, $signer->customer_id);
+        $this->assertSame([ContractSigner::CUSTOMER_ROLE], $signer->roles);
         $this->assertStringContainsString(
             '/contracts/sign/'.rawurlencode($signer->personal_token),
             (string) $response->json('sign_link'),
@@ -341,7 +344,6 @@ class ContractSignerDirectAddTest extends TestCase
             [
                 'id' => $contract->id,
                 'customer_id' => $customer->id,
-                'roles' => ['Model'],
                 'delivery' => 'link',
             ],
         );
@@ -351,7 +353,10 @@ class ContractSignerDirectAddTest extends TestCase
         $this->assertSame('link', $result['structuredContent']['result']['delivery']);
         $this->assertFalse($result['structuredContent']['result']['mail_sent']);
         $this->assertNotNull($result['structuredContent']['result']['sign_link']);
-        $this->assertSame('link', ContractSigner::query()->firstOrFail()->delivery);
+        $signer = ContractSigner::query()->firstOrFail();
+        $this->assertSame('link', $signer->delivery);
+        $this->assertSame([ContractSigner::CUSTOMER_ROLE], $signer->roles);
+        $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
         Mail::assertNothingQueued();
     }
 
@@ -374,7 +379,6 @@ class ContractSignerDirectAddTest extends TestCase
             [
                 'id' => $contract->id,
                 'customer_id' => $customer->id,
-                'roles' => ['Model'],
                 'delivery' => 'email',
             ],
         );
@@ -384,7 +388,10 @@ class ContractSignerDirectAddTest extends TestCase
         $this->assertSame('ok', $result['structuredContent']['status']);
         $this->assertSame('email', $result['structuredContent']['result']['delivery']);
         $this->assertFalse($result['structuredContent']['result']['mail_sent']);
-        $this->assertSame('email', ContractSigner::query()->firstOrFail()->delivery);
+        $signer = ContractSigner::query()->firstOrFail();
+        $this->assertSame('email', $signer->delivery);
+        $this->assertSame([ContractSigner::CUSTOMER_ROLE], $signer->roles);
+        $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
         Mail::assertNothingQueued();
         Mail::assertNothingSent();
     }
@@ -558,7 +565,7 @@ class ContractSignerDirectAddTest extends TestCase
         $this->assertDatabaseCount('contract_signers', 0);
     }
 
-    public function test_a_role_outside_the_available_roles_is_rejected(): void
+    public function test_a_role_outside_the_available_roles_is_ignored_and_the_party_is_kunde(): void
     {
         $user = $this->createSuperAdmin();
         $contract = Contract::factory()->draft()->create([
@@ -570,13 +577,15 @@ class ContractSignerDirectAddTest extends TestCase
         $this->addSigner($user, $contract->id, [
             'customer_id' => $customer->id,
             'roles' => ['Model'],
-        ])->assertStatus(422)
-            ->assertJsonPath('error', 'Mindestens eine Rolle ist für diesen Vertrag nicht verfügbar.');
+        ])->assertCreated()
+            ->assertJsonPath('signer.roles', [ContractSigner::CUSTOMER_ROLE]);
 
-        $this->assertDatabaseCount('contract_signers', 0);
+        $signer = ContractSigner::query()->firstOrFail();
+        $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
+        $this->assertSame(['Kunde'], $contract->fresh()->available_roles);
     }
 
-    public function test_multiple_roles_are_rejected_when_not_allowed(): void
+    public function test_multiple_roles_are_ignored_when_not_allowed(): void
     {
         $user = $this->createSuperAdmin();
         $contract = Contract::factory()->draft()->create([
@@ -589,13 +598,13 @@ class ContractSignerDirectAddTest extends TestCase
         $this->addSigner($user, $contract->id, [
             'customer_id' => $customer->id,
             'roles' => ['Model', 'Kunde'],
-        ])->assertStatus(422)
-            ->assertJsonPath('error', 'Mehrere Rollen pro Unterzeichner sind nicht erlaubt');
+        ])->assertCreated()
+            ->assertJsonPath('signer.roles', [ContractSigner::CUSTOMER_ROLE]);
 
-        $this->assertDatabaseCount('contract_signers', 0);
+        $this->assertSame(1, ContractSigner::query()->count());
     }
 
-    public function test_multiple_roles_are_allowed_when_configured(): void
+    public function test_legacy_multiple_roles_are_ignored_when_configured(): void
     {
         Mail::fake();
         $user = $this->createSuperAdmin();
@@ -610,7 +619,7 @@ class ContractSignerDirectAddTest extends TestCase
             'customer_id' => $customer->id,
             'roles' => ['Model', 'Kunde'],
         ])->assertCreated()
-            ->assertJsonPath('signer.roles', ['Model', 'Kunde']);
+            ->assertJsonPath('signer.roles', [ContractSigner::CUSTOMER_ROLE]);
 
         $this->assertSame(1, ContractSigner::query()->count());
     }
@@ -693,6 +702,8 @@ class ContractSignerDirectAddTest extends TestCase
             ->assertJsonPath('signer.status', 'invited');
 
         $signer = ContractSigner::query()->firstOrFail();
+        $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->party_kind);
+        $this->assertTrue($signer->isCreatorParty());
         $this->assertStringContainsString(
             '/contracts/sign/'.rawurlencode($signer->personal_token),
             (string) $response->json('sign_link'),
@@ -702,7 +713,7 @@ class ContractSignerDirectAddTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_an_existing_studio_role_keeps_its_spelling(): void
+    public function test_the_studio_party_always_signs_as_fotograf_and_keeps_legacy_roles(): void
     {
         $user = $this->createSuperAdmin();
         $contract = Contract::factory()->draft()->create([
@@ -712,12 +723,12 @@ class ContractSignerDirectAddTest extends TestCase
 
         $this->addSelf($user, $contract->id)
             ->assertCreated()
-            ->assertJsonPath('signer.roles', ['Fotografin']);
+            ->assertJsonPath('signer.roles', ['Fotograf']);
 
         $this->assertSame(['Fotografin', 'Model'], $contract->fresh()->available_roles);
     }
 
-    public function test_the_photographer_role_is_appended_when_the_contract_has_none(): void
+    public function test_adding_the_studio_party_does_not_touch_the_contract_role_list(): void
     {
         $user = $this->createSuperAdmin();
         $contract = Contract::factory()->draft()->create([
@@ -729,7 +740,7 @@ class ContractSignerDirectAddTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('signer.roles', ['Fotograf']);
 
-        $this->assertContains('Fotograf', $contract->fresh()->available_roles);
+        $this->assertSame(['Model'], $contract->fresh()->available_roles);
     }
 
     public function test_a_second_self_add_on_the_same_contract_is_rejected(): void
@@ -782,10 +793,13 @@ class ContractSignerDirectAddTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('contract.signers.0.email', $user->email)
-            ->assertJsonPath('contract.signers.0.roles', ['Fotograf']);
+            ->assertJsonPath('contract.signers.0.roles', ['Fotograf'])
+            // Legacy role input is accepted but never written; the fixed
+            // default keeps old readers working.
+            ->assertJsonPath('contract.available_roles', ['Fotograf', 'Kunde']);
 
-        $this->assertContains('Fotograf', $response->json('contract.available_roles'));
         $signer = ContractSigner::query()->firstOrFail();
+        $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->party_kind);
         $this->assertStringContainsString(
             '/contracts/sign/'.rawurlencode($signer->personal_token),
             (string) $response->json('creator_sign_link'),

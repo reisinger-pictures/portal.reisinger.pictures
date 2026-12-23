@@ -70,7 +70,8 @@ export interface ContractSigner {
     email: string | null;
     /** Invitation channel; older payloads omit it and derive from the address. */
     delivery?: 'email' | 'link' | null;
-    roles: string[];
+    /** Legacy role labels; the portal assigns Fotograf/Kunde itself (#508). */
+    roles?: string[];
     status: 'invited' | 'joined' | 'signed';
     signed_at: string | null;
     created_at: string;
@@ -107,8 +108,9 @@ export interface Contract {
     /** Authoritative server-calculated cents. */
     total: number;
     terms_html: string;
-    available_roles: string[];
-    allow_multiple_roles_per_signer: boolean;
+    /** Legacy role metadata; read-only in the UI since #508. */
+    available_roles?: string[];
+    allow_multiple_roles_per_signer?: boolean;
     identity_document_required?: boolean;
     /** Austrian FAGG classification; legacy rows resolve on read. */
     legal_classification?: LegalClassification | null;
@@ -196,8 +198,9 @@ export interface ContractFormData {
     items: ContractItem[];
     discounts: ContractDiscount[];
     terms_html: string;
-    available_roles: string[];
-    allow_multiple_roles_per_signer: boolean;
+    /** Legacy role metadata; read-only in the UI since #508. */
+    available_roles?: string[];
+    allow_multiple_roles_per_signer?: boolean;
     /** Always sent: a new contract starts off, the editor never derives a default. */
     identity_document_required: boolean;
     /** Austrian FAGG classification; the server derives the consumer gate from it. */
@@ -259,15 +262,14 @@ export interface ContractSignerAddResult {
 
 export async function addContractSigner(
     contractId: string,
-    payload: {customer_id: string; roles: string[]; email?: string; delivery?: 'email' | 'link'},
+    payload: {customer_id: string; roles?: string[]; email?: string; delivery?: 'email' | 'link'},
 ): Promise<ContractSignerAddResult> {
     return apiMutate(`/api/management/contracts/${contractId}/signers`, 'POST', payload);
 }
 
 /**
- * Add the logged-in staff user as a signer. The server resolves the role on its
- * own (existing studio/photographer role, otherwise "Fotograf"), so the UI must
- * not send a role payload.
+ * Add the logged-in staff user as a signer. The server assigns the fixed
+ * studio role "Fotograf" (#508), so the UI sends no role payload.
  */
 export async function addSelfContractSigner(contractId: string): Promise<ContractSignerAddResult> {
     return apiMutate(`/api/management/contracts/${contractId}/signers/self`, 'POST');
