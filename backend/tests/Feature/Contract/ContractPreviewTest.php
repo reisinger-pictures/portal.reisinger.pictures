@@ -147,9 +147,13 @@ class ContractPreviewTest extends TestCase
         $signerUpdatedAt = $signer->updated_at;
         $auditCount = ContractAuditLog::query()->count();
 
-        $this->withHeaders($this->authHeaders($this->createUser('super_admin', null)))
-            ->getJson('/api/management/contracts/'.$contract->getKey().'/preview')
-            ->assertOk();
+        $response = $this->withHeaders($this->authHeaders($this->createUser('super_admin', null)))
+            ->getJson('/api/management/contracts/'.$contract->getKey().'/preview');
+        $response->assertOk();
+        // No credential reaches the preview, neither the signer's personal
+        // token nor the contract's join token.
+        $this->assertStringNotContainsString('unchanged-personal-token', $response->getContent());
+        $this->assertStringNotContainsString('existing-join-token', $response->getContent());
 
         $contract->refresh();
         $signer->refresh();
@@ -169,6 +173,7 @@ class ContractPreviewTest extends TestCase
         $this->assertSame($auditCount, ContractAuditLog::query()->count());
         $this->assertDatabaseCount('contract_signers', 1);
         Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_preview_ignores_deadlines_and_lifecycle_errors(): void

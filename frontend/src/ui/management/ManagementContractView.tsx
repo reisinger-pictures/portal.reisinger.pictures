@@ -267,7 +267,9 @@ export default function ManagementContractView() {
                 showToast('success', t`Vertrag wurde aktualisiert.`);
                 saved = updated;
             }
-            await mutateList();
+            // The save is authoritative: a failed list refresh must not turn it
+            // into an error (the preview tab would close and the toast would lie).
+            await mutateList().catch(() => undefined);
             return saved;
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Speichern.`);
