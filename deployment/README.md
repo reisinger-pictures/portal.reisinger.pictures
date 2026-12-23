@@ -441,9 +441,11 @@ gibt es bewusst nicht. Auf dem Host wird nichts gebaut und nichts übertragen.
 
 1. Merge auf `main`; im Actions-Lauf prüfen, dass `images.yml` den Tag für alle
    drei Images gepusht hat.
-2. `.github/workflows/deploy.yml` mit diesem `image_tag` starten (Environment
-   `production`); der Deploy-Agent zieht den Tag und führt `up -d --wait` aus.
-   Ein Tag rollt den ganzen Stack aus, Frontend und Backend immer zusammen.
+2. Der `deploy`-Job von `images.yml` startet danach automatisch
+   `.github/workflows/deploy.yml` mit diesem `image_tag` (Environment
+   `production`, keine Reviewer-Freigabe); der Deploy-Agent zieht den Tag und
+   führt `up -d --wait` aus. Ein Tag rollt den ganzen Stack aus, Frontend und
+   Backend immer zusammen. Manuell starten nur für einen Rollback.
 3. Nur beim ersten Umstieg (oder einer Routing-Änderung): in der externen
    `caddyfile`-Repo (`~/dev/caddyfile`, nicht Teil dieses Checkouts) `/api*`
    und `/up` zum Backend sowie alles andere als
@@ -487,9 +489,12 @@ Deploy ist deshalb immer ein neues Image und ein Recreate des Containers, nie
 ein Datei-Sync und nie ein Composer-Init.
 
 1. Merge auf `main`; `images.yml` muss für den Commit grün sein (alle drei Images).
-2. `deploy.yml` mit diesem `image_tag` starten. Der Deploy-Agent schreibt
-   `deploy/compose.yaml` in das Stack-Verzeichnis und führt `pull` +
-   `up -d --wait` aus; die Host-`.env` bleibt unangetastet.
+2. Der `deploy`-Job von `images.yml` stößt `deploy.yml` mit diesem `image_tag`
+   automatisch an. Der Deploy-Agent schreibt `deploy/compose.yaml` in das
+   Stack-Verzeichnis und führt `pull` + `up -d --wait` aus; die Host-`.env`
+   bleibt unangetastet. Ein neuer `portal-base`-Inhalt löst über
+   `rebuild-on-base.yml` denselben Ablauf mit dem Tag `<git-sha>-b<base-config>`
+   aus.
 3. Der Container-Start führt `migrate --force`, `app:seed-if-fresh` (nur bei
    leerer `users`-Tabelle) und `admin:update` aus. Danach Health und eine Route
    der geänderten Funktion prüfen (`/api/ping`,

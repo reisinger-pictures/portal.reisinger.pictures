@@ -5,9 +5,11 @@ name: Deploy portal
 # commit sha built by images.yml, so the compose file and the images come from
 # the same commit.
 #
-# Deliberately workflow_dispatch only: a push-triggered deploy would race the
-# image build, and the rollout is an owner decision. The environment
-# `production` carries the required reviewers.
+# Dispatched automatically by the deploy job of images.yml once all three
+# images of a tag are published on main; the input is then that exact tag.
+# Manual dispatch stays for a rollback to an older tag. The environment
+# `production` is restricted to main and carries no separate reviewer gate:
+# the owner decision is the merge to main.
 on:
   workflow_dispatch:
     inputs:
