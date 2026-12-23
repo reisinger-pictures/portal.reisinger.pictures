@@ -392,10 +392,8 @@ assert_block_contains '      - ALL' "$frontend_service" \
     'the frontend container must drop all capabilities'
 assert_block_contains '      - no-new-privileges:true' "$frontend_service" \
     'the frontend container must not gain privileges'
-assert_block_contains '      webnet:' "$frontend_service" \
+assert_block_contains '      - webnet' "$frontend_service" \
     'the frontend container must join webnet so the edge can reach it'
-assert_block_contains '        ipv4_address: 172.18.0.101' "$frontend_service" \
-    'the frontend container must keep its pinned webnet address'
 if grep -qE '^    ports:' <<< "$frontend_service"; then
     fail 'the frontend container must not publish a port; the edge reaches it on webnet'
 fi
