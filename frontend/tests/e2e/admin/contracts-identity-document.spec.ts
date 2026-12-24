@@ -55,8 +55,10 @@ test.describe('Contract identity document switch', () => {
         // The toast region is global, outside <main>.
         await expect(page.getByRole('alert').filter({ hasText: 'Vertrag wurde aktualisiert' })).toBeVisible();
 
+        // Reload keeps the editor's ?contract=<id> deep link, so the form
+        // opens directly without another click on the overview action (#531).
         await page.reload();
-        await main.getByTestId(`contract-edit-${contract.id}`).click();
+        await expect(page).toHaveURL(new RegExp(`/admin-contracts\\?contract=${contract.id}$`));
         await expect(main.getByTestId('identity-document-required')).toBeChecked();
     });
 });

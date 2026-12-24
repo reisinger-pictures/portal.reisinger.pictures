@@ -256,11 +256,13 @@ export function useContracts() {
 }
 
 export function useContract(id: string | null) {
-    const {data, error, isLoading, mutate} = useSWR<Contract>(
+    // `GET /api/management/contracts/{id}` returns `{contract: ...}`, unlike the
+    // list endpoint's bare array. Unwrap once so consumers get the Contract.
+    const {data, error, isLoading, mutate} = useSWR<{contract: Contract}>(
         id ? `/api/management/contracts/${id}` : null,
         fetcher
     );
-    return {contract: data, error, isLoading, mutate};
+    return {contract: data?.contract, error, isLoading, mutate};
 }
 
 export async function createContract(formData: ContractFormData): Promise<Contract> {

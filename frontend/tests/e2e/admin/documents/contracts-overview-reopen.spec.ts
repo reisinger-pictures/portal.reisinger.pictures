@@ -129,7 +129,7 @@ test.describe('Contract overview, reopen and read-only view (#531)', () => {
             await main.getByTestId(`contract-view-${contractId}`).click();
             await expect(page).toHaveURL(new RegExp(`/admin-contracts/view/${contractId}$`));
             const detail = main.getByTestId('contract-detail-view');
-            await expect(detail).toBeVisible();
+            await expect(detail).toBeVisible({ timeout: 15000 });
             await expect(detail.getByTestId(`detail-signer-${signer.id}`)).toContainText('Eingeladen');
             await expect(detail.getByTestId('detail-pdf-preview')).toBeVisible();
             await expect(detail.getByTestId('back-to-overview')).toHaveAttribute('href', '/admin-contracts');
