@@ -11385,6 +11385,7 @@ msgstr "Jahr {yearValue}: rein privat – keine Buchung"
 #~ msgstr "Jahr zwischen 2024 und 2026 wählen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementModelsView.tsx
 #: src/ui/ModelProfileAccessView.tsx
 #: src/ui/ModelRegistrationView.tsx

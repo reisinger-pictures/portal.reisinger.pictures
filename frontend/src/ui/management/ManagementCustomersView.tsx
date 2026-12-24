@@ -6,6 +6,8 @@ import { fetcher, apiMutate } from '../../api';
 import { useUI } from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
 import CustomerModal from './components/CustomerModal';
+import { formatGermanDate, isValidIsoDate } from './components/germanDateInput';
+import { calcAge } from '../../logic/utils';
 import { Customer } from '../../api';
 
 
@@ -58,6 +60,15 @@ export default function ManagementCustomersView() {
         (c.email || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+    const ageLabel = (birthdate?: string | null): string | null => {
+        if (!birthdate || !isValidIsoDate(birthdate)) return null;
+        const [year, month, day] = birthdate.split('-').map(Number);
+        const born = new Date(0);
+        born.setFullYear(year, month - 1, day);
+        const age = calcAge(born);
+        return age >= 0 ? `${age} ${t`Jahre`} (${formatGermanDate(birthdate)})` : null;
+    };
+
     return (
         <div className="p-6 md:p-10 max-w-7xl mx-auto w-full">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
@@ -91,11 +102,21 @@ export default function ManagementCustomersView() {
                         <tbody>
                             {filtered?.map(c => {
                                 const customerLabel = c.company || c.name;
+                                // Without a company the person's name is the primary label
+                                // and age/birthdate belong into the small line; a company
+                                // row shows only company + contact person. Neither a missing
+                                // company nor a company age produces a dash; the single dash
+                                // is the fallback only for a private person without an age.
+                                const secondary = (c.company
+                                    ? [c.name]
+                                    : [ageLabel(c.birthdate)]
+                                ).filter((part): part is string => Boolean(part));
+                                const smallLabel = c.company ? secondary.join(' · ') : (secondary[0] ?? '-');
                                 return (
                                 <tr key={c.id}>
                                     <td>
-                                        <div className="font-bold">{c.company || '-'}</div>
-                                        <div className="text-sm opacity-70">{c.name}</div>
+                                        <div className="font-bold">{customerLabel}</div>
+                                        {smallLabel !== '' && <div className="text-sm opacity-70">{smallLabel}</div>}
                                     </td>
                                     <td>{c.email || <span className="opacity-30 italic"><Trans>Keine E-Mail</Trans></span>}</td>
                                     <td>{c.zip} {c.city}</td>

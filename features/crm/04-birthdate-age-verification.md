@@ -74,6 +74,10 @@ Erweiterung um:
 - Optional, kein `required`
 - Zod-Schema: `z.string().refine(value => value === '' || isValidIsoDate(value), …).optional()`; unmögliche Kalenderdaten (z. B. `31.02.1995`) werden lokal mit deutscher Meldung abgelehnt, gültige deutsche Eingaben vor dem Submit nach ISO konvertiert.
 
+### Kundenliste (`ManagementCustomersView.tsx`)
+- Primärzeile der Spalte „Name / Firma": `company`, wenn gesetzt, sonst `name`; ein fehlender Firmenname erzeugt keinen Platzhalter (`-`).
+- Zweitzeile (klein): bei gesetzter Firma ausschließlich der `name` (Geburtsdatum/Alter sind Privatperson-Daten und werden bei Firmen nicht angezeigt, auch nicht wenn ein `birthdate` gespeichert ist). Bei einer Privatperson das zur Laufzeit berechnete Alter mit Geburtsdatum in Klammern (`<n> Jahre (TT.MM.JJJJ)`), oder ein einzelner Strich (`-`) als einziger Fallback, wenn kein gültiges `birthdate` hinterlegt ist.
+
 ## Verträge / Angebote
 
 ### Contract PDF (`pdf/contract_signatures.blade.php`)

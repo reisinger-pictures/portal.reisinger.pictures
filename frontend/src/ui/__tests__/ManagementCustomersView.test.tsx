@@ -5,6 +5,7 @@ import { renderWithProviders } from '../../test-setup';
 import ManagementCustomersView from '../management/ManagementCustomersView';
 import { useUI } from '../components/UIContext';
 import { apiMutate, type Customer } from '../../api';
+import { calcAge } from '../../logic/utils';
 
 /**
  * KV-10: the customers list had no unit test at all — filter predicate,
@@ -146,6 +147,56 @@ describe('ManagementCustomersView', () => {
             expect(apiMutate).toHaveBeenCalledWith('/api/management/customers/c1', 'PUT', { name: 'Gespeichert' });
         });
         expect(showToast).toHaveBeenCalledWith('success', 'Kunde aktualisiert');
+    });
+
+    it('shows the name as primary label without a dash and live age with birthdate in parentheses below', () => {
+        const birthdate = '1990-06-15';
+        const expectedAge = `${calcAge(new Date(1990, 5, 15))} Jahre (15.06.1990)`;
+        const privateCustomer: Customer = { ...ben, birthdate };
+        setupSWR({ data: [privateCustomer, { ...anna, birthdate }] });
+
+        renderWithProviders(<ManagementCustomersView />);
+
+        const benRow = screen.getByRole('button', { name: 'Kunde Ben Huber bearbeiten' }).closest('tr');
+        expect(benRow).not.toBeNull();
+        expect(benRow?.querySelector('td:first-child div.font-bold')).toHaveTextContent('Ben Huber');
+        expect(benRow?.querySelector('td:first-child div.text-sm')).toHaveTextContent(expectedAge);
+        expect(benRow?.textContent).not.toContain(birthdate);
+
+        // Age and birthdate are private-person data only; a company row shows
+        // just company + contact person even when a birthdate is stored.
+        const annaRow = screen.getByRole('button', { name: 'Kunde Müller GmbH bearbeiten' }).closest('tr');
+        expect(annaRow?.querySelector('td:first-child div.font-bold')).toHaveTextContent('Müller GmbH');
+        expect(annaRow?.querySelector('td:first-child div.text-sm')).toHaveTextContent(/^Anna Müller$/);
+        expect(annaRow?.textContent).not.toContain('Jahre');
+        expect(annaRow?.textContent).not.toContain(birthdate);
+    });
+
+    it('shows only a single dash for a private person without a recorded age, and only the contact person for a company without a birthdate', () => {
+        setupSWR({ data: [
+            ben,
+            { ...anna, birthdate: null },
+            { ...anna, id: 'c4', company: 'Ohne Ansprechpartner GmbH', name: '' },
+            { ...ben, id: 'c3', name: 'Invalid Date', birthdate: '1995-02-31' },
+        ] });
+        const { container } = renderWithProviders(<ManagementCustomersView />);
+
+        const benRow = screen.getByRole('button', { name: 'Kunde Ben Huber bearbeiten' }).closest('tr');
+        expect(benRow?.querySelector('td:first-child div.font-bold')).toHaveTextContent(/^Ben Huber$/);
+        expect(benRow?.querySelector('td:first-child div.text-sm')).toHaveTextContent(/^-$/);
+        expect(benRow?.querySelectorAll('td:first-child div')).toHaveLength(2);
+
+        const annaRow = screen.getByRole('button', { name: 'Kunde Müller GmbH bearbeiten' }).closest('tr');
+        expect(annaRow?.querySelector('td:first-child div.font-bold')).toHaveTextContent(/^Müller GmbH$/);
+        expect(annaRow?.querySelector('td:first-child div.text-sm')).toHaveTextContent(/^Anna Müller$/);
+
+        const namelessCompanyRow = screen.getByRole('button', { name: 'Kunde Ohne Ansprechpartner GmbH bearbeiten' }).closest('tr');
+        expect(namelessCompanyRow?.querySelectorAll('td:first-child div')).toHaveLength(1);
+        expect(namelessCompanyRow?.textContent).not.toContain('-');
+
+        const invalidRow = screen.getByRole('button', { name: 'Kunde Invalid Date bearbeiten' }).closest('tr');
+        expect(invalidRow?.querySelector('td:first-child div.text-sm')).toHaveTextContent(/^-$/);
+        expect(container).not.toHaveTextContent('Jahre');
     });
 
     it('shows the empty state for an empty CRM and the loading/error states', () => {
