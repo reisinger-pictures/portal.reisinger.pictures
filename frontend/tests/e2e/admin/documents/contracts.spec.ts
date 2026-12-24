@@ -29,8 +29,9 @@ test.describe('Digital Contracts Workflow', () => {
         await sidebar.navigateTo('Verträge');
         await expect(page).toHaveURL(/.*\/admin-contracts/);
 
-        // Click "Neuer Vertrag" to show the form
-        await page.getByRole('button', { name: 'Neuer Vertrag' }).click();
+        // Click "Neuer Vertrag" to open the standalone creation form (#531).
+        await page.getByRole('main').getByRole('link', { name: 'Neuer Vertrag' }).click();
+        await expect(page).toHaveURL(/\/admin-contracts\/new$/);
 
         // Since #508 the portal assigns the party roles itself; the free role
         // editor is gone from the management view.
@@ -527,9 +528,11 @@ test.describe('Digital Contracts Workflow', () => {
 
         await auth.login(testUser.email);
 
-        // Navigate to Verträge — the contract form (with the Tiptap editor) renders by default.
+        // Navigate to Verträge, then open the standalone creation form (#531).
         await sidebar.navigateTo('Verträge');
         await expect(page).toHaveURL(/.*\/admin-contracts/);
+        await page.getByRole('main').getByRole('link', { name: 'Neuer Vertrag' }).click();
+        await expect(page).toHaveURL(/\/admin-contracts\/new$/);
 
         // The editor must mount and its content area become visible.
         const editor = page.locator('.ProseMirror').first();
@@ -538,7 +541,7 @@ test.describe('Digital Contracts Workflow', () => {
         // Hard reload — this is exactly what triggered the null-schema crash.
         await page.reload();
 
-        await expect(page).toHaveURL(/.*\/admin-contracts/);
+        await expect(page).toHaveURL(/\/admin-contracts\/new$/);
         await expect(editor).toBeVisible({ timeout: 10000 });
 
         expect(pageErrors, `Uncaught page errors after reload: ${pageErrors.join(' | ')}`).toHaveLength(0);

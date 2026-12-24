@@ -5,8 +5,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
 import { browserAuthHeaders } from '../../helpers/BrowserAuthHeaders';
 
 /**
- * Regression pin: the contract list table used `w-full` only, so its six
- * columns shrank on a phone and the "Erstellt" date was clipped at the
+ * Regression pin: the contract list table used `w-full` only, so its columns
+ * shrank on a phone and the "Erstellt" date was clipped at the
  * viewport edge instead of scrolling inside the existing `overflow-x-auto`
  * container. Measured at the reported mobile width: the table is genuinely
  * wider than its container and the date is fully revealed after scrolling.
@@ -80,7 +80,8 @@ test.describe('Contract list horizontal scroll on mobile', () => {
         const revealed = await table.evaluate((element) => {
             const container = element.parentElement as HTMLElement;
             container.scrollLeft = container.scrollWidth;
-            const dateCell = element.querySelector('tbody tr td:nth-child(5)') as HTMLElement | null;
+            // #531: Titel, Kunde(n), Summe, Status, Typ, Erstellt, Aktionen.
+            const dateCell = element.querySelector('tbody tr td:nth-child(6)') as HTMLElement | null;
             const cellRect = dateCell?.getBoundingClientRect();
             const containerRect = container.getBoundingClientRect();
             return {

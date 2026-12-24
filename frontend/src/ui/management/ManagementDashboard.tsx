@@ -87,7 +87,9 @@ function DashboardView({
 export default function ManagementDashboard() {
     const location = useLocation();
     const pathView = location.pathname.replace('/', '');
-    const currentView = pathView || 'structure';
+    // Sub-routes such as /admin-contracts/new and /admin-contracts/view/:id
+    // belong to the same management view and keep its sidebar entry active.
+    const currentView = pathView.split('/')[0] || 'structure';
     const {canAccessB2BFeatures, isSuperAdmin, isPhotographer} = usePermissions();
     const isB2BView = ['admin-orders', 'admin-manual-invoice', 'admin-manual-offer', 'admin-customers', 'admin-products', 'admin-snippets', 'admin-payouts', 'steuern', 'admin-contracts', 'admin-withdrawals', 'admin-projects', 'boards', 'admin-models'].includes(currentView);
 

@@ -232,8 +232,8 @@ describe('ManagementContractView identity invalidation', () => {
     });
 
     // VT-16: on phones the signer table scrolls horizontally, so the action
-    // column must stay pinned and visible and a scroll hint must be present
-    // (in addition to the main-list hint).
+    // column must stay pinned and visible and a scroll hint must be present.
+    // #531: the main list hint lives on the separate overview page now.
     it('pins the signer action column and shows a mobile scroll hint (VT-16)', async () => {
         mocks.contracts = [activeContract([signer('signer-1', 'Anna Müller')])];
 
@@ -243,7 +243,6 @@ describe('ManagementContractView identity invalidation', () => {
         const actionCells = screen.getAllByTestId('signer-action-cell');
         expect(actionCells).toHaveLength(1);
         expect(actionCells[0]).toHaveClass('sticky', 'right-0');
-        // Main contract list hint + signer-table hint.
-        expect(screen.getAllByText('Seitlich wischen für weitere Spalten.').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText('Seitlich wischen für weitere Spalten.')).toBeInTheDocument();
     });
 });

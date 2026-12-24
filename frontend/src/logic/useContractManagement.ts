@@ -115,6 +115,8 @@ export interface ContractIdentityDocumentSource {
 
 export interface Contract {
     id: string;
+    /** Optional staff-chosen label for the overview (#531). */
+    title?: string | null;
     type: 'contract' | 'template';
     status: 'draft' | 'active' | 'closed' | 'cancelled';
     /** Legacy/invoice snapshot; the editor no longer sends it (#510). */
@@ -123,6 +125,10 @@ export interface Contract {
     billing_recipient?: ContractBillingRecipient | null;
     has_customer_party?: boolean;
     customer_party_count?: number;
+    /** Customer party names in creation order (#531), derived server-side. */
+    customer_names?: string[];
+    /** True for a closed, not fully signed, non-withdrawn contract (#531). */
+    can_reopen?: boolean;
     items: ContractItem[];
     discounts: ContractDiscount[];
     /** Authoritative server-calculated cents. */
@@ -217,6 +223,7 @@ export function contractDiscountToSnapshot(discount: InvoiceDiscount): ContractD
 }
 
 export interface ContractFormData {
+    title?: string | null;
     items: ContractItem[];
     discounts: ContractDiscount[];
     terms_html: string;
@@ -240,8 +247,11 @@ export async function fetchInstances(id: string): Promise<Contract[]> {
     return fetcher(`/api/management/contracts/${id}/instances`);
 }
 
+/** Exact SWR list key, also used to invalidate the list without subscribing to it. */
+export const CONTRACT_LIST_KEY = '/api/management/contracts';
+
 export function useContracts() {
-    const {data, error, isLoading, mutate} = useSWR<Contract[]>('/api/management/contracts', fetcher);
+    const {data, error, isLoading, mutate} = useSWR<Contract[]>(CONTRACT_LIST_KEY, fetcher);
     return {contracts: data ?? [], error, isLoading, mutate};
 }
 
@@ -269,6 +279,16 @@ export async function openContract(id: string): Promise<{ success: boolean; join
 
 export async function closeContract(id: string): Promise<{ success: boolean; contract: Contract }> {
     return apiMutate(`/api/management/contracts/${id}/close`, 'POST');
+}
+
+/** #531: reopen a prematurely closed contract into the draft state. */
+export async function reopenContract(id: string): Promise<{ success: boolean; contract: Contract }> {
+    return apiMutate(`/api/management/contracts/${id}/reopen`, 'POST');
+}
+
+/** #531: send the invitation e-mail again to an existing unsigned party. */
+export async function resendContractSignerInvitation(contractId: string, signerId: string): Promise<{ success: boolean }> {
+    return apiMutate(`/api/management/contracts/${contractId}/signers/${signerId}/resend`, 'POST');
 }
 
 export interface ContractSignerAddResult {

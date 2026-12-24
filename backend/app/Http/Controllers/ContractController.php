@@ -17,6 +17,7 @@ use App\Services\Contract\ContractContentInvalidationService;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\Contract\ContractNumberService;
 use App\Services\Contract\ContractPartyService;
+use App\Services\Contract\ContractReopenService;
 use App\Services\Contract\WithdrawalInstructionService;
 use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
@@ -257,13 +258,15 @@ class ContractController extends Controller
             $locked->update($data);
 
             // `updated_at` is always dirty, and the signing-period bounds are
-            // not signed content: neither may discard signatures. Empty
-            // billing details (`null` vs. an all-empty object) and `null` vs.
-            // empty contract text are the editor echoing defaults back, not an
-            // edit. Everything else (text, items, roles, flags) is content.
+            // not signed content: neither may discard signatures. `title` is a
+            // staff overview label (#531), not part of
+            // ContractSignContentService::payload(). Empty billing details
+            // (`null` vs. an all-empty object) and `null` vs. empty contract
+            // text are the editor echoing defaults back, not an edit.
+            // Everything else (text, items, roles, flags) is content.
             $contentChanged = false;
             foreach (array_keys($locked->getChanges()) as $attribute) {
-                if (in_array($attribute, ['updated_at', 'closes_at', 'expires_at'], true)) {
+                if (in_array($attribute, ['updated_at', 'closes_at', 'expires_at', 'title'], true)) {
                     continue;
                 }
 
@@ -518,6 +521,43 @@ class ContractController extends Controller
 
         if ($result['status'] === ContractCloseService::RESULT_CONFLICT) {
             return $this->closeConflictResponse();
+        }
+
+        return response()->json([
+            'success' => true,
+            'contract' => $this->serializeContract($result['contract']->load($this->contractReadRelations())),
+        ]);
+    }
+
+    /**
+     * #531: reopen a prematurely closed contract into the draft state. The
+     * service repeats the lifecycle checks under the row lock; this endpoint
+     * only authorizes and translates the result.
+     */
+    public function reopen(Request $request, $id, ContractReopenService $reopenService)
+    {
+        // A non-UUID id would reach the uuid column and turn into a database
+        // error on PostgreSQL; the resource simply does not exist.
+        if (! is_string($id) || ! Str::isUuid($id)) {
+            abort(404);
+        }
+
+        $contract = Contract::findOrFail($id);
+
+        if ($this->isBrandMismatch(auth('api')->user(), $contract)) {
+            return response()->json(['error' => 'Forbidden (Brand Isolation)'], 403);
+        }
+
+        $actor = $request->user('api');
+        if (! $actor instanceof User) {
+            return response()->json(['error' => 'Nicht angemeldet.'], 401);
+        }
+
+        $result = $reopenService->reopen($contract, $actor, $request);
+        if ($result['status'] !== ContractReopenService::RESULT_REOPENED) {
+            $status = $result['status'] === ContractReopenService::RESULT_CONFLICT ? 409 : 422;
+
+            return response()->json(['error' => $result['error']], $status);
         }
 
         return response()->json([

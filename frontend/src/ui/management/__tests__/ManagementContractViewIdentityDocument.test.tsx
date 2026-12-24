@@ -74,6 +74,7 @@ function renderAt(path: string) {
         <MemoryRouter initialEntries={[path]}>
             <Routes>
                 <Route path="/admin-contracts" element={<ManagementContractView />} />
+                <Route path="/admin-contracts/new" element={<ManagementContractView />} />
             </Routes>
         </MemoryRouter>,
     );
@@ -90,9 +91,7 @@ describe('ManagementContractView identity document switch', () => {
 
     it('starts off and sends the field when the checkbox is checked', async () => {
         const user = userEvent.setup();
-        renderAt('/admin-contracts');
-
-        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        renderAt('/admin-contracts/new');
         const checkbox = screen.getByTestId('identity-document-required');
         expect(checkbox).not.toBeChecked();
         await user.click(checkbox);
@@ -118,9 +117,7 @@ describe('ManagementContractView identity document switch', () => {
 
     it('sends the staff-chosen takeover source and shows its document status', async () => {
         const user = userEvent.setup();
-        renderAt('/admin-contracts');
-
-        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        renderAt('/admin-contracts/new');
         await user.click(screen.getByTestId('identity-document-required'));
 
         await user.click(screen.getByRole('button', {name: 'Kunde oder Modell suchen'}));
@@ -220,11 +217,8 @@ describe('ManagementContractView identity document switch', () => {
 
     // Austrian FAGG: one classification select replaces the old consumer
     // switch. A new contract defaults to a consumer distance contract.
-    it('defaults to a consumer distance contract and hides the exclusion select', async () => {
-        const user = userEvent.setup();
-        renderAt('/admin-contracts');
-
-        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+    it('defaults to a consumer distance contract and hides the exclusion select', () => {
+        renderAt('/admin-contracts/new');
 
         const classification = screen.getByTestId('contract-legal-classification');
         expect(classification).toHaveValue('consumer_distance');
@@ -234,9 +228,7 @@ describe('ManagementContractView identity document switch', () => {
 
     it('offers the exclusion select only for a consumer contract without withdrawal right', async () => {
         const user = userEvent.setup();
-        renderAt('/admin-contracts');
-
-        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        renderAt('/admin-contracts/new');
         const classification = screen.getByTestId('contract-legal-classification');
 
         await user.selectOptions(classification, 'consumer_off_premises');
@@ -263,9 +255,7 @@ describe('ManagementContractView identity document switch', () => {
 
     it('drops the exclusion basis when the classification is not consumer_no_withdrawal', async () => {
         const user = userEvent.setup();
-        renderAt('/admin-contracts');
-
-        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        renderAt('/admin-contracts/new');
         await user.selectOptions(screen.getByTestId('contract-legal-classification'), 'consumer_no_withdrawal');
         await user.selectOptions(screen.getByTestId('contract-withdrawal-exclusion'), 'sec18_1_11_digital_content');
         await user.selectOptions(screen.getByTestId('contract-legal-classification'), 'business');

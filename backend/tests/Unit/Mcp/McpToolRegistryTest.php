@@ -355,4 +355,18 @@ final class McpToolRegistryTest extends TestCase
             McpToolRegistry::alternativeRequirementsSchema($tool['required_any']),
         );
     }
+
+    /** #531: the optional contract title must be accepted and forwarded by both draft tools. */
+    public function test_contract_draft_tools_accept_and_forward_the_optional_title(): void
+    {
+        $registry = $this->registry(['isAdmin', 'isSuperAdmin']);
+
+        foreach (['contract.create_draft', 'contract.update_draft'] as $name) {
+            $tool = $registry->resolve($name);
+            $this->assertNotNull($tool, $name);
+            $this->assertSame('string', $tool['schema']['title']);
+            $this->assertNotContains('title', $tool['required']);
+            $this->assertContains('title', $tool['handler']['body']);
+        }
+    }
 }

@@ -395,13 +395,13 @@ final class McpToolRegistry
                 'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. `billing_details` ist nur noch ein optionaler Legacy-Eingang: der Rechnungsempfänger wird beim Abschluss aus einer Kundenpartei abgeleitet, der Fotograf wird nie fakturiert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
                 'annotations' => self::WRITE,
                 'schema' => [
-                    'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
+                    'available_roles' => 'json', 'type' => 'string', 'title' => 'string', 'terms_html' => 'string',
                     'billing_details' => 'json', 'items' => 'json', 'discounts' => 'json',
                     'expires_at' => 'string', 'closes_at' => 'string', 'allow_multiple_roles_per_signer' => 'bool',
                 ],
                 'required' => [],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts', 'route' => [], 'query' => [],
-                    'body' => ['available_roles', 'type', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
+                    'body' => ['available_roles', 'type', 'title', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
             ],
         ],
         'contract.update' => [
@@ -411,13 +411,13 @@ final class McpToolRegistry
                 'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst. Mitgesendete Rollenfelder (`available_roles`, `allow_multiple_roles_per_signer`) sind Altwerte und werden nicht geschrieben. `billing_details` bleibt ein optionaler Legacy-Eingang für bestehende Verträge; neue Rechnungsdaten leitet das Portal beim Abschluss aus einer Kundenpartei ab.',
                 'annotations' => self::WRITE,
                 'schema' => [
-                    'id' => 'string', 'available_roles' => 'json', 'type' => 'string', 'terms_html' => 'string',
+                    'id' => 'string', 'available_roles' => 'json', 'type' => 'string', 'title' => 'string', 'terms_html' => 'string',
                     'billing_details' => 'json', 'items' => 'json', 'discounts' => 'json',
                     'expires_at' => 'string', 'closes_at' => 'string', 'allow_multiple_roles_per_signer' => 'bool',
                 ],
                 'required' => ['id'],
                 'handler' => ['verb' => 'PUT', 'uri' => '/api/management/contracts/{id}', 'route' => ['id'], 'query' => [],
-                    'body' => ['available_roles', 'type', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
+                    'body' => ['available_roles', 'type', 'title', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
             ],
             [
                 'name' => 'contract.draft.append',

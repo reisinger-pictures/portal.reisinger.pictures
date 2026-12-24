@@ -56,6 +56,7 @@ function renderAt(path: string) {
         <MemoryRouter initialEntries={[path]}>
             <Routes>
                 <Route path="/admin-contracts" element={<ManagementContractView />} />
+                <Route path="/admin-contracts/new" element={<ManagementContractView />} />
             </Routes>
         </MemoryRouter>,
     );
@@ -100,7 +101,7 @@ describe('ManagementContractView preview', () => {
     );
 
     it('offers no preview for an unsaved new contract', () => {
-        renderAt('/admin-contracts');
+        renderAt('/admin-contracts/new');
 
         expect(screen.getByText('Neuen Vertrag erstellen')).toBeInTheDocument();
         expect(screen.queryByTestId('contract-pdf-preview')).not.toBeInTheDocument();

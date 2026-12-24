@@ -9,7 +9,6 @@ use App\Models\Contract;
 use App\Models\ContractAuditLog;
 use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
-use App\Models\InvoiceSnapshot;
 use App\Models\User;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
@@ -47,6 +46,8 @@ final class ContractIdentityInvalidationService
     public const RESULT_ALREADY_INVALIDATED = 'already_invalidated';
 
     public const RESULT_INVALID_STATE = 'invalid_state';
+
+    public function __construct(private LegacyInvoiceMarkerSyncService $legacyInvoiceMarkerSync) {}
 
     /**
      * @return array{
@@ -178,7 +179,7 @@ final class ContractIdentityInvalidationService
             // from the existing snapshot before reopening so a later close
             // cannot invoice the same contract twice. This is a targeted,
             // per-contract read at reopen time — never a global backfill.
-            $this->syncLegacyInvoiceMarker($lockedContract, $now);
+            $this->legacyInvoiceMarkerSync->sync($lockedContract, $now);
 
             $lockedContract->status = 'active';
             $lockedContract->resign_deadline_at = $deadline;
@@ -269,29 +270,5 @@ final class ContractIdentityInvalidationService
             'document_ids' => [],
             'restart' => false,
         ];
-    }
-
-    private function syncLegacyInvoiceMarker(Contract $contract, Carbon $at): void
-    {
-        if ($contract->invoiced_at !== null) {
-            return;
-        }
-
-        $query = InvoiceSnapshot::query()
-            ->where('customer_details->'.InvoiceSnapshot::CONTRACT_ID_KEY, (string) $contract->getKey());
-        $brand = BrandRegistry::normalizeId($contract->brand);
-        if ($brand !== null) {
-            $query->where('brand', $brand);
-        }
-
-        $snapshot = $query->orderByDesc('created_at')->first();
-        if ($snapshot === null) {
-            return;
-        }
-
-        $contract->invoiced_at = $snapshot->created_at ?? $at;
-        Contract::query()
-            ->whereKey($contract->getKey())
-            ->update(['invoiced_at' => $contract->invoiced_at]);
     }
 }

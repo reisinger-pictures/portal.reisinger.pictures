@@ -58,6 +58,7 @@ function renderAt(path: string) {
         <MemoryRouter initialEntries={[path]}>
             <Routes>
                 <Route path="/admin-contracts" element={<ManagementContractView />} />
+                <Route path="/admin-contracts/new" element={<ManagementContractView />} />
             </Routes>
         </MemoryRouter>,
     );
@@ -90,8 +91,9 @@ describe('ManagementContractView roles (#508)', () => {
         expect(screen.queryByTestId('signer-role-Model')).not.toBeInTheDocument();
         expect(screen.queryByText('Mehrere Rollen pro Unterzeichner erlauben')).not.toBeInTheDocument();
 
-        // The saved contract keeps its legacy role list read-only in the table.
-        expect(screen.getByText('Model')).toBeInTheDocument();
+        // #531: the editor shows no role columns or legacy role values.
+        expect(screen.queryByRole('columnheader', {name: 'Rollen'})).not.toBeInTheDocument();
+        expect(screen.queryByText('Model')).not.toBeInTheDocument();
 
         // Saving never sends role fields.
         await user.click(screen.getByRole('button', {name: /Entwurf speichern/}));
@@ -103,9 +105,8 @@ describe('ManagementContractView roles (#508)', () => {
 
     it('creates a contract without a role list', async () => {
         const user = userEvent.setup();
-        renderAt('/admin-contracts');
+        renderAt('/admin-contracts/new');
 
-        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
         await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
 
         await waitFor(() => expect(mocks.createContract).toHaveBeenCalled());
@@ -133,20 +134,21 @@ describe('ManagementContractView roles (#508)', () => {
     });
 
     // VT-19: opening a contract must not be mouse-only — the list row carries
-    // a real button (focusable, keyboard-operable) with an accessible name.
+    // real links (focusable, keyboard-operable) with accessible names.
     // VT-05: the touch-first admin actions are 44px targets.
-    it('opens a contract via a real keyboard-operable button with a 44px target (VT-19/VT-05)', async () => {
+    it('opens a contract via a real keyboard-operable link with a 44px target (VT-19/VT-05)', async () => {
         const user = userEvent.setup();
         mocks.contracts = [draftContract];
 
         renderAt('/admin-contracts');
 
-        const newContractButton = screen.getByRole('button', {name: /Neuer Vertrag/});
-        expect(newContractButton).toHaveClass('min-h-11');
+        const newContractLink = screen.getByRole('link', {name: /Neuer Vertrag/});
+        expect(newContractLink).toHaveClass('min-h-11');
 
-        const openButton = await screen.findByRole('button', {name: 'Vertrag öffnen'});
-        expect(openButton).toHaveClass('min-h-11');
-        await user.click(openButton);
+        // #531: the overview row carries an accessible edit link with a 44px target.
+        const openLink = await screen.findByRole('link', {name: `Vertrag bearbeiten: Ohne Titel`});
+        expect(openLink).toHaveClass('min-h-11', 'min-w-11');
+        await user.click(openLink);
 
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
     });
