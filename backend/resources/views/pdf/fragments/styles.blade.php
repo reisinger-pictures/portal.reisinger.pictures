@@ -34,7 +34,7 @@
     .editor-content table td, .editor-content table th { border: 1px solid {{ $lightBorder }}; padding: 8px; text-align: left; }
     .editor-content table th { background-color: #f2f2f2; font-weight: bold; }
     .editor-content p, .editor-content li { page-break-inside: avoid; }
-    .footer { width: 100%; font-size: 10px; color: #888; border-top: 1px solid {{ $lightBorder }}; padding-top: 10px; text-align: center; }
+    .footer { width: 100%; font-size: 10px; color: #888; border-top: 1px solid {{ $secondaryColor }}; padding-top: 10px; text-align: center; }
     @if($footerAbsolute ?? true)
         .footer { position: absolute; bottom: 30px; }
     @else

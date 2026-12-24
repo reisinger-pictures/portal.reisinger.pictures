@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Support;
 
 use App\Models\Contract;
+use App\Models\Setting;
 use App\Support\PdfBrandLogo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -98,5 +99,46 @@ final class PdfBrandLogoTest extends TestCase
             base64_encode(str_replace('#2A9D8F', '#1E5631', self::WATERMARK_SVG)),
             $html,
         );
+    }
+
+    public function test_data_uri_rejects_untrusted_prefix_and_color_inputs(): void
+    {
+        Storage::fake('photos');
+        Storage::disk('photos')->put('_watermarks/watermark.svg', self::WATERMARK_SVG);
+
+        $uri = PdfBrandLogo::dataUri('../../other/', '" onload="alert(1)');
+
+        $this->assertNotNull($uri);
+        $this->assertStringContainsString(
+            'fill="#1E5631"',
+            (string) base64_decode(substr($uri, strlen('data:image/svg+xml;base64,')), true),
+        );
+    }
+
+    public function test_pdf_header_renders_the_photographer_address_from_settings_without_birth_date(): void
+    {
+        Storage::fake('photos');
+        Storage::disk('photos')->put('_watermarks/watermark.svg', self::WATERMARK_SVG);
+
+        foreach ([
+            'company_street' => 'Robert-Stolz-Straße 8',
+            'company_zip' => '4020',
+            'company_city' => 'Linz',
+            'company_country' => 'Österreich',
+            'company_email' => 'florian@reisinger.pictures',
+        ] as $key => $value) {
+            Setting::create(['key' => $key, 'value' => $value]);
+        }
+
+        $html = view('pdf.header', [
+            'title' => 'VERTRAG',
+            'bankHolder' => 'Florian Reisinger',
+            'pfx' => '',
+        ])->render();
+
+        $this->assertStringContainsString('Robert-Stolz-Straße 8', $html);
+        $this->assertStringContainsString('4020 Linz, Österreich', $html);
+        $this->assertStringContainsString('florian@reisinger.pictures', $html);
+        $this->assertStringNotContainsString('Geburtsdatum', $html);
     }
 }

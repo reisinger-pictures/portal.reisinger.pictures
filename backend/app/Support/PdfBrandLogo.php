@@ -17,6 +17,13 @@ readonly class PdfBrandLogo
 {
     public static function dataUri(string $prefix = '', string $primaryColor = '#1E5631'): ?string
     {
+        // Both inputs are server-side brand values; constrain them so the
+        // helper can never traverse the photos disk or inject SVG markup.
+        if (! preg_match('/^[A-Za-z0-9_-]*$/', $prefix)) {
+            $prefix = '';
+        }
+        $color = preg_match('/^#[0-9a-fA-F]{6}$/', $primaryColor) ? $primaryColor : '#1E5631';
+
         $disk = Storage::disk('photos');
         $candidates = array_unique([
             '_watermarks/'.$prefix.'watermark.svg',
@@ -30,9 +37,9 @@ readonly class PdfBrandLogo
             }
 
             $svg = (string) file_get_contents($path);
-            $tinted = preg_replace(
+            $tinted = preg_replace_callback(
                 '/\b(fill|stroke)="#[0-9a-fA-F]{3,8}"/',
-                '$1="'.$primaryColor.'"',
+                static fn (array $match): string => $match[1].'="'.$color.'"',
                 $svg,
             ) ?? $svg;
 
