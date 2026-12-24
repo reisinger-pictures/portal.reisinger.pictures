@@ -10,7 +10,7 @@
 
         table.header { width: 100%; border-bottom: 2px solid {{ $primaryColor }}; padding-bottom: 8px; margin-bottom: 10px; }
         table.header td { vertical-align: middle; border: none; padding: 0; }
-        .brand { font-size: 10px; color: {{ $secondaryColor }}; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
+        .brand { font-size: 10px; color: {{ $primaryColor }}; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
         .title { font-size: 21px; font-weight: bold; color: {{ $primaryColor }}; }
         .meta { text-align: right; font-size: 10px; color: #666; vertical-align: top; }
         .variant-badge { display: inline-block; padding: 2px 8px; border: 1px solid {{ $secondaryColor }}; font-size: 10px; color: {{ $primaryColor }}; text-transform: uppercase; letter-spacing: 1px; }

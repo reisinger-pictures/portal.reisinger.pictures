@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\ContractAuditService;
 use App\Services\ContractPdfService;
+use App\Services\ContractPricingService;
 use App\Services\ManualInvoiceService;
 use App\Services\OfferTokenService;
 use App\Support\BrandRegistry;
@@ -689,10 +690,14 @@ class ContractPdfServiceTest extends TestCase
      */
     private function renderContractSignatures(Contract $contract, ?InvoiceSnapshot $snapshot, array $identityPages = []): string
     {
+        $pricing = app(ContractPricingService::class);
+        $normalized = $pricing->normalizeSnapshot($contract->items, $contract->discounts);
+        $processed = $pricing->processLines($normalized['lines']);
+
         return view('pdf.contract_signatures', [
             'contract' => $contract,
-            'items' => [],
-            'total' => 0,
+            'items' => $processed['items'],
+            'total' => $processed['total'],
             'bankHolder' => 'Bank',
             'bankIban' => 'AT00',
             'bankBic' => 'BIC',

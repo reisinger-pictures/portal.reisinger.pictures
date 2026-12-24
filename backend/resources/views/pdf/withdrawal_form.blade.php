@@ -6,7 +6,7 @@
     <style>
         body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #222; line-height: 1.5; }
         h1 { font-size: 18px; color: {{ $primaryColor }}; margin: 0 0 4px; }
-        h2 { font-size: 13px; color: {{ $secondaryColor }}; margin: 18px 0 6px; border-bottom: 1px solid {{ $secondaryColor }}; padding-bottom: 3px; }
+        h2 { font-size: 13px; color: {{ $primaryColor }}; margin: 18px 0 6px; border-bottom: 1px solid {{ $primaryColor }}; padding-bottom: 3px; }
         .hint { font-size: 10px; color: #555; margin: 0 0 12px; }
         .field { margin-top: 14px; }
         .line { border-bottom: 1px dotted #777; height: 18px; }

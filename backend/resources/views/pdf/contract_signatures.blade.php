@@ -14,27 +14,25 @@
         .signature-section th, .signature-section td { padding: 10px; border: 1px solid #ddd; text-align: left; }
         .signature-section th { background-color: {{ $primaryColor }}; color: #fff; font-weight: bold; }
         .audit-section { margin-top: 30px; page-break-inside: avoid; }
-        .audit-section h4 { color: {{ $secondaryColor }}; margin-bottom: 5px; }
+        .audit-section h4 { color: {{ $primaryColor }}; margin-bottom: 5px; }
         .audit-section table { width: 100%; border-collapse: collapse; font-size: 11px; }
         .audit-section th, .audit-section td { padding: 8px; border: 1px solid #ddd; text-align: left; }
-        .audit-section th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; }
+        .audit-section th { background-color: #f8f9fa; font-weight: bold; color: {{ $primaryColor }}; }
         .early-performance { margin-top: 12px; padding: 10px; border: 1px solid #ddd; font-size: 11px; }
         .early-performance h4 { margin-top: 0; }
         .withdrawal-text { font-size: 10.5px; margin-top: 6px; }
-        .section-title { font-size: 18px; font-weight: bold; color: {{ $secondaryColor }}; border-bottom: 2px solid {{ $secondaryColor }}; padding-bottom: 5px; margin-top: 30px; margin-bottom: 15px; }
+        .section-title { font-size: 18px; font-weight: bold; color: {{ $primaryColor }}; border-bottom: 2px solid {{ $primaryColor }}; padding-bottom: 5px; margin-top: 30px; margin-bottom: 15px; }
+        .contract-text-section { margin-top: 20px; }
+        .page-break-before { page-break-before: always; }
         .identity-page { page-break-before: always; page-break-inside: avoid; }
         .identity-page table { width: 100%; border-collapse: collapse; font-size: 11px; }
         .identity-page th, .identity-page td { padding: 8px; border: 1px solid #ddd; text-align: left; }
-        .identity-page th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; width: 35%; }
+        .identity-page th { background-color: #f8f9fa; font-weight: bold; color: {{ $primaryColor }}; width: 35%; }
         .identity-warning { margin-top: 12px; padding: 10px; border: 1px solid {{ $secondaryColor }}; font-size: 11px; font-weight: bold; }
-        .identity-image-title { color: {{ $secondaryColor }}; margin: 18px 0 6px; font-size: 14px; }
+        .identity-image-title { color: {{ $primaryColor }}; margin: 18px 0 6px; font-size: 14px; }
         .identity-page img { max-width: 100%; border: 1px solid #ddd; }
         .identity-image-failed { margin-top: 12px; padding: 10px; border: 1px solid #c00; font-size: 11px; font-weight: bold; color: #c00; }
         .invoice-page { page-break-before: always; page-break-inside: auto; }
-        .parties-section { margin-top: 20px; page-break-inside: avoid; }
-        .parties-section table { width: 100%; border-collapse: collapse; font-size: 11px; }
-        .parties-section th, .parties-section td { padding: 8px; border: 1px solid #ddd; text-align: left; vertical-align: top; }
-        .parties-section th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; width: 30%; }
     </style>
 </head>
 <body>
@@ -73,71 +71,45 @@
         </tr>
     </table>
 
-    @php
-        // Generated parties block: the durable source is the portal (billing
-        // recipient + signer rows), never hand-typed contract text. Signer name
-        // and e-mail are frozen on the signer row, and a fully signed contract
-        // is final, so an executed contract's parties stay stable; a partially
-        // signed contract may change only by discarding those signatures.
-        $partyBilling = is_array($contract->billing_details) ? $contract->billing_details : [];
-        $partySigners = collect($partySigners ?? []);
-        $hasBillingParty = !empty($partyBilling['name']) || !empty($partyBilling['company']) || !empty($partyBilling['email']);
-    @endphp
-    @if($hasBillingParty || $partySigners->isNotEmpty())
-        <div class="section-title">Vertragsparteien</div>
-        <div class="parties-section">
-            <table>
-                @if($hasBillingParty)
-                    <tr>
-                        <th>Rechnungsempfänger</th>
-                        <td>
-                            @if(!empty($partyBilling['company'])){{ $partyBilling['company'] }}<br>@endif
-                            @if(!empty($partyBilling['name'])){{ $partyBilling['name'] }}<br>@endif
-                            @if(!empty($partyBilling['street'])){{ $partyBilling['street'] }}<br>@endif
-                            @if(!empty($partyBilling['zip']) || !empty($partyBilling['city']))
-                                {{ trim(((string) ($partyBilling['zip'] ?? '')).' '.((string) ($partyBilling['city'] ?? ''))) }}<br>
-                            @endif
-                            @if(!empty($partyBilling['country'])){{ $partyBilling['country'] }}<br>@endif
-                            @if(!empty($partyBilling['email'])){{ $partyBilling['email'] }}<br>@endif
-                            @if(!empty($partyBilling['uid']))UID: {{ $partyBilling['uid'] }}@endif
-                        </td>
-                    </tr>
-                @endif
-                @foreach($partySigners as $partySigner)
-                    <tr>
-                        <th>{{ !empty($partySigner->roles) ? implode(', ', $partySigner->roles) : 'Unterzeichner' }}</th>
-                        <td>
-                            {{ $partySigner->name }}<br>
-                            {{ $partySigner->email ?: 'Keine E-Mail-Adresse' }}
-                        </td>
-                    </tr>
-                @endforeach
-            </table>
-        </div>
-    @endif
+    {{-- Kein Vertragsparteien-Block (#534): Der Kunde steht genau einmal im
+         Kopfblock; der Fotograf/Ersteller erscheint nicht als Vertragspartei
+         mit privaten Daten, und es gibt keine doppelte Parteienliste. --}}
 
     @if(!empty($contract->terms_html))
-        <div class="section-title">Vertragstext</div>
-        <div class="editor-content" style="margin-top: 20px;">
-            {!! $contract->terms_html !!}
+        <div class="contract-text-section">
+            <div class="section-title">Vertragstext</div>
+            <div class="editor-content">
+                {!! $contract->terms_html !!}
+            </div>
         </div>
     @endif
 
-    <div class="section-title">Leistungen und Vergütung</div>
-
-    <div style="margin-top: 20px;">
-        @include('pdf.fragments.items_table', [
-            'items' => $items,
-            'totalLabel' => 'Gesamtbetrag',
-            'totalGross' => $total,
-            'invoiceMode' => false,
-        ])
-        @if(!empty($invoiceSnapshot))
-            <p style="margin-top: 8px; font-size: 11px; color: #555;">
-                Die Rechnung {{ $invoiceSnapshot->invoice_number }} ist Bestandteil dieses Dokuments (eigene Seite).
-            </p>
-        @endif
-    </div>
+    @php
+        // #534: Ein 0-€-Vertrag ohne bezahlte Leistungen zeigt keinen
+        // Vergütungsblock und keine 0,00-€-Zeile. Die Beträge bleiben intern
+        // ganzzahlig in Cents; nur die PDF-Darstellung wird ausgeblendet.
+        $hasCompensation = (int) $total !== 0
+            || collect($items)->contains(static fn (array $item): bool => ($item['type'] ?? 'item') === 'item'
+                && ((int) ($item['price'] ?? 0) !== 0 || (int) ($item['row_total'] ?? 0) !== 0));
+    @endphp
+    @if($hasCompensation)
+        <div class="page-break-before">
+            <div class="section-title">Leistungen und Vergütung</div>
+            <div style="margin-top: 20px;">
+                @include('pdf.fragments.items_table', [
+                    'items' => $items,
+                    'totalLabel' => 'Gesamtbetrag',
+                    'totalGross' => $total,
+                    'invoiceMode' => false,
+                ])
+                @if(!empty($invoiceSnapshot))
+                    <p style="margin-top: 8px; font-size: 11px; color: #555;">
+                        Die Rechnung {{ $invoiceSnapshot->invoice_number }} ist Bestandteil dieses Dokuments (eigene Seite).
+                    </p>
+                @endif
+            </div>
+        </div>
+    @endif
 
     @php
         // V108: only a contract that actually received a frozen instruction
@@ -151,15 +123,18 @@
     @endphp
 
     @if($showWithdrawal)
-        <div class="section-title">Widerrufsbelehrung</div>
-        <div class="withdrawal-text">{!! nl2br(e($contract->withdrawal_instruction_text)) !!}</div>
+        <div class="page-break-before">
+            <div class="section-title">Widerrufsbelehrung</div>
+            <div class="withdrawal-text">{!! nl2br(e($contract->withdrawal_instruction_text)) !!}</div>
 
-        @if(!empty($contract->withdrawal_model_form_text))
-            <div class="section-title">Muster-Widerrufsformular</div>
-            <div class="withdrawal-text">{!! nl2br(e($contract->withdrawal_model_form_text)) !!}</div>
-        @endif
+            @if(!empty($contract->withdrawal_model_form_text))
+                <div class="section-title">Muster-Widerrufsformular</div>
+                <div class="withdrawal-text">{!! nl2br(e($contract->withdrawal_model_form_text)) !!}</div>
+            @endif
+        </div>
     @endif
 
+    @if($signers->isNotEmpty())
     <div class="signature-section">
         <div class="section-title">Unterschriften</div>
 
@@ -184,10 +159,9 @@
                     @endforeach
                 </tbody>
             </table>
-        @else
-            <p style="color: #888;">Keine Unterschriften vorhanden.</p>
         @endif
     </div>
+    @endif
 
     @if($signers->isNotEmpty())
         <div class="section-title">Prüfprotokoll</div>

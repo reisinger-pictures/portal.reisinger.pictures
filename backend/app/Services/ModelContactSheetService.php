@@ -6,9 +6,9 @@ use App\Models\Customer;
 use App\Models\ModelPhoto;
 use App\Models\ModelProfile;
 use App\Support\BrandRegistry;
+use App\Support\PdfBrandLogo;
 use App\Values\BrandConfig;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
 /**
@@ -1090,15 +1090,6 @@ class ModelContactSheetService
      */
     private function logoDataUri(BrandConfig $brand): ?string
     {
-        $disk = Storage::disk('photos');
-
-        foreach (['_watermarks/'.$brand->id.'watermark.svg', '_watermarks/watermark.svg'] as $candidate) {
-            $path = $disk->path($candidate);
-            if (is_file($path)) {
-                return 'data:image/svg+xml;base64,'.base64_encode((string) file_get_contents($path));
-            }
-        }
-
-        return null;
+        return PdfBrandLogo::dataUri($brand->id, $brand->primaryColor);
     }
 }

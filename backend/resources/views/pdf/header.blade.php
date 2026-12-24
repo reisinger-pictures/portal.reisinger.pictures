@@ -1,15 +1,11 @@
 <div style="text-align: center; margin-bottom: 20px;">
     @php
-        $logoPath = \Illuminate\Support\Facades\Storage::disk('photos')->path('_watermarks/' . $pfx . 'watermark.svg');
-        if (!file_exists($logoPath)) {
-            $logoPath = \Illuminate\Support\Facades\Storage::disk('photos')->path('_watermarks/watermark.svg');
-        }
-
         $primaryColor = $primaryColor ?? '#1E5631';
         $secondaryColor = $secondaryColor ?? '#A4B494';
+        $logoDataUri = \App\Support\PdfBrandLogo::dataUri($pfx ?? '', $primaryColor);
     @endphp
-    @if(file_exists($logoPath))
-        <img src="data:image/svg+xml;base64,{{ base64_encode(file_get_contents($logoPath)) }}" style="max-height: 96px; max-width: 100%;">
+    @if($logoDataUri !== null)
+        <img src="{{ $logoDataUri }}" style="max-height: 96px; max-width: 100%;">
     @endif
 </div>
 <table width="100%" style="margin-bottom: 30px; border-bottom: 2px solid {{ $primaryColor }}; padding-bottom: 10px;">

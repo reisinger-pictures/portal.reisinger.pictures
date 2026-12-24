@@ -19,13 +19,13 @@
     body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 13px; line-height: 1.5; orphans: 2; widows: 2; }
     .invoice-details { margin-bottom: 40px; width: 100%; }
     .invoice-details td { vertical-align: top; padding: 0; border: none; }
-    h1, h2, h3, h4, h5, h6 { color: {{ $secondaryColor }}; page-break-after: avoid; }
+    h1, h2, h3, h4, h5, h6 { color: {{ $primaryColor }}; page-break-after: avoid; }
     table.items { width: 100%; border-collapse: collapse; }
     table.items thead { display: table-header-group; }
     table.items th, table.items td { padding: 12px; border-bottom: 1px solid {{ $lightBorder }}; text-align: left; }
     table.items th { background-color: #f8f9fa; font-weight: bold; color: {{ $primaryColor }}; }
     .text-right { text-align: right !important; }
-    .total-row td { font-size: 16px; font-weight: bold; border-top: 2px solid {{ $secondaryColor }}; padding-top: 15px; }
+    .total-row td { font-size: 16px; font-weight: bold; border-top: 2px solid {{ $primaryColor }}; padding-top: 15px; }
     .editor-content { font-size: 11px; color: #555; }
     .editor-content h1, .editor-content h2, .editor-content h3, .editor-content h4, .editor-content h5, .editor-content h6 { margin: 0.8em 0 0.4em; }
     .editor-content p { margin: 0 0 0.75em; }

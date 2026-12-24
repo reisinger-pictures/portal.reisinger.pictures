@@ -69,9 +69,20 @@ class ContractPdfPreviewTest extends TestCase
 
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
-            'name' => 'Vorschau Partei',
-            'email' => 'partei@example.test',
+            'name' => 'Vorschau Unterzeichner',
+            'email' => 'unterzeichner@example.test',
+            'party_kind' => 'customer',
+            'roles' => ['Kunde'],
             'status' => $status === 'closed' ? 'signed' : 'joined',
+        ]);
+
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Vorschau Fotograf',
+            'email' => 'fotograf-privat@example.test',
+            'party_kind' => 'photographer',
+            'roles' => ['Fotograf'],
+            'status' => 'joined',
         ]);
 
         return $contract;
@@ -119,8 +130,11 @@ class ContractPdfPreviewTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf);
         $text = $this->pdfText($pdf);
         $this->assertStringContainsString('Vorschau-Klausel-42', $text);
-        $this->assertStringContainsString('Vertragsparteien', $text);
-        $this->assertStringContainsString('Vorschau Partei', $text);
+        $this->assertSame(1, substr_count($text, 'Vorschau Kunde'));
+        $this->assertStringNotContainsString('Vertragsparteien', $text);
+        $this->assertStringNotContainsString('Vorschau Partei', $text);
+        $this->assertStringNotContainsString('Vorschau Fotograf', $text);
+        $this->assertStringNotContainsString('fotograf-privat@example.test', $text);
 
         $this->assertSame($before, $this->stateSnapshot($contract));
         Mail::assertNothingQueued();
@@ -133,6 +147,88 @@ class ContractPdfPreviewTest extends TestCase
     public static function previewableStatuses(): array
     {
         return [['draft'], ['active'], ['closed']];
+    }
+
+    public function test_zero_euro_draft_hides_compensation_and_empty_signatures(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'brand' => Brand::B2B,
+            'terms_html' => '<p>TFP-Vereinbarung</p>',
+            'billing_details' => ['name' => 'Vorschau Kunde'],
+            'items' => [],
+            'discounts' => [],
+        ]);
+
+        $text = $this->previewPdfText($contract);
+
+        $this->assertStringContainsString('Vertragstext', $text);
+        $this->assertStringContainsString('TFP-Vereinbarung', $text);
+        $this->assertStringNotContainsString('Leistungen und Vergütung', $text);
+        $this->assertStringNotContainsString('Gesamtbetrag', $text);
+        $this->assertStringNotContainsString('0,00', $text);
+        $this->assertStringNotContainsString('Unterschriften', $text);
+        $this->assertStringNotContainsString('Keine Unterschriften vorhanden.', $text);
+        $this->assertStringNotContainsString('Vertragsparteien', $text);
+    }
+
+    public function test_priced_contract_renders_compensation_section_and_total(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'brand' => Brand::B2B,
+            'terms_html' => '<p>Honorarvereinbarung</p>',
+            'items' => [
+                ['type' => 'item', 'description' => 'Shooting-Paket', 'qty' => 1, 'price' => 1000],
+            ],
+            'discounts' => [],
+        ]);
+
+        $text = $this->previewPdfText($contract);
+
+        $this->assertStringContainsString('Leistungen und Vergütung', $text);
+        $this->assertStringContainsString('Shooting-Paket', $text);
+        $this->assertStringContainsString('Gesamtbetrag', $text);
+        $this->assertStringContainsString('10,00 €', $text);
+    }
+
+    public function test_frozen_withdrawal_instruction_renders_as_its_own_section(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'brand' => Brand::B2B,
+            'terms_html' => '<p>Vertragsinhalt</p>',
+            'items' => [],
+            'discounts' => [],
+            'legal_classification' => 'consumer_distance',
+            'withdrawal_instruction_text' => 'Widerrufsbelehrung Mustertext',
+            'withdrawal_model_form_text' => 'Muster-Widerrufsformular Text',
+        ]);
+
+        $text = $this->previewPdfText($contract);
+
+        $this->assertStringContainsString('Widerrufsbelehrung', $text);
+        $this->assertStringContainsString('Widerrufsbelehrung Mustertext', $text);
+        $this->assertStringContainsString('Muster-Widerrufsformular', $text);
+        $this->assertStringContainsString('Muster-Widerrufsformular Text', $text);
+    }
+
+    public function test_draft_with_only_unsigned_signers_hides_signatures(): void
+    {
+        $text = $this->previewPdfText($this->createContract('draft', 'Entwurfs-Klausel'));
+
+        $this->assertStringNotContainsString('Unterschriften', $text);
+        $this->assertStringNotContainsString('Vorschau Unterzeichner', $text);
+    }
+
+    public function test_closed_signed_contract_shows_signatures(): void
+    {
+        $text = $this->previewPdfText($this->createContract('closed', 'Abschluss-Klausel'));
+
+        $this->assertStringContainsString('Unterschriften', $text);
+        $this->assertStringContainsString('Vorschau Unterzeichner', $text);
+        $this->assertStringNotContainsString('Vertragsparteien', $text);
+        $this->assertStringNotContainsString('Vorschau Fotograf', $text);
     }
 
     public function test_preview_is_brand_isolated_for_a_brand_bound_super_admin(): void
@@ -212,6 +308,16 @@ class ContractPdfPreviewTest extends TestCase
         $this->assertSame('%PDF-1.4 preview', $response->streamedContent());
         $this->assertSame('rp', $seenBrand);
         $this->assertSame('rp', BrandRegistry::currentIdOrNull());
+    }
+
+    private function previewPdfText(Contract $contract): string
+    {
+        $response = $this->withHeaders($this->authHeaders($this->createSuperAdmin()))
+            ->get("/api/management/contracts/{$contract->id}/preview-pdf");
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        return $this->pdfText($response->streamedContent());
     }
 
     /**

@@ -10,12 +10,12 @@
 
         table.header { width: 100%; border-bottom: 2px solid {{ $primaryColor }}; padding-bottom: 10px; margin-bottom: 16px; }
         table.header td { vertical-align: middle; border: none; padding: 0; }
-        .brand { font-size: 10px; color: {{ $secondaryColor }}; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
+        .brand { font-size: 10px; color: {{ $primaryColor }}; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
         .title { font-size: 23px; font-weight: bold; color: {{ $primaryColor }}; }
         .meta { text-align: right; font-size: 11px; color: #666; vertical-align: top; }
         .variant-badge { display: inline-block; padding: 2px 8px; border: 1px solid {{ $secondaryColor }}; font-size: 10px; color: {{ $primaryColor }}; text-transform: uppercase; letter-spacing: 1px; }
 
-        .section-title { font-size: 13px; font-weight: bold; color: {{ $secondaryColor }}; border-bottom: 1px solid #ddd; padding-bottom: 3px; margin: 16px 0 8px; page-break-after: avoid; }
+        .section-title { font-size: 13px; font-weight: bold; color: {{ $primaryColor }}; border-bottom: 1px solid #ddd; padding-bottom: 3px; margin: 16px 0 8px; page-break-after: avoid; }
 
         table.facts, table.answers { width: 100%; border-collapse: collapse; }
         table.facts td, table.answers td { padding: 4px 8px; vertical-align: top; border-bottom: 1px solid #f0f0f0; }
