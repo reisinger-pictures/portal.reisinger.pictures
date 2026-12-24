@@ -19,7 +19,7 @@ class Contract extends Model
     use HasFactory, HasUuids;
 
     protected $fillable = [
-        'type', 'template_id', 'expires_at',
+        'title', 'type', 'template_id', 'expires_at',
         'status', 'billing_details', 'items', 'discounts', 'terms_html',
         'available_roles', 'allow_multiple_roles_per_signer',
         'identity_document_required',

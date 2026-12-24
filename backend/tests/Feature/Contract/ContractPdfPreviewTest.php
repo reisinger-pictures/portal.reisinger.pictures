@@ -216,16 +216,30 @@ class ContractPdfPreviewTest extends TestCase
 
     /**
      * Visible text of the DomPDF content stream: FlateDecode streams are
-     * inflated first, Core fonts use CP1252 and text is emitted as `[(...)] TJ`.
+     * inflated using their declared `/Length` (a regex up to `\r\nendstream`
+     * can truncate compressed binary data and trigger an intermittent
+     * `gzuncompress(): data error`), Core fonts use CP1252 and text is emitted
+     * as `[(...)] TJ`.
      */
     private function pdfText(string $pdf): string
     {
-        $pdf = (string) preg_replace_callback(
-            '/stream\r?\n(.*?)\r?\nendstream/s',
-            static fn (array $match): string => 'stream'."\n".(gzuncompress($match[1]) ?: $match[1])."\n".'endstream',
-            $pdf
-        );
-        $decoded = (string) iconv('CP1252', 'UTF-8//IGNORE', $pdf);
+        $inflated = '';
+        $offset = 0;
+        $pattern = '/\/Filter\s*\/FlateDecode\b[^>]*\/Length\s+(\d+)\s*>>\s*stream\r?\n/s';
+
+        while (preg_match($pattern, $pdf, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            $length = (int) $match[1][0];
+            $bodyStart = $match[0][1] + strlen($match[0][0]);
+            $body = substr($pdf, $bodyStart, $length);
+            $decompressed = @gzuncompress($body);
+
+            $inflated .= substr($pdf, $offset, $match[0][1] - $offset)
+                .$match[0][0]
+                .($decompressed === false ? $body : $decompressed);
+            $offset = $bodyStart + $length;
+        }
+
+        $decoded = (string) iconv('CP1252', 'UTF-8//IGNORE', $inflated.substr($pdf, $offset));
 
         $parts = [];
         if (preg_match_all('/\[([^\]]*)\]\s*TJ/', $decoded, $arrays) === 0) {

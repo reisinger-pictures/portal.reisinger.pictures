@@ -144,6 +144,79 @@ class ContractSignerController extends Controller
         ]);
     }
 
+    /**
+     * #531: resend the personal invitation e-mail to an existing, not yet
+     * signed party of an active contract. Link-only parties never receive
+     * mail; their personal link is read through `link()` instead.
+     */
+    public function resend(Request $request, $id, $signer_id): JsonResponse
+    {
+        $contract = $this->brandedContract($request, $id);
+
+        if (! is_string($signer_id) || ! Str::isUuid($signer_id)) {
+            abort(404);
+        }
+
+        if (app(McpExecutionContext::class)->isActive()) {
+            return response()->json(['error' => 'Der Versand von E-Mails über MCP ist nicht erlaubt.'], 422);
+        }
+
+        // The lifecycle checks and the mail queue must see the same locked
+        // contract state: a concurrent close(), withdrawal or expired signing
+        // period must not queue an invitation whose sign link is already 410.
+        $result = DB::transaction(function () use ($request, $contract, $signer_id): array {
+            $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($this->isBrandMismatch($request->user('api'), $locked)) {
+                return ['status' => 403, 'error' => 'Forbidden (Brand Isolation)'];
+            }
+
+            if ($locked->status !== 'active') {
+                return ['status' => 422, 'error' => 'Einladungen können nur für aktive Verträge versendet werden.'];
+            }
+
+            // `publicAvailabilityError()` covers whole-contract FAGG withdrawal
+            // and the effective signing deadlines; the database-time check
+            // catches a deadline crossed while this transaction was waiting.
+            $availabilityError = $locked->publicAvailabilityError();
+            if ($availabilityError !== null || ! $locked->isPubliclyAvailableAtDatabaseTime()) {
+                return [
+                    'status' => 422,
+                    'error' => $availabilityError ?? 'Dieser Vertrag nimmt keine Unterschriften mehr an',
+                ];
+            }
+
+            /** @var ContractSigner|null $signer */
+            $signer = ContractSigner::query()
+                ->where('contract_id', $locked->getKey())
+                ->whereKey($signer_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($signer === null) {
+                return ['status' => 404, 'error' => 'Unterzeichner nicht gefunden.'];
+            }
+
+            if ($signer->status === 'signed') {
+                return ['status' => 422, 'error' => 'Diese Partei hat bereits unterschrieben.'];
+            }
+
+            if (! $signer->shouldReceiveMail()) {
+                return ['status' => 422, 'error' => 'Diese Partei erhält keine E-Mail; bitte den persönlichen Link kopieren.'];
+            }
+
+            Mail::to((string) $signer->email)->queue(new ContractSignerInvitationMail($locked, $signer));
+
+            return ['status' => 200];
+        });
+
+        if ($result['status'] !== 200) {
+            return response()->json(['error' => $result['error']], (int) $result['status']);
+        }
+
+        return response()->json(['success' => true]);
+    }
+
     private function brandedContract(Request $request, $id): Contract
     {
         // A non-UUID id would reach the uuid column and turn into a database

@@ -1186,7 +1186,7 @@ msgstr "Akt & Boudoir"
 #: src/ui/management/KameraEinrichtungContent.tsx
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Aktion"
 msgstr "Aktion"
 
@@ -1200,6 +1200,8 @@ msgstr "Aktion"
 #: src/ui/management/components/UserTable.tsx
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementTrashView.tsx
@@ -1315,7 +1317,9 @@ msgstr "Aktions-Entwürfe werden geladen …"
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementModelsView.tsx
 #: src/ui/McpAccessView.tsx
@@ -1499,7 +1503,7 @@ msgstr "Alle offenen Monate als signiert erfassen"
 msgid "Alle Organisationen / Eigene"
 msgstr "Alle Organisationen / Eigene"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Alle Parteien haben unterschrieben – der Vertrag ist endgültig."
 msgstr "Alle Parteien haben unterschrieben – der Vertrag ist endgültig."
 
@@ -1541,7 +1545,8 @@ msgstr "Allgemeine Anmerkungen zum Angebot"
 msgid "Allgemeine Geschäftsbedingungen und Lizenzvereinbarungen"
 msgstr "Allgemeine Geschäftsbedingungen und Lizenzvereinbarungen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Allgemeine Vertragsbedingungen"
 msgstr "Allgemeine Vertragsbedingungen"
 
@@ -1657,7 +1662,7 @@ msgid "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. D
 msgstr "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Änderungen speichern"
 msgstr "Änderungen speichern"
@@ -1704,7 +1709,7 @@ msgstr "Angaben für die Buchhaltung (EAR)"
 #~ msgid "Angaben für die Widerrufsbelehrung unvollständig (Telefonnummer fehlt in den Unternehmensdaten)."
 #~ msgstr "Angaben für die Widerrufsbelehrung unvollständig (Telefonnummer fehlt in den Unternehmensdaten)."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen)."
 msgstr "Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen)."
 
@@ -1984,6 +1989,7 @@ msgstr "Anschrift"
 #~ msgstr "Anschrift:"
 
 #: src/ui/client/ClientDashboard.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Ansehen"
 msgstr "Ansehen"
 
@@ -2411,7 +2417,7 @@ msgstr "Ausgeschiedene Güter erhalten keine Belege."
 #~ msgid "Ausgewählt: {selectedFileName}"
 #~ msgstr "Ausgewählt: {selectedFileName}"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ausnahme vom Rücktrittsrecht"
 msgstr "Ausnahme vom Rücktrittsrecht"
 
@@ -2443,7 +2449,7 @@ msgstr "Ausscheidungsdatum (Stichtag)"
 msgid "Aussehen & Maße"
 msgstr "Aussehen & Maße"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Außerhalb von Geschäftsräumen (Verbraucher)"
 msgstr "Außerhalb von Geschäftsräumen (Verbraucher)"
 
@@ -2502,7 +2508,7 @@ msgstr "Auswahl wurde übermittelt"
 msgid "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 msgstr "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ausweis"
 msgstr "Ausweis"
 
@@ -2522,7 +2528,7 @@ msgstr "Ausweis ersetzen"
 msgid "Ausweis für ungültig erklären"
 msgstr "Ausweis für ungültig erklären"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ausweis hinterlegt"
 msgstr "Ausweis hinterlegt"
 
@@ -2535,7 +2541,7 @@ msgid "Ausweis prüfen"
 msgstr "Ausweis prüfen"
 
 #: src/ui/management/components/CustomerModal.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ausweisdokument"
 msgstr "Ausweisdokument"
 
@@ -2543,7 +2549,7 @@ msgstr "Ausweisdokument"
 msgid "Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)"
 msgstr "Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ausweisdokument aus Kunden-/Modellprofil übernehmen"
 msgstr "Ausweisdokument aus Kunden-/Modellprofil übernehmen"
 
@@ -2564,7 +2570,7 @@ msgid "Ausweisdokument gespeichert"
 msgstr "Ausweisdokument gespeichert"
 
 #: src/ui/management/components/CustomerModal.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ausweisdokument hinterlegt"
 msgstr "Ausweisdokument hinterlegt"
 
@@ -2576,7 +2582,7 @@ msgstr "Ausweisdokument prüfen"
 msgid "Ausweisdokument unrichtig"
 msgstr "Ausweisdokument unrichtig"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ausweisdokument vor der Online-Unterschrift erforderlich"
 msgstr "Ausweisdokument vor der Online-Unterschrift erforderlich"
 
@@ -2726,6 +2732,8 @@ msgstr "Baustein gelöscht"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -2824,7 +2832,8 @@ msgstr "Beide Protokolle sind eingerichtet. SFTP ist der einfachere Weg: ein Por
 #~ msgid "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
 #~ msgstr "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Beigetreten"
 msgstr "Beigetreten"
 
@@ -3817,6 +3826,7 @@ msgstr "Bezahlung über dein PayPal-Konto."
 #: src/ui/management/ea/EaAusfuellhilfePanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
 #: src/ui/management/ManagementTrashView.tsx
 msgid "Bezeichnung"
 msgstr "Bezeichnung"
@@ -4006,7 +4016,7 @@ msgid "Bitte ausfüllen: {missingText}."
 msgstr "Bitte ausfüllen: {missingText}."
 
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Bitte auswählen"
 msgstr "Bitte auswählen"
 
@@ -4454,7 +4464,7 @@ msgstr "Bitte gib einen Namen für den Zugang ein."
 msgid "Bitte hinterlege deine Firmendaten in den"
 msgstr "Bitte hinterlege deine Firmendaten in den"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du den Vertrag zur Unterschrift öffnest."
 msgstr "Bitte hinterlege zuerst einen Vertragstext (Allgemeine Vertragsbedingungen), bevor du den Vertrag zur Unterschrift öffnest."
 
@@ -5063,7 +5073,7 @@ msgstr "Das Geburtsdatum muss in der Vergangenheit liegen und die Person muss mi
 #~ msgid "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
 #~ msgstr "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
 msgstr "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
 
@@ -5577,7 +5587,7 @@ msgstr "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
 msgid "Der Aktions-Entwurf enthält keinen gültigen Vertrag."
 msgstr "Der Aktions-Entwurf enthält keinen gültigen Vertrag."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Der Aktions-Entwurf konnte nicht abgeschlossen werden."
 msgstr "Der Aktions-Entwurf konnte nicht abgeschlossen werden."
 
@@ -5613,7 +5623,7 @@ msgstr "Der Altersnachweis wird benötigt, um dein Alter zu prüfen, bevor das S
 msgid "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekannten Auftrag. Es wurde nichts gesendet."
 msgstr "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekannten Auftrag. Es wurde nichts gesendet."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Der angegebene Vertrag wurde nicht gefunden."
 msgstr "Der angegebene Vertrag wurde nicht gefunden."
 
@@ -6202,11 +6212,11 @@ msgstr "Der Upload funktioniert, aber der Import findet nichts, weil die Datei i
 msgid "Der Upload kam nicht an"
 msgstr "Der Upload kam nicht an"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
 msgstr "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Der Vertrag ist noch ein Entwurf: Die Einladung wurde noch nicht per E-Mail versendet. Der Link funktioniert erst, sobald der Vertrag geöffnet ist."
 msgstr "Der Vertrag ist noch ein Entwurf: Die Einladung wurde noch nicht per E-Mail versendet. Der Link funktioniert erst, sobald der Vertrag geöffnet ist."
 
@@ -6215,9 +6225,19 @@ msgstr "Der Vertrag ist noch ein Entwurf: Die Einladung wurde noch nicht per E-M
 msgid "Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat."
 msgstr "Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat."
 
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Der Vertrag wird wieder in den Entwurfsstatus gesetzt. Bestehende Unterschriften werden zurückgesetzt, damit beim erneuten Veröffentlichen die aktuelle Fassung unterschrieben wird. Eine bereits erstellte Rechnung wird nicht dupliziert. Fortfahren?"
+msgstr "Der Vertrag wird wieder in den Entwurfsstatus gesetzt. Bestehende Unterschriften werden zurückgesetzt, damit beim erneuten Veröffentlichen die aktuelle Fassung unterschrieben wird. Eine bereits erstellte Rechnung wird nicht dupliziert. Fortfahren?"
+
 #: src/ui/ContractSignView.tsx
 msgid "Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis {resignDeadline}."
 msgstr "Der Vertrag wurde geändert. Bitte prüfe den aktuellen Vertragsinhalt und unterschreibe erneut bis {resignDeadline}."
+
+#: src/ui/management/ManagementContractDetailView.tsx
+msgid "Der Vertrag wurde nicht gefunden."
+msgstr "Der Vertrag wurde nicht gefunden."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
@@ -6239,7 +6259,7 @@ msgstr "Der vorhandene Beleg hat noch keine Belegnummer; sie folgt mit der Absch
 msgid "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
 msgstr "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Der Vorschau-Tab wurde vom Browser blockiert."
 msgstr "Der Vorschau-Tab wurde vom Browser blockiert."
 
@@ -6717,11 +6737,11 @@ msgstr "Die Einkommensteuer konnte nicht berechnet werden. Prüfen Sie den Gewin
 #~ msgid "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar und funktioniert erst, sobald die Vertragsperiode aktiv ist."
 #~ msgstr "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar und funktioniert erst, sobald die Vertragsperiode aktiv ist."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar."
 msgstr "Die Einladung wurde per E-Mail eingereiht. Der Link bleibt als Kopie sichtbar."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Die Einordnung entscheidet, ob Unterzeichner ein Rücktrittsrecht erhalten. Ein Preis von 0 Euro oder ein Vertragstitel rechtfertigt keine Ausnahme vom Rücktrittsrecht."
 msgstr "Die Einordnung entscheidet, ob Unterzeichner ein Rücktrittsrecht erhalten. Ein Preis von 0 Euro oder ein Vertragstitel rechtfertigt keine Ausnahme vom Rücktrittsrecht."
 
@@ -7025,7 +7045,7 @@ msgstr "Die Reisekosten konnten nicht berechnet werden. Prüfen Sie Fahrzeug, La
 msgid "Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden."
 msgstr "Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Die Rolle wird automatisch als Fotograf vergeben."
 msgstr "Die Rolle wird automatisch als Fotograf vergeben."
 
@@ -7352,11 +7372,11 @@ msgstr "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt k
 msgid "Diese Güter als neue Gruppe zusammenfassen"
 msgstr "Diese Güter als neue Gruppe zusammenfassen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt."
 msgstr "Diese Kundenpartei hat keine E-Mail-Adresse. Die Rechnung entsteht ohne E-Mail-Empfänger; der Fotograf wird nie als Rechnungsempfänger eingesetzt."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und Adresse können daher fehlen."
 msgstr "Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und Adresse können daher fehlen."
 
@@ -7482,11 +7502,11 @@ msgstr "Dieser Profil-Link ist ungültig oder abgelaufen."
 msgid "Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt und hinterlege ihn im Lightroom-Plugin – später kann er nicht erneut angezeigt werden."
 msgstr "Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt und hinterlege ihn im Lightroom-Plugin – später kann er nicht erneut angezeigt werden."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben."
 msgstr "Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 msgstr "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 
@@ -7538,7 +7558,7 @@ msgstr "Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr 
 msgid "Differenz"
 msgstr "Differenz"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Digitale Inhalte, Ausführung begonnen (§ 18 Abs. 1 Z 11 FAGG)"
 msgstr "Digitale Inhalte, Ausführung begonnen (§ 18 Abs. 1 Z 11 FAGG)"
 
@@ -7691,7 +7711,7 @@ msgstr "Du verwaltest nur Nutzer deiner Organisation."
 msgid "Du wirst zur sicheren Zahlungsseite unseres Zahlungsdienstleisters weitergeleitet und kehrst danach hierher zurück."
 msgstr "Du wirst zur sicheren Zahlungsseite unseres Zahlungsdienstleisters weitergeleitet und kehrst danach hierher zurück."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Du wurdest als Unterzeichner hinzugefügt."
 msgstr "Du wurdest als Unterzeichner hinzugefügt."
 
@@ -7710,7 +7730,8 @@ msgstr "Durchsuche registrierte Models und filtere nach Kriterien."
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/management/components/UserTable.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/OrgInviteView.tsx
 msgid "E-Mail"
@@ -7742,7 +7763,7 @@ msgstr "E-Mail für Rückfragen"
 #~ msgid "E-Mail konnte nicht gesendet werden."
 #~ msgstr "E-Mail konnte nicht gesendet werden."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "E-Mail senden"
 msgstr "E-Mail senden"
 
@@ -7758,7 +7779,7 @@ msgstr "E-Mail Updates"
 #~ msgid "E-Mail wurde an den Kunden gesendet"
 #~ msgstr "E-Mail wurde an den Kunden gesendet"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/WithdrawalFormView.tsx
 #: src/ui/WithdrawalLookupView.tsx
 msgid "E-Mail-Adresse"
@@ -8133,7 +8154,8 @@ msgstr "Eingegangen"
 msgid "Eingegangen am"
 msgstr "Eingegangen am"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Eingeladen"
 msgstr "Eingeladen"
 
@@ -8194,6 +8216,11 @@ msgstr "Einladung erfolgreich versendet."
 msgid "Einladung erforderlich"
 msgstr "Einladung erforderlich"
 
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#~ msgid "Einladung erneut an {signerName} senden"
+#~ msgstr "Einladung erneut an {signerName} senden"
+
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "Einladung erstellen"
 msgstr "Einladung erstellen"
@@ -8222,6 +8249,11 @@ msgstr "Einladung wirklich widerrufen? Der Link funktioniert dann nicht mehr."
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "Einladung wurde angelegt."
 msgstr "Einladung wurde angelegt."
+
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Einladung wurde erneut per E-Mail an {signerName} eingereiht."
+msgstr "Einladung wurde erneut per E-Mail an {signerName} eingereiht."
 
 #: src/ui/OrgInviteView.tsx
 msgid "Einladung zu Organisation"
@@ -8489,7 +8521,7 @@ msgstr "Endsteuer"
 #: src/ui/management/components/GalleryAccessModal.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/ModelRegistrationView.tsx
 msgid "Entfernen"
 msgstr "Entfernen"
@@ -8542,7 +8574,9 @@ msgstr "Entnahme fehlt"
 msgid "Entsteht automatisch, sobald sich der Betriebsanteil ändert."
 msgstr "Entsteht automatisch, sobald sich der Betriebsanteil ändert."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Entwurf"
 msgstr "Entwurf"
 
@@ -8570,7 +8604,7 @@ msgstr "Entwurf"
 #~ msgid "Entwurf aktualisiert"
 #~ msgstr "Entwurf aktualisiert"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Entwurf als ausgeführt markieren"
 msgstr "Entwurf als ausgeführt markieren"
 
@@ -8622,7 +8656,7 @@ msgstr "Entwurf erstellen"
 #~ msgid "Entwurf prüfen"
 #~ msgstr "Entwurf prüfen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Entwurf speichern"
 msgstr "Entwurf speichern"
 
@@ -8740,7 +8774,7 @@ msgstr "Erfolgreich generiert!"
 #~ msgid "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
 #~ msgstr "Erforderlich, bevor die Vertragsperiode startet: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann die Vertragsperiode nicht gestartet werden."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Erforderlich, bevor du den Vertrag zur Unterschrift öffnest: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann der Vertrag nicht zur Unterschrift geöffnet werden."
 msgstr "Erforderlich, bevor du den Vertrag zur Unterschrift öffnest: Unterzeichner sehen diesen Text als Vertragsinhalt. Ohne Vertragstext kann der Vertrag nicht zur Unterschrift geöffnet werden."
 
@@ -8876,6 +8910,16 @@ msgstr "Erneut laden"
 msgid "Erneut prüfen"
 msgstr "Erneut prüfen"
 
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Erneut senden"
+msgstr "Erneut senden"
+
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Erneut senden an {signerName}"
+msgstr "Erneut senden an {signerName}"
+
 #: src/ui/components/ErrorBoundary.tsx
 #: src/ui/components/ErrorMessage.tsx
 #: src/ui/ContractJoinView.tsx
@@ -8953,12 +8997,12 @@ msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, eine intern
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Erstellt"
 msgstr "Erstellt"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Erstellt am"
 msgstr "Erstellt am"
 
@@ -8967,7 +9011,7 @@ msgstr "Erstellt am"
 msgid "Erstellt von"
 msgstr "Erstellt von"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/McpAccessView.tsx
 msgid "Erstellt:"
 msgstr "Erstellt:"
@@ -9040,7 +9084,7 @@ msgstr "Es wird der vorhandene Beleg verwendet; es wird keine zweite Datei gespe
 #~ msgid "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 #~ msgstr "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Es wird keine E-Mail versendet. Der Link funktioniert erst, sobald die Vertragsperiode aktiv ist."
 msgstr "Es wird keine E-Mail versendet. Der Link funktioniert erst, sobald die Vertragsperiode aktiv ist."
 
@@ -9201,6 +9245,11 @@ msgstr "Fehler beim Bezahlen"
 msgid "Fehler beim Checkout."
 msgstr "Fehler beim Checkout."
 
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Fehler beim erneuten Senden."
+msgstr "Fehler beim erneuten Senden."
+
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Fehler beim Erstellen"
 msgstr "Fehler beim Erstellen"
@@ -9213,7 +9262,9 @@ msgstr "Fehler beim Erstellen der Einladung."
 msgid "Fehler beim Erstellen der Vorschau (Bitte Eingaben prüfen)."
 msgstr "Fehler beim Erstellen der Vorschau (Bitte Eingaben prüfen)."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Fehler beim Erstellen der Vorschau."
 msgstr "Fehler beim Erstellen der Vorschau."
 
@@ -9239,15 +9290,16 @@ msgstr "Fehler beim Freigeben"
 msgid "Fehler beim Generieren (Bitte Eingaben prüfen)."
 msgstr "Fehler beim Generieren (Bitte Eingaben prüfen)."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Fehler beim Herunterladen."
 msgstr "Fehler beim Herunterladen."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Fehler beim Hinzufügen als Unterzeichner."
 msgstr "Fehler beim Hinzufügen als Unterzeichner."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Fehler beim Hinzufügen des Unterzeichners."
 msgstr "Fehler beim Hinzufügen des Unterzeichners."
 
@@ -9325,7 +9377,8 @@ msgstr "Fehler beim Laden der Sidebar."
 msgid "Fehler beim Laden der Textbausteine."
 msgstr "Fehler beim Laden der Textbausteine."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Fehler beim Laden des Links."
 msgstr "Fehler beim Laden des Links."
 
@@ -9359,11 +9412,11 @@ msgstr "Fehler beim Löschen des Profils."
 msgid "Fehler beim Mollie-Verbindungstest: {mollieError}"
 msgstr "Fehler beim Mollie-Verbindungstest: {mollieError}"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Fehler beim Öffnen."
 msgstr "Fehler beim Öffnen."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Fehler beim Schließen."
 msgstr "Fehler beim Schließen."
 
@@ -9440,7 +9493,7 @@ msgstr "Fehler beim Speichern einiger Einträge"
 #: src/ui/management/components/AIBatchEditModal.tsx
 #: src/ui/management/components/BillingDetailsCard.tsx
 #: src/ui/management/components/CalculatorSettingsCard.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/ModelProfileAccessView.tsx
 #: src/ui/PhotoDetailView.tsx
 msgid "Fehler beim Speichern."
@@ -9465,6 +9518,12 @@ msgstr "Fehler beim Widerrufen."
 #: src/ui/components/PhotoHistoryModal.tsx
 msgid "Fehler beim Wiederherstellen der Version."
 msgstr "Fehler beim Wiederherstellen der Version."
+
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Fehler beim Wiederöffnen."
+msgstr "Fehler beim Wiederöffnen."
 
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Fehler beim Zurücksetzen der Markeneinstellungen."
@@ -9504,7 +9563,7 @@ msgstr "fehlt"
 msgid "Feiertage"
 msgstr "Feiertage"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Fernabsatzvertrag (Verbraucher)"
 msgstr "Fernabsatzvertrag (Verbraucher)"
 
@@ -9761,7 +9820,7 @@ msgstr "Freigegeben"
 msgid "Freitext..."
 msgstr "Freitext..."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Freizeitbetätigung mit festem Termin (§ 18 Abs. 1 Z 10 FAGG)"
 msgstr "Freizeitbetätigung mit festem Termin (§ 18 Abs. 1 Z 10 FAGG)"
 
@@ -9859,7 +9918,7 @@ msgstr "Für den gewählten Kontaktweg fehlt die hinterlegte Angabe."
 msgid "Für den Zugriff auf den Warenkorb müssen Sie sich anmelden."
 msgstr "Für den Zugriff auf den Warenkorb müssen Sie sich anmelden."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Für die E-Mail-Zustellung ist eine E-Mail-Adresse erforderlich."
 msgstr "Für die E-Mail-Zustellung ist eine E-Mail-Adresse erforderlich."
 
@@ -10059,7 +10118,7 @@ msgstr "Für neue Online-Zahlungen ist die Mollie B.V. in Amsterdam (Niederlande
 msgid "Für ungültig erklären"
 msgstr "Für ungültig erklären"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Für ungültig erklärt"
 msgstr "Für ungültig erklärt"
 
@@ -10383,6 +10442,7 @@ msgstr "Gesamtjahr {year}"
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/client/components/CartItemList.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
 msgid "Gesamtsumme"
 msgstr "Gesamtsumme"
 
@@ -10423,7 +10483,9 @@ msgstr "Geschätzte Einkommensteuer"
 msgid "Geschlecht"
 msgstr "Geschlecht"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Geschlossen"
 msgstr "Geschlossen"
 
@@ -10446,7 +10508,7 @@ msgstr "Gespeichert"
 msgid "Gespeichert!"
 msgstr "Gespeichert!"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Gespeicherte Rechnungsadresse:"
 msgstr "Gespeicherte Rechnungsadresse:"
 
@@ -10647,12 +10709,12 @@ msgstr "Gruppenname"
 msgid "GSVG"
 msgstr "GSVG"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Gültig"
 msgstr "Gültig"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Gültig bis"
 msgstr "Gültig bis"
 
@@ -11243,7 +11305,7 @@ msgstr "Innerhalb der Grenzen von 5 Tagen und 15 Nächten."
 msgid "Ins Anlagenverzeichnis wechseln"
 msgstr "Ins Anlagenverzeichnis wechseln"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Instanzen"
 msgstr "Instanzen"
 
@@ -11443,7 +11505,7 @@ msgstr "Jede Zeile braucht eine Ausgaben-Art; sie bestimmt den Betriebsanteil. D
 msgid "Jeder Account benötigt eine Brand-Zuweisung (U-02)."
 msgstr "Jeder Account benötigt eine Brand-Zuweisung (U-02)."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Jeder Unterzeichner erhält eine eigene Instanz"
 msgstr "Jeder Unterzeichner erhält eine eigene Instanz"
 
@@ -11455,13 +11517,17 @@ msgstr "Jetzt anmelden"
 #~ msgid "Jetzt senden"
 #~ msgstr "Jetzt senden"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Join-Link"
 msgstr "Join-Link"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Join-Link gültig bis"
 msgstr "Join-Link gültig bis"
+
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Join-Link kopieren"
+msgstr "Join-Link kopieren"
 
 #: src/ui/ModelRegistrationView.tsx
 msgid "JPG, PNG oder WebP, max. 10 MB pro Datei."
@@ -11605,16 +11671,16 @@ msgstr "kein AfA-Plan – Grund und Boden"
 msgid "Kein aktiver Profil-Link."
 msgstr "Kein aktiver Profil-Link."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kein Ausweis hinterlegt"
 msgstr "Kein Ausweis hinterlegt"
 
 #: src/ui/management/components/CustomerModal.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kein Ausweisdokument hinterlegt"
 msgstr "Kein Ausweisdokument hinterlegt"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kein gültiger Nachweis"
 msgstr "Kein gültiger Nachweis"
 
@@ -11634,15 +11700,15 @@ msgstr "Kein Projekt"
 msgid "Kein Rabatt (0%)"
 msgstr "Kein Rabatt (0%)"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kein Rechnungsempfänger: Die Kundenpartei braucht einen Namen oder eine E-Mail-Adresse."
 msgstr "Kein Rechnungsempfänger: Die Kundenpartei braucht einen Namen oder eine E-Mail-Adresse."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert."
 msgstr "Kein Rechnungsempfänger: Füge dem Vertrag zuerst eine Kundenpartei als Unterzeichner hinzu. Der Fotograf wird nie fakturiert."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu."
 msgstr "Kein Rechnungsempfänger: Füge zuerst eine Kundenpartei hinzu."
 
@@ -11736,7 +11802,7 @@ msgstr "Keine Belege in diesem Monat."
 msgid "Keine Belege zugeordnet."
 msgstr "Keine Belege zugeordnet."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementManualInvoiceView.tsx
 #: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Keine Berechtigung."
@@ -11792,7 +11858,8 @@ msgid "Keine E-Mail"
 msgstr "Keine E-Mail"
 
 #: src/ui/ContractSignView.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Keine E-Mail-Adresse"
 msgstr "Keine E-Mail-Adresse"
 
@@ -11808,7 +11875,7 @@ msgstr "Keine Einträge gefunden."
 msgid "Keine Empfänger mit Opt-In vorhanden"
 msgstr "Keine Empfänger mit Opt-In vorhanden"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Keine Erklärung zum vorzeitigen Leistungsbeginn. Die Leistung darf vor Ablauf der Rücktrittsfrist (bis {missingDeclarationEndsAtLabelDisplay}) nicht beginnen."
 msgstr "Keine Erklärung zum vorzeitigen Leistungsbeginn. Die Leistung darf vor Ablauf der Rücktrittsfrist (bis {missingDeclarationEndsAtLabelDisplay}) nicht beginnen."
 
@@ -12173,7 +12240,8 @@ msgstr "Konkret für Shooting-Verträge in diesem Portal: Wenn Sie bei der Vertr
 
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementModelsView.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Konnte Link nicht kopieren."
@@ -12203,7 +12271,8 @@ msgstr "Konto aktiv"
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementModelsView.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Kopieren"
@@ -12327,7 +12396,7 @@ msgstr "Kunde aktualisiert"
 msgid "Kunde angelegt"
 msgstr "Kunde angelegt"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kunde für Unterzeichner suchen"
 msgstr "Kunde für Unterzeichner suchen"
 
@@ -12339,7 +12408,7 @@ msgstr "Kunde gelöscht"
 msgid "Kunde löschen?"
 msgstr "Kunde löschen?"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Kunde oder Modell suchen"
 msgstr "Kunde oder Modell suchen"
 
@@ -12350,6 +12419,11 @@ msgstr "Kunde speichern"
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Kunde suchen"
 #~ msgstr "Kunde suchen"
+
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Kunde(n)"
+msgstr "Kunde(n)"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Kunden"
@@ -12533,7 +12607,7 @@ msgstr "Leer = Nur Magic Link"
 #~ msgid "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
 #~ msgstr "Leere Felder bleiben leer und werden nicht als Null ausgewiesen."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Legacy-Rechnungsdaten"
 msgstr "Legacy-Rechnungsdaten"
 
@@ -12659,13 +12733,18 @@ msgstr "Linear anlegen"
 msgid "Linear vollständig abgeschrieben im Jahr {completedYear}."
 msgstr "Linear vollständig abgeschrieben im Jahr {completedYear}."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Link"
 msgstr "Link"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Link anzeigen"
 msgstr "Link anzeigen"
+
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Link anzeigen für {name}"
+msgstr "Link anzeigen für {name}"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Link einfügen"
@@ -12675,9 +12754,17 @@ msgstr "Link einfügen"
 msgid "Link erzeugen"
 msgstr "Link erzeugen"
 
-#: src/ui/management/ManagementContractView.tsx
-msgid "Link für {name} anzeigen"
-msgstr "Link für {name} anzeigen"
+#: src/ui/management/ManagementContractEditor.tsx
+#~ msgid "Link für {name} anzeigen"
+#~ msgstr "Link für {name} anzeigen"
+
+#: src/ui/management/ManagementContractDetailView.tsx
+msgid "Link für {signerName} anzeigen"
+msgstr "Link für {signerName} anzeigen"
+
+#: src/ui/management/ManagementContractDetailView.tsx
+#~ msgid "Link für {signerName} kopieren"
+#~ msgstr "Link für {signerName} kopieren"
 
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
@@ -12698,7 +12785,8 @@ msgstr "Link ungültig"
 
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Link wurde kopiert."
 msgstr "Link wurde kopiert."
@@ -13005,7 +13093,7 @@ msgstr "Mehr laden"
 msgid "Mehrere Belege zu einer Gruppe zusammenfassen"
 msgstr "Mehrere Belege zu einer Gruppe zusammenfassen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Mehrere Kundenparteien: Rechnungsempfänger ist die zuerst angelegte Partei."
 msgstr "Mehrere Kundenparteien: Rechnungsempfänger ist die zuerst angelegte Partei."
 
@@ -13021,7 +13109,7 @@ msgstr "Mehrere Personen"
 #~ msgid "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
 #~ msgstr "Mehrere Rollen pro Unterzeichner sind deaktiviert – eine neue Auswahl ersetzt die bisherige Rolle."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Mehrere Unterzeichner auf einem Vertrag"
 msgstr "Mehrere Unterzeichner auf einem Vertrag"
 
@@ -13082,6 +13170,7 @@ msgstr "Meldung"
 
 #: src/ui/ContractSignView.tsx
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
 msgid "Menge"
 msgstr "Menge"
 
@@ -13164,7 +13253,7 @@ msgstr "Metadaten-Vorgaben gespeichert"
 #~ msgid "Methode"
 #~ msgstr "Methode"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Mich als Unterzeichner hinzufügen"
 msgstr "Mich als Unterzeichner hinzufügen"
 
@@ -13638,7 +13727,7 @@ msgstr "Muster-Widerrufsformular herunterladen (PDF)"
 msgid "Musterstraße 1"
 msgstr "Musterstraße 1"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Nach Ablauf kann niemand mehr über den Link beitreten"
 msgstr "Nach Ablauf kann niemand mehr über den Link beitreten"
 
@@ -13662,11 +13751,11 @@ msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt bezie
 #~ msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
 #~ msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Rechnungsempfänger: {billingRecipientLabel}. Fortfahren?"
 msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Rechnungsempfänger: {billingRecipientLabel}. Fortfahren?"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst als Fotograf und die Einladungen an die Kunden mit E-Mail-Zustellung werden versendet. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
 msgstr "Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst als Fotograf und die Einladungen an die Kunden mit E-Mail-Zustellung werden versendet. Der Vertrag kann bis zur vollständigen Unterschrift weiter bearbeitet werden; Änderungen machen bereits abgegebene Unterschriften ungültig. Fortfahren?"
 
@@ -13678,7 +13767,7 @@ msgstr "Nach dem Start beginnt die Signaturphase: Du unterschreibst dabei selbst
 #~ msgid "Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?"
 #~ msgstr "Nach dem Start kann der Vertrag nicht mehr bearbeitet werden. Der generierte Join-Link wird an die Unterzeichner weitergegeben. Fortfahren?"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Nach dem Start kann die Vorlage über den Join-Link von mehreren Personen signiert werden. Jeder Unterzeichner erhält eine eigene Vertragsinstanz. Fortfahren?"
 msgstr "Nach dem Start kann die Vorlage über den Join-Link von mehreren Personen signiert werden. Jeder Unterzeichner erhält eine eigene Vertragsinstanz. Fortfahren?"
 
@@ -13762,7 +13851,8 @@ msgstr "Nachweis öffnen"
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/WithdrawalFormView.tsx
 msgid "Name"
 msgstr "Name"
@@ -13828,7 +13918,7 @@ msgstr "Name ist erforderlich"
 msgid "Name oder Ansprechpartner ist erforderlich"
 msgstr "Name oder Ansprechpartner ist erforderlich"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Name und E-Mail stammen aus der Kundenpartei, Firma und Adresse aus dem verknüpften CRM-Datensatz, sofern vorhanden. Übernommen wird beim Abschluss."
 msgstr "Name und E-Mail stammen aus der Kundenpartei, Firma und Adresse aus dem verknüpften CRM-Datensatz, sofern vorhanden. Übernommen wird beim Abschluss."
 
@@ -14035,7 +14125,7 @@ msgstr "Neuen Nutzer einladen"
 msgid "Neuen Textbaustein anlegen"
 msgstr "Neuen Textbaustein anlegen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Neuen Vertrag erstellen"
 msgstr "Neuen Vertrag erstellen"
 
@@ -14107,7 +14197,7 @@ msgstr "Neuer Ordner"
 msgid "Neuer Titel"
 msgstr "Neuer Titel"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Neuer Vertrag"
 msgstr "Neuer Vertrag"
 
@@ -14234,7 +14324,8 @@ msgstr "Niederländisches Online-Banking."
 msgid "Noch kein Extern-Link erstellt."
 msgstr "Noch kein Extern-Link erstellt."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Noch kein Vertragstext hinterlegt."
 msgstr "Noch kein Vertragstext hinterlegt."
 
@@ -14402,7 +14493,11 @@ msgstr "Noch keine Signaturen erfasst. Erfassen Sie die vorhandene Signatur eine
 msgid "Noch keine Stunden erfasst. Tragen Sie unten die erste Leistung ein."
 msgstr "Noch keine Stunden erfasst. Tragen Sie unten die erste Leistung ein."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+msgid "Noch keine Unterzeichner hinzugefügt."
+msgstr "Noch keine Unterzeichner hinzugefügt."
+
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Noch keine Verträge vorhanden."
 msgstr "Noch keine Verträge vorhanden."
 
@@ -14434,7 +14529,7 @@ msgstr "Noch möglich"
 msgid "Noch nicht ausgeführt"
 msgstr "Noch nicht ausgeführt"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Noch nicht geklärt"
 msgstr "Noch nicht geklärt"
 
@@ -14967,7 +15062,7 @@ msgstr "Ohne E-Mail-Adresse können wir dir keine Bestätigung senden. Du kannst
 msgid "Ohne E-Mail-Adresse wird kein bestehender Kunde automatisch zugeordnet."
 msgstr "Ohne E-Mail-Adresse wird kein bestehender Kunde automatisch zugeordnet."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Ohne Kundenpartei bleiben diese bestehenden Rechnungsdaten maßgeblich, sofern sie nicht den Fotografen nennen."
 msgstr "Ohne Kundenpartei bleiben diese bestehenden Rechnungsdaten maßgeblich, sofern sie nicht den Fotografen nennen."
 
@@ -14983,6 +15078,10 @@ msgstr "ohne KZ"
 #: src/ui/ContractJoinView.tsx
 #~ msgid "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
 #~ msgstr "Ohne Rolle ist ein Beitritt nicht möglich. Bitte frage den Anbieter, der dir diesen Link geschickt hat, um einen korrigierten Link."
+
+#: src/ui/management/contractManagementHelpers.ts
+msgid "Ohne Titel"
+msgstr "Ohne Titel"
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Ohne Zugang"
@@ -15020,17 +15119,21 @@ msgstr "Optional: Ihre eigene Referenz neben der Belegnummer."
 msgid "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 msgstr "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig."
 msgstr "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Optional. Bei „Link anzeigen“ erhält diese Partei keine Vertrags-E-Mails, sondern ausschließlich den persönlichen Link."
 msgstr "Optional. Bei „Link anzeigen“ erhält diese Partei keine Vertrags-E-Mails, sondern ausschließlich den persönlichen Link."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
 #~ msgstr "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
+
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Optional. Wird in der Vertragsübersicht angezeigt; ohne Titel dient die Vertragsnummer als Bezeichnung."
+msgstr "Optional. Wird in der Vertragsübersicht angezeigt; ohne Titel dient die Vertragsnummer als Bezeichnung."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Optionale Ist-Kosten"
@@ -15386,9 +15489,15 @@ msgstr "PDF öffnen"
 #~ msgid "PDF signieren"
 #~ msgstr "PDF signieren"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "PDF-Vorschau"
 msgstr "PDF-Vorschau"
+
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "PDF-Vorschau: {title}"
+msgstr "PDF-Vorschau: {title}"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "PDF, max. 10 MB, aktueller Monatsbericht aus diesem Portal. Nach einer Änderung der Buchungen muss die Datei neu erzeugt und signiert werden."
@@ -15466,7 +15575,7 @@ msgstr "Person(en) erfasst"
 msgid "Persönliche Zugangstokens für das Lightroom-Plugin und andere API-Zugriffe. Behandle einen Token wie ein Passwort."
 msgstr "Persönliche Zugangstokens für das Lightroom-Plugin und andere API-Zugriffe. Behandle einen Token wie ein Passwort."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Persönlichen Link kopieren"
 msgstr "Persönlichen Link kopieren"
 
@@ -15474,11 +15583,16 @@ msgstr "Persönlichen Link kopieren"
 msgid "Persönlicher Link (Einzelperson)"
 msgstr "Persönlicher Link (Einzelperson)"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+msgid "Persönlicher Link für {linkPanelSignerName}"
+msgstr "Persönlicher Link für {linkPanelSignerName}"
+
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Persönlicher Link für {signerLinkPanelSignerName}"
 msgstr "Persönlicher Link für {signerLinkPanelSignerName}"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Persönlicher Unterschrifts-Link"
 msgstr "Persönlicher Unterschrifts-Link"
 
@@ -15612,6 +15726,7 @@ msgid "Position von {cardName}"
 msgstr "Position von {cardName}"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
 msgid "Positionen"
 msgstr "Positionen"
 
@@ -15633,6 +15748,10 @@ msgstr "Preis"
 #: src/ui/management/components/ProjectModal.tsx
 msgid "Preis (€)"
 msgstr "Preis (€)"
+
+#: src/ui/management/ManagementContractDetailView.tsx
+msgid "Preis / Rabatt"
+msgstr "Preis / Rabatt"
 
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
 msgid "Preis / Stück"
@@ -16243,7 +16362,7 @@ msgstr "Rechnungsdetails"
 
 #: src/ui/ContractSignView.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Rechnungsempfänger"
 msgstr "Rechnungsempfänger"
 
@@ -16276,7 +16395,7 @@ msgstr "Rechnungsvorbereitung"
 msgid "Rechte (Gruppen / Galerien)"
 msgstr "Rechte (Gruppen / Galerien)"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Rechtliche Einordnung"
 msgstr "Rechtliche Einordnung"
 
@@ -16481,7 +16600,6 @@ msgstr "Rolle"
 
 #: src/ui/management/components/UserPermissionsModal.tsx
 #: src/ui/management/components/UserTable.tsx
-#: src/ui/management/ManagementContractView.tsx
 msgid "Rollen"
 msgstr "Rollen"
 
@@ -16635,7 +16753,7 @@ msgstr "Schlagwörter"
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaDialogHeader.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Schließen"
 msgstr "Schließen"
 
@@ -16709,7 +16827,9 @@ msgstr "Seite neu laden"
 msgid "Seite nicht gefunden"
 msgstr "Seite nicht gefunden"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementWithdrawalsView.tsx
 msgid "Seitlich wischen für weitere Spalten."
@@ -17378,7 +17498,7 @@ msgstr "Standard-Metadaten beim Upload anwenden"
 msgid "Standard-Urheber (IPTC Copyright)"
 msgstr "Standard-Urheber (IPTC Copyright)"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Standard-Vertrag"
 msgstr "Standard-Vertrag"
 
@@ -17431,7 +17551,9 @@ msgstr "Statistiken & Audit-Logs"
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementModelsView.tsx
 #: src/ui/management/ManagementWithdrawalsView.tsx
@@ -17518,7 +17640,9 @@ msgid "storniert"
 msgstr "storniert"
 
 #: src/ui/components/WorkflowEventHistory.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Storniert"
@@ -17639,6 +17763,8 @@ msgstr "Sucht..."
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Summe"
 msgstr "Summe"
 
@@ -17825,7 +17951,7 @@ msgstr "TCP kommt nicht durch"
 msgid "Teilbezahlt"
 msgstr "Teilbezahlt"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Teile diesen Link mit den Unterzeichnern:"
 msgstr "Teile diesen Link mit den Unterzeichnern:"
 
@@ -17911,6 +18037,7 @@ msgstr "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Beleg der N
 #: src/ui/components/IptcMetadataEditor.tsx
 #: src/ui/management/components/AIBatchEditModal.tsx
 #: src/ui/management/components/LicenseCatalogSettings.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Titel"
 msgstr "Titel"
@@ -18036,7 +18163,7 @@ msgstr "TT.MM.JJJJ"
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
 #: src/ui/management/components/ProductModal.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Typ"
@@ -18117,6 +18244,8 @@ msgid "Überschrift 4"
 msgstr "Überschrift 4"
 
 #: src/ui/components/Sidebar.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Übersicht"
 msgstr "Übersicht"
 
@@ -18252,7 +18381,7 @@ msgstr "unbekannt"
 #: src/ui/management/ContractIdentityCustomerSave.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
@@ -18405,7 +18534,7 @@ msgstr "Unternehmensdaten"
 #~ msgid "Unternehmensgegenstand"
 #~ msgstr "Unternehmensgegenstand"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unternehmensvertrag (B2B)"
 msgstr "Unternehmensvertrag (B2B)"
 
@@ -18433,11 +18562,13 @@ msgstr "Unterordner von {nodeName} ausklappen"
 msgid "Unterordner von {nodeName} einklappen"
 msgstr "Unterordner von {nodeName} einklappen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterschrieben"
 msgstr "Unterschrieben"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterschrieben am"
 msgstr "Unterschrieben am"
 
@@ -18445,24 +18576,32 @@ msgstr "Unterschrieben am"
 #~ msgid "Unterschrift:"
 #~ msgstr "Unterschrift:"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterschrifts-Link"
 msgstr "Unterschrifts-Link"
+
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Unterschrifts-Link kopieren"
+msgstr "Unterschrifts-Link kopieren"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Unterstrichen"
 msgstr "Unterstrichen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterzeichnen"
 msgstr "Unterzeichnen"
 
 #: src/ui/ContractSignView.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterzeichner"
 msgstr "Unterzeichner"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+msgid "Unterzeichner & Status"
+msgstr "Unterzeichner & Status"
+
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterzeichner hinzufügen"
 msgstr "Unterzeichner hinzufügen"
 
@@ -18470,15 +18609,15 @@ msgstr "Unterzeichner hinzufügen"
 #~ msgid "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
 #~ msgstr "Unterzeichner wählen beim Beitritt eine der definierten Rollen. Ohne definierte Rolle kann niemand beitreten."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt."
 msgstr "Unterzeichner wurde hinzugefügt; der Link wird nur angezeigt."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterzeichner wurde hinzugefügt; die Einladung wird erst nach dem Öffnen des Vertrags versendet."
 msgstr "Unterzeichner wurde hinzugefügt; die Einladung wird erst nach dem Öffnen des Vertrags versendet."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Unterzeichner wurde hinzugefügt; die Einladung wurde per E-Mail eingereiht."
 msgstr "Unterzeichner wurde hinzugefügt; die Einladung wurde per E-Mail eingereiht."
 
@@ -18683,7 +18822,7 @@ msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insb
 #~ msgid "Verbrauchervertrag (FAGG)"
 #~ msgstr "Verbrauchervertrag (FAGG)"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Verbrauchervertrag ohne Rücktrittsrecht"
 msgstr "Verbrauchervertrag ohne Rücktrittsrecht"
 
@@ -18742,7 +18881,7 @@ msgstr "Versuche es erneut. Wenn es weiterhin nicht klappt, wende dich bitte dir
 
 #: src/ui/components/PublicPageLayout.tsx
 #: src/ui/ContractSignView.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Vertrag"
 msgstr "Vertrag"
 
@@ -18750,39 +18889,52 @@ msgstr "Vertrag"
 msgid "Vertrag als PDF herunterladen"
 msgstr "Vertrag als PDF herunterladen"
 
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Vertrag ansehen"
+msgstr "Vertrag ansehen"
+
 #: src/ui/ContractJoinView.tsx
 msgid "Vertrag ansehen und unterschreiben"
 msgstr "Vertrag ansehen und unterschreiben"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Vertrag ansehen: {title}"
+msgstr "Vertrag ansehen: {title}"
+
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag bearbeiten"
 msgstr "Vertrag bearbeiten"
+
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Vertrag bearbeiten: {title}"
+msgstr "Vertrag bearbeiten: {title}"
 
 #: src/ui/ContractJoinView.tsx
 msgid "Vertrag beitreten"
 msgstr "Vertrag beitreten"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag erstellen"
 msgstr "Vertrag erstellen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag herunterladen"
 msgstr "Vertrag herunterladen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag jetzt unterzeichnen"
 msgstr "Vertrag jetzt unterzeichnen"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Vertrag öffnen"
-msgstr "Vertrag öffnen"
+#~ msgid "Vertrag öffnen"
+#~ msgstr "Vertrag öffnen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag öffnen: {instanceSignerName}"
 msgstr "Vertrag öffnen: {instanceSignerName}"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag schließen"
 msgstr "Vertrag schließen"
 
@@ -18800,16 +18952,27 @@ msgstr "Vertrag unterschrieben!"
 msgid "Vertrag widerrufen"
 msgstr "Vertrag widerrufen"
 
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Vertrag wieder öffnen"
+msgstr "Vertrag wieder öffnen"
+
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Vertrag wieder öffnen: {title}"
+msgstr "Vertrag wieder öffnen: {title}"
+
 #: src/ui/ContractJoinView.tsx
 #: src/ui/ContractSignView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
 msgid "Vertrag wird geladen…"
 msgstr "Vertrag wird geladen…"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag wurde aktualisiert."
 msgstr "Vertrag wurde aktualisiert."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag wurde erstellt."
 msgstr "Vertrag wurde erstellt."
 
@@ -18817,11 +18980,17 @@ msgstr "Vertrag wurde erstellt."
 msgid "Vertrag wurde geändert"
 msgstr "Vertrag wurde geändert"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag wurde geschlossen."
 msgstr "Vertrag wurde geschlossen."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Vertrag wurde wieder geöffnet und befindet sich jetzt im Entwurfsstatus."
+msgstr "Vertrag wurde wieder geöffnet und befindet sich jetzt im Entwurfsstatus."
+
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertrag wurde zur Unterzeichnung geöffnet."
 msgstr "Vertrag wurde zur Unterzeichnung geöffnet."
 
@@ -18829,7 +18998,7 @@ msgstr "Vertrag wurde zur Unterzeichnung geöffnet."
 msgid "Verträge"
 msgstr "Verträge"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Verträge werden geladen…"
 msgstr "Verträge werden geladen…"
 
@@ -18849,18 +19018,19 @@ msgstr "Vertragsgegenstand ist die Übertragung einfacher, nicht ausschließlich
 msgid "Vertragsinhalt"
 msgstr "Vertragsinhalt"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Vertragsmanagement"
 msgstr "Vertragsmanagement"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementWithdrawalsView.tsx
 #: src/ui/WithdrawalFormView.tsx
 #: src/ui/WithdrawalLookupView.tsx
 msgid "Vertragsnummer"
 msgstr "Vertragsnummer"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertragsperiode"
 msgstr "Vertragsperiode"
 
@@ -18872,7 +19042,11 @@ msgstr "Vertragsperiode"
 #~ msgid "Vertragsperiode wurde gestartet."
 #~ msgstr "Vertragsperiode wurde gestartet."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Vertragstitel"
+msgstr "Vertragstitel"
+
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertragstyp"
 msgstr "Vertragstyp"
 
@@ -19096,13 +19270,14 @@ msgstr "Vorheriges Bild"
 msgid "Vorjahres-AfA"
 msgstr "Vorjahres-AfA"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
 msgid "Vorlage"
 msgstr "Vorlage"
 
 #: src/ui/client/components/CartItemList.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 #: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "Vorschau"
 msgstr "Vorschau"
@@ -19209,7 +19384,7 @@ msgstr "Vorzeitiger Leistungsbeginn"
 msgid "Wähle deine Favoriten aus."
 msgstr "Wähle deine Favoriten aus."
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Wähle einen Kunden für die Einladung. Die Rolle vergibt das Portal als „Kunde“. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
 msgstr "Wähle einen Kunden für die Einladung. Die Rolle vergibt das Portal als „Kunde“. Der Unterschrifts-Link wird angezeigt und kann manuell weitergegeben werden."
 
@@ -19491,7 +19666,7 @@ msgstr "Widerruf bestätigen"
 msgid "Widerruf eingegangen"
 msgstr "Widerruf eingegangen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Widerruf eingegangen am {contractWithdrawnAtLabel}. Der Widerruf betrifft den gesamten Vertrag."
 msgstr "Widerruf eingegangen am {contractWithdrawnAtLabel}. Der Widerruf betrifft den gesamten Vertrag."
 
@@ -19561,12 +19736,18 @@ msgstr "Widerrufsrecht"
 #~ msgid "Wie erfasst"
 #~ msgstr "Wie erfasst"
 
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
+#: src/ui/management/ManagementContractsOverview.tsx
+msgid "Wieder öffnen"
+msgstr "Wieder öffnen"
+
 #: src/ui/components/PhotoHistoryModal.tsx
 #: src/ui/management/ManagementTrashView.tsx
 msgid "Wiederherstellen"
 msgstr "Wiederherstellen"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Wiederunterschrift bis"
 msgstr "Wiederunterschrift bis"
 
@@ -19705,6 +19886,10 @@ msgstr "z. B. 742"
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "z. B. Einzelunternehmen"
 msgstr "z. B. Einzelunternehmen"
+
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "z. B. Herbstshooting 2026"
+msgstr "z. B. Herbstshooting 2026"
 
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "z. B. WhatsApp-Kontakt Anna"
@@ -20385,7 +20570,8 @@ msgstr "Zuständig"
 msgid "Zuständiges Finanzamt"
 msgstr "Zuständiges Finanzamt"
 
-#: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementContractDetailView.tsx
+#: src/ui/management/ManagementContractEditor.tsx
 msgid "Zustellung"
 msgstr "Zustellung"
 

@@ -54,11 +54,9 @@ test.describe('Management contract PDF preview', () => {
         await sidebar.navigateTo('Verträge');
 
         const main = page.getByRole('main');
-        await main.getByTestId(`contract-row-${contractId}`).click();
-        await expect(main.getByText('Vertrag bearbeiten')).toBeVisible();
-
-        const previewButton = main.getByTestId('contract-pdf-preview');
-        await expect(previewButton).toHaveText('PDF-Vorschau');
+        const previewButton = main.getByTestId(`contract-pdf-preview-${contractId}`);
+        await expect(previewButton).toBeVisible();
+        await expect(previewButton).toHaveAttribute('aria-label', /PDF-Vorschau/);
         await expect(previewButton).toHaveClass(/min-h-11/);
 
         const [popup, response] = await Promise.all([

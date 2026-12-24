@@ -33,6 +33,7 @@ class StoreContractRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'title' => 'nullable|string|max:255',
             'type' => 'nullable|string|in:contract,template',
             'expires_at' => 'nullable|date|after:now',
             'billing_details' => 'nullable|array',

@@ -258,6 +258,9 @@ final class McpEveryToolCoverageTest extends TestCase
                     'contract',
                     fn (): Contract => Contract::factory()->draft()->create(['brand' => 'rp']),
                 );
+                if ($tool === 'contract.update_draft') {
+                    return ['id' => $contract->id, 'title' => 'MCP Titel'];
+                }
                 if ($tool === 'contract.draft.append') {
                     return ['id' => $contract->id, 'blocks' => [['kind' => 'html', 'html' => '<p>MCP Anhang</p>']]];
                 }
@@ -267,7 +270,7 @@ final class McpEveryToolCoverageTest extends TestCase
 
                 return ['id' => $contract->id];
             case 'contract.create_draft':
-                return ['available_roles' => ['Kunde']];
+                return ['available_roles' => ['Kunde'], 'title' => 'MCP Neuer Titel'];
             case 'contract.templates.list':
             case 'text_snippet.list':
                 return [];
@@ -884,5 +887,24 @@ final class McpEveryToolCoverageTest extends TestCase
 
         Mail::assertNothingQueued();
         Mail::assertNothingSent();
+    }
+
+    /** #531: `title` is an optional staff overview label accepted by both draft tools. */
+    public function test_contract_title_is_accepted_through_mcp_draft_tools(): void
+    {
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['contract.create', 'contract.update']);
+
+        $created = $this->rpcTool($secret, 'contract.create_draft', ['title' => 'MCP Herbstshooting'])
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('result.structuredContent.status', 'ok');
+        $contractId = $created->json('result.structuredContent.result.contract.id');
+        $this->assertNotNull($contractId);
+        $this->assertDatabaseHas('contracts', ['id' => $contractId, 'title' => 'MCP Herbstshooting']);
+
+        $this->rpcTool($secret, 'contract.update_draft', ['id' => $contractId, 'title' => 'MCP Wintershooting'], 2)
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('result.structuredContent.status', 'ok');
+        $this->assertDatabaseHas('contracts', ['id' => $contractId, 'title' => 'MCP Wintershooting']);
     }
 }

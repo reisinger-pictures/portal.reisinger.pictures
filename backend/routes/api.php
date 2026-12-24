@@ -660,9 +660,13 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::get('/management/contracts/{id}', [ContractController::class, 'show'])->name('api.management.contracts.show');
         Route::put('/management/contracts/{id}', [ContractController::class, 'update'])->name('api.management.contracts.update');
         Route::post('/management/contracts/{id}/open', [ContractController::class, 'open'])->name('api.management.contracts.open');
+        // #531: reopen a prematurely closed contract into the draft state.
+        Route::post('/management/contracts/{id}/reopen', [ContractController::class, 'reopen'])->name('api.management.contracts.reopen');
         Route::post('/management/contracts/{id}/signers', [ContractSignerController::class, 'store'])->name('api.management.contracts.signers.store');
         Route::post('/management/contracts/{id}/signers/self', [ContractSignerController::class, 'storeSelf'])->name('api.management.contracts.signers.self');
         Route::post('/management/contracts/{id}/signers/{signer_id}/link', [ContractSignerController::class, 'link'])->name('api.management.contracts.signers.link');
+        // #531: resend the invitation e-mail to an unsigned e-mail party.
+        Route::post('/management/contracts/{id}/signers/{signer_id}/resend', [ContractSignerController::class, 'resend'])->name('api.management.contracts.signers.resend');
         // Issue #522: staff save a verified signer identity document on a CRM
         // customer (find-or-create by normalized e-mail) for later reuse.
         Route::post('/management/contracts/{contract}/signers/{signer}/customer', [ContractSignerCustomerController::class, 'save'])

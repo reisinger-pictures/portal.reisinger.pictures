@@ -227,6 +227,16 @@ trait SerializesContracts
         ];
         $data['has_customer_party'] = $contract->hasCustomerParty();
         $data['customer_party_count'] = $contract->customerParties()->count();
+        // #531: overview column "Kunde(n)" and the reopen action need a single
+        // authoritative derivation (reusing the eager-loaded signers/withdrawals).
+        $data['customer_names'] = $contract->customerParties()
+            ->map(static fn (ContractSigner $signer): string => trim((string) $signer->name))
+            ->filter()
+            ->values()
+            ->all();
+        $data['can_reopen'] = $contract->status === 'closed'
+            && ! $contract->isFullySigned()
+            && ! $contract->isWithdrawn();
 
         return $data;
     }

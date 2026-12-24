@@ -122,23 +122,28 @@ describe('ManagementContractView prefill', () => {
 
     it('completes only the contract named by the close draft', async () => {
         const user = userEvent.setup();
-        const target = {...activeContract, available_roles: ['Zielrolle']};
-        const other = {...activeContract, id: OTHER_CONTRACT_ID, available_roles: ['Andere Rolle']};
+        const target = {...activeContract, contract_number: 'RF-2026-0001'};
+        const other = {...activeContract, id: OTHER_CONTRACT_ID, contract_number: 'RF-2026-0002'};
         mocks.contracts = [target, other];
         mocks.closeContract.mockImplementation(async (id: string) => ({
             success: true,
             contract: {...(id === CONTRACT_ID ? target : other), status: 'closed' as const},
         }));
-        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        // #531: editing a different contract is a separate deep link, not a
+        // row inside the close-draft editor.
+        const otherView = renderAt(`/admin-contracts?contract=${OTHER_CONTRACT_ID}`);
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getByTestId('contract-number')).toHaveTextContent('RF-2026-0002');
 
-        await user.click(screen.getByText('Andere Rolle'));
         await user.click(screen.getByRole('button', {name: /Vertrag schließen/i}));
         await waitFor(() => expect(mocks.closeContract).toHaveBeenCalledWith(OTHER_CONTRACT_ID));
         expect(mocks.completeActionDraft).not.toHaveBeenCalled();
-        expect(screen.getByTestId('location-search')).toHaveTextContent(`?closeDraft=${DRAFT_ID}`);
+        otherView.unmount();
 
-        await user.click(screen.getByText('Zielrolle'));
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getByTestId('contract-number')).toHaveTextContent('RF-2026-0001');
+
         await user.click(screen.getByRole('button', {name: /Vertrag schließen/i}));
         await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledWith(DRAFT_ID));
         await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());

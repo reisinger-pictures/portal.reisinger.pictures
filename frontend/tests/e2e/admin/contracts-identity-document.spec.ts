@@ -43,10 +43,9 @@ test.describe('Contract identity document switch', () => {
         await sidebar.navigateTo('Verträge');
 
         const main = page.locator('main');
-        // The row carries the contract id: party roles are fixed since #508
-        // and can no longer identify a contract.
-        const row = main.getByTestId(`contract-row-${contract.id}`);
-        await row.click();
+        // The explicit edit action opens the editor; a row click can open the
+        // read-only detail view for closed/cancelled contracts (#531).
+        await main.getByTestId(`contract-edit-${contract.id}`).click();
         const checkbox = main.getByTestId('identity-document-required');
         await expect(checkbox).toBeVisible();
         await expect(checkbox).not.toBeChecked();
@@ -56,8 +55,10 @@ test.describe('Contract identity document switch', () => {
         // The toast region is global, outside <main>.
         await expect(page.getByRole('alert').filter({ hasText: 'Vertrag wurde aktualisiert' })).toBeVisible();
 
+        // Reload keeps the editor's ?contract=<id> deep link, so the form
+        // opens directly without another click on the overview action (#531).
         await page.reload();
-        await main.getByTestId(`contract-row-${contract.id}`).click();
+        await expect(page).toHaveURL(new RegExp(`/admin-contracts\\?contract=${contract.id}$`));
         await expect(main.getByTestId('identity-document-required')).toBeChecked();
     });
 });
