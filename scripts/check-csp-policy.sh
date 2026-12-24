@@ -132,7 +132,10 @@ fi
 # findet im Container statt (sh -c), deshalb wird sie nicht vom lokalen
 # ssh-Aufruf aufgeloest. Ein fehlendes Fragment-Verzeichnis ist kein Fehler:
 # `[ -f ]` ueberspringt es, solange das Haupt-Caddyfile die Policy enthaelt.
-remote_cmd="docker exec $(printf '%q' "$CADDY_CONTAINER") sh -c 'cat $(printf '%q' "$CADDYFILE_PATH"); for f in $(printf '%q' "$CADDY_CONF_DIR")/*.caddy; do [ -f \"\$f\" ] && cat \"\$f\"; done'"
+# Das conf/-Verzeichnis existiert im deploy-agent-Stack (Inline-CADDYFILE) nicht;
+# der Glob bleibt dann wörtlich und `[ -f ] && cat` liefert Exit 1. Nur echte
+# Dateien zählen, ein fehlendes Verzeichnis ist kein Fehler.
+remote_cmd="docker exec $(printf '%q' "$CADDY_CONTAINER") sh -c 'cat $(printf '%q' "$CADDYFILE_PATH"); if [ -d $(printf '%q' "$CADDY_CONF_DIR") ]; then for f in $(printf '%q' "$CADDY_CONF_DIR")/*.caddy; do [ -f \"\$f\" ] && cat \"\$f\"; done || true; fi'"
 caddyfile="$(ssh -o ConnectTimeout=25 "$SSH_TARGET" "$remote_cmd")"
 
 # Jeder CSP-Header steht in einem `header Content-Security-Policy "…"`-Block.
