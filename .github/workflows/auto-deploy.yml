@@ -1,10 +1,10 @@
 name: Deploy a published application tag
 
-# Every successful publish of the application images on main is deployed:
-# this workflow reads the tag from the run name of that exact run (so a
-# base-image rebuild deploys its `<git-sha>-b<base-config>` tag too) and
-# dispatches deploy.yml. A manual deploy.yml dispatch stays available for a
-# rollback.
+# Deploy only after green CI -> published application images: this workflow
+# reads the tag from the run name of that exact images.yml run (so a base-image
+# rebuild deploys its `<git-sha>-b<base-config>` tag too), skips stale tags
+# when main has advanced, and dispatches deploy.yml. A manual deploy.yml
+# dispatch stays available for a rollback.
 on:
   workflow_run:
     workflows: ["Build and Push portal application images"]
@@ -41,7 +41,27 @@ jobs:
           esac
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
+      - name: Verify the published commit is still current main
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Both tag forms start with the exact commit they were built from:
+          # `<sha>` (CI-green push) and `<sha>-b<base-config>` (base rebuild).
+          tag_sha="$TAG"
+          case "$tag_sha" in
+            *-b*) tag_sha="${tag_sha%%-b*}" ;;
+          esac
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$tag_sha" = "$main_sha" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping deploy of $TAG: main moved on to $main_sha"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Dispatch the deploy workflow
+        if: steps.fresh.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f image_tag="$TAG"

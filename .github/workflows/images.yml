@@ -1,5 +1,5 @@
 name: Build and Push portal application images
-run-name: images:${{ inputs.tag || github.sha }}
+run-name: images:${{ inputs.tag || github.event.workflow_run.head_sha || github.sha }}
 
 # Every application image is built from the same commit and tagged with the
 # same immutable :<git-sha>. The deploy-agent rolls out exactly that tag via
@@ -13,25 +13,30 @@ run-name: images:${{ inputs.tag || github.sha }}
 # The base and e2e images keep their versioned tags (base-image.yml,
 # e2e-image.yml).
 #
+# CI green for the exact commit comes FIRST: images.yml is triggered by the
+# completed `CI` workflow on main, never directly by a push, so no image can be
+# published (and no auto-deploy can run) for a commit whose tests failed.
 # Pushing is gated on refs/heads/main: a workflow_dispatch on any other ref
 # still builds all three images but cannot publish an unreviewed tag.
 on:
-  push:
-    branches: [ "main" ]
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'deployment/Dockerfile.backend'
-      - 'deployment/Dockerfile.ftp-events'
-      - 'deployment/Caddyfile.ftp-events'
-      - '.dockerignore'
-      - '.github/workflows/images.yml'
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
         description: 'Immutable tag to publish (default: the commit sha)'
         required: false
         type: string
+      sha:
+        description: 'Exact commit to build (base-image rebuilds pass the CI-green main sha)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -41,17 +46,27 @@ env:
   REGISTRY: ghcr.io
   OWNER: ${{ github.repository_owner }}
   # A base-image rebuild passes a tag that names the base it was built from
-  # (`<sha>-b<base-config>`); a normal run keeps the plain commit sha.
-  IMAGE_TAG: ${{ inputs.tag || github.sha }}
+  # (`<sha>-b<base-config>`); a CI-triggered run uses the exact head_sha whose
+  # CI just went green (not the possibly already advanced default-branch HEAD).
+  IMAGE_TAG: ${{ inputs.tag || github.event.workflow_run.head_sha || github.sha }}
+  CHECKOUT_REF: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
   backend:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.repository == 'reisinger-pictures/portal.reisinger.pictures')
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Log in to the Container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
@@ -78,12 +93,20 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-backend:${{ env.IMAGE_TAG }}
 
   frontend:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.repository == 'reisinger-pictures/portal.reisinger.pictures')
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Set up pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
@@ -143,12 +166,20 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.OWNER }}/portal-frontend:${{ env.IMAGE_TAG }}
 
   ftp-events:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.repository == 'reisinger-pictures/portal.reisinger.pictures')
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Log in to the Container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f

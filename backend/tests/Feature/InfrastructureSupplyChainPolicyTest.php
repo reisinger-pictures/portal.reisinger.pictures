@@ -254,6 +254,82 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
     }
 
     /**
+     * The release chain must stay strictly ordered: green CI for the exact
+     * commit -> images.yml builds that commit -> auto-deploy.yml dispatches
+     * deploy.yml. Previously images.yml ran on push in parallel with CI and
+     * auto-deploy released a tag before CI had even finished.
+     */
+    public function test_images_are_built_only_after_green_ci_and_deploy_follows_the_published_tag(): void
+    {
+        $images = $this->withoutFullLineComments($this->read('.github/workflows/images.yml'));
+        $autoDeploy = $this->withoutFullLineComments($this->read('.github/workflows/auto-deploy.yml'));
+        $rebuild = $this->withoutFullLineComments($this->read('.github/workflows/rebuild-on-base.yml'));
+
+        $this->assertStringContainsString(
+            "on:\n  workflow_run:\n    workflows: [\"CI\"]\n    types: [completed]\n    branches: [main]",
+            $images,
+            'images.yml must start from a completed CI run on main'
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/^on:\n  push:/m',
+            $images,
+            'images.yml must not build directly on push in parallel with CI'
+        );
+        $this->assertStringContainsString(
+            "github.event.workflow_run.conclusion == 'success'",
+            $images,
+            'image jobs must require a successful CI run'
+        );
+        $this->assertStringContainsString(
+            'run-name: images:${{ inputs.tag || github.event.workflow_run.head_sha || github.sha }}',
+            $images,
+            'the run name must advertise the exact tag that was published'
+        );
+        $this->assertStringContainsString(
+            'IMAGE_TAG: ${{ inputs.tag || github.event.workflow_run.head_sha || github.sha }}',
+            $images,
+            'the published tag must be the exact CI-green head sha'
+        );
+        $this->assertStringContainsString(
+            'ref: ${{ env.CHECKOUT_REF }}',
+            $images,
+            'image builds must check out the exact CI-green commit'
+        );
+
+        $this->assertStringContainsString(
+            'workflows: ["Build and Push portal application images"]',
+            $autoDeploy,
+            'auto-deploy.yml must observe the image build workflow'
+        );
+        $this->assertStringContainsString(
+            "github.event.workflow_run.conclusion == 'success'",
+            $autoDeploy,
+            'auto-deploy.yml must require a successful image build'
+        );
+        $this->assertStringContainsString(
+            "steps.fresh.outputs.current == 'true'",
+            $autoDeploy,
+            'auto-deploy.yml must skip stale tags when main has advanced'
+        );
+
+        $this->assertStringContainsString(
+            "permissions:\n  actions: write\n  checks: read",
+            $rebuild,
+            'base-image rebuild needs checks: read to query the CI gate check runs'
+        );
+        $this->assertStringContainsString(
+            'select(.name == "CI gate (push)")',
+            $rebuild,
+            'base-image rebuilds must also require green CI before publishing images'
+        );
+        $this->assertStringContainsString(
+            "steps.ci.outputs.green == 'true'",
+            $rebuild,
+            'base-image rebuild dispatch must be gated on the CI result'
+        );
+    }
+
+    /**
      * Regression guard for the namespace drift: both image workflows publish
      * under the owning organisation, so a consumer that names any other
      * registry namespace pins a digest no rebuild can ever refresh.

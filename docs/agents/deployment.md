@@ -14,17 +14,22 @@ single Compose source of truth for production.
   published image, and nothing is built or copied onto the host.
 - `.github/workflows/images.yml` builds and pushes all three application images
   (`portal-backend`, `portal-frontend`, `portal-ftp-events`) from one commit as
-  immutable `:<git-sha>` tags. It publishes no `:latest` on purpose: Watchtower
-  follows mutable tags and could otherwise move the portal outside the
-  deploy-agent. All three are always built together so every deploy tag exists
-  for every service. Provenance and SBOM are attached.
+  immutable `:<git-sha>` tags **only after `CI` completed successfully for that
+  exact head SHA** (`workflow_run` on `main`, checkout of
+  `github.event.workflow_run.head_sha`). It publishes no `:latest` on purpose:
+  Watchtower follows mutable tags and could otherwise move the portal outside
+  the deploy-agent. All three are always built together so every deploy tag
+  exists for every service. Provenance and SBOM are attached.
 - `.github/workflows/deploy.yml` rolls out exactly one tag through the
   deploy-agent (`workflow_dispatch` with the required `image_tag`, environment
   `production` restricted to `main` without a reviewer gate, OIDC audience
-  `deploy-vps`, no SSH key). The `deploy` job of `images.yml` dispatches it
-  automatically after a successful publish on `main`; a manual dispatch is the
-  rollback path. `rebuild-on-base.yml` re-dispatches `images.yml` with a
-  `<git-sha>-b<base-config>` tag only when `portal-base` content changed. It POSTs
+  `deploy-vps`, no SSH key). `auto-deploy.yml` dispatches it automatically
+  after a successful `images.yml` run on `main`, and only while that tag's
+  commit is still current `main` (so a stale build cannot overwrite a newer
+  head); a manual dispatch is the rollback path. `rebuild-on-base.yml`
+  re-dispatches `images.yml` with a `<git-sha>-b<base-config>` tag only when
+  `portal-base` content changed **and** `CI gate (push)` is green for that
+  `main` SHA. It POSTs
   `{stack, image_tag}` to `$DEPLOY_URL/v1/deploy`; the agent writes the compose
   file to `/opt/stacks/reisinger-pictures_portal-reisinger-pictures/compose.yaml`
   and runs `docker compose -p reisinger-pictures_portal-reisinger-pictures -f
@@ -53,8 +58,10 @@ single Compose source of truth for production.
 
 ## Order and proof
 
-- Order: green full CI for the exact pushed head → `images.yml` produced the tag
-  → `deploy.yml` with that `image_tag` → deploy-agent `pull` + `up -d --wait` →
+- Order (enforced by workflow triggers, not just documented): green full CI for
+  the exact pushed head → `images.yml` triggered by that CI run produced the tag
+  → `auto-deploy.yml` dispatched `deploy.yml` with that `image_tag` →
+  deploy-agent `pull` + `up -d --wait` →
   health check and a request exercising the changed behavior. For the frontend,
   the edge routing (`portal_frontend:8080`) lives in the external `caddyfile`
   repository and is unchanged by a rollout.

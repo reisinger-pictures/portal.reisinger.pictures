@@ -439,11 +439,13 @@ veröffentlicht wird es von `.github/workflows/images.yml` zusammen mit Backend
 und ftp-events als `portal-frontend:<git-sha>`; einen beweglichen Latest-Tag
 gibt es bewusst nicht. Auf dem Host wird nichts gebaut und nichts übertragen.
 
-1. Merge auf `main`; im Actions-Lauf prüfen, dass `images.yml` den Tag für alle
-   drei Images gepusht hat.
-2. Der `deploy`-Job von `images.yml` startet danach automatisch
-   `.github/workflows/deploy.yml` mit diesem `image_tag` (Environment
-   `production`, keine Reviewer-Freigabe); der Deploy-Agent zieht den Tag und
+1. Merge auf `main`; zuerst muss `CI` für den gepushten Head grün sein. Erst
+   danach startet `images.yml` per `workflow_run` und pusht den Tag für alle
+   drei Images.
+2. `auto-deploy.yml` startet danach automatisch
+   `.github/workflows/deploy.yml` mit diesem `image_tag`, sofern er noch
+   aktuelle `main` ist (Environment `production`, keine Reviewer-Freigabe); der
+   Deploy-Agent zieht den Tag und
    führt `up -d --wait` aus. Ein Tag rollt den ganzen Stack aus, Frontend und
    Backend immer zusammen. Manuell starten nur für einen Rollback.
 3. Nur beim ersten Umstieg (oder einer Routing-Änderung): in der externen
@@ -488,9 +490,10 @@ Backend-Code des Commits und das gelockte Produktions-`vendor/` in
 Deploy ist deshalb immer ein neues Image und ein Recreate des Containers, nie
 ein Datei-Sync und nie ein Composer-Init.
 
-1. Merge auf `main`; `images.yml` muss für den Commit grün sein (alle drei Images).
-2. Der `deploy`-Job von `images.yml` stößt `deploy.yml` mit diesem `image_tag`
-   automatisch an. Der Deploy-Agent schreibt `deploy/compose.yaml` in das
+1. Merge auf `main`; zuerst `CI` grün, dann `images.yml` für den Commit grün
+   (alle drei Images).
+2. `auto-deploy.yml` stößt `deploy.yml` mit diesem `image_tag` automatisch an,
+   sofern der Tag noch aktuelle `main` ist. Der Deploy-Agent schreibt `deploy/compose.yaml` in das
    Stack-Verzeichnis und führt `pull` + `up -d --wait` aus; die Host-`.env`
    bleibt unangetastet. Ein neuer `portal-base`-Inhalt löst über
    `rebuild-on-base.yml` denselben Ablauf mit dem Tag `<git-sha>-b<base-config>`

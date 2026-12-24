@@ -7,7 +7,7 @@ name: Rebuild application images on base image change
 # identity (its config digest), not just its manifest digest: an unchanged base
 # yields the same tag, the tag already exists in GHCR and nothing is rebuilt or
 # redeployed. A changed base yields a new immutable tag that images.yml builds
-# and its deploy job rolls out.
+# (only with green CI gate for that commit) and auto-deploy.yml rolls out.
 on:
   workflow_run:
     workflows: ["Build and Push portal-base Image"]
@@ -16,6 +16,7 @@ on:
 
 permissions:
   actions: write
+  checks: read
   contents: read
   packages: read
 
@@ -59,6 +60,7 @@ jobs:
           short="${id#sha256:}"
           short="${short:0:12}"
           sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "tag=${sha}-b${short}" >> "$GITHUB_OUTPUT"
           echo "Resolved $base -> ${sha}-b${short}"
 
@@ -71,8 +73,23 @@ jobs:
             echo "present=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Dispatch the image build
-        if: steps.exists.outputs.present == 'false'
+      - name: Require green CI for the resolved main commit
+        id: ci
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="${{ steps.base.outputs.tag }}"
+          SHA: ${{ steps.base.outputs.sha }}
+        run: |
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" \
+            --jq '[.check_runs[] | select(.name == "CI gate (push)") | .conclusion] | last // ""')"
+          if [ "$conclusion" = 'success' ]; then
+            echo "green=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CI gate (push) is '$conclusion' for $SHA; skipping base rebuild until CI is green"
+            echo "green=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dispatch the image build
+        if: steps.exists.outputs.present == 'false' && steps.ci.outputs.green == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="${{ steps.base.outputs.tag }}" -f sha="${{ steps.base.outputs.sha }}"
