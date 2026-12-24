@@ -215,10 +215,14 @@ export default function ManagementContractEditor() {
         if (prefillAppliedRef.current || loadingContracts || isLoadingDraft || targetContractId === null) return;
         const target = contracts.find(contract => contract.id === targetContractId);
         if (!target) return;
-        prefillAppliedRef.current = true;
+        // StrictMode runs a mount effect twice and cancels the first microtask.
+        // Only mark the prefill applied once the microtask actually executes,
+        // otherwise the second run returns before selecting the contract.
         let cancelled = false;
         queueMicrotask(() => {
-            if (!cancelled) selectContractRef.current(target);
+            if (cancelled) return;
+            prefillAppliedRef.current = true;
+            selectContractRef.current(target);
         });
         return () => {
             cancelled = true;
@@ -283,10 +287,11 @@ export default function ManagementContractEditor() {
                 pendingTargetIdRef.current = null;
                 // The prefill effect above may already have selected this target.
                 if (prefillAppliedRef.current) return;
-                prefillAppliedRef.current = true;
                 let cancelled = false;
                 queueMicrotask(() => {
-                    if (!cancelled) selectContractRef.current(target);
+                    if (cancelled) return;
+                    prefillAppliedRef.current = true;
+                    selectContractRef.current(target);
                 });
                 return () => {
                     cancelled = true;
@@ -316,11 +321,12 @@ export default function ManagementContractEditor() {
         if (prefillAppliedRef.current || loadingContracts || isLoadingDraft) return;
         const target = contracts.find(contract => contract.id === pendingId);
         if (!target) return;
-        prefillAppliedRef.current = true;
-        pendingTargetIdRef.current = null;
         let cancelled = false;
         queueMicrotask(() => {
-            if (!cancelled) selectContractRef.current(target);
+            if (cancelled) return;
+            prefillAppliedRef.current = true;
+            pendingTargetIdRef.current = null;
+            selectContractRef.current(target);
         });
         return () => {
             cancelled = true;

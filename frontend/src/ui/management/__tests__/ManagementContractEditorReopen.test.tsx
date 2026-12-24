@@ -1,3 +1,4 @@
+import {StrictMode} from 'react';
 import {screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -315,5 +316,14 @@ describe('ManagementContractEditor title, reopen and resend (#531)', () => {
         await user.type(screen.getByTestId('contract-title-input'), ' – eigene Änderung');
         await waitFor(() => expect(screen.getByTestId('contract-title-input'))
             .toHaveValue('Erstellter Vertrag – eigene Änderung'));
+    });
+
+    it('opens the editor from the overview under StrictMode with an already loaded list', async () => {
+        const user = userEvent.setup();
+        mocks.contracts = [contractFixture({title: 'Herbstshooting 2026'})];
+        renderWithProviders(<StrictMode>{editorRoutes('/admin-contracts')}</StrictMode>);
+
+        await user.click(screen.getByTestId(`contract-edit-${CONTRACT_ID}`));
+        expect(await screen.findByTestId('contract-title-input')).toHaveValue('Herbstshooting 2026');
     });
 });
