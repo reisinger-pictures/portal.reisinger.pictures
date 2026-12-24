@@ -86,6 +86,9 @@ test.describe('Contract overview, reopen and read-only view (#531)', () => {
 
             await main.getByTestId('back-to-overview').click();
             await expect(page).toHaveURL(/\/admin-contracts$/);
+            // Signers/open/close were applied via API outside SWR's cache;
+            // reload so the overview fetches the fresh list (customer_names/status).
+            await page.reload();
             const row = main.getByTestId(`contract-row-${contractId}`);
             await expect(row).toBeVisible();
             await expect(main.getByRole('columnheader', { name: 'Titel', exact: true })).toBeVisible();
