@@ -9,12 +9,12 @@ React 19 + Vite (TS strict, `noUnusedLocals`) + Tailwind v4 + daisyUI v5; React 
 
 ## Commands (pnpm, NOT npm)
 ```bash
-pnpm run test:run            # unit tests
+pnpm vitest run <file>       # focused unit tests locally; full `pnpm run test:run` is CI-only
 pnpm lint:fix && pnpm build  # lint, tsc -b/i18n (prebuild), vite build
 ```
 
 ## E2E (Playwright)
-After every code change `pnpm test:e2e:smoke`; feature `npx playwright test --grep @feature:<name>`; failures `npx playwright test --last-failed`; **full `npx playwright test` only before deployment** (focused never replaces it). Locally Playwright starts backend (`scripts/e2e-up.sh`, root) + frontend :4321 via `webServer` (`reuseExistingServer` true; CI workflow starts both) — contract: [`../features/e2e-test-strategy.md`](../features/e2e-test-strategy.md).
+Locally run only specs covering changed code (`npx playwright test --grep @feature:<name>` or the touched spec files); failures `npx playwright test --last-failed`; `pnpm test:e2e:smoke` and **full `npx playwright test` are CI-only** (full E2E also before deployment; focused never replaces it). Locally Playwright starts backend (`scripts/e2e-up.sh`, root) + frontend :4321 via `webServer` (`reuseExistingServer` true; CI workflow starts both) — contract: [`../features/e2e-test-strategy.md`](../features/e2e-test-strategy.md).
 - Every new test needs a functional tag (`@smoke`/`@regression`/`@feature:<name>`); `@mobile` never substitutes. Flake → spec-header file+test+cause, commit/PR tag `flaky`, max 3 fixes then root-cause analysis.
 - Visual golden gate: `pnpm test:goldens` compares the curated pilot screens against committed Linux baselines; a missing baseline fails. Re-baseline only with `UPDATE_GOLDENS=1` inside the CI image and justify every changed baseline (`features/e2e-test-strategy.md`, #477).
 

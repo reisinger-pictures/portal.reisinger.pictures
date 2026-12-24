@@ -5,6 +5,7 @@ namespace Tests;
 use App\Enums\Brand;
 use App\Services\Auth\BrowserSessionService;
 use App\Support\BrandRegistry;
+use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\ParallelTesting;
@@ -37,8 +38,16 @@ abstract class TestCase extends BaseTestCase
         // "error in trigger ...: no such table: main.contracts" and a fresh
         // `migrate` stops at V103 on the local/test engine. Legacy alter-table
         // behaviour keeps trigger bodies untouched; production is PostgreSQL.
+        // `migrate:fresh` (RefreshDatabase) flushes the connection after
+        // dropping tables, so the pragma must be re-applied to every newly
+        // established SQLite connection, not only the initial one.
         if ($app['db']->connection()->getDriverName() === 'sqlite') {
             $app['db']->connection()->statement('PRAGMA legacy_alter_table = ON');
+            $app['events']->listen(ConnectionEstablished::class, static function (ConnectionEstablished $event): void {
+                if ($event->connection->getDriverName() === 'sqlite') {
+                    $event->connection->statement('PRAGMA legacy_alter_table = ON');
+                }
+            });
         }
 
         return $app;

@@ -154,6 +154,17 @@ class ContractSigner extends Model
     }
 
     /**
+     * True when this party chose e-mail delivery and has a deliverable address.
+     * Link-only parties communicate exclusively through their personal link:
+     * invitations, close PDF, signature confirmation and re-sign requests are
+     * suppressed for them even when an address is stored (CRM prefill).
+     */
+    public function shouldReceiveMail(): bool
+    {
+        return $this->effectiveDelivery() === self::DELIVERY_EMAIL && $this->hasEmailAddress();
+    }
+
+    /**
      * The stored party kind, or the documented derivation for rows from
      * before V113: a studio synonym among the legacy roles means photographer,
      * every other role list is a customer. Legacy role values are only read,

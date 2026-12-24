@@ -425,9 +425,7 @@ class ContractController extends Controller
                             continue;
                         }
 
-                        if ($party->status === 'signed'
-                            || $party->effectiveDelivery() !== ContractSigner::DELIVERY_EMAIL
-                            || ! $party->hasEmailAddress()) {
+                        if ($party->status === 'signed' || ! $party->shouldReceiveMail()) {
                             continue;
                         }
 

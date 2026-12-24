@@ -233,9 +233,10 @@ final class ContractIdentityInvalidationService
             // active queue. With the production database queue the insert is
             // part of this transaction; a rollback cannot leave a re-sign
             // request for an invalidation that never happened. A party without
-            // an address has no mail channel; the portal still shows the
-            // re-sign state.
-            if ($lockedSigner->hasEmailAddress()) {
+            // e-mail delivery (including link-only parties with a stored CRM
+            // address) has no mail channel; the portal still shows the re-sign
+            // state.
+            if ($lockedSigner->shouldReceiveMail()) {
                 Mail::to($lockedSigner->email)->send(
                     new ContractResignRequestMail($lockedContract, $lockedSigner, $deadline),
                 );

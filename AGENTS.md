@@ -12,7 +12,7 @@ Read on demand: tests/gates/E2E → `docs/agents/quality-and-testing.md`; issues
 ## 3. Definition of Done and quality gates
 [`DoD.md`](DoD.md) is the human-readable Definition of Done — do not duplicate/redefine it; its criteria: tests exist and `features/` is current.
 - Backend changes require PHPUnit feature/unit tests; frontend logic Vitest; frontend UI/component Playwright E2E. Bug fixes require a regression test; refactoring/dead-code removal may omit tests when justified in the change record.
-- Frontend gate (`cd frontend`): `pnpm lint:fix && pnpm build` (TypeScript via `prebuild` + i18n included; standalone `tsc -b` is optional diagnosis, not a replacement). Backend gate (`cd backend`): `php artisan test` green; `composer test:smoke`/`test:feature` shorten the loop, never replace it.
+- Frontend gate (`cd frontend`): `pnpm lint:fix && pnpm build` (TypeScript via `prebuild` + i18n included; standalone `tsc -b` is optional diagnosis, not a replacement). Locally run only tests covering changed/new code (`pnpm vitest run <file>`, `php artisan test --filter=<class>`); full `pnpm test:run`, `php artisan test` and `composer test:feature` run in CI only.
 - Do not add `eslint-disable`, `@ts-ignore`, or `any`. Do not begin new work with failing/flaky tests — fix, or record an explicitly accepted risk in the feature/security document.
 
 ## 4. Documentation and task management
@@ -29,7 +29,7 @@ Read on demand: tests/gates/E2E → `docs/agents/quality-and-testing.md`; issues
 - Delegate independent work in parallel when it reduces coordination cost without coupling tasks. Shared pull/verify/commit/push process: `build-verify` skill — repo commands/constraints live here, not a duplicate workflow.
 
 ## 7. Testing and E2E (STRICT)
-Summary — full text `docs/agents/quality-and-testing.md`: new Playwright tests use singular `{ tag: [...] }` with a functional tag (`@smoke`/`@regression`/`@feature:<name>`; `@mobile` additional only, legacy untagged stay in full suite); run `pnpm test:e2e:smoke` (`frontend/`) after every CODE change, full `pnpm test:e2e` before deployment (focused never replaces full); three failed fixes → stop, return evidence + root-cause analysis; locators scoped to semantic landmarks (`<main>`) — fix structure, never weaken scope; flaky tests fixed and documented in spec header, never accepted; ratchet raises via `ratchet baseline raise --reason`, justified in commit.
+Summary — full text `docs/agents/quality-and-testing.md`: new Playwright tests use singular `{ tag: [...] }` with a functional tag (`@smoke`/`@regression`/`@feature:<name>`; `@mobile` additional only, legacy untagged stay in full suite); locally run only E2E specs covering changed code (`npx playwright test --grep @feature:<name>` or the touched spec files); `pnpm test:e2e:smoke` and full `pnpm test:e2e` run in CI only (full E2E also before deployment); three failed fixes → stop, return evidence + root-cause analysis; locators scoped to semantic landmarks (`<main>`) — fix structure, never weaken scope; flaky tests fixed and documented in spec header, never accepted; ratchet raises via `ratchet baseline raise --reason`, justified in commit.
 
 ## 8. Module instructions
 Module `AGENTS.md` files apply additionally (loaded on reading their files):

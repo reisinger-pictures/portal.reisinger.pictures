@@ -14,6 +14,7 @@ import InvoiceTotalSummary from './components/invoice/InvoiceTotalSummary';
 import ContractIdentityInvalidationDialog from './ContractIdentityInvalidationDialog';
 import ContractIdentityCustomerSave from './ContractIdentityCustomerSave';
 import {moveArrayItemUp, moveArrayItemDown} from '../../logic/utils';
+import {openPdfPreview} from '../../logic/pdfPreview';
 import {
     useContracts,
     createContract,
@@ -42,6 +43,18 @@ import {
 } from '../../logic/contractPricing';
 import {apiDownload} from '../../api';
 import type {Customer, InvoiceItem, InvoiceDiscount} from '../../api';
+
+function ContractPdfPreviewButton({onClick, disabled}: {onClick: () => void; disabled: boolean}) {
+    return (
+        <button type="button" onClick={onClick} disabled={disabled}
+                className="btn btn-outline min-h-11" data-testid="contract-pdf-preview">
+            {disabled
+                ? <span className="loading loading-spinner" aria-hidden="true"></span>
+                : <span className="iconify mdi--file-document-outline" aria-hidden="true"></span>}
+            <Trans>PDF-Vorschau</Trans>
+        </button>
+    );
+}
 
 function getEditorTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {subtotal: number; total: number} {
     try {
@@ -104,6 +117,7 @@ export default function ManagementContractView() {
     const [instances, setInstances] = useState<Contract[]>([]);
     const [isSaving, setIsSaving] = useState(false);
     const [isDownloadingContract, setIsDownloadingContract] = useState(false);
+    const [isPreviewingContract, setIsPreviewingContract] = useState(false);
     const [joinLink, setJoinLink] = useState<string | null>(null);
     const [signerCustomer, setSignerCustomer] = useState<Customer | null>(null);
     const [signerCustomerQuery, setSignerCustomerQuery] = useState('');
@@ -461,6 +475,26 @@ export default function ManagementContractView() {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Herunterladen.`);
         }
         setIsDownloadingContract(false);
+    };
+
+    // Side-effect-free PDF preview: the dedicated endpoint generates the same
+    // document as the archive download without changing status, signatures,
+    // content version or any other persisted state.
+    const handlePreviewContract = async () => {
+        if (!editingContract || isPreviewingContract) return;
+        // Open synchronously inside the click handler so the popup blocker
+        // associates the new tab with the user gesture.
+        const previewWindow = window.open('', '_blank');
+        setIsPreviewingContract(true);
+        try {
+            const {blob} = await apiDownload(`/api/management/contracts/${editingContract.id}/preview-pdf`);
+            openPdfPreview(blob, previewWindow);
+        } catch (err: unknown) {
+            previewWindow?.close();
+            showToast('error', err instanceof Error ? err.message : t`Fehler beim Erstellen der Vorschau.`);
+        } finally {
+            setIsPreviewingContract(false);
+        }
     };
 
     const handleCopyLink = async () => {
@@ -1269,7 +1303,7 @@ export default function ManagementContractView() {
                                        onChange={event => setSignerEmail(event.target.value)}
                                        className="input input-bordered input-sm"/>
                                 <p className="text-xs opacity-60 mt-1">
-                                    <Trans>Optional. Ohne Adresse wird nur der persönliche Link angezeigt.</Trans>
+                                    <Trans>Optional. Bei „Link anzeigen“ erhält diese Partei keine Vertrags-E-Mails, sondern ausschließlich den persönlichen Link.</Trans>
                                 </p>
                             </div>
                             <div className="form-control mt-3">
@@ -1432,6 +1466,9 @@ export default function ManagementContractView() {
                                             <Trans>Vertrag jetzt unterzeichnen</Trans>
                                         </button>
                                     )}
+                                    {editingContract && (
+                                        <ContractPdfPreviewButton onClick={() => void handlePreviewContract()} disabled={isPreviewingContract} />
+                                    )}
                                 </>
                             )}
                             {editingContract?.status === 'active' && (
@@ -1446,6 +1483,7 @@ export default function ManagementContractView() {
                                         <span className="iconify mdi--stop-circle"></span>
                                         <Trans>Vertrag schließen</Trans>
                                     </button>
+                                    <ContractPdfPreviewButton onClick={() => void handlePreviewContract()} disabled={isPreviewingContract} />
                                 </>
                             )}
                             {editingContract?.status === 'closed' && (
@@ -1460,6 +1498,7 @@ export default function ManagementContractView() {
                                             : <span className="iconify mdi--download" aria-hidden="true"></span>}
                                         <Trans>Vertrag herunterladen</Trans>
                                     </button>
+                                    <ContractPdfPreviewButton onClick={() => void handlePreviewContract()} disabled={isPreviewingContract} />
                                 </div>
                             )}
                         </div>

@@ -1148,7 +1148,6 @@ msgid "AfA-Satz pro Jahr"
 msgstr "AfA-Satz pro Jahr"
 
 #: src/ui/components/Sidebar.tsx
-#: src/ui/ContractSignView.tsx
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
 #: src/ui/ModelRegistrationView.tsx
@@ -9214,6 +9213,10 @@ msgstr "Fehler beim Erstellen der Einladung."
 msgid "Fehler beim Erstellen der Vorschau (Bitte Eingaben prüfen)."
 msgstr "Fehler beim Erstellen der Vorschau (Bitte Eingaben prüfen)."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Fehler beim Erstellen der Vorschau."
+msgstr "Fehler beim Erstellen der Vorschau."
+
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Fehler beim Erstellen des Contact Sheets."
@@ -10929,8 +10932,12 @@ msgstr "Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Z
 #~ msgstr "Ich habe den oben angezeigten Vertrag (Version {0}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
 
 #: src/ui/ContractSignView.tsx
-msgid "Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
-msgstr "Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
+#~ msgid "Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
+#~ msgstr "Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu."
+
+#: src/ui/ContractSignView.tsx
+msgid "Ich habe den oben angezeigten Vertrag gelesen und stimme diesem Vertrag sowie der Widerrufsbelehrung verbindlich zu."
+msgstr "Ich habe den oben angezeigten Vertrag gelesen und stimme diesem Vertrag sowie der Widerrufsbelehrung verbindlich zu."
 
 #: src/ui/ContractSignView.tsx
 #~ msgid "Ich habe den Vertrag gelesen und stimme allen Bedingungen verbindlich zu."
@@ -15018,8 +15025,12 @@ msgid "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis 
 msgstr "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
-msgstr "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
+msgid "Optional. Bei „Link anzeigen“ erhält diese Partei keine Vertrags-E-Mails, sondern ausschließlich den persönlichen Link."
+msgstr "Optional. Bei „Link anzeigen“ erhält diese Partei keine Vertrags-E-Mails, sondern ausschließlich den persönlichen Link."
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
+#~ msgstr "Optional. Ohne Adresse wird nur der persönliche Link angezeigt."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Optionale Ist-Kosten"
@@ -15374,6 +15385,10 @@ msgstr "PDF öffnen"
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "PDF signieren"
 #~ msgstr "PDF signieren"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "PDF-Vorschau"
+msgstr "PDF-Vorschau"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "PDF, max. 10 MB, aktueller Monatsbericht aus diesem Portal. Nach einer Änderung der Buchungen muss die Datei neu erzeugt und signiert werden."

@@ -361,9 +361,9 @@ describe('ContractSignView stale detection', () => {
         expect(screen.getByText('Gesamtbetrag').closest('tr')).toHaveTextContent('85,00 €');
     });
 
-    // VT-03: the signer must reach the legal texts from the sign page and the
-    // consent must name the document/version being agreed to.
-    it('links the legal texts and names document and version in the consent (VT-03)', async () => {
+    // VT-03: the signer reaches the legal texts relevant to this contract from
+    // the sign page; the consent names only the contract and withdrawal notice.
+    it('links withdrawal and privacy without portal AGB and names only the contract in the consent (VT-03)', async () => {
         vi.mocked(fetchSignContract).mockResolvedValueOnce({...version1Data, contract: {...version1Data.contract, content_version: 3}});
 
         renderWithProviders(<ContractSignView />);
@@ -371,20 +371,18 @@ describe('ContractSignView stale detection', () => {
         await waitFor(() => expect(screen.getByText('Version 1')).toBeInTheDocument());
 
         const legal = screen.getByTestId('contract-legal-links');
-        const licenseLink = screen.getByRole('link', {name: 'AGB & Lizenzbedingungen'});
-        expect(licenseLink).toHaveAttribute('href', '/license-terms');
-        expect(licenseLink).toHaveAttribute('target', '_blank');
-        expect(licenseLink).toHaveClass('min-h-11');
-        expect(screen.getByRole('link', {name: 'Widerrufsbelehrung'})).toHaveAttribute('href', '/widerruf');
+        expect(within(legal).queryByRole('link', {name: 'AGB & Lizenzbedingungen'})).not.toBeInTheDocument();
+        const withdrawalLink = within(legal).getByRole('link', {name: 'Widerrufsbelehrung'});
+        expect(withdrawalLink).toHaveAttribute('href', '/widerruf');
+        expect(withdrawalLink).toHaveAttribute('target', '_blank');
+        expect(withdrawalLink).toHaveClass('min-h-11');
         // The privacy link appears twice by design (legal list + audit hint).
         const privacyLinks = screen.getAllByRole('link', {name: 'Datenschutzerklärung'});
         expect(privacyLinks.length).toBeGreaterThanOrEqual(1);
         expect(privacyLinks[0]).toHaveAttribute('href', '/privacy');
         expect(within(legal).getByRole('link', {name: 'Datenschutzerklärung'})).toHaveAttribute('href', '/privacy');
-        expect(legal).toBeInTheDocument();
 
-        expect(screen.getByText(/oben angezeigten Vertrag \(Version 3\)/)).toBeInTheDocument();
-        expect(screen.getByText(/AGB & Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu/)).toBeInTheDocument();
+        expect(screen.getByText('Ich habe den oben angezeigten Vertrag gelesen und stimme diesem Vertrag sowie der Widerrufsbelehrung verbindlich zu.')).toBeInTheDocument();
         // Sign button is a 44px target too.
         expect(screen.getByRole('button', {name: 'Verbindlich unterschreiben'})).toHaveClass('min-h-11');
     });

@@ -111,7 +111,7 @@ test.describe('Public contract sign flow on mobile', () => {
         // Sign view (real GET): legal texts, identity explanation, upload.
         await expect(main.getByTestId('identity-upload')).toBeVisible();
         await expect(main.getByTestId('contract-identity-required-explainer')).toContainText('verschlüsselt und privat gespeichert');
-        await expect(main.getByRole('link', { name: 'AGB & Lizenzbedingungen' })).toHaveAttribute('href', '/license-terms');
+        await expect(main.getByTestId('contract-legal-links').getByRole('link', { name: 'AGB & Lizenzbedingungen' })).toHaveCount(0);
         await expect(main.getByRole('link', { name: 'Widerrufsbelehrung' })).toHaveAttribute('href', '/widerruf');
         // Der Datenschutz-Link steht zusätzlich im Seitenfuß; geprüft wird der
         // Link in der Vertrags-Rechtsleiste (Strict-Mode).

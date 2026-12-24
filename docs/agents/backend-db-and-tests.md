@@ -24,9 +24,9 @@ smoke/feature groups**. The STRICT seeding and migration policies stay in
 
 ## Test groups — smoke and feature runs
 
-`php artisan test` stays the backend quality gate and the gate before
-deployment; the narrower runs only shorten the daily loop. The groups'
-contents and the local services they need are documented in
+`php artisan test` stays the backend quality gate in CI and before
+deployment; locally only focused runs (`php artisan test --filter=<class>`)
+execute. The groups' contents and the local services they need are documented in
 [`features/tech/04-testing-guidelines.md`](../../features/tech/04-testing-guidelines.md).
 
 ```bash

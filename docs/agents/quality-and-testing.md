@@ -27,11 +27,14 @@ Commands run from the directory stated; `pnpm` commands need `frontend/`,
 - Frontend gate (`cd frontend`): `pnpm lint:fix && pnpm build`. The build
   includes TypeScript (via the `prebuild` `tsc -b --force`) and i18n checks;
   a standalone `tsc -b` is optional diagnosis, not a replacement.
-- Backend gate (`cd backend`): `php artisan test` with the existing suite
-  green.
-- Backend inner loop (`cd backend`): `composer test:smoke` and
-  `composer test:feature` shorten the loop but never replace the gate
-  (see `backend/AGENTS.md` and `docs/agents/backend-db-and-tests.md`).
+- Local test runs are **focused**: only new tests and tests covering changed
+  code (`pnpm vitest run <file>`, `php artisan test --filter=<class>`,
+  `npx playwright test <spec>` or `--grep @feature:<name>`). Full suites are
+  expensive and disturb shared local services, so `pnpm test:run`,
+  `php artisan test`, `composer test:feature`, `pnpm test:e2e:smoke` and full
+  `pnpm test:e2e` run in CI only (full E2E also before deployment).
+- Backend gate in CI (`cd backend`): `php artisan test` with the existing suite
+  green (see `backend/AGENTS.md` and `docs/agents/backend-db-and-tests.md`).
 - `sh scripts/gates.sh fast` (repository root) runs the frontend gate, the
   Pint check (`backend/vendor/bin/pint --test`) and `git diff --check`; it
   never runs a test suite. `gates.sh full ...` is CI-only.
@@ -42,9 +45,10 @@ Commands run from the directory stated; `pnpm` commands need `frontend/`,
   least one functional tag: `@smoke`, `@regression`, or `@feature:<name>`.
   `@mobile` is an additional device-scope tag, not a functional tag. Legacy
   untagged tests remain in the full suite.
-- Run after every CODE change (`cd frontend`): `pnpm test:e2e:smoke`; for feature
-  work: `npx playwright test --grep @feature:<name>`; before deployment:
-  `pnpm test:e2e`. A focused run does not replace the full pre-deployment
+- Run locally only the E2E specs covering changed code (`cd frontend`):
+  `npx playwright test --grep @feature:<name>` or the touched spec files.
+  `pnpm test:e2e:smoke` and full `pnpm test:e2e` are CI-only (full E2E also
+  before deployment); a focused run does not replace the full pre-deployment
   suite. Re-run failures with `npx playwright test --last-failed`.
 - For test fixes, document the intended contract first, then fix/write backend
   tests, frontend unit tests, and E2E tests in that order where applicable.

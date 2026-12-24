@@ -675,6 +675,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         // Issue #517: read-only preview of the signer page, no token and no
         // writes. Same super_admin/brand-scoped group as the other routes.
         Route::get('/management/contracts/{id}/preview', [ContractPreviewController::class, 'preview'])->name('api.management.contracts.preview');
+        // Side-effect-free inline PDF preview of the archive variant (draft/active/closed).
+        Route::get('/management/contracts/{id}/preview-pdf', [ContractDownloadController::class, 'previewContractPdf'])->name('api.management.contracts.preview-pdf');
 
         // Super-Admin SMTP-Verbindungstest: sendet eine Test-Mail an die eigene Adresse.
         Route::post('/management/settings/test-email', [MailController::class, 'sendTest'])->name('api.management.settings.test-email');

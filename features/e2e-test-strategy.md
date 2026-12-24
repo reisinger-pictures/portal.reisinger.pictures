@@ -415,10 +415,10 @@ mismatch cannot make the spec pass against a differently configured backend.
 
 ```bash
 cd frontend
-pnpm test:e2e:smoke                         # after every code change
-pnpm test:e2e:grep @feature:checkout        # feature-focused run
-pnpm test:e2e                               # full pre-deployment run
-pnpm test:e2e:failed                        # reproduce the last failed tests
+npx playwright test --grep @feature:checkout # focused local run (changed code only)
+npx playwright test path/to/touched.spec.ts  # focused local run (touched specs)
+npx playwright test --last-failed            # reproduce the last failed tests
+# CI only: pnpm test:e2e:smoke, pnpm test:e2e (full pre-deployment run)
 ```
 
 Without `VITE_API_PROXY` the Vite proxy targets `https://portal.test` and

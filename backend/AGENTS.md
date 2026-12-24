@@ -3,7 +3,7 @@ Module rules for `backend/`; root [`AGENTS.md`](../AGENTS.md) applies too. Comma
 
 ## Commands
 `php` MUST be **8.5+** (`composer.json`: `"php": "^8.5"`) — check first: `php -r 'echo PHP_VERSION, PHP_EOL;'`. Scripts use `scripts/check-php-version.sh` (root; reads `composer.json`, `scripts/e2e-up.sh` calls it first); on `Composer detected issues in your platform` check PHP version before suspecting `vendor/` (`composer install` won't fix). macOS: `/opt/homebrew/bin/php`; Windows Git Bash: `export PATH="/c/Users/flori/.config/herd/bin/php85:$PATH"`.
-- Tests: `php artisan test` green is the gate. Pint (`STRICT`) formats+auto-fixes: `./vendor/bin/pint` (never hand-fix style), `./vendor/bin/pint --test` CI check.
+- Tests: locally run only tests covering changed/new code (`php artisan test --filter=<class>`); the full `php artisan test` gate runs in CI only. Pint (`STRICT`) formats+auto-fixes: `./vendor/bin/pint` (never hand-fix style), `./vendor/bin/pint --test` CI check.
 - Money text in messages: `PersistedMoney::formatEuroCents()`; fields/API stay integer cents — never print raw `ct` amounts in UI-rendered text.
 
 ## Database Setup Policy (STRICT)

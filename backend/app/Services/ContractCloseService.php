@@ -297,12 +297,26 @@ class ContractCloseService
      */
     private function queueClosedMail(Contract $contract, array $billingDetails): void
     {
-        $recipients = $contract->signers()
+        $signers = $contract->signers()->get(['email', 'delivery']);
+        // Link-only parties never receive the final PDF by mail, even when a
+        // CRM address is stored. Their personal link remains the credential
+        // for downloading the recipient-scoped PDF in the portal.
+        $recipients = $signers
+            ->filter(fn (ContractSigner $signer): bool => $signer->shouldReceiveMail())
             ->pluck('email')
             ->unique()
             ->all();
 
-        if (! empty($billingDetails['email'])) {
+        $linkOnlyEmails = $signers
+            ->filter(fn (ContractSigner $signer): bool => $signer->hasEmailAddress() && ! $signer->shouldReceiveMail())
+            ->map(fn (ContractSigner $signer): string => mb_strtolower(trim((string) $signer->email)))
+            ->all();
+
+        // The billing e-mail is normally the customer signer's address. Never
+        // route around a link-only party's delivery choice via that field; an
+        // independent accounting address outside the signer set is unaffected.
+        if (! empty($billingDetails['email'])
+            && ! in_array(mb_strtolower(trim((string) $billingDetails['email'])), $linkOnlyEmails, true)) {
             $recipients[] = $billingDetails['email'];
         }
 

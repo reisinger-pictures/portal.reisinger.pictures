@@ -77,13 +77,13 @@ class ContractSignerController extends Controller
                 // opened, so an immediate invitation mail would promise a dead
                 // link. The delivery choice is stored; the mail waits for the
                 // active contract.
+                $signer = $result['signer'] ?? null;
                 if (($result['status'] ?? 500) === 201
                     && $createdContract instanceof Contract
-                    && $delivery === ContractSigner::DELIVERY_EMAIL
+                    && $signer instanceof ContractSigner
+                    && $signer->shouldReceiveMail()
                     && ! $isMcpCall
                     && $createdContract->status === 'active') {
-                    /** @var ContractSigner $signer */
-                    $signer = $result['signer'];
                     Mail::to($email)->queue(new ContractSignerInvitationMail($createdContract, $signer));
                     $mailSent = true;
                 }

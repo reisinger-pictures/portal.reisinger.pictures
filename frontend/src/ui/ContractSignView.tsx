@@ -267,7 +267,6 @@ function ContractContentView({ token, contractId, preview = false }: {
         && (withdrawal.ends_at === null || withdrawal.ends_at_label === null);
     const withdrawalEndsAtLabel = withdrawal?.ends_at_label ?? '—';
 
-    const consentVersionLabel = contentVersion ?? '–';
 
     const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
         ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
@@ -499,7 +498,6 @@ function ContractContentView({ token, contractId, preview = false }: {
                             <h3 className="font-bold mb-1"><Trans>Rechtliche Texte</Trans></h3>
                             <p className="text-sm text-base-content/70"><Trans>Bitte lies diese Texte, bevor du unterschreibst:</Trans></p>
                             <ul className="list-none p-0 m-0">
-                                <li><a href="/license-terms" target="_blank" rel="noopener noreferrer" className="link link-primary inline-flex items-center min-h-11"><Trans>AGB &amp; Lizenzbedingungen</Trans></a></li>
                                 <li><a href="/widerruf" target="_blank" rel="noopener noreferrer" className="link link-primary inline-flex items-center min-h-11"><Trans>Widerrufsbelehrung</Trans></a></li>
                                 <li><a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary inline-flex items-center min-h-11"><Trans>Datenschutzerklärung</Trans></a></li>
                             </ul>
@@ -521,7 +519,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                             <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
                                 <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptContract} onChange={e => setAcceptContract(e.target.checked)} />
                                 <span className="label-text font-medium">
-                                    <Trans>Ich habe den oben angezeigten Vertrag (Version {consentVersionLabel}) gelesen und stimme diesem Vertrag sowie den verlinkten AGB &amp; Lizenzbedingungen und der Widerrufsbelehrung verbindlich zu.</Trans>
+                                    <Trans>Ich habe den oben angezeigten Vertrag gelesen und stimme diesem Vertrag sowie der Widerrufsbelehrung verbindlich zu.</Trans>
                                 </span>
                             </label>
                         </div>
