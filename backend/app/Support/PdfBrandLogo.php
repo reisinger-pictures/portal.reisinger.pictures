@@ -38,8 +38,8 @@ readonly class PdfBrandLogo
 
             $svg = (string) file_get_contents($path);
             $tinted = preg_replace_callback(
-                '/\b(fill|stroke)="#[0-9a-fA-F]{3,8}"/',
-                static fn (array $match): string => $match[1].'="'.$color.'"',
+                '/((?:fill|stroke)\s*[:=]\s*["\']?)#[0-9a-fA-F]{3,8}/',
+                static fn (array $match): string => $match[1].$color,
                 $svg,
             ) ?? $svg;
 

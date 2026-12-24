@@ -85,12 +85,11 @@
     @endif
 
     @php
-        // #534: Ein 0-€-Vertrag ohne bezahlte Leistungen zeigt keinen
-        // Vergütungsblock und keine 0,00-€-Zeile. Die Beträge bleiben intern
-        // ganzzahlig in Cents; nur die PDF-Darstellung wird ausgeblendet.
-        $hasCompensation = (int) $total !== 0
-            || collect($items)->contains(static fn (array $item): bool => ($item['type'] ?? 'item') === 'item'
-                && ((int) ($item['price'] ?? 0) !== 0 || (int) ($item['row_total'] ?? 0) !== 0));
+        // #534: Bei einem Gesamtbetrag von 0 € entfällt der gesamte
+        // Vergütungsblock einschließlich „Gesamtbetrag 0,00 €“ – auch wenn
+        // Positionen durch Rabatte auf 0 € reduziert wurden. Die Beträge
+        // bleiben intern ganzzahlig in Cents; nur die PDF-Darstellung ändert sich.
+        $hasCompensation = (int) $total !== 0;
     @endphp
     @if($hasCompensation)
         <div class="page-break-before">
@@ -137,29 +136,26 @@
     @if($signers->isNotEmpty())
     <div class="signature-section">
         <div class="section-title">Unterschriften</div>
-
-        @if($signers->isNotEmpty())
-            <table>
-                <thead>
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>E-Mail</th>
+                    <th>Rolle(n)</th>
+                    <th>Unterschrieben am</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($signers as $signer)
                     <tr>
-                        <th>Name</th>
-                        <th>E-Mail</th>
-                        <th>Rolle(n)</th>
-                        <th>Unterschrieben am</th>
+                        <td>{{ $signer->name }}</td>
+                        <td>{{ $signer->email ?: 'Keine E-Mail-Adresse' }}</td>
+                        <td>{{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</td>
+                        <td>{{ $signer->signed_at ? $signer->signed_at->format('d.m.Y H:i') : '-' }}</td>
                     </tr>
-                </thead>
-                <tbody>
-                    @foreach($signers as $signer)
-                        <tr>
-                            <td>{{ $signer->name }}</td>
-                            <td>{{ $signer->email ?: 'Keine E-Mail-Adresse' }}</td>
-                            <td>{{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</td>
-                            <td>{{ $signer->signed_at ? $signer->signed_at->format('d.m.Y H:i') : '-' }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        @endif
+                @endforeach
+            </tbody>
+        </table>
     </div>
     @endif
 

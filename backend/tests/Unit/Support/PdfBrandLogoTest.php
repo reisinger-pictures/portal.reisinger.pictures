@@ -141,4 +141,59 @@ final class PdfBrandLogoTest extends TestCase
         $this->assertStringContainsString('florian@reisinger.pictures', $html);
         $this->assertStringNotContainsString('Geburtsdatum', $html);
     }
+
+    public function test_contract_view_hides_compensation_when_discounts_reduce_total_to_zero(): void
+    {
+        Storage::fake('photos');
+        Storage::disk('photos')->put('_watermarks/watermark.svg', self::WATERMARK_SVG);
+
+        $contract = Contract::factory()->create([
+            'status' => 'draft',
+            'terms_html' => '<p>Vertragstext</p>',
+            'legal_classification' => 'consumer_distance',
+        ]);
+
+        $html = view('pdf.contract_signatures', [
+            'contract' => $contract,
+            'items' => [['type' => 'item', 'filename' => 'Honorar', 'qty' => 1, 'price' => 1000, 'row_total' => 1000]],
+            'total' => 0,
+            'bankHolder' => 'Bank',
+            'bankIban' => 'AT00',
+            'bankBic' => 'BIC',
+            'signers' => collect(),
+            'offerMarker' => '',
+            'pfx' => '',
+            'ageLabel' => null,
+            'identityPages' => [],
+            'invoiceSnapshot' => null,
+            'invoiceItems' => [],
+            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
+            'primaryColor' => '#1E5631',
+            'secondaryColor' => '#A4B494',
+        ])->render();
+
+        $this->assertStringNotContainsString('Leistungen und Vergütung', $html);
+        $this->assertStringNotContainsString('0,00', $html);
+    }
+
+    public function test_data_uri_tints_css_style_and_single_quoted_svg_colors(): void
+    {
+        Storage::fake('photos');
+        Storage::disk('photos')->put(
+            '_watermarks/watermark.svg',
+            "<svg><path style=\"fill:#2A9D8F\" stroke='#2A9D8F'/></svg>",
+        );
+
+        $uri = PdfBrandLogo::dataUri();
+
+        $this->assertNotNull($uri);
+        $this->assertStringContainsString(
+            'style="fill:#1E5631"',
+            (string) base64_decode(substr($uri, strlen('data:image/svg+xml;base64,')), true),
+        );
+        $this->assertStringNotContainsString(
+            '#2A9D8F',
+            (string) base64_decode(substr($uri, strlen('data:image/svg+xml;base64,')), true),
+        );
+    }
 }
