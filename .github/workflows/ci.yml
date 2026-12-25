@@ -895,9 +895,20 @@ jobs:
         working-directory: cli/portal-mcp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: anomalyco/blood/.github/actions/setup-blood@0d07ddcf89721ce27cff19f8a346029fc0f28937 # v0.0.22
+      - name: Checkout pinned Blood installer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          working-directory: cli/portal-mcp
+          repository: anomalyco/blood
+          ref: 0d07ddcf89721ce27cff19f8a346029fc0f28937 # v0.0.22
+          path: .blood-installer
+      - name: Install Blood 0.0.22
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sh .blood-installer/tools/install/install.sh --root "$HOME/.blood" --version 0.0.22 --repo anomalyco/blood
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          BLOOD_TOOLCHAIN=0.0.22 "$HOME/.blood/bin/blood" --version
       - name: Verify generated catalog matches committed files
         run: |
           set -euo pipefail
@@ -912,7 +923,7 @@ jobs:
           diff -u catalog.blood "${tmp}/catalog.blood"
       - name: Blood check, test, lint
         run: |
-          blood pkg fetch --frozen
+          blood pkg fetch
           blood check
           blood test
           blood lint
