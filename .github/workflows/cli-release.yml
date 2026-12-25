@@ -72,7 +72,7 @@ jobs:
 
       - name: Setup Blood (Linux x86_64 / macOS arm64)
         if: matrix.setup == 'action'
-        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.22
+        uses: anomalyco/blood/.github/actions/setup-blood@0d07ddcf89721ce27cff19f8a346029fc0f28937 # v0.0.22
         with:
           working-directory: cli/portal-mcp
 
@@ -138,6 +138,7 @@ jobs:
 
       - name: Blood check, test, lint
         run: |
+          blood pkg fetch --frozen
           blood check
           blood test
           blood lint
