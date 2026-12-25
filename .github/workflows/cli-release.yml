@@ -120,16 +120,23 @@ jobs:
 
           # Persist BLOOD_CC and the LLVM bin directory for later steps:
           # step-local $env: assignments do not survive across GitHub Actions steps.
+          # Prefer the native x64 LLVM installation; Visual Studio also ships
+          # ARM64 clang.exe, which cannot run on the x64 runner.
           $llvmBin = $null
-          $candidates = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022' -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -like '*\VC\Tools\LLVM\*\bin\clang.exe' -and (Test-Path (Join-Path (Split-Path $_.FullName) 'lld-link.exe')) } |
-            Select-Object -First 1
-          if ($candidates) {
-            $llvmBin = Split-Path $candidates.FullName
+          $preferred = 'C:\Program Files\LLVM\bin'
+          if ((Test-Path (Join-Path $preferred 'clang.exe')) -and (Test-Path (Join-Path $preferred 'lld-link.exe'))) {
+            $llvmBin = $preferred
           } else {
             $onPath = Get-Command clang.exe -ErrorAction SilentlyContinue
             if ($onPath -and (Test-Path (Join-Path (Split-Path $onPath.Source) 'lld-link.exe'))) {
               $llvmBin = Split-Path $onPath.Source
+            } else {
+              $candidates = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022' -Recurse -Filter clang.exe -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -like '*\VC\Tools\LLVM\*\bin\clang.exe' -and $_.FullName -notlike '*\ARM64\*' -and (Test-Path (Join-Path (Split-Path $_.FullName) 'lld-link.exe')) } |
+                Select-Object -First 1
+              if ($candidates) {
+                $llvmBin = Split-Path $candidates.FullName
+              }
             }
           }
           if (-not $llvmBin) { throw 'Clang 16+ with lld-link.exe not found on windows-2022' }
