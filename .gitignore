@@ -46,6 +46,12 @@ frontend/playwright/.cache/
 out/
 *.tsbuildinfo
 
+# Blood CLI package store and local build output
+cli/portal-mcp/.blood/
+cli/portal-mcp/portal-mcp
+cli/portal-mcp/build-out/
+cli/portal-mcp/release/
+
 # Core dumps (z.B. QEMU-SIGSEGV bei php artisan serve im php-base-Container)
 core
 core.*

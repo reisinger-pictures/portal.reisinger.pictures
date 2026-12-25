@@ -1,0 +1,202 @@
+/// Login URL parsing, secret resolution and browser setup URL derivation.
+/// A secret is only ever accepted as a path segment (`/api/mcp/<secret>`) or
+/// out-of-band input; query strings are always rejected.
+namespace portal_mcp
+
+pub struct LoginInput {
+    pub base_url: str
+    pub secret: str
+    pub secret_in_argv: bool
+}
+
+pub fn parse_login_url(raw: str, allow_http: bool) -> LoginInput fails { CliError } {
+    let s = std.text.trim(raw)
+    if s.is_empty() {
+        fail usage_err("missing --url")
+    }
+    if s.contains("#") {
+        fail usage_err("URL fragments are not allowed in --url")
+    }
+    if s.contains("?") {
+        fail usage_err("secrets in query strings are forbidden; pass the secret as a path segment or with --secret-stdin")
+    }
+    let scheme_end = try { std.text.find(s, "://")? } catch {
+        std.NotFound { .. } => fail usage_err("--url must start with https://")
+    }
+    let scheme = std.text.lower(s[0..scheme_end])
+    if scheme != "https" && !(scheme == "http" && allow_http) {
+        fail usage_err("HTTPS is required for --url (set PORTAL_MCP_ALLOW_HTTP=1 to allow cleartext HTTP for local testing)")
+    }
+    let after = s[scheme_end + 3u64..s.len()]
+    let slash = try { std.text.find(after, "/")? } catch { std.NotFound { .. } => after.len() }
+    let authority = if slash < after.len() { after[0..slash] } else { after }
+    let path = (if slash < after.len() { after[slash..after.len()] } else { "" }).clone()
+    if authority.is_empty() || authority.contains("@") || authority.contains(" ") {
+        fail usage_err("invalid host in --url")
+    }
+    let trimmed_path = trim_trailing_slash(path)
+    let marker = "/api/mcp"
+    let marker_at = try { std.text.find(trimmed_path, marker)? } catch { std.NotFound { .. } => trimmed_path.len() }
+    let base_path = if marker_at < trimmed_path.len() {
+        let tail = trimmed_path[marker_at + marker.len()..trimmed_path.len()]
+        if !tail.is_empty() && !tail.starts_with("/") {
+            fail usage_err("invalid MCP path in --url")
+        }
+        trimmed_path[0..marker_at + marker.len()]
+    } else {
+        trimmed_path
+    }
+    let rest = if marker_at < trimmed_path.len() {
+        trimmed_path[marker_at + marker.len()..trimmed_path.len()]
+    } else {
+        ""
+    }
+    let secret = if rest.is_empty() {
+        ""
+    } else {
+        let seg = rest[1..rest.len()]
+        if seg.is_empty() || seg.contains("/") || seg.contains(" ") {
+            fail usage_err("invalid secret path segment in --url")
+        }
+        seg
+    }
+    let norm_authority = std.text.lower(authority)
+    LoginInput {
+        base_url: "$scheme://$norm_authority$base_path"
+        secret: secret.clone()
+        secret_in_argv: !secret.is_empty()
+    }
+}
+
+pub fn origin_of(base_url: str) -> str {
+    let s = trim_trailing_slash(base_url)
+    let scheme_end = try { std.text.find(s, "://")? } catch { std.NotFound { .. } => return "" }
+    let after = s[scheme_end + 3u64..s.len()]
+    let slash = try { std.text.find(after, "/")? } catch { std.NotFound { .. } => after.len() }
+    "${s[0..scheme_end]}://${after[0..slash]}"
+}
+
+pub fn setup_url(base_url: str) -> str {
+    "${origin_of(base_url)}/mcp?setup=1"
+}
+
+pub fn check_host_mismatch(existing: Config, new_base: str, force: bool) -> () fails { CliError } {
+    let old = trim_trailing_slash(existing.base_url)
+    if old.is_empty() || force { return () }
+    if old != trim_trailing_slash(new_base) {
+        fail usage_err("host/server mismatch: existing config points at $old, new login points at $new_base (pass --force to replace)")
+    }
+}
+
+pub fn read_secret_stdin(max_bytes: u64) -> str needs { std.sys.Stdio } fails { CliError } {
+    let buf = std.bytes.Bytes.new()
+    let total: u64 = 0u64
+    // Never read more than max_bytes + 1 bytes in total. SystemStdio caps a
+    // single read at READ_SPARE, so keep reading until EOF or the bound trips.
+    loop {
+        let got = try { std.sys.Stdio.read_in_max(mut buf, max_bytes + 1u64 - total)? } catch {
+            std.sys.IoError { .. } => fail general_err("cannot read secret from stdin")
+        }
+        if got == 0u64 { break () }
+        total += got
+        if total > max_bytes {
+            fail usage_err("secret from stdin exceeds ${max_bytes} bytes")
+        }
+    }
+    std.text.trim(std.text.from_utf8_lossy(buf.view_of()))
+}
+
+priv fn resolve_secret(
+    url_secret: str,
+    flag_secret: str,
+    secret_stdin: bool,
+    env_secret: str,
+    interactive: bool,
+) -> str needs { std.sys.Stdio } fails { CliError } {
+    if !flag_secret.is_empty() && secret_stdin {
+        fail usage_err("--secret and --secret-stdin cannot be combined")
+    }
+    let chosen = if !flag_secret.is_empty() {
+        flag_secret.clone()
+    } else if secret_stdin {
+        let val = read_secret_stdin(8192u64)?
+        if val.is_empty() {
+            fail usage_err("empty secret from --secret-stdin")
+        }
+        val
+    } else if !env_secret.is_empty() {
+        env_secret.clone()
+    } else if interactive {
+        let val = read_secret_stdin(8192u64)?
+        if val.is_empty() {
+            fail usage_err("empty secret from stdin")
+        }
+        val
+    } else {
+        ""
+    }
+    if !url_secret.is_empty() && !chosen.is_empty() && url_secret != chosen {
+        fail usage_err("conflicting secret: --url path segment differs from the supplied secret")
+    }
+    if url_secret.is_empty() && chosen.is_empty() {
+        fail usage_err("missing secret: use the full /api/mcp/<secret> URL, --secret, --secret-stdin, PORTAL_MCP_SECRET or stdin")
+    }
+    if url_secret.is_empty() { chosen } else { url_secret }
+}
+
+test "parse_login_url splits full secret URL and rejects query strings" {
+    let full = parse_login_url("https://portal.example/api/mcp/abc123/", false)?
+    assert full.base_url == "https://portal.example/api/mcp"
+    assert full.secret == "abc123"
+    assert full.secret_in_argv
+    let base = parse_login_url("https://PORTAL.example:8443/api/mcp", false)?
+    assert base.base_url == "https://portal.example:8443/api/mcp"
+    assert base.secret == ""
+    assert !base.secret_in_argv
+    let bad = try parse_login_url("https://portal.example/api/mcp?token=abc", false)
+    assert match bad.err() {
+        .Some(e) => e.exit_code == EXIT_USAGE && !e.message.contains("abc")
+        .None => false
+    }
+}
+
+test "parse_login_url enforces HTTPS unless explicitly allowed" {
+    let denied = try parse_login_url("http://localhost:8000/api/mcp", false)
+    assert match denied.err() {
+        .Some(e) => e.exit_code == EXIT_USAGE
+        .None => false
+    }
+    let allowed = parse_login_url("http://localhost:8000/api/mcp/tok", true)?
+    assert allowed.base_url == "http://localhost:8000/api/mcp"
+    assert allowed.secret == "tok"
+}
+
+test "setup_url derives origin without secret and check_host_mismatch requires --force" {
+    assert setup_url("https://portal.example/api/mcp") == "https://portal.example/mcp?setup=1"
+    assert setup_url("https://portal.example:8443/api/mcp/") == "https://portal.example:8443/mcp?setup=1"
+    let existing = Config { base_url: "https://portal.example/api/mcp", secret: "topsecret" }
+    check_host_mismatch(existing, "https://portal.example/api/mcp", false)?
+    let bad = try check_host_mismatch(existing, "https://evil.example/api/mcp", false)
+    assert match bad.err() {
+        .Some(e) => e.exit_code == EXIT_USAGE && !e.message.contains("topsecret")
+        .None => false
+    }
+    check_host_mismatch(existing, "https://evil.example/api/mcp", true)?
+}
+
+test "read_secret_stdin bounds stdin to max_bytes + 1" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("short-secret\n")
+        assert read_secret_stdin(16u64)? == "short-secret"
+        std.sys.Stdio.Capture.feed_text("0123456789abcdef")
+        assert read_secret_stdin(16u64)? == "0123456789abcdef"
+        std.sys.Stdio.Capture.feed_text("0123456789abcdefg\n")
+        let over = try read_secret_stdin(16u64)
+        assert match over.err() {
+            .Some(e) => e.exit_code == EXIT_USAGE && e.message.contains("exceeds 16 bytes")
+            .None => false
+        }
+        // 17 of the 18 bytes were consumed, proving the read was bounded.
+        assert std.sys.Stdio.Capture.stdin_left() == 1u64
+    }
+}
