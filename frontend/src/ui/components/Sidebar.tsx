@@ -34,6 +34,7 @@ export default function Sidebar(props: SidebarProps) {
     const { itemCount } = useCart();
     const [searchParams] = useSearchParams();
     const boardsTab = searchParams.get('tab');
+    const isMcpSetup = props.currentView === 'mcp' && searchParams.get('setup') === '1';
     const isBoardsProjects = props.currentView === 'boards' && boardsTab !== 'production';
     const isBoardsProduction = props.currentView === 'boards' && boardsTab === 'production';
 
@@ -156,7 +157,8 @@ export default function Sidebar(props: SidebarProps) {
                         {isStaff && <div className="divider my-1 text-sm opacity-50"><Trans>Dein Account</Trans></div>}
                         <li><Link to="/search" className={props.currentView === 'search' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--magnify text-lg"></span> <Trans>Suche & Entdecken</Trans></Link></li>
                         <li><Link to="/profile" className={props.currentView === 'profile' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--account-circle text-lg" aria-hidden="true"></span> <Trans>Mein Profil</Trans></Link></li>
-                        <li><Link to="/mcp" className={props.currentView === 'mcp' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--key-outline text-lg" aria-hidden="true"></span> <Trans>MCP-Zugänge</Trans></Link></li>
+                        <li><Link to="/mcp?setup=1" className={isMcpSetup ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--connection text-lg" aria-hidden="true"></span> <Trans>MCP-Einrichtung</Trans></Link></li>
+                        <li><Link to="/mcp" className={props.currentView === 'mcp' && !isMcpSetup ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--key-outline text-lg" aria-hidden="true"></span> <Trans>MCP-Zugänge</Trans></Link></li>
                         <li><Link to="/notifications" className={props.currentView === 'notifications' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--bell-ring text-lg" aria-hidden="true"></span> <Trans>Benachrichtigungen</Trans></Link></li>
                         {hasModels && (
                             <li><Link to="/my-models" className={props.currentView === 'my-models' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--account-cog text-lg"></span> <Trans>Meine Profile</Trans></Link></li>
