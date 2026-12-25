@@ -1,0 +1,3016 @@
+[
+    {
+        "name": "action.draft.create",
+        "permission": "action.draft.create",
+        "required": [
+            "action",
+            "payload"
+        ],
+        "properties": {
+            "action": "string",
+            "payload": "json",
+            "summary": "string"
+        }
+    },
+    {
+        "name": "action.draft.delete",
+        "permission": "action.draft.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "action.draft.get",
+        "permission": "action.draft.get",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "action.draft.list",
+        "permission": "action.draft.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "action.draft.preview",
+        "permission": "action.draft.preview",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "action.draft.update",
+        "permission": "action.draft.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string",
+            "payload": "json",
+            "summary": "string"
+        }
+    },
+    {
+        "name": "contract.create_draft",
+        "permission": "contract.create",
+        "required": [],
+        "properties": {
+            "allow_multiple_roles_per_signer": "bool",
+            "available_roles": "json",
+            "billing_details": "json",
+            "closes_at": "string",
+            "discounts": "json",
+            "expires_at": "string",
+            "items": "json",
+            "terms_html": "string",
+            "title": "string",
+            "type": "string"
+        }
+    },
+    {
+        "name": "contract.download",
+        "permission": "contract.download",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "contract.draft.append",
+        "permission": "contract.update",
+        "required": [
+            "id",
+            "blocks"
+        ],
+        "properties": {
+            "blocks": "json",
+            "id": "string"
+        }
+    },
+    {
+        "name": "contract.draft.patch",
+        "permission": "contract.update",
+        "required": [
+            "id",
+            "operations"
+        ],
+        "properties": {
+            "id": "string",
+            "operations": "json"
+        }
+    },
+    {
+        "name": "contract.get",
+        "permission": "contract.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "contract.instances",
+        "permission": "contract.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "contract.list",
+        "permission": "contract.read",
+        "required": [],
+        "properties": {
+            "type": "string"
+        }
+    },
+    {
+        "name": "contract.open",
+        "permission": "contract.open",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "contract.signer.add",
+        "permission": "contract.signer.add",
+        "required": [
+            "id",
+            "customer_id"
+        ],
+        "properties": {
+            "customer_id": "string",
+            "delivery": "string",
+            "id": "string",
+            "roles": "json"
+        }
+    },
+    {
+        "name": "contract.signer.add_self",
+        "permission": "contract.signer.add",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "contract.signer.link",
+        "permission": "contract.signer.add",
+        "required": [
+            "id",
+            "signer_id"
+        ],
+        "properties": {
+            "id": "string",
+            "signer_id": "string"
+        }
+    },
+    {
+        "name": "contract.templates.list",
+        "permission": "contract.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "contract.update_draft",
+        "permission": "contract.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "allow_multiple_roles_per_signer": "bool",
+            "available_roles": "json",
+            "billing_details": "json",
+            "closes_at": "string",
+            "discounts": "json",
+            "expires_at": "string",
+            "id": "string",
+            "items": "json",
+            "terms_html": "string",
+            "title": "string",
+            "type": "string"
+        }
+    },
+    {
+        "name": "coupon.create",
+        "permission": "coupon.create",
+        "required": [
+            "code",
+            "type",
+            "scope_type"
+        ],
+        "properties": {
+            "active": "bool",
+            "code": "string",
+            "expires_at": "string",
+            "max_items": "int",
+            "max_uses_global": "int",
+            "max_uses_per_account": "int",
+            "package_price_cents": "int",
+            "package_quantity": "int",
+            "scope_id": "string",
+            "scope_type": "string",
+            "type": "string",
+            "value": "int"
+        }
+    },
+    {
+        "name": "coupon.create_for_gallery",
+        "permission": "coupon.create",
+        "required": [
+            "id",
+            "code",
+            "type"
+        ],
+        "properties": {
+            "active": "bool",
+            "code": "string",
+            "expires_at": "string",
+            "id": "string",
+            "max_items": "int",
+            "max_uses_global": "int",
+            "max_uses_per_account": "int",
+            "package_price_cents": "int",
+            "package_quantity": "int",
+            "type": "string",
+            "value": "int"
+        }
+    },
+    {
+        "name": "coupon.create_for_group",
+        "permission": "coupon.create",
+        "required": [
+            "id",
+            "code",
+            "type"
+        ],
+        "properties": {
+            "active": "bool",
+            "code": "string",
+            "expires_at": "string",
+            "id": "string",
+            "max_items": "int",
+            "max_uses_global": "int",
+            "max_uses_per_account": "int",
+            "package_price_cents": "int",
+            "package_quantity": "int",
+            "type": "string",
+            "value": "int"
+        }
+    },
+    {
+        "name": "coupon.delete",
+        "permission": "coupon.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "int"
+        }
+    },
+    {
+        "name": "coupon.list",
+        "permission": "coupon.read",
+        "required": [],
+        "properties": {
+            "per_page": "int"
+        }
+    },
+    {
+        "name": "coupon.list_for_gallery",
+        "permission": "coupon.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "coupon.list_for_group",
+        "permission": "coupon.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "coupon.update",
+        "permission": "coupon.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "active": "bool",
+            "code": "string",
+            "expires_at": "string",
+            "id": "string",
+            "max_items": "int",
+            "max_uses_global": "int",
+            "max_uses_per_account": "int",
+            "package_price_cents": "int",
+            "package_quantity": "int",
+            "scope_id": "string",
+            "scope_type": "string",
+            "type": "string",
+            "value": "int"
+        }
+    },
+    {
+        "name": "coupon.validate",
+        "permission": "coupon.read",
+        "required": [
+            "code"
+        ],
+        "properties": {
+            "code": "string",
+            "gallery_id": "json",
+            "meta_gallery_id": "json"
+        }
+    },
+    {
+        "name": "customer.create",
+        "permission": "customer.create",
+        "required": [],
+        "properties": {
+            "birthdate": "string",
+            "city": "string",
+            "company": "string",
+            "country": "string",
+            "email": "string",
+            "name": "string",
+            "street": "string",
+            "uid": "string",
+            "zip": "string"
+        }
+    },
+    {
+        "name": "customer.identity_document_download",
+        "permission": "customer.download",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "customer.identity_document_upload",
+        "permission": "customer.upload",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "id": "string",
+            "mime_type": "string",
+            "size_bytes": "int"
+        }
+    },
+    {
+        "name": "customer.list",
+        "permission": "customer.read",
+        "required": [],
+        "properties": {
+            "q": "string"
+        }
+    },
+    {
+        "name": "customer.update",
+        "permission": "customer.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "birthdate": "string",
+            "city": "string",
+            "company": "string",
+            "country": "string",
+            "email": "string",
+            "id": "string",
+            "name": "string",
+            "street": "string",
+            "uid": "string",
+            "zip": "string"
+        }
+    },
+    {
+        "name": "ea.analytics",
+        "permission": "ea.analytics.read",
+        "required": [],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.analytics.by_expense_type",
+        "permission": "ea.analytics.read",
+        "required": [],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.analytics.by_income_type",
+        "permission": "ea.analytics.read",
+        "required": [],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.analytics.by_project",
+        "permission": "ea.analytics.read",
+        "required": [],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.asset.book_depreciation",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "year"
+        ],
+        "properties": {
+            "id": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.asset.carry_over",
+        "permission": "ea.assets.write",
+        "required": [
+            "year"
+        ],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.asset.create",
+        "permission": "ea.assets.write",
+        "required": [
+            "name",
+            "supplier",
+            "purchase_date",
+            "cost_cents",
+            "business_share",
+            "method"
+        ],
+        "properties": {
+            "asset_kind": "string",
+            "building_rate_per_10000": "int",
+            "business_share": "int",
+            "category": "string",
+            "cost_cents": "int",
+            "degressive_rate": "int",
+            "ea_asset_group_id": "int",
+            "immaterial_exception": "string",
+            "invoice_no": "string",
+            "is_electric_vehicle": "bool",
+            "is_immaterial": "bool",
+            "is_nutzungseinlage": "bool",
+            "is_used": "bool",
+            "method": "string",
+            "name": "string",
+            "notes": "string",
+            "purchase_date": "string",
+            "scope": "string",
+            "special_depreciation": "bool",
+            "supplier": "string",
+            "supplier_invoice_no": "string",
+            "useful_life_years": "int"
+        }
+    },
+    {
+        "name": "ea.asset.dispose",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "disposed_on"
+        ],
+        "properties": {
+            "disposal_proceeds_cents": "int",
+            "disposed_on": "string",
+            "id": "int",
+            "reason": "string"
+        }
+    },
+    {
+        "name": "ea.asset.dispose_undo",
+        "permission": "ea.assets.write",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.asset.document_attach",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "document_id"
+        ],
+        "properties": {
+            "document_id": "int",
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.asset.document_detach",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "documentId"
+        ],
+        "properties": {
+            "documentId": "int",
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.asset.share_simulation",
+        "permission": "ea.assets.read",
+        "required": [
+            "year",
+            "changes"
+        ],
+        "properties": {
+            "changes": "json",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.asset.switch_directory",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "reason"
+        ],
+        "properties": {
+            "id": "int",
+            "reason": "string"
+        }
+    },
+    {
+        "name": "ea.asset.switch_to_linear",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "year",
+            "reason"
+        ],
+        "properties": {
+            "id": "int",
+            "reason": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.asset.update",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "name",
+            "supplier",
+            "purchase_date",
+            "cost_cents",
+            "business_share",
+            "method"
+        ],
+        "properties": {
+            "asset_kind": "string",
+            "building_rate_per_10000": "int",
+            "business_share": "int",
+            "category": "string",
+            "cost_cents": "int",
+            "degressive_rate": "int",
+            "ea_asset_group_id": "int",
+            "id": "int",
+            "immaterial_exception": "string",
+            "invoice_no": "string",
+            "is_electric_vehicle": "bool",
+            "is_immaterial": "bool",
+            "is_nutzungseinlage": "bool",
+            "is_used": "bool",
+            "method": "string",
+            "name": "string",
+            "notes": "string",
+            "purchase_date": "string",
+            "scope": "string",
+            "special_depreciation": "bool",
+            "supplier": "string",
+            "supplier_invoice_no": "string",
+            "useful_life_years": "int"
+        }
+    },
+    {
+        "name": "ea.asset_group.assign",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "asset_id"
+        ],
+        "properties": {
+            "asset_id": "int",
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.asset_group.create",
+        "permission": "ea.assets.write",
+        "required": [
+            "name",
+            "business_share"
+        ],
+        "properties": {
+            "business_share": "int",
+            "name": "string"
+        }
+    },
+    {
+        "name": "ea.asset_group.unassign",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "assetId"
+        ],
+        "properties": {
+            "assetId": "int",
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.asset_group.update",
+        "permission": "ea.assets.write",
+        "required": [
+            "id",
+            "name",
+            "business_share"
+        ],
+        "properties": {
+            "business_share": "int",
+            "id": "int",
+            "name": "string"
+        }
+    },
+    {
+        "name": "ea.asset_groups.list",
+        "permission": "ea.assets.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "ea.assets.compare",
+        "permission": "ea.assets.read",
+        "required": [
+            "cost_cents",
+            "useful_life_years",
+            "degressive_rate",
+            "acquisition_month"
+        ],
+        "properties": {
+            "acquisition_month": "int",
+            "business_share": "int",
+            "cost_cents": "int",
+            "degressive_rate": "int",
+            "name": "string",
+            "useful_life_years": "int"
+        }
+    },
+    {
+        "name": "ea.assets.list",
+        "permission": "ea.assets.read",
+        "required": [],
+        "properties": {
+            "nutzungseinlage": "bool",
+            "scope": "string"
+        }
+    },
+    {
+        "name": "ea.assets.plan",
+        "permission": "ea.assets.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.ausfuellhilfe",
+        "permission": "ea.reference.read",
+        "required": [],
+        "properties": {
+            "arbeitszimmer_cents": "int",
+            "e39_cents": "int",
+            "e40_cents": "int",
+            "employment_income_cents": "int",
+            "prepayment_cents": "int",
+            "rental_forecast_cents": "int",
+            "rental_income_cents": "int",
+            "wage_tax_cents": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.document.correction",
+        "permission": "ea.document.create",
+        "required": [
+            "kind",
+            "year"
+        ],
+        "properties": {
+            "kind": "string",
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.document.create",
+        "permission": "ea.document.create",
+        "required": [
+            "month",
+            "receipt_no"
+        ],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "mime_type": "string",
+            "month": "int",
+            "receipt_no": "string",
+            "size_bytes": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.document.create_with_ocr",
+        "permission": "ea.document.create",
+        "required": [
+            "month",
+            "receipt_no"
+        ],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "mime_type": "string",
+            "month": "int",
+            "receipt_no": "string",
+            "size_bytes": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.document.download",
+        "permission": "ea.document.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "ea.document.group",
+        "permission": "ea.document.create",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "group_id": "int",
+            "id": "string"
+        }
+    },
+    {
+        "name": "ea.document.group_batch",
+        "permission": "ea.document.create",
+        "required": [
+            "document_ids"
+        ],
+        "properties": {
+            "document_ids": "json",
+            "group_business_share": "int",
+            "group_id": "int",
+            "group_name": "string"
+        }
+    },
+    {
+        "name": "ea.document.intake_classify",
+        "permission": "ea.document.create",
+        "required": [],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "mime_type": "string",
+            "size_bytes": "int"
+        }
+    },
+    {
+        "name": "ea.document.list",
+        "permission": "ea.document.read",
+        "required": [],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.document.monthly_signed_upload",
+        "permission": "ea.document.create",
+        "required": [
+            "year",
+            "month"
+        ],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "mime_type": "string",
+            "month": "int",
+            "size_bytes": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.document.ocr",
+        "permission": "ea.document.create",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "draft_kind": "string",
+            "expected_amount_cents": "int",
+            "expected_date": "string",
+            "id": "string"
+        }
+    },
+    {
+        "name": "ea.document.position.create",
+        "permission": "ea.document.create",
+        "required": [
+            "id",
+            "positions"
+        ],
+        "properties": {
+            "id": "string",
+            "positions": "json",
+            "total_cents": "int"
+        }
+    },
+    {
+        "name": "ea.document.positions",
+        "permission": "ea.document.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "ea.document.preview",
+        "permission": "ea.document.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "ea.document.signed_download",
+        "permission": "ea.document.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "ea.document.signed_upload",
+        "permission": "ea.document.create",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "id": "string",
+            "mime_type": "string",
+            "size_bytes": "int"
+        }
+    },
+    {
+        "name": "ea.entry.barter",
+        "permission": "ea.entry.create",
+        "required": [
+            "year",
+            "month",
+            "day",
+            "description",
+            "receipt_no",
+            "income",
+            "expense"
+        ],
+        "properties": {
+            "day": "int",
+            "description": "string",
+            "expense": "json",
+            "income": "json",
+            "month": "int",
+            "receipt_no": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.entry.create",
+        "permission": "ea.entry.create",
+        "required": [
+            "year",
+            "month",
+            "day",
+            "direction",
+            "kind_type",
+            "category",
+            "description",
+            "business_share",
+            "amount_cents",
+            "receipt_no"
+        ],
+        "properties": {
+            "amount_cents": "int",
+            "business_share": "int",
+            "category": "string",
+            "day": "int",
+            "description": "string",
+            "direction": "string",
+            "e1a_code": "string",
+            "ea_customer_id": "int",
+            "ea_project_id": "int",
+            "kind_type": "string",
+            "month": "int",
+            "note": "string",
+            "own_receipt_no": "string",
+            "payment_method": "string",
+            "receipt_no": "string",
+            "vat_kind": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.entry.delete",
+        "permission": "ea.entry.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.entry.import",
+        "permission": "ea.entry.create",
+        "required": [],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "mime_type": "string",
+            "month": "int",
+            "size_bytes": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.entry.internal_expense",
+        "permission": "ea.entry.create",
+        "required": [
+            "year",
+            "month",
+            "day",
+            "description",
+            "amount_cents"
+        ],
+        "properties": {
+            "amount_cents": "int",
+            "business_share": "int",
+            "category": "string",
+            "day": "int",
+            "description": "string",
+            "e1a_code": "string",
+            "kind_type": "string",
+            "month": "int",
+            "note": "string",
+            "own_receipt_no": "string",
+            "payment_method": "string",
+            "vat_kind": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.entry.invoice_correction",
+        "permission": "ea.entry.create",
+        "required": [
+            "invoice_number",
+            "refund_cents",
+            "reason",
+            "year",
+            "month",
+            "day"
+        ],
+        "properties": {
+            "day": "int",
+            "invoice_number": "string",
+            "month": "int",
+            "reason": "string",
+            "refund_cents": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.entry.list",
+        "permission": "ea.entry.read",
+        "required": [],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.entry.update",
+        "permission": "ea.entry.update",
+        "required": [
+            "id",
+            "year",
+            "month",
+            "day",
+            "direction",
+            "kind_type",
+            "category",
+            "description",
+            "business_share",
+            "amount_cents",
+            "receipt_no"
+        ],
+        "properties": {
+            "amount_cents": "int",
+            "business_share": "int",
+            "category": "string",
+            "day": "int",
+            "description": "string",
+            "direction": "string",
+            "e1a_code": "string",
+            "ea_customer_id": "int",
+            "ea_project_id": "int",
+            "id": "int",
+            "kind_type": "string",
+            "month": "int",
+            "note": "string",
+            "own_receipt_no": "string",
+            "payment_method": "string",
+            "receipt_no": "string",
+            "vat_kind": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.est.calc",
+        "permission": "ea.calc",
+        "required": [
+            "profit_cents"
+        ],
+        "properties": {
+            "arbeitsplatzpauschale_cents": "int",
+            "arbeitszimmer_cents": "int",
+            "business_forecast_cents": "int",
+            "employment_income_cents": "int",
+            "entries": "json",
+            "ergonomisches_mobiliar_cents": "int",
+            "mode": "string",
+            "months": "json",
+            "prepayment_cents": "int",
+            "profit_cents": "int",
+            "prognose": "bool",
+            "rental_forecast_cents": "int",
+            "wage_tax_cents": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.export.month",
+        "permission": "ea.export.read",
+        "required": [
+            "year",
+            "month",
+            "scope"
+        ],
+        "properties": {
+            "month": "int",
+            "scope": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.export.year",
+        "permission": "ea.export.read",
+        "required": [
+            "year",
+            "scope"
+        ],
+        "properties": {
+            "scope": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.help_texts",
+        "permission": "ea.reference.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "ea.hour.create",
+        "permission": "ea.hours.write",
+        "required": [
+            "date",
+            "time",
+            "minutes"
+        ],
+        "properties": {
+            "date": "string",
+            "description": "string",
+            "minutes": "int",
+            "project": "string",
+            "time": "string"
+        }
+    },
+    {
+        "name": "ea.hours.list",
+        "permission": "ea.hours.read",
+        "required": [],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.invoice_preparation.create",
+        "permission": "ea.invoice_preparation.create",
+        "required": [
+            "year",
+            "month",
+            "day",
+            "amount_cents"
+        ],
+        "properties": {
+            "amount_cents": "int",
+            "day": "int",
+            "document_id": "int",
+            "month": "int",
+            "note": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.invoice_preparation.delete",
+        "permission": "ea.invoice_preparation.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.invoice_preparation.list",
+        "permission": "ea.invoice_preparation.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "ea.invoice_preparation.mark_paid",
+        "permission": "ea.invoice_preparation.mark_paid",
+        "required": [
+            "id",
+            "paid_date"
+        ],
+        "properties": {
+            "id": "int",
+            "paid_date": "string"
+        }
+    },
+    {
+        "name": "ea.invoice_preparation.next_number",
+        "permission": "ea.invoice_preparation.read",
+        "required": [
+            "year"
+        ],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.kinds",
+        "permission": "ea.reference.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "ea.kinds.update",
+        "permission": "ea.settings.write",
+        "required": [
+            "expense",
+            "income"
+        ],
+        "properties": {
+            "expense": "json",
+            "income": "json"
+        }
+    },
+    {
+        "name": "ea.month.create",
+        "permission": "ea.period.write",
+        "required": [
+            "year",
+            "month"
+        ],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.month.create_year",
+        "permission": "ea.period.write",
+        "required": [
+            "year"
+        ],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.month.get",
+        "permission": "ea.entry.read",
+        "required": [
+            "month"
+        ],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.pdf.annual",
+        "permission": "ea.pdf.read",
+        "required": [
+            "year"
+        ],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.pdf.assets",
+        "permission": "ea.pdf.read",
+        "required": [
+            "year",
+            "scope"
+        ],
+        "properties": {
+            "scope": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.pdf.ausfuellhilfe",
+        "permission": "ea.pdf.read",
+        "required": [
+            "year"
+        ],
+        "properties": {
+            "arbeitszimmer_cents": "int",
+            "e39_cents": "int",
+            "e40_cents": "int",
+            "employment_income_cents": "int",
+            "prepayment_cents": "int",
+            "rental_forecast_cents": "int",
+            "rental_income_cents": "int",
+            "wage_tax_cents": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.pdf.interne_ausgabe",
+        "permission": "ea.pdf.read",
+        "required": [
+            "year",
+            "month",
+            "description",
+            "amount_cents"
+        ],
+        "properties": {
+            "amount_cents": "int",
+            "description": "string",
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.pdf.month",
+        "permission": "ea.pdf.read",
+        "required": [
+            "year",
+            "month"
+        ],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.pdf.nutzungseinlage_beleg",
+        "permission": "ea.pdf.read",
+        "required": [
+            "year",
+            "month",
+            "description",
+            "amount_cents"
+        ],
+        "properties": {
+            "amount_cents": "int",
+            "description": "string",
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.reconciliation",
+        "permission": "ea.analytics.read",
+        "required": [],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.reference",
+        "permission": "ea.reference.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "ea.settings.get",
+        "permission": "ea.settings.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "ea.settings.opening_balances",
+        "permission": "ea.settings.write",
+        "required": [
+            "balances"
+        ],
+        "properties": {
+            "balances": "json"
+        }
+    },
+    {
+        "name": "ea.settings.update",
+        "permission": "ea.settings.write",
+        "required": [
+            "default_business_share",
+            "sv_mode",
+            "kleinunternehmer"
+        ],
+        "properties": {
+            "default_business_share": "int",
+            "kleinunternehmer": "bool",
+            "sv_mode": "string"
+        }
+    },
+    {
+        "name": "ea.signature.create",
+        "permission": "ea.signatures.write",
+        "required": [
+            "month",
+            "provider"
+        ],
+        "properties": {
+            "ea_document_id": "int",
+            "month": "int",
+            "note": "string",
+            "provider": "string",
+            "status": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.signatures.list",
+        "permission": "ea.signatures.read",
+        "required": [],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.summary",
+        "permission": "ea.analytics.read",
+        "required": [],
+        "properties": {
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.travel.calc",
+        "permission": "ea.calc",
+        "required": [
+            "year",
+            "vehicle",
+            "country",
+            "days",
+            "meals",
+            "with_receipts"
+        ],
+        "properties": {
+            "actual_drive_cents": "int",
+            "actual_night_cents": "json",
+            "business_days": "int",
+            "business_nights": "int",
+            "business_share": "int",
+            "business_time_minutes": "int",
+            "chained_leg": "bool",
+            "country": "string",
+            "days": "int",
+            "end_km": "int",
+            "kilometres": "int",
+            "ledger_minutes": "int",
+            "meals": "int",
+            "nights": "int",
+            "outbound_return": "bool",
+            "passengers": "int",
+            "private_time_minutes": "int",
+            "receipt_no": "string",
+            "start_km": "int",
+            "travel_minutes": "int",
+            "vehicle": "string",
+            "with_receipts": "bool",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.travel.create",
+        "permission": "ea.travel.write",
+        "required": [
+            "year",
+            "month",
+            "purpose",
+            "vehicle",
+            "country",
+            "days",
+            "meals",
+            "with_receipts"
+        ],
+        "properties": {
+            "actual_drive_cents": "int",
+            "actual_night_cents": "json",
+            "business_days": "int",
+            "business_nights": "int",
+            "business_share": "int",
+            "business_time_minutes": "int",
+            "chained_leg": "bool",
+            "country": "string",
+            "days": "int",
+            "end_km": "int",
+            "kilometres": "int",
+            "ledger_minutes": "int",
+            "meals": "int",
+            "month": "int",
+            "nights": "int",
+            "outbound_return": "bool",
+            "passengers": "int",
+            "private_time_minutes": "int",
+            "purpose": "string",
+            "receipt_no": "string",
+            "start_km": "int",
+            "travel_minutes": "int",
+            "vehicle": "string",
+            "with_receipts": "bool",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.travel.document_attach",
+        "permission": "ea.travel.write",
+        "required": [
+            "id",
+            "document_id"
+        ],
+        "properties": {
+            "document_id": "int",
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.travel.document_clear",
+        "permission": "ea.travel.write",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "int"
+        }
+    },
+    {
+        "name": "ea.travel.list",
+        "permission": "ea.travel.read",
+        "required": [],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.vat.calc",
+        "permission": "ea.calc",
+        "required": [
+            "year",
+            "month"
+        ],
+        "properties": {
+            "ig_bases_cents": "json",
+            "month": "int",
+            "reverse_charge_cents": "int",
+            "small_business_income_cents": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.warehouse.create",
+        "permission": "ea.warehouse.write",
+        "required": [
+            "month",
+            "day",
+            "description",
+            "supplier",
+            "amount_cents",
+            "receipt_no",
+            "expense_kind"
+        ],
+        "properties": {
+            "amount_cents": "int",
+            "day": "int",
+            "description": "string",
+            "expense_kind": "string",
+            "month": "int",
+            "receipt_no": "string",
+            "supplier": "string",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.warehouse.list",
+        "permission": "ea.warehouse.read",
+        "required": [],
+        "properties": {
+            "month": "int",
+            "year": "int"
+        }
+    },
+    {
+        "name": "ea.years",
+        "permission": "ea.analytics.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "gallery.create",
+        "permission": "gallery.create",
+        "required": [
+            "name",
+            "type"
+        ],
+        "properties": {
+            "expires_at": "string",
+            "is_editorial_only": "bool",
+            "is_free_download": "bool",
+            "is_hidden": "bool",
+            "is_live": "bool",
+            "is_public": "bool",
+            "name": "string",
+            "password": "string",
+            "slug": "string",
+            "type": "string"
+        }
+    },
+    {
+        "name": "gallery.download_zip",
+        "permission": "gallery.download",
+        "required": [
+            "galleryId"
+        ],
+        "properties": {
+            "galleryId": "string"
+        }
+    },
+    {
+        "name": "gallery.export_ratings",
+        "permission": "gallery.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "gallery.get",
+        "permission": "gallery.read",
+        "required": [
+            "slug"
+        ],
+        "properties": {
+            "slug": "string"
+        }
+    },
+    {
+        "name": "gallery.group.delete",
+        "permission": "gallery.group.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "gallery.list_managed",
+        "permission": "gallery.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "gallery.rating_status",
+        "permission": "gallery.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "gallery.sync_access",
+        "permission": "gallery.update",
+        "required": [
+            "id",
+            "user_id",
+            "action"
+        ],
+        "properties": {
+            "action": "string",
+            "id": "string",
+            "user_id": "string"
+        }
+    },
+    {
+        "name": "gallery.sync_photographers",
+        "permission": "gallery.sync_photographers",
+        "required": [
+            "id",
+            "user_id",
+            "action"
+        ],
+        "properties": {
+            "action": "string",
+            "id": "string",
+            "user_id": "string"
+        }
+    },
+    {
+        "name": "gallery.update",
+        "permission": "gallery.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "expires_at": "string",
+            "id": "string",
+            "is_editorial_only": "bool",
+            "is_free_download": "bool",
+            "is_hidden": "bool",
+            "is_live": "bool",
+            "is_public": "bool",
+            "name": "string",
+            "slug": "string",
+            "type": "string"
+        }
+    },
+    {
+        "name": "gallery_group.create",
+        "permission": "gallery.group.create",
+        "required": [
+            "name"
+        ],
+        "properties": {
+            "is_editorial_only": "bool",
+            "is_free_download": "bool",
+            "is_hidden": "bool",
+            "is_public": "bool",
+            "name": "string",
+            "parent_id": "string",
+            "slug": "string"
+        }
+    },
+    {
+        "name": "gallery_group.get",
+        "permission": "gallery.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "gallery_group.sync_photographers",
+        "permission": "gallery.group.sync_photographers",
+        "required": [
+            "id",
+            "user_id",
+            "action"
+        ],
+        "properties": {
+            "action": "string",
+            "id": "string",
+            "user_id": "string"
+        }
+    },
+    {
+        "name": "gallery_group.update",
+        "permission": "gallery.group.update",
+        "required": [
+            "id",
+            "name"
+        ],
+        "properties": {
+            "id": "string",
+            "is_editorial_only": "bool",
+            "is_free_download": "bool",
+            "is_hidden": "bool",
+            "is_public": "bool",
+            "name": "string",
+            "parent_id": "string",
+            "slug": "string"
+        }
+    },
+    {
+        "name": "invite.link.create",
+        "permission": "invite.link.create",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "can_edit_metadata": "bool",
+            "id": "string",
+            "name": "string"
+        }
+    },
+    {
+        "name": "invite.list",
+        "permission": "invite.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "invite.update",
+        "permission": "invite.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string",
+            "name": "string"
+        }
+    },
+    {
+        "name": "invoice.extract_offer",
+        "permission": "invoice.extract_offer",
+        "required": [],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "mime_type": "string",
+            "size_bytes": "int"
+        }
+    },
+    {
+        "name": "lightroom_catalog.create",
+        "permission": "lightroom_catalog.create",
+        "required": [
+            "name"
+        ],
+        "properties": {
+            "name": "string"
+        }
+    },
+    {
+        "name": "lightroom_catalog.delete",
+        "permission": "lightroom_catalog.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "lightroom_catalog.list",
+        "permission": "lightroom_catalog.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "lightroom_catalog.update",
+        "permission": "lightroom_catalog.update",
+        "required": [
+            "id",
+            "name"
+        ],
+        "properties": {
+            "id": "string",
+            "name": "string"
+        }
+    },
+    {
+        "name": "manual_invoice_create",
+        "permission": "invoice.manual_create",
+        "required": [
+            "invoice_number",
+            "date",
+            "due_date",
+            "items"
+        ],
+        "properties": {
+            "customer_city": "string",
+            "customer_company": "string",
+            "customer_country": "string",
+            "customer_email": "string",
+            "customer_name": "string",
+            "customer_street": "string",
+            "customer_uid": "string",
+            "customer_zip": "string",
+            "date": "string",
+            "due_date": "string",
+            "invoice_number": "string",
+            "items": "json",
+            "service_date": "string",
+            "terms_html": "string",
+            "validity": "string"
+        }
+    },
+    {
+        "name": "manual_invoice_preview",
+        "permission": "invoice.manual_preview",
+        "required": [
+            "invoice_number",
+            "date",
+            "due_date",
+            "items"
+        ],
+        "properties": {
+            "customer_city": "string",
+            "customer_company": "string",
+            "customer_country": "string",
+            "customer_email": "string",
+            "customer_name": "string",
+            "customer_street": "string",
+            "customer_uid": "string",
+            "customer_zip": "string",
+            "date": "string",
+            "due_date": "string",
+            "invoice_number": "string",
+            "items": "json",
+            "service_date": "string",
+            "terms_html": "string",
+            "validity": "string"
+        }
+    },
+    {
+        "name": "manual_offer_create",
+        "permission": "invoice.manual_create",
+        "required": [
+            "invoice_number",
+            "date",
+            "due_date",
+            "items"
+        ],
+        "properties": {
+            "customer_city": "string",
+            "customer_company": "string",
+            "customer_country": "string",
+            "customer_email": "string",
+            "customer_name": "string",
+            "customer_street": "string",
+            "customer_uid": "string",
+            "customer_zip": "string",
+            "date": "string",
+            "due_date": "string",
+            "invoice_number": "string",
+            "items": "json",
+            "service_date": "string",
+            "terms_html": "string",
+            "validity": "string"
+        }
+    },
+    {
+        "name": "manual_offer_preview",
+        "permission": "invoice.manual_preview",
+        "required": [
+            "invoice_number",
+            "date",
+            "due_date",
+            "items"
+        ],
+        "properties": {
+            "customer_city": "string",
+            "customer_company": "string",
+            "customer_country": "string",
+            "customer_email": "string",
+            "customer_name": "string",
+            "customer_street": "string",
+            "customer_uid": "string",
+            "customer_zip": "string",
+            "date": "string",
+            "due_date": "string",
+            "invoice_number": "string",
+            "items": "json",
+            "service_date": "string",
+            "terms_html": "string",
+            "validity": "string"
+        }
+    },
+    {
+        "name": "mcp.usage",
+        "permission": "mcp.usage.read",
+        "required": [],
+        "properties": {
+            "days": "int",
+            "user_id": "string"
+        }
+    },
+    {
+        "name": "model.access_link_create",
+        "permission": "model.access_link",
+        "required": [
+            "customer_id"
+        ],
+        "properties": {
+            "customer_id": "string"
+        }
+    },
+    {
+        "name": "model.access_link_revoke",
+        "permission": "model.access_link",
+        "required": [
+            "customer_id"
+        ],
+        "properties": {
+            "customer_id": "string"
+        }
+    },
+    {
+        "name": "model.age_proof_download",
+        "permission": "model.download",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "model.contact_sheet",
+        "permission": "model.contact_sheet",
+        "required": [
+            "id",
+            "variant"
+        ],
+        "properties": {
+            "id": "string",
+            "variant": "string"
+        }
+    },
+    {
+        "name": "model.contact_sheet_bulk",
+        "permission": "model.contact_sheet",
+        "required": [
+            "ids",
+            "variant"
+        ],
+        "properties": {
+            "ids": "json",
+            "variant": "string"
+        }
+    },
+    {
+        "name": "model.contact_sheet_share",
+        "permission": "model.contact_sheet_share",
+        "required": [
+            "ids"
+        ],
+        "properties": {
+            "ids": "json"
+        }
+    },
+    {
+        "name": "model.list",
+        "permission": "model.read",
+        "required": [],
+        "properties": {
+            "act_type": "string",
+            "age_max": "int",
+            "age_min": "int",
+            "city": "string",
+            "country": "string",
+            "gender": "string",
+            "lifecycle_status": "string",
+            "q": "string",
+            "sort": "string"
+        }
+    },
+    {
+        "name": "model.photo_download",
+        "permission": "model.download",
+        "required": [
+            "id",
+            "photoId"
+        ],
+        "properties": {
+            "id": "string",
+            "photoId": "string"
+        }
+    },
+    {
+        "name": "model.set_primary_photo",
+        "permission": "model.primary_photo",
+        "required": [
+            "id",
+            "photo_id"
+        ],
+        "properties": {
+            "id": "string",
+            "photo_id": "string"
+        }
+    },
+    {
+        "name": "model_invite.list",
+        "permission": "model_invite.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "notification.group_opt_in_set",
+        "permission": "notification.opt_in.write",
+        "required": [
+            "id",
+            "wants_notifications"
+        ],
+        "properties": {
+            "id": "string",
+            "wants_notifications": "bool"
+        }
+    },
+    {
+        "name": "notification.opt_in_set",
+        "permission": "notification.opt_in.write",
+        "required": [
+            "id",
+            "wants_notifications"
+        ],
+        "properties": {
+            "id": "string",
+            "wants_notifications": "bool"
+        }
+    },
+    {
+        "name": "notification.preferences_get",
+        "permission": "notification.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "order.download_zip",
+        "permission": "order.download",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "order.get",
+        "permission": "order.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "order.invoice",
+        "permission": "order.download",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "order.link_workflow_project",
+        "permission": "order.management.update",
+        "required": [
+            "id",
+            "workflow_project_id"
+        ],
+        "properties": {
+            "id": "string",
+            "workflow_project_id": "string"
+        }
+    },
+    {
+        "name": "order.list",
+        "permission": "order.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "order.list_managed",
+        "permission": "order.management.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "order.status",
+        "permission": "order.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "order.unlink_workflow_project",
+        "permission": "order.management.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "order.update_status",
+        "permission": "order.management.update",
+        "required": [
+            "id",
+            "status"
+        ],
+        "properties": {
+            "id": "string",
+            "status": "string"
+        }
+    },
+    {
+        "name": "org.collective_invoice",
+        "permission": "org.collective_invoice",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "org.create",
+        "permission": "org.create",
+        "required": [
+            "name",
+            "invoice_frequency"
+        ],
+        "properties": {
+            "auto_join_policy": "string",
+            "can_purchase_upgrades": "bool",
+            "default_flatrate_level": "string",
+            "default_role_id": "string",
+            "domain": "string",
+            "invoice_frequency": "string",
+            "name": "string",
+            "shared_flatrate_cents": "int"
+        }
+    },
+    {
+        "name": "org.get",
+        "permission": "org.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "org.list",
+        "permission": "org.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "org.sync_groups",
+        "permission": "org.sync",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "group_ids": "json",
+            "id": "string"
+        }
+    },
+    {
+        "name": "org.sync_users",
+        "permission": "org.sync",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string",
+            "user_ids": "json"
+        }
+    },
+    {
+        "name": "org.update",
+        "permission": "org.update",
+        "required": [
+            "id",
+            "name",
+            "invoice_frequency"
+        ],
+        "properties": {
+            "auto_join_policy": "string",
+            "can_purchase_upgrades": "bool",
+            "default_flatrate_level": "string",
+            "default_role_id": "string",
+            "domain": "string",
+            "id": "string",
+            "invoice_frequency": "string",
+            "name": "string",
+            "shared_flatrate_cents": "int"
+        }
+    },
+    {
+        "name": "photo.context",
+        "permission": "photo.version.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "photo.download",
+        "permission": "photo.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "photo.metadata_get",
+        "permission": "photo.version.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "photo.metadata_revert",
+        "permission": "photo.metadata.revert",
+        "required": [
+            "id",
+            "version_id"
+        ],
+        "properties": {
+            "id": "string",
+            "version_id": "string"
+        }
+    },
+    {
+        "name": "photo.metadata_update",
+        "permission": "photo.metadata.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "city": "string",
+            "country": "string",
+            "description": "string",
+            "headline": "string",
+            "id": "string",
+            "is_editorial_only": "bool",
+            "iso_country": "string",
+            "keywords": "string",
+            "location": "string",
+            "state": "string",
+            "title": "string"
+        }
+    },
+    {
+        "name": "photo.rate",
+        "permission": "photo.rate",
+        "required": [
+            "photoId",
+            "rating"
+        ],
+        "properties": {
+            "photoId": "string",
+            "rating": "int"
+        }
+    },
+    {
+        "name": "photo.upload",
+        "permission": "photo.upload",
+        "required": [
+            "gallery_id",
+            "lr_uuid"
+        ],
+        "properties": {
+            "content_base64": "string",
+            "filename": "string",
+            "gallery_id": "string",
+            "lr_uuid": "string",
+            "mime_type": "string",
+            "size_bytes": "int"
+        }
+    },
+    {
+        "name": "product.create",
+        "permission": "product.create",
+        "required": [
+            "type",
+            "name",
+            "price"
+        ],
+        "properties": {
+            "description": "string",
+            "name": "string",
+            "price": "int",
+            "type": "string"
+        }
+    },
+    {
+        "name": "product.delete",
+        "permission": "product.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "product.list",
+        "permission": "product.read",
+        "required": [],
+        "properties": {
+            "q": "string",
+            "type": "string"
+        }
+    },
+    {
+        "name": "product.update",
+        "permission": "product.update",
+        "required": [
+            "id",
+            "type",
+            "name",
+            "price"
+        ],
+        "properties": {
+            "description": "string",
+            "id": "string",
+            "name": "string",
+            "price": "int",
+            "type": "string"
+        }
+    },
+    {
+        "name": "quote.decode_link",
+        "permission": "quote.read",
+        "required": [
+            "token"
+        ],
+        "properties": {
+            "token": "string"
+        }
+    },
+    {
+        "name": "quote.link.create",
+        "permission": "quote.link.create",
+        "required": [
+            "photo_ids",
+            "custom_price"
+        ],
+        "properties": {
+            "custom_price": "int",
+            "photo_ids": "json",
+            "rights_text": "string"
+        }
+    },
+    {
+        "name": "role.list",
+        "permission": "role.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "search.locations",
+        "permission": "search.read",
+        "required": [
+            "q",
+            "type"
+        ],
+        "properties": {
+            "q": "string",
+            "type": "string"
+        }
+    },
+    {
+        "name": "search.query",
+        "permission": "search.read",
+        "required": [
+            "q"
+        ],
+        "properties": {
+            "limit": "int",
+            "q": "string"
+        }
+    },
+    {
+        "name": "settings.billing_details_get",
+        "permission": "settings.write",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "settings.billing_details_update",
+        "permission": "settings.write",
+        "required": [],
+        "properties": {
+            "bank_bic": "string",
+            "bank_holder": "string",
+            "bank_iban": "string",
+            "branchenkennzahl": "string",
+            "company_city": "string",
+            "company_country": "string",
+            "company_email": "string",
+            "company_street": "string",
+            "company_zip": "string",
+            "finanzamt": "string",
+            "rechtsform": "string",
+            "steuernummer": "string",
+            "uid": "string"
+        }
+    },
+    {
+        "name": "settings.brand_config",
+        "permission": "settings.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "settings.brand_settings",
+        "permission": "settings.management.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "settings.brand_settings_update",
+        "permission": "settings.write",
+        "required": [
+            "brand"
+        ],
+        "properties": {
+            "accounting_email": "string",
+            "brand": "string",
+            "features.orgs": "bool",
+            "from_address": "string",
+            "from_name": "string",
+            "frontend_url": "string",
+            "impressum_url": "string",
+            "name": "string",
+            "portal_name": "string",
+            "pricing_strategy": "string",
+            "primary_color": "string",
+            "secondary_color": "string"
+        }
+    },
+    {
+        "name": "settings.calculator_terms",
+        "permission": "settings.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "settings.license_modifier_create",
+        "permission": "settings.write",
+        "required": [
+            "name",
+            "percent_surcharge"
+        ],
+        "properties": {
+            "description": "string",
+            "is_included_in_flatrate": "bool",
+            "name": "string",
+            "percent_surcharge": "string",
+            "sort_order": "int"
+        }
+    },
+    {
+        "name": "settings.license_modifier_update",
+        "permission": "settings.write",
+        "required": [
+            "id",
+            "name",
+            "percent_surcharge"
+        ],
+        "properties": {
+            "description": "string",
+            "id": "string",
+            "is_included_in_flatrate": "bool",
+            "name": "string",
+            "percent_surcharge": "string",
+            "sort_order": "int"
+        }
+    },
+    {
+        "name": "settings.license_pricing",
+        "permission": "settings.read",
+        "required": [],
+        "properties": {
+            "gallery_id": "string"
+        }
+    },
+    {
+        "name": "settings.license_terms",
+        "permission": "settings.license_terms.read",
+        "required": [],
+        "properties": {
+            "gallery_id": "string"
+        }
+    },
+    {
+        "name": "settings.license_terms_update",
+        "permission": "settings.write",
+        "required": [
+            "mult_commercial",
+            "mult_unlimited",
+            "mult_international"
+        ],
+        "properties": {
+            "base_price": "int",
+            "calc_base_price": "int",
+            "calc_flatrate_multiplier": "string",
+            "calc_hourly_rate": "int",
+            "calc_images_per_hour": "int",
+            "calc_outdoor_images_per_hour": "int",
+            "mult_commercial": "string",
+            "mult_international": "string",
+            "mult_unlimited": "string",
+            "price_original": "int",
+            "price_print": "int",
+            "price_web": "int",
+            "srp_base_price": "int",
+            "srp_extra_image_fee": "int",
+            "srp_privacy_fee": "int",
+            "srp_setup_fee": "int",
+            "term_1_year": "string",
+            "term_commercial": "string",
+            "term_editorial": "string",
+            "term_original": "string",
+            "term_print": "string",
+            "term_territory_international": "string",
+            "term_territory_national": "string",
+            "term_unlimited": "string",
+            "term_web": "string"
+        }
+    },
+    {
+        "name": "settings.license_use_case_create",
+        "permission": "settings.write",
+        "required": [
+            "name",
+            "base_price"
+        ],
+        "properties": {
+            "base_price": "int",
+            "description": "string",
+            "flatrate_tier": "string",
+            "is_commercial": "bool",
+            "name": "string",
+            "sort_order": "int"
+        }
+    },
+    {
+        "name": "settings.license_use_case_update",
+        "permission": "settings.write",
+        "required": [
+            "id",
+            "name",
+            "base_price"
+        ],
+        "properties": {
+            "base_price": "int",
+            "description": "string",
+            "flatrate_tier": "string",
+            "id": "string",
+            "is_commercial": "bool",
+            "name": "string",
+            "sort_order": "int"
+        }
+    },
+    {
+        "name": "settings.system_info",
+        "permission": "settings.management.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "settings.volume_preset_create",
+        "permission": "settings.write",
+        "required": [
+            "name",
+            "tiers"
+        ],
+        "properties": {
+            "name": "string",
+            "tiers": "json"
+        }
+    },
+    {
+        "name": "settings.volume_preset_set_default",
+        "permission": "settings.write",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "settings.volume_preset_update",
+        "permission": "settings.write",
+        "required": [
+            "id",
+            "name",
+            "tiers"
+        ],
+        "properties": {
+            "id": "string",
+            "name": "string",
+            "tiers": "json"
+        }
+    },
+    {
+        "name": "settings.volume_presets",
+        "permission": "settings.volume_presets.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "settings.watermark_get",
+        "permission": "settings.management.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "settings.watermark_opacity",
+        "permission": "settings.write",
+        "required": [
+            "opacity"
+        ],
+        "properties": {
+            "opacity": "string"
+        }
+    },
+    {
+        "name": "settings.watermark_svg",
+        "permission": "settings.management.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "stats.logs",
+        "permission": "stats.admin.read",
+        "required": [],
+        "properties": {
+            "tier": "string"
+        }
+    },
+    {
+        "name": "stats.summary",
+        "permission": "stats.read",
+        "required": [],
+        "properties": {
+            "tier": "string"
+        }
+    },
+    {
+        "name": "text_snippet.create",
+        "permission": "text_snippet.create",
+        "required": [
+            "title"
+        ],
+        "properties": {
+            "content_html": "string",
+            "shortcut": "string",
+            "title": "string"
+        }
+    },
+    {
+        "name": "text_snippet.delete",
+        "permission": "text_snippet.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "text_snippet.get",
+        "permission": "text_snippet.read",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "text_snippet.list",
+        "permission": "text_snippet.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "text_snippet.update",
+        "permission": "text_snippet.update",
+        "required": [
+            "id",
+            "title"
+        ],
+        "properties": {
+            "content_html": "string",
+            "id": "string",
+            "shortcut": "string",
+            "title": "string"
+        }
+    },
+    {
+        "name": "trash.list",
+        "permission": "trash.read",
+        "required": [
+            "domain"
+        ],
+        "properties": {
+            "domain": "string"
+        }
+    },
+    {
+        "name": "trash.restore",
+        "permission": "trash.restore",
+        "required": [
+            "domain",
+            "id"
+        ],
+        "properties": {
+            "domain": "string",
+            "id": "string"
+        }
+    },
+    {
+        "name": "user.list_managed",
+        "permission": "user.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "user.update",
+        "permission": "user.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "brand": "string",
+            "can_edit_metadata": "bool",
+            "can_purchase_upgrades": "bool",
+            "expected_role_ids": "json",
+            "flatrate_level": "string",
+            "gallery_group_ids": "json",
+            "gallery_ids": "json",
+            "id": "string",
+            "role_ids": "json"
+        }
+    },
+    {
+        "name": "workflow.photo_job.create",
+        "permission": "workflow.photo_job.create",
+        "required": [],
+        "properties": {
+            "assignee_id": "string",
+            "lightroom_catalog": "string",
+            "name": "string",
+            "notes": "string",
+            "selected_count": "int",
+            "status": "string",
+            "target_gallery_id": "string",
+            "title": "string",
+            "total_count": "int"
+        }
+    },
+    {
+        "name": "workflow.photo_job.delete",
+        "permission": "workflow.photo_job.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "workflow.photo_job.handoff",
+        "permission": "workflow.photo_job.handoff",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string",
+            "status": "string"
+        }
+    },
+    {
+        "name": "workflow.photo_job.list",
+        "permission": "workflow.photo_job.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "workflow.photo_job.move",
+        "permission": "workflow.photo_job.move",
+        "required": [
+            "id",
+            "status",
+            "position"
+        ],
+        "properties": {
+            "id": "string",
+            "position": "int",
+            "status": "string"
+        }
+    },
+    {
+        "name": "workflow.photo_job.update",
+        "permission": "workflow.photo_job.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "assignee_id": "string",
+            "id": "string",
+            "lightroom_catalog": "string",
+            "name": "string",
+            "notes": "string",
+            "selected_count": "int",
+            "status": "string",
+            "target_gallery_id": "string",
+            "title": "string",
+            "total_count": "int"
+        }
+    },
+    {
+        "name": "workflow.project.create",
+        "permission": "workflow.project.create",
+        "required": [],
+        "properties": {
+            "assignee_id": "string",
+            "client_name": "string",
+            "email": "string",
+            "name": "string",
+            "notes": "string",
+            "package": "string",
+            "payment_status": "string",
+            "phone": "string",
+            "price_cents": "int",
+            "status": "string"
+        }
+    },
+    {
+        "name": "workflow.project.delete",
+        "permission": "workflow.project.delete",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "workflow.project.handoff",
+        "permission": "workflow.project.handoff",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "id": "string"
+        }
+    },
+    {
+        "name": "workflow.project.list",
+        "permission": "workflow.project.read",
+        "required": [],
+        "properties": {}
+    },
+    {
+        "name": "workflow.project.move",
+        "permission": "workflow.project.move",
+        "required": [
+            "id",
+            "status",
+            "position"
+        ],
+        "properties": {
+            "id": "string",
+            "position": "int",
+            "status": "string"
+        }
+    },
+    {
+        "name": "workflow.project.update",
+        "permission": "workflow.project.update",
+        "required": [
+            "id"
+        ],
+        "properties": {
+            "assignee_id": "string",
+            "client_name": "string",
+            "email": "string",
+            "id": "string",
+            "name": "string",
+            "notes": "string",
+            "package": "string",
+            "payment_status": "string",
+            "phone": "string",
+            "price_cents": "int",
+            "status": "string"
+        }
+    }
+]

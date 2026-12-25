@@ -1,0 +1,48 @@
+/// Domain types for the portal MCP companion CLI.
+/// Secrets are never printed or logged; `Config.secret` stays local and is only
+/// sent as a path segment or Bearer header over HTTPS.
+namespace portal_mcp
+
+pub const EXIT_OK: u8 = 0u8
+pub const EXIT_GENERAL: u8 = 1u8
+pub const EXIT_USAGE: u8 = 2u8
+pub const EXIT_DENIED: u8 = 3u8
+pub const EXIT_TOOL: u8 = 4u8
+
+pub const PROTOCOL_VERSION: str = "2025-11-25"
+
+/// Stored CLI credential: MCP base URL plus opaque secret.
+@derive(std.Json, std.Default)
+pub struct Config {
+    @std.Json(rename: "base_url", default) pub base_url: str
+    @std.Json(default) pub secret: str
+}
+
+/// Error carrying the stable process exit code, HTTP status and redacted text.
+@derive(Show)
+pub struct CliError {
+    pub exit_code: u8
+    pub status: u16
+    pub code: str
+    pub message: str
+}
+
+pub fn general_err(message: str) -> CliError {
+    CliError { exit_code: EXIT_GENERAL, status: 0u16, code: "General", message: message.clone() }
+}
+
+pub fn usage_err(message: str) -> CliError {
+    CliError { exit_code: EXIT_USAGE, status: 0u16, code: "Usage", message: message.clone() }
+}
+
+pub fn denied_err(status: u16, message: str) -> CliError {
+    CliError { exit_code: EXIT_DENIED, status, code: "Denied", message: message.clone() }
+}
+
+pub fn tool_err(status: u16, message: str) -> CliError {
+    CliError { exit_code: EXIT_TOOL, status, code: "Tool", message: message.clone() }
+}
+
+pub fn cli_err(exit_code: u8, status: u16, code: str, message: str) -> CliError {
+    CliError { exit_code, status, code: code.clone(), message: message.clone() }
+}

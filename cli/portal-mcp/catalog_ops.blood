@@ -1,0 +1,172 @@
+/// Catalog lookup and `--arg key=value` validation against the generated manifest.
+/// The manifest is embedded verbatim from catalog.json (McpToolRegistry::TOOLS).
+namespace portal_mcp
+
+@derive(std.Json, std.Default, Eq, Show)
+pub struct CatalogEntry {
+    @std.Json(default) pub name: str
+    @std.Json(default) pub permission: str
+    @std.Json(default) pub required: Vec<str>
+    @std.Json(default) pub properties: std.Map<str, str>
+}
+
+pub fn catalog_entries() -> Vec<CatalogEntry> fails { std.json.Bad } {
+    std.json.decode<Vec<CatalogEntry>>(CATALOG_JSON)?
+}
+
+priv fn catalog_tuple() -> (u64, u64) fails { std.json.Bad } {
+    let entries = catalog_entries()?
+    let perms = std.Set.new<str>()
+    for e in entries {
+        perms.insert(e.permission.clone())
+    }
+    (entries.len(), perms.len())
+}
+
+pub fn find_entry(name: str) -> Option<CatalogEntry> fails { std.json.Bad } {
+    let entries = catalog_entries()?
+    for e in entries {
+        if e.name == name { return Option<CatalogEntry>.Some(e.clone()) }
+    }
+    Option<CatalogEntry>.None
+}
+
+/// Parses `--arg key=value` pairs. JSON values (numbers, booleans, null, arrays,
+/// objects, quoted strings) are kept as raw JSON; everything else is a JSON string.
+pub fn parse_arg_pairs(raw: [str]) -> std.Map<str, str> fails { CliError } {
+    let args = std.Map.new<str, str>()
+    for pair in raw {
+        let eq = try { std.text.find(pair, "=")? } catch {
+            std.NotFound { .. } => fail usage_err("invalid --arg \"$pair\": expected key=value")
+        }
+        if eq == 0u64 {
+            fail usage_err("invalid --arg \"$pair\": empty key")
+        }
+        let key = pair[0..eq]
+        let value = pair[eq + 1u64..pair.len()]
+        if args.contains(key) {
+            fail usage_err("duplicate --arg key \"$key\"")
+        }
+        args.insert(key.clone(), json_literal(value))
+    }
+    args
+}
+
+priv fn json_literal(value: str) -> str {
+    let raw = try {
+        let cur = std.json.Cursor.new(std.bytes.of_str(value))
+        let bytes = cur.raw()?
+        cur.skip_value()?
+        if !cur.at_end() { return std.json.encode(value) }
+        std.text.from_utf8_slice(bytes)?
+    } catch {
+        std.json.Bad { .. } => return std.json.encode(value)
+        std.Malformed { .. } => return std.json.encode(value)
+    }
+    raw
+}
+
+pub fn validate_call_args(entry: CatalogEntry, args: std.Map<str, str>) -> () fails { CliError } {
+    let keys = args.keys_view()
+    for k in keys {
+        if !entry.properties.contains(k) {
+            fail usage_err("unknown argument \"$k\" for tool ${entry.name}")
+        }
+    }
+    for required in entry.required {
+        if !args.contains(required) {
+            fail usage_err("missing required argument \"$required\" for tool ${entry.name}")
+        }
+    }
+}
+
+pub fn build_list_body() -> str {
+    r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#
+}
+
+pub fn build_call_body(tool: str, args: std.Map<str, str>) -> str {
+    let out = std.bytes.Bytes.with_capacity(128u64)
+    out.push_str(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"#)
+    out.push_str(std.json.encode(tool))
+    out.push_str(r#","arguments":{"#)
+    let keys = args.keys_view()
+    let i: u64 = 0u64
+    while i < keys.len() {
+        if i > 0u64 { out.push_byte(',') }
+        out.push_str(std.json.encode(keys[i]))
+        out.push_byte(':')
+        out.push_str(args.lookup(keys[i]) ?? "")
+        i += 1u64
+    }
+    out.push_str(r#"}}}"#)
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+test "catalog manifest covers 235 tools and 128 permissions" {
+    let counts = catalog_tuple()?
+    assert counts.0 == 235u64
+    assert counts.1 == 128u64
+    let first = find_entry("search.query")?
+    assert match first {
+        .Some(e) => {
+            assert e.permission == "search.read"
+            assert e.required == ["q"]
+            assert e.properties.get("q")? == "string"
+            assert e.properties.get("limit")? == "int"
+            true
+        }
+        .None => false
+    }
+    let none = find_entry("does.not.exist")?
+    assert none.is_none()
+}
+
+test "parse_arg_pairs validates keys and parses JSON values" {
+    let args = parse_arg_pairs(["q=hello world", "limit=5", "flag=true", "obj={\"a\":1}", "empty="])?
+    assert args.get("q")? == "\"hello world\""
+    assert args.get("limit")? == "5"
+    assert args.get("flag")? == "true"
+    assert args.get("obj")? == "{\"a\":1}"
+    assert args.get("empty")? == "\"\""
+    // Trailing garbage after a valid JSON value must be encoded as a JSON string.
+    let trailing = parse_arg_pairs(["q=123abc", "obj=[1,2]x", "n= 5 "])?
+    assert trailing.get("q")? == "\"123abc\""
+    assert trailing.get("obj")? == "\"[1,2]x\""
+    assert trailing.get("n")? == "5"
+    let bad = try parse_arg_pairs(["noequals"])
+    assert match bad.err() {
+        .Some(e) => e.exit_code == EXIT_USAGE
+        .None => false
+    }
+    let dup = try parse_arg_pairs(["q=1", "q=2"])
+    assert match dup.err() {
+        .Some(e) => e.exit_code == EXIT_USAGE
+        .None => false
+    }
+}
+
+test "validate_call_args enforces catalog property keys and required args" {
+    let entry = match find_entry("search.query")? {
+        .Some(e) => e
+        .None => fail general_err("catalog missing search.query")
+    }
+    let good = parse_arg_pairs(["q=test", "limit=10"])?
+    validate_call_args(entry, good)?
+    let unknown = try validate_call_args(entry, parse_arg_pairs(["q=test", "bogus=1"])?)
+    assert match unknown.err() {
+        .Some(e) => e.exit_code == EXIT_USAGE
+        .None => false
+    }
+    let missing = try validate_call_args(entry, parse_arg_pairs(["limit=10"])?)
+    assert match missing.err() {
+        .Some(e) => e.exit_code == EXIT_USAGE
+        .None => false
+    }
+}
+
+test "build_list_body and build_call_body emit JSON-RPC envelopes" {
+    assert build_list_body() == r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#
+    let body = build_call_body("search.query", parse_arg_pairs(["q=hello", "limit=5"])?)
+    let _ = std.json.decode_value_bytes(std.bytes.of_str(body), std.json.MAX_DEPTH)?
+    assert body == r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search.query","arguments":{"q":"hello","limit":5}}}"#
+}
