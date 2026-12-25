@@ -60,6 +60,89 @@ final class ContractIdentityVerificationService
     private const MAX_AGE = 120;
 
     /**
+     * Common German/English document field labels after {@see normalizeName()}.
+     * Both umlaut-spelled and normalized ASCII variants are listed; labels are
+     * never a source for signer-name matches.
+     *
+     * @var array<string, true>
+     */
+    private const LABEL_TOKENS = [
+        'name' => true,
+        'namen' => true,
+        'vorname' => true,
+        'vornamen' => true,
+        'nachname' => true,
+        'surname' => true,
+        'given' => true,
+        'names' => true,
+        'geburtsdatum' => true,
+        'geburtsort' => true,
+        'staatsangehorigkeit' => true,
+        'staatsangehoerigkeit' => true,
+        'nationalitat' => true,
+        'nationalitaet' => true,
+        'nationality' => true,
+        'gultig' => true,
+        'gueltig' => true,
+        'bis' => true,
+        'expiry' => true,
+        'expires' => true,
+        'date' => true,
+        'of' => true,
+        'birth' => true,
+        'ausstellungsdatum' => true,
+        'issue' => true,
+        'issued' => true,
+        'geschlecht' => true,
+        'sex' => true,
+        'grosse' => true,
+        'groesse' => true,
+        'height' => true,
+        'augenfarbe' => true,
+        'eye' => true,
+        'color' => true,
+        'unterschrift' => true,
+        'signature' => true,
+        'ausweis' => true,
+        'personalausweis' => true,
+        'passport' => true,
+        'pass' => true,
+        'identity' => true,
+        'card' => true,
+        'document' => true,
+        'dokument' => true,
+        'foto' => true,
+        'photo' => true,
+        'specimen' => true,
+        'musterausweis' => true,
+        'nummer' => true,
+        'number' => true,
+        'ort' => true,
+        'place' => true,
+        'land' => true,
+        'country' => true,
+        'behorde' => true,
+        'authority' => true,
+        'valid' => true,
+    ];
+
+    /** Common German and English month names/abbreviations for named birthdates and expiries. */
+    private const MONTH_NAMES = [
+        'jan' => 1, 'januar' => 1, 'janner' => 1, 'jänner' => 1, 'january' => 1,
+        'feb' => 2, 'februar' => 2, 'february' => 2,
+        'mar' => 3, 'marz' => 3, 'märz' => 3, 'maerz' => 3, 'mrz' => 3, 'march' => 3,
+        'apr' => 4, 'april' => 4,
+        'mai' => 5, 'may' => 5,
+        'jun' => 6, 'juni' => 6, 'june' => 6,
+        'jul' => 7, 'juli' => 7, 'july' => 7,
+        'aug' => 8, 'august' => 8,
+        'sep' => 9, 'sept' => 9, 'september' => 9,
+        'okt' => 10, 'oktober' => 10, 'oct' => 10, 'october' => 10,
+        'nov' => 11, 'november' => 11,
+        'dez' => 12, 'dezember' => 12, 'dec' => 12, 'december' => 12,
+    ];
+
+    /**
      * @return array{status: 'verified'|'rejected', reason: string|null, name_matches: bool, birthdate_valid: bool, age_ok: bool}
      */
     public function verify(
@@ -94,7 +177,7 @@ final class ContractIdentityVerificationService
 
         $normalizedName = $this->normalizeName($signerName);
         $normalizedText = $this->normalizeName($text);
-        $nameMatches = $normalizedName !== '' && str_contains($normalizedText, $normalizedName);
+        $nameMatches = $this->namesMatch($normalizedName, $normalizedText);
 
         $found = $this->findBirthdate($text, $at);
         $birthdate = $found['date'];
@@ -330,6 +413,64 @@ final class ContractIdentityVerificationService
     }
 
     /**
+     * Token-based name comparison independent of field order. Common German and
+     * English field-label tokens are excluded from the OCR tokens and are never
+     * a match source. Every signer token must match a *different* OCR token:
+     * used OCR token indexes are not reused for a later signer token, so a
+     * repeated signer token (`Max Max`) needs two occurrences in the OCR text.
+     * A token matches on exact equality, or — for signer tokens of at least 4
+     * characters — when it occurs inside an OCR token with at most 5 leading
+     * and 1 trailing extra characters. This tolerates MRZ prefixes
+     * (`ppautmustermann`) and single `<`→`C` OCR artifacts (`cmaximilian`),
+     * while short tokens never match longer names (`max` vs. `maximilian`,
+     * `anna` vs. `annabella`).
+     */
+    private function namesMatch(string $normalizedName, string $normalizedText): bool
+    {
+        $signerTokens = array_filter(explode(' ', $normalizedName), static fn (string $token): bool => $token !== '');
+        if ($signerTokens === []) {
+            return false;
+        }
+
+        $ocrTokens = array_values(array_filter(
+            explode(' ', $normalizedText),
+            static fn (string $token): bool => $token !== '' && ! isset(self::LABEL_TOKENS[$token]),
+        ));
+        $usedOcrTokens = [];
+
+        foreach ($signerTokens as $signerToken) {
+            $length = mb_strlen($signerToken, 'UTF-8');
+            $matched = false;
+
+            foreach ($ocrTokens as $index => $ocrToken) {
+                if (isset($usedOcrTokens[$index])) {
+                    continue;
+                }
+
+                if ($ocrToken === $signerToken) {
+                    $matched = true;
+                } elseif ($length >= 4) {
+                    $position = mb_strpos($ocrToken, $signerToken, 0, 'UTF-8');
+                    $matched = $position !== false
+                        && $position <= 5
+                        && mb_strlen($ocrToken, 'UTF-8') - $position - $length <= 1;
+                }
+
+                if ($matched) {
+                    $usedOcrTokens[$index] = true;
+                    break;
+                }
+            }
+
+            if (! $matched) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @return array{status: 'rejected', reason: string, name_matches: false, birthdate_valid: false, age_ok: false}
      */
     private function rejected(string $reason): array
@@ -385,6 +526,11 @@ final class ContractIdentityVerificationService
     }
 
     /**
+     * Numeric dates use `.`, `-` or `/` with optional whitespace around each
+     * separator; ISO year-first dates and German/English month names are scanned
+     * as well. Every candidate goes through checkdate and the existing
+     * expiry/age logic in {@see findBirthdate()}.
+     *
      * @return list<CarbonInterface>
      */
     private function dateCandidates(string $text, CarbonInterface $at): array
@@ -393,9 +539,23 @@ final class ContractIdentityVerificationService
         $scanText = $mrz['scan_text'] ?? $text;
         $dates = $mrz['birthdates'] ?? [];
 
-        // DD.MM.YYYY / DD-MM-YYYY first, then the two-digit variant without
-        // matching a prefix of a four-digit year.
-        if (preg_match_all('/(?<!\d)(\d{1,2})[.\-](\d{1,2})[.\-](\d{4})(?!\d)/u', $scanText, $matches) > 0) {
+        // Year-first ISO dates first so their digits cannot be re-read as DD.MM.YY.
+        $isoPattern = '/(?<!\d)(\d{4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})(?!\d)/u';
+        if (preg_match_all($isoPattern, $scanText, $matches) > 0) {
+            foreach ($matches[0] as $index => $token) {
+                $date = $this->makeDate((int) $matches[3][$index], (int) $matches[2][$index], (int) $matches[1][$index], $at);
+                if ($date !== null) {
+                    $dates[] = $date;
+                }
+            }
+        }
+        $scanText = (string) preg_replace($isoPattern, ' ', $scanText);
+
+        // DD.MM.YYYY / DD-MM-YYYY / DD/MM/YYYY (with optional spaces around
+        // separators), then the two-digit variant without matching a prefix of
+        // a four-digit year.
+        $longYearPattern = '/(?<!\d)(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{4})(?!\d)/u';
+        if (preg_match_all($longYearPattern, $scanText, $matches) > 0) {
             foreach ($matches[0] as $index => $token) {
                 $date = $this->makeDate((int) $matches[1][$index], (int) $matches[2][$index], (int) $matches[3][$index], $at);
                 if ($date !== null) {
@@ -404,8 +564,9 @@ final class ContractIdentityVerificationService
             }
         }
 
-        $withoutLongYears = (string) preg_replace('/(?<!\d)\d{1,2}[.\-]\d{1,2}[.\-]\d{4}(?!\d)/u', ' ', $scanText);
-        if (preg_match_all('/(?<!\d)(\d{1,2})[.\-](\d{1,2})[.\-](\d{2})(?!\d)/u', $withoutLongYears, $matches) > 0) {
+        $withoutLongYears = (string) preg_replace($longYearPattern, ' ', $scanText);
+        $shortYearPattern = '/(?<!\d)(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{2})(?!\d)/u';
+        if (preg_match_all($shortYearPattern, $withoutLongYears, $matches) > 0) {
             foreach ($matches[0] as $index => $token) {
                 $year = $this->expandTwoDigitYear((int) $matches[3][$index], $at->year);
                 $date = $this->makeDate((int) $matches[1][$index], (int) $matches[2][$index], $year, $at);
@@ -415,7 +576,40 @@ final class ContractIdentityVerificationService
             }
         }
 
+        $monthNamePattern = '/(?<!\d)(\d{1,2})\.?\s+('.$this->monthNamePattern().')\.?\s+(\d{4})(?!\d)/iu';
+        if (preg_match_all($monthNamePattern, $scanText, $matches) > 0) {
+            foreach ($matches[0] as $index => $token) {
+                $date = $this->dateFromMonthName($matches[2][$index], $matches[1][$index], $matches[3][$index], $at);
+                if ($date !== null) {
+                    $dates[] = $date;
+                }
+            }
+        }
+
         return $this->uniqueDates($dates);
+    }
+
+    private function dateFromMonthName(string $monthName, string $day, string $year, CarbonInterface $at): ?CarbonInterface
+    {
+        $month = self::MONTH_NAMES[mb_strtolower($monthName, 'UTF-8')] ?? null;
+
+        return $month === null ? null : $this->makeDate((int) $day, $month, (int) $year, $at);
+    }
+
+    /** Longest-first regex alternation of the supported month names/abbreviations. */
+    private function monthNamePattern(): string
+    {
+        static $pattern = null;
+        if (is_string($pattern)) {
+            return $pattern;
+        }
+
+        $names = array_keys(self::MONTH_NAMES);
+        usort($names, static fn (string $a, string $b): int => mb_strlen($b, 'UTF-8') <=> mb_strlen($a, 'UTF-8'));
+
+        $pattern = implode('|', array_map(static fn (string $name): string => preg_quote($name, '/'), $names));
+
+        return $pattern;
     }
 
     /**
@@ -468,8 +662,20 @@ final class ContractIdentityVerificationService
         }
 
         $labeled = [];
-        $pattern = '/(?:Ablaufdatum|G[uü]ltig bis|Valid until|Expires?)\s*:?\s*(\d{1,2})[.\-](\d{1,2})[.\-](\d{2,4})/iu';
-        if (preg_match_all($pattern, $text, $matches) > 0) {
+        $label = '(?:Ablaufdatum|G[uü]ltig bis|Valid until|Expires?)\s*:?\s*';
+
+        // Year-first ISO expiry, e.g. „Gültig bis: 2034-12-31“.
+        if (preg_match_all('/'.$label.'(\d{4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})(?!\d)/iu', $text, $matches) > 0) {
+            foreach ($matches[0] as $index => $token) {
+                $date = $this->makeDate((int) $matches[3][$index], (int) $matches[2][$index], (int) $matches[1][$index], $at);
+                if ($date !== null) {
+                    $labeled[] = $date;
+                }
+            }
+        }
+
+        // Day-first with `.`, `-` or `/` and optional whitespace, two- or four-digit year.
+        if (preg_match_all('/'.$label.'(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{2,4})(?!\d)/iu', $text, $matches) > 0) {
             foreach ($matches[0] as $index => $token) {
                 $year = strlen($matches[3][$index]) === 2
                     ? $this->expandTwoDigitYear((int) $matches[3][$index], $at->year, true)
@@ -481,7 +687,26 @@ final class ContractIdentityVerificationService
             }
         }
 
-        return $labeled === [] ? null : $labeled[0];
+        // Named month expiry, e.g. „Gültig bis: 31. Dezember 2034“.
+        if (preg_match_all('/'.$label.'(\d{1,2})\.?\s+('.$this->monthNamePattern().')\.?\s+(\d{4})(?!\d)/iu', $text, $matches) > 0) {
+            foreach ($matches[0] as $index => $token) {
+                $date = $this->dateFromMonthName($matches[2][$index], $matches[1][$index], $matches[3][$index], $at);
+                if ($date !== null) {
+                    $labeled[] = $date;
+                }
+            }
+        }
+
+        // Mixed notations must resolve to the earliest labeled expiry, not the
+        // earliest matching pattern branch (ISO before day-first/month-name).
+        $labeled = $this->uniqueDates($labeled);
+        if ($labeled === []) {
+            return null;
+        }
+
+        usort($labeled, static fn (CarbonInterface $a, CarbonInterface $b): int => $a->getTimestamp() <=> $b->getTimestamp());
+
+        return $labeled[0];
     }
 
     private function makeMrzDate(string $YYMMDD, CarbonInterface $at, bool $future): ?CarbonInterface

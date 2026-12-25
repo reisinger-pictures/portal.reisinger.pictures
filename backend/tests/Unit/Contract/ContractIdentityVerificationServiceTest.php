@@ -7,6 +7,7 @@ namespace Tests\Unit\Contract;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\Ea\EaReceiptOcrService;
 use Carbon\CarbonImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -139,6 +140,173 @@ final class ContractIdentityVerificationServiceTest extends TestCase
         $result = $this->service->verify($ocr, 'pdf-bytes', 'application/pdf', 'Anna', $this->reference());
 
         $this->assertSame('verified', $result['status']);
+    }
+
+    public function test_surname_first_order_and_labels_are_verified(): void
+    {
+        $ocr = $this->imageOcr("MUSTERMANN\nMAX\nGeburtsdatum: 31.12.1999");
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+        $this->assertSame('verified', $result['status']);
+        $this->assertNull($result['reason']);
+        $this->assertTrue($result['name_matches']);
+        $this->assertTrue($result['birthdate_valid']);
+        $this->assertTrue($result['age_ok']);
+    }
+
+    public function test_mrz_prefix_and_ocr_c_artifact_match_long_signer_tokens(): void
+    {
+        $ocr = $this->imageOcr("PPAUTMUSTERMANN<<CMAXIMILIAN<<<<\nGeburtsdatum: 31.12.1999");
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Maximilian Mustermann', $this->reference());
+
+        $this->assertSame('verified', $result['status']);
+        $this->assertTrue($result['name_matches']);
+        $this->assertTrue($result['birthdate_valid']);
+        $this->assertTrue($result['age_ok']);
+    }
+
+    public function test_mrz_prefix_matches_surname_with_an_exact_short_given_name(): void
+    {
+        $ocr = $this->imageOcr("PPAUTMUSTERMANN<<MAX<<<<\nGeburtsdatum: 31.12.1999");
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+        $this->assertSame('verified', $result['status']);
+        $this->assertTrue($result['name_matches']);
+        $this->assertTrue($result['birthdate_valid']);
+        $this->assertTrue($result['age_ok']);
+    }
+
+    public function test_a_longer_ocr_given_name_does_not_match_a_short_signer_token(): void
+    {
+        $ocr = $this->imageOcr("Maximilian Mustermann\nGeburtsdatum: 31.12.1999");
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+        $this->assertSame('rejected', $result['status']);
+        $this->assertSame('name_mismatch', $result['reason']);
+        $this->assertFalse($result['name_matches']);
+        $this->assertTrue($result['birthdate_valid']);
+        $this->assertTrue($result['age_ok']);
+    }
+
+    public function test_a_missing_given_name_does_not_match(): void
+    {
+        $ocr = $this->imageOcr("MUSTERMANN\nGeburtsdatum: 31.12.1999");
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+        $this->assertSame('rejected', $result['status']);
+        $this->assertSame('name_mismatch', $result['reason']);
+        $this->assertFalse($result['name_matches']);
+    }
+
+    public function test_field_labels_are_not_name_match_sources(): void
+    {
+        $ocr = $this->imageOcr("NAME\nSURNAME\nVORNAMEN / GIVEN NAMES\nNACHNAME\nGeburtsdatum: 31.12.1999");
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Name Surname', $this->reference());
+
+        $this->assertSame('rejected', $result['status']);
+        $this->assertSame('name_mismatch', $result['reason']);
+        $this->assertFalse($result['name_matches']);
+        $this->assertTrue($result['birthdate_valid']);
+        $this->assertTrue($result['age_ok']);
+    }
+
+    public function test_one_ocr_token_cannot_satisfy_a_repeated_signer_token(): void
+    {
+        $ocr = $this->imageOcr("Max\nGeburtsdatum: 31.12.1999");
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Max Max', $this->reference());
+
+        $this->assertSame('rejected', $result['status']);
+        $this->assertSame('name_mismatch', $result['reason']);
+        $this->assertFalse($result['name_matches']);
+        $this->assertTrue($result['birthdate_valid']);
+        $this->assertTrue($result['age_ok']);
+    }
+
+    #[DataProvider('birthdateNotationCases')]
+    public function test_additional_birthdate_notations_are_verified(string $text): void
+    {
+        $ocr = $this->imageOcr($text);
+
+        $result = $this->service->verify($ocr, 'image-bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+        $this->assertSame('verified', $result['status']);
+        $this->assertNull($result['reason']);
+        $this->assertTrue($result['name_matches']);
+        $this->assertTrue($result['birthdate_valid']);
+        $this->assertTrue($result['age_ok']);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function birthdateNotationCases(): array
+    {
+        return [
+            'slash long date' => ["Max Mustermann\nGeburtsdatum: 31/12/1999"],
+            'spaced dots' => ["Max Mustermann\nGeburtsdatum: 31. 12. 1999"],
+            'spaced hyphens' => ["Max Mustermann\nGeburtsdatum: 31 - 12 - 1999"],
+            'iso hyphens' => ["Max Mustermann\nGeburtsdatum: 1999-12-31"],
+            'iso slashes' => ["Max Mustermann\nGeburtsdatum: 1999/12/31"],
+            'two digit slash' => ["Max Mustermann\nGeburtsdatum: 31/12/99"],
+            'german month name' => ["Max Mustermann\nGeburtsdatum: 31. Dezember 1999"],
+            'german month abbreviation' => ["Max Mustermann\n31 DEZ 1999"],
+            'german janner' => ["Max Mustermann\n31. Jänner 1999"],
+            'english month name' => ["Max Mustermann\n31 December 1999"],
+            'english month abbreviation' => ["Max Mustermann\n31 Dec 1999"],
+        ];
+    }
+
+    public function test_impossible_dates_in_the_new_notations_stay_birthdate_invalid(): void
+    {
+        foreach ([
+            "Max Mustermann\nGeburtsdatum: 31/02/1999",
+            "Max Mustermann\nGeburtsdatum: 31. Februar 1999",
+            "Max Mustermann\nGeburtsdatum: 1999-02-31",
+        ] as $text) {
+            $result = $this->service->verify($this->imageOcr($text), 'bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+            $this->assertSame('rejected', $result['status'], $text);
+            $this->assertSame('birthdate_invalid', $result['reason'], $text);
+            $this->assertTrue($result['name_matches'], $text);
+            $this->assertFalse($result['birthdate_valid'], $text);
+            $this->assertFalse($result['age_ok'], $text);
+        }
+    }
+
+    public function test_labeled_expiry_exclusion_also_works_with_slash_notation(): void
+    {
+        $ocr = $this->imageOcr("Max Mustermann\nGeburtsdatum: 31/12/1999\nAblaufdatum: 31/12/1988");
+
+        $result = $this->service->verify($ocr, 'bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+        $this->assertSame('rejected', $result['status']);
+        $this->assertSame('birthdate_invalid', $result['reason']);
+        $this->assertTrue($result['name_matches']);
+    }
+
+    #[DataProvider('earliestLabeledExpiryCases')]
+    public function test_earliest_labeled_expiry_wins_across_mixed_notations(string $text): void
+    {
+        $result = $this->service->verify($this->imageOcr($text), 'bytes', 'image/jpeg', 'Max Mustermann', $this->reference());
+
+        $this->assertSame('rejected', $result['status'], $text);
+        $this->assertSame('birthdate_invalid', $result['reason'], $text);
+        $this->assertTrue($result['name_matches'], $text);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function earliestLabeledExpiryCases(): array
+    {
+        return [
+            'day-first before ISO' => ["Max Mustermann\nGeburtsdatum: 31.12.1999\nAblaufdatum: 31/12/1988\nGültig bis: 2034-12-31"],
+            'ISO before day-first' => ["Max Mustermann\nGeburtsdatum: 31.12.1999\nGültig bis: 2034-12-31\nAblaufdatum: 31/12/1988"],
+            'month name before ISO' => ["Max Mustermann\nGeburtsdatum: 31.12.1999\nAblaufdatum: 31. Dezember 1988\nGültig bis: 2034-12-31"],
+        ];
     }
 
     private function imageOcr(string $text): EaReceiptOcrService

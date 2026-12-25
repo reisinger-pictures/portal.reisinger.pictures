@@ -9,18 +9,48 @@ import {
 
 const blob = (type = 'image/png') => new Blob(['ausweis'], {type});
 
+interface MockReader {
+    onload: (() => void) | null;
+    onerror: (() => void) | null;
+    onabort: (() => void) | null;
+    result: string | null;
+    abort: ReturnType<typeof vi.fn>;
+}
+
 const readAsDataURL = vi.fn();
+let heldReaders: MockReader[] = [];
 
 function stubFileReader(result: string | null) {
     vi.stubGlobal('FileReader', class {
         onload: (() => void) | null = null;
         onerror: (() => void) | null = null;
+        onabort: (() => void) | null = null;
         result: string | null = result;
         error = new Error('read failed');
+        abort = vi.fn(() => {
+            this.onabort?.();
+        });
         readAsDataURL() {
             readAsDataURL();
             if (result === null) this.onerror?.();
             else this.onload?.();
+        }
+    });
+}
+
+function stubHoldingFileReader() {
+    heldReaders = [];
+    vi.stubGlobal('FileReader', class {
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        onabort: (() => void) | null = null;
+        result: string | null = null;
+        abort = vi.fn(() => {
+            this.onabort?.();
+        });
+        readAsDataURL() {
+            readAsDataURL();
+            heldReaders.push(this);
         }
     });
 }
@@ -31,6 +61,7 @@ describe('identityDocumentPreview (#354)', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        heldReaders = [];
         vi.stubGlobal('URL', {createObjectURL, revokeObjectURL});
         stubFileReader('data:image/png;base64,YXVzd2Vpcw==');
     });
@@ -70,6 +101,33 @@ describe('identityDocumentPreview (#354)', () => {
         await expect(readBlobAsDataUrl(blob())).resolves.toBeNull();
     });
 
+    it('resolves null immediately for a pre-aborted signal without starting a read', async () => {
+        const controller = new AbortController();
+        controller.abort();
+
+        await expect(readBlobAsDataUrl(blob(), controller.signal)).resolves.toBeNull();
+        expect(readAsDataURL).not.toHaveBeenCalled();
+    });
+
+    it('aborts an in-flight FileReader and detaches handlers', async () => {
+        stubHoldingFileReader();
+        const controller = new AbortController();
+        const pending = readBlobAsDataUrl(blob(), controller.signal);
+        expect(heldReaders).toHaveLength(1);
+
+        controller.abort();
+        await expect(pending).resolves.toBeNull();
+        expect(heldReaders[0].abort).toHaveBeenCalledTimes(1);
+        expect(heldReaders[0].onload).toBeNull();
+        expect(heldReaders[0].onerror).toBeNull();
+        expect(heldReaders[0].onabort).toBeNull();
+
+        // A late load event cannot change the already settled result.
+        heldReaders[0].result = 'data:image/png;base64,YXVzd2Vpcw==';
+        heldReaders[0].onload?.();
+        await expect(pending).resolves.toBeNull();
+    });
+
     it('turns an image into a data URL without an object URL', async () => {
         const preview = await buildIdentityDocumentPreview({
             blob: blob(), filename: 'ausweis.png', source: 'stored',
@@ -78,6 +136,30 @@ describe('identityDocumentPreview (#354)', () => {
         expect(preview).toMatchObject({ kind: 'image', objectUrl: null, source: 'stored' });
         expect(preview?.src).toMatch(/^data:image\/png;/);
         expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it('returns null for a pre-aborted signal without starting a preview read', async () => {
+        const controller = new AbortController();
+        controller.abort();
+
+        await expect(buildIdentityDocumentPreview({
+            blob: blob(), filename: 'ausweis.png', source: 'local', signal: controller.signal,
+        })).resolves.toBeNull();
+        expect(readAsDataURL).not.toHaveBeenCalled();
+    });
+
+    it('aborts an in-flight preview read when the signal fires', async () => {
+        stubHoldingFileReader();
+        const controller = new AbortController();
+        const pending = buildIdentityDocumentPreview({
+            blob: blob(), filename: 'ausweis.png', source: 'local', signal: controller.signal,
+        });
+        expect(heldReaders).toHaveLength(1);
+
+        controller.abort();
+        await expect(pending).resolves.toBeNull();
+        expect(heldReaders[0].abort).toHaveBeenCalledTimes(1);
+        expect(heldReaders[0].onload).toBeNull();
     });
 
     it('turns a PDF into a revocable blob frame URL', async () => {

@@ -18,6 +18,7 @@ import {
     revokePdfPreviewUrl,
     type IdentityDocumentPreview,
 } from '../logic/identityDocumentPreview';
+import { prepareIdentityDocumentFile } from '../logic/identityDocumentCompression';
 
 function formatFileSizeMb(bytes: number): string {
     return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
@@ -37,43 +38,74 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
     const [file, setFile] = useState<File | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [compressedNotice, setCompressedNotice] = useState('');
     const [verified, setVerified] = useState<VerifiedIdentityDocument | null>(null);
     const [preview, setPreview] = useState<IdentityDocumentPreview | null>(null);
     const selectionRef = useRef(0);
+    const compressionRef = useRef<AbortController | null>(null);
 
     // The sign view can unmount while a PDF frame is still open; the cleanup
     // also runs when a newer selection replaces the preview.
     useEffect(() => () => revokePdfPreviewUrl(preview?.objectUrl ?? null), [preview?.objectUrl]);
+    // Stop an in-flight browser compression when the view goes away.
+    useEffect(() => () => compressionRef.current?.abort(), []);
 
     const handleFileChange = async (file: File | null) => {
         const selection = ++selectionRef.current;
+        compressionRef.current?.abort();
+        const controller = new AbortController();
+        compressionRef.current = controller;
         setFile(file);
         setVerified(null);
         onVerified(null);
         setError('');
+        setCompressedNotice('');
         setPreview(null);
         if (file === null) return;
 
-        // VT-14: reject oversized/unsupported files before building a preview
-        // or calling the API. The file stays selected (name + size visible) so
-        // the signer can correct or replace it instead of starting over.
-        if (file.size > IDENTITY_DOCUMENT_MAX_BYTES) {
-            setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein. Bitte wähle eine kleinere Datei.`);
-            return;
-        }
         if (classifyIdentityDocument(file.type, file.name).kind === 'unknown') {
             setError(t`Dieses Dateiformat wird nicht unterstützt. Bitte lade ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch.`);
             return;
         }
 
+        // Oversized images are downscaled in the browser; PDFs and failed
+        // compressions keep the original file and hit the VT-14 size error.
+        const prepared = await prepareIdentityDocumentFile(file, IDENTITY_DOCUMENT_MAX_BYTES, {signal: controller.signal});
+        // Keep the controller alive until the preview read finishes so a newer
+        // selection or unmount can abort both the compression and the preview.
+        const release = (): void => {
+            if (compressionRef.current === controller) compressionRef.current = null;
+        };
+        // A newer selection or unmount wins; never let an older compression or
+        // FileReader result replace it.
+        if (selection !== selectionRef.current || controller.signal.aborted) return;
+
+        const selected = prepared.file;
+        setFile(selected);
+        if (prepared.compressed) {
+            const before = formatFileSizeMb(prepared.originalBytes);
+            const after = formatFileSizeMb(selected.size);
+            setCompressedNotice(t`Das Bild wurde für den Upload verkleinert (${before} → ${after}).`);
+        }
+
+        // VT-14: reject files that are still oversized before building a
+        // preview or calling the API. The file stays selected (name + size
+        // visible) so the signer can correct or replace it instead of starting over.
+        if (selected.size > IDENTITY_DOCUMENT_MAX_BYTES) {
+            release();
+            setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein. Bitte wähle eine kleinere Datei.`);
+            return;
+        }
+
         const next = await buildIdentityDocumentPreview({
-            blob: file,
-            filename: file.name,
+            blob: selected,
+            filename: selected.name,
             source: 'local',
-            mime: file.type,
+            mime: selected.type,
+            signal: controller.signal,
         });
-        // A newer selection wins; never let an older FileReader result replace it.
-        if (selection === selectionRef.current) setPreview(next);
+        release();
+        if (selection === selectionRef.current && !controller.signal.aborted) setPreview(next);
     };
 
     const handleUpload = async () => {
@@ -91,10 +123,12 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
         try {
             const result = await uploadIdentityDocument(personalToken, file);
             setVerified(result.document);
+            setCompressedNotice('');
             onVerified(result.document);
         } catch (err: unknown) {
             setVerified(null);
             onVerified(null);
+            setCompressedNotice('');
             // VT-14: keep the selected file and its preview after a failed
             // check so the signer can correct the photo instead of re-selecting.
             const fallback = err instanceof Error ? err.message : t`Das Ausweisdokument konnte nicht geprüft werden.`;
@@ -162,6 +196,11 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                     <span className="text-sm opacity-70 mt-1" aria-live="polite">
                         {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
                     </span>
+                    {compressedNotice && (
+                        <p className="text-sm text-base-content mt-1" role="status" data-testid="identity-compressed">
+                            {compressedNotice}
+                        </p>
+                    )}
                     {file !== null && !fileInvalid && (
                         <p className="text-sm text-success mt-1" role="status" data-testid="identity-file-ready">
                             <Trans>Datei bereit zur Prüfung ({fileSizeLabel}, höchstens 10 MB).</Trans>

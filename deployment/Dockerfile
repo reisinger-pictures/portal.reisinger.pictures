@@ -23,11 +23,23 @@ FROM php:${PHP_VERSION}-fpm
 ARG RUNTIME_UID=1000
 ARG RUNTIME_GID=1000
 
-# System dependencies & PHP extensions (GD, ExifTool, ImageMagick CLI, Tesseract
-# with German language data for advisory receipt OCR, poppler's pdftoppm for
-# PDF rasterisation — Debian's ImageMagick policy disables the PDF coder, so
-# ImageMagick must not be used for it — Zip, Intl, DB driver)
+# Pinned German tessdata_best model: the apt package's `fast` model is weaker on
+# small identity-document rasters. The checksum makes the build fail closed on
+# any download corruption or upstream change.
+ARG TESSDATA_BEST_DEU_URL=https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/deu.traineddata
+ARG TESSDATA_BEST_DEU_SHA256=8407331d6aa0229dc927685c01a7938fc5a641d1a9524f74838cdac599f0d06e
+
+# Tesseract's OpenMP threads otherwise scale with host CPU count and inflate
+# peak RAM in small containers; cap them for fpm, workers and CLI alike.
+ENV OMP_THREAD_LIMIT=1
+
+# System dependencies & PHP extensions (GD, curl for pinned tessdata download,
+# ExifTool, ImageMagick CLI, Tesseract with German tessdata_best language data
+# for advisory receipt/identity OCR, poppler's pdftoppm for PDF rasterisation —
+# Debian's ImageMagick policy disables the PDF coder, so ImageMagick must not be
+# used for it — Zip, Intl, DB driver)
 RUN apt-get update && apt-get install -y \
+    curl \
     libicu-dev \
     libonig-dev \
     libfreetype6-dev \
@@ -42,6 +54,11 @@ RUN apt-get update && apt-get install -y \
     tesseract-ocr \
     tesseract-ocr-deu \
     --no-install-recommends \
+    && DEU_TESSDATA="$(find /usr/share/tesseract-ocr -name deu.traineddata -print -quit)" \
+    && test -n "${DEU_TESSDATA}" \
+    && curl --fail --silent --show-error --location --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 "${TESSDATA_BEST_DEU_URL}" -o /tmp/deu.traineddata \
+    && echo "${TESSDATA_BEST_DEU_SHA256}  /tmp/deu.traineddata" | sha256sum -c --strict - \
+    && mv /tmp/deu.traineddata "${DEU_TESSDATA}" \
     && docker-php-ext-configure intl \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j$(nproc) intl gd zip exif pdo_mysql pdo_pgsql pcntl bcmath mbstring \
