@@ -1,0 +1,371 @@
+/// `portal-mcp` — companion CLI for the portal Remote-MCP endpoint.
+/// Runtime credential only; token administration stays browser-session-only.
+namespace portal_mcp
+
+pub const VERSION_TEXT: str = "portal-mcp 0.1.0"
+
+@derive(std.Json)
+pub struct StatusOutput {
+    pub base_url: str
+    pub config_path: str
+    pub secret_configured: bool
+    pub tools_count: u64
+}
+
+@derive(std.Json)
+pub struct SetupOutput {
+    pub setup_url: str
+}
+
+priv fn usage_text() -> str {
+    """
+portal-mcp — companion CLI for the portal MCP server
+
+Usage:
+  portal-mcp login --url <MCP-URL> [--secret <SECRET> | --secret-stdin] [--force] [--config <PATH>]
+  portal-mcp logout [--config <PATH>]
+  portal-mcp status [--json] [--config <PATH>]
+  portal-mcp tools [--json] [--config <PATH>]
+  portal-mcp call <tool> [--arg key=value ...] [--json] [--config <PATH>]
+  portal-mcp setup [--json] [--config <PATH>]
+  portal-mcp --version | --help | help
+
+MCP-URL is either the full secret URL https://host/api/mcp/<secret> or the base
+URL https://host/api/mcp with the secret from --secret, --secret-stdin,
+PORTAL_MCP_SECRET or an interactive stdin prompt. Secrets in query strings are
+rejected; HTTPS is required unless PORTAL_MCP_ALLOW_HTTP is 1/true/yes.
+
+Exit codes: 0 ok, 1 general/transport error, 2 usage error,
+3 denied/unauthorized (-32601, -32602, HTTP 401/403),
+4 tool/server error (isError, HTTP 5xx).
+
+Token administration (create/list/reveal/revoke) is browser-session-only in the
+portal at /mcp?setup=1 (`portal-mcp setup`). The runtime CLI credential never
+creates, modifies or reveals tokens and there is no CLI admin login flow.
+"""
+}
+
+priv fn out(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(s)?
+}
+
+priv fn err(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(s)
+}
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let args = std.os.args()
+    let fetch_cfg = http.ClientFetchConfig {
+        allow_http: allow_http_enabled()
+        allow_private_ips: true
+    }
+    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(fetch_cfg) } {
+        let secrets = redaction_secrets(args)
+        try {
+            dispatch(args)?
+        } catch {
+            CliError { exit_code, message, .. } => {
+                err("portal-mcp: ${redact_error(message, secrets.view_of())}")
+                exit_code
+            }
+            std.sys.IoError { path, .. } => {
+                err("portal-mcp: I/O error at ${redact_error(path, secrets.view_of())}")
+                EXIT_GENERAL
+            }
+        }
+    }
+}
+
+/// Extracts `--flag <value>` or `--flag=<value>` for best-effort redaction.
+priv fn flag_value(args: [str], flag: str) -> str {
+    let prefix = "$flag="
+    let i: u64 = 0u64
+    while i < args.len() {
+        let a = args[i]
+        if a == flag && i + 1u64 < args.len() {
+            return args[i + 1u64].clone()
+        }
+        if a.starts_with(prefix) {
+            return a[prefix.len()..a.len()].clone()
+        }
+        i += 1u64
+    }
+    ""
+}
+
+/// Extracts the secret path segment from `--url https://host/api/mcp/<secret>`.
+priv fn url_secret_fragment(args: [str]) -> str {
+    let raw = flag_value(args, "--url")
+    let marker = "/api/mcp/"
+    let at = try { std.text.find(raw, marker)? } catch {
+        std.NotFound { .. } => return ""
+    }
+    let tail = raw[at + marker.len()..raw.len()]
+    let end = segment_end(tail, 0u64)
+    if end == 0u64 { "" } else { tail[0..end].clone() }
+}
+
+priv fn segment_end(s: str, from: u64) -> u64 {
+    let j = from
+    while j < s.len() {
+        let b = s.byte(j)
+        if b == '?' || b == '#' || b == '/' || b == ' ' || b == '\t' || b == '\r' || b == '\n' || b == '"' || b == '\'' || b == ',' || b == ')' {
+            return j
+        }
+        j += 1u64
+    }
+    s.len()
+}
+
+/// Best-effort secrets for stderr redaction; never fails the error path.
+priv fn redaction_secrets(args: [str]) -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let found = Vec.new<str>()
+    let cfg_secret = best_effort_secret(flag_value(args, "--config"))
+    if !cfg_secret.is_empty() { found.push(cfg_secret.clone()) }
+    let env_secret = std.sys.Env.var("PORTAL_MCP_SECRET") ?? ""
+    if !env_secret.is_empty() { found.push(env_secret.clone()) }
+    let flag_secret = flag_value(args, "--secret")
+    if !flag_secret.is_empty() { found.push(flag_secret.clone()) }
+    let url_secret = url_secret_fragment(args)
+    if !url_secret.is_empty() { found.push(url_secret.clone()) }
+    found
+}
+
+priv fn redact_error(message: str, secrets: [str]) -> str {
+    let out = message.clone()
+    for s in secrets {
+        if !s.is_empty() {
+            out = redact_secrets(out, s)
+        }
+    }
+    out
+}
+
+pub fn dispatch(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, http.Client } fails { CliError, std.sys.IoError } {
+    if args.len() == 0u64 {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    let cmd = args[0]
+    let rest: [str] = args[1..]
+    if cmd == "--help" || cmd == "-h" || cmd == "help" {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    if cmd == "--version" || cmd == "version" {
+        out("$VERSION_TEXT\n")?
+        return EXIT_OK
+    }
+    match cmd {
+        "login" => cmd_login(rest)?
+        "logout" => cmd_logout(rest)?
+        "status" => cmd_status(rest)?
+        "tools" => cmd_tools(rest)?
+        "call" => cmd_call(rest)?
+        "setup" => cmd_setup(rest)?
+        _ => fail usage_err("unknown command \"$cmd\" (try `portal-mcp --help`)")
+    }
+}
+
+priv fn cmd_login(rest: [str]) -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { CliError, std.sys.IoError } {
+    let o = parse_args(rest, ["force", "secret-stdin", "help"], ["url", "secret", "config"], [])?
+    if opt_bool(o, "help") {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    let raw_url = opt_str(o, "url", "")
+    if raw_url.is_empty() {
+        fail usage_err("login requires --url <MCP-URL>")
+    }
+    let input = parse_login_url(raw_url, allow_http_enabled())?
+    let flag_secret = opt_str(o, "secret", "")
+    let secret_stdin = opt_bool(o, "secret-stdin")
+    let env_secret = std.sys.Env.var("PORTAL_MCP_SECRET") ?? ""
+    let interactive = !input.secret_in_argv && flag_secret.is_empty() && !secret_stdin && env_secret.is_empty()
+    let secret = resolve_secret(input.secret, flag_secret, secret_stdin, env_secret, interactive)?
+    if input.secret_in_argv || !flag_secret.is_empty() {
+        err("portal-mcp: warning: secret passed in argv (visible in process list); prefer --secret-stdin or PORTAL_MCP_SECRET")
+    }
+    let config_opt = opt_str(o, "config", "")
+    let existing = load_config(config_opt)?
+    check_host_mismatch(existing, input.base_url, opt_bool(o, "force"))?
+    let _ = save_config(Config { base_url: input.base_url.clone(), secret }, config_opt)?
+    out("Logged in to ${input.base_url}\n")?
+    EXIT_OK
+}
+
+priv fn cmd_logout(rest: [str]) -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { CliError, std.sys.IoError } {
+    let o = parse_args(rest, ["help"], ["config"], [])?
+    if opt_bool(o, "help") {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    let removed = logout(opt_str(o, "config", ""))?
+    if removed {
+        out("Logged out\n")?
+    } else {
+        out("Not logged in\n")?
+    }
+    EXIT_OK
+}
+
+priv fn cmd_status(rest: [str]) -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, http.Client } fails { CliError, std.sys.IoError } {
+    let o = parse_args(rest, ["json", "help"], ["config"], [])?
+    if opt_bool(o, "help") {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    let config_opt = opt_str(o, "config", "")
+    let cfg = load_config(config_opt)?
+    let cfg_path = config_path(config_opt)?
+    let has_secret = !cfg.secret.is_empty() && !cfg.base_url.is_empty()
+    let count = if has_secret {
+        let res = rpc_call(cfg, build_list_body())?
+        decode_tools_list(res.result)?.tools.len()
+    } else {
+        0u64
+    }
+    let status = StatusOutput {
+        base_url: cfg.base_url.clone(),
+        config_path: cfg_path,
+        secret_configured: has_secret,
+        tools_count: count,
+    }
+    if opt_bool(o, "json") {
+        out("${std.json.encode_pretty(status)}\n")?
+    } else {
+        let base = if status.base_url.is_empty() { "(none)" } else { status.base_url }
+        out("Base URL: $base\n")?
+        out("Config: ${status.config_path}\n")?
+        out("Secret configured: ${status.secret_configured}\n")?
+        if status.secret_configured {
+            out("Tools: ${status.tools_count}\n")?
+        } else {
+            out("Tools: unavailable (not logged in)\n")?
+        }
+    }
+    if has_secret { EXIT_OK } else { EXIT_GENERAL }
+}
+
+priv fn cmd_tools(rest: [str]) -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, http.Client } fails { CliError, std.sys.IoError } {
+    let o = parse_args(rest, ["json", "help"], ["config"], [])?
+    if opt_bool(o, "help") {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    let cfg = require_config(opt_str(o, "config", ""))?
+    let res = rpc_call(cfg, build_list_body())?
+    if opt_bool(o, "json") {
+        out("${pretty_json(res.result)}\n")?
+    } else {
+        let list = decode_tools_list(res.result)?
+        for tool in list.tools {
+            if tool.description.is_empty() {
+                out("${tool.name}\n")?
+            } else {
+                out("${tool.name} — ${tool.description}\n")?
+            }
+        }
+    }
+    EXIT_OK
+}
+
+priv fn cmd_call(rest: [str]) -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, http.Client } fails { CliError, std.sys.IoError } {
+    let o = parse_args(rest, ["json", "help"], ["config"], ["arg"])?
+    if opt_bool(o, "help") {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    if o.pos.len() == 0u64 {
+        fail usage_err("call requires <tool>")
+    }
+    let tool = pos_at(o, 0u64)
+    let cfg = require_config(opt_str(o, "config", ""))?
+    let entry = match try { find_entry(tool)? } catch {
+        std.json.Bad { .. } => fail general_err("invalid catalog manifest")
+    } {
+        .Some(e) => e
+        .None => fail usage_err("unknown tool \"$tool\" (run `portal-mcp tools` to list available tools)")
+    }
+    let args = parse_arg_pairs(opt_multi(o, "arg").view_of())?
+    validate_call_args(entry, args)?
+    let res = rpc_call(cfg, build_call_body(tool, args))?
+    let decoded = decode_call_result(res.result)?
+    if opt_bool(o, "json") {
+        out("${pretty_json(res.result)}\n")?
+    } else {
+        for item in decoded.content {
+            if !item.text.is_empty() {
+                out("${item.text}\n")?
+            }
+        }
+        if !decoded.confirmation_url.is_empty() {
+            out("confirmation_url: ${decoded.confirmation_url}\n")?
+            out("Bitte im Portal öffnen und dort bestätigen / Open this URL in the portal to review and confirm; the CLI never sends or publishes.\n")?
+        }
+    }
+    if decoded.is_error {
+        err("portal-mcp: tool returned isError=true")
+        EXIT_TOOL
+    } else {
+        EXIT_OK
+    }
+}
+
+priv fn cmd_setup(rest: [str]) -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { CliError, std.sys.IoError } {
+    let o = parse_args(rest, ["json", "help"], ["config"], [])?
+    if opt_bool(o, "help") {
+        out("${usage_text()}\n")?
+        return EXIT_OK
+    }
+    let cfg = require_config(opt_str(o, "config", ""))?
+    let url = setup_url(cfg.base_url)
+    if url == "/mcp?setup=1" {
+        fail usage_err("no server configured: run `portal-mcp login --url <MCP-URL>`")
+    }
+    if opt_bool(o, "json") {
+        out("${std.json.encode_pretty(SetupOutput { setup_url: url })}\n")?
+    } else {
+        out("$url\n")?
+        out("Token administration (create/list/reveal/revoke) is browser-session-only in the portal.\n")?
+    }
+    EXIT_OK
+}
+
+priv fn require_config(config_opt: str) -> Config needs { std.sys.Env, std.sys.Fs } fails { CliError } {
+    let cfg = load_config(config_opt)?
+    if cfg.base_url.is_empty() || cfg.secret.is_empty() {
+        fail usage_err("not logged in: run `portal-mcp login --url <MCP-URL>`")
+    }
+    cfg
+}
+
+test "dispatch supports --version and --help" {
+    provide { std.sys.Host, http.Client.Stub(http.ClientStubConfig.empty()) } {
+        let v = dispatch(["--version"])?
+        assert v == EXIT_OK
+        let h = dispatch(["--help"])?
+        assert h == EXIT_OK
+    }
+}
+
+test "redact_error covers config override, env, flag and URL secrets" {
+    assert flag_value(["login", "--config", "/tmp/x.json"], "--config") == "/tmp/x.json"
+    assert flag_value(["call", "search.query", "--config=/tmp/y.json"], "--config") == "/tmp/y.json"
+    assert flag_value(["login", "--secret", "ARGSECRET"], "--secret") == "ARGSECRET"
+    assert flag_value(["login", "--secret=ARGSECRET2"], "--secret") == "ARGSECRET2"
+    assert url_secret_fragment(["login", "--url", "https://portal.example/api/mcp/URLSECRET/"]) == "URLSECRET"
+    assert url_secret_fragment(["login", "--url", "https://portal.example/api/mcp"]) == ""
+    let clean = redact_error(
+        "failed CONFIGSECRET ENVSECRET ARGSECRET URLSECRET /api/mcp/URLSECRET?token=ONE_TIME Bearer KEY1",
+        ["CONFIGSECRET", "ENVSECRET", "ARGSECRET", "URLSECRET"],
+    )
+    assert !clean.contains("CONFIGSECRET")
+    assert !clean.contains("ENVSECRET")
+    assert !clean.contains("ARGSECRET")
+    assert !clean.contains("URLSECRET")
+    assert !clean.contains("ONE_TIME")
+    assert !clean.contains("KEY1")
+    assert clean.contains("Bearer <redacted>")
+    assert clean.contains("?<redacted>")
+}

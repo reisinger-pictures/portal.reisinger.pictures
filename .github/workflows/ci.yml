@@ -887,6 +887,53 @@ jobs:
       # SECURITY: No Playwright artifacts are uploaded. Reports and test-results
       # can contain browser storage, cookies, screenshots, or request data.
 
+  cli:
+    name: CLI (Blood check, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli/portal-mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Checkout pinned Blood installer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: anomalyco/blood
+          ref: 0d07ddcf89721ce27cff19f8a346029fc0f28937 # v0.0.22
+          path: .blood-installer
+      - name: Install Blood 0.0.22
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sh .blood-installer/tools/install/install.sh --root "$HOME/.blood" --version 0.0.22 --repo anomalyco/blood
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          BLOOD_TOOLCHAIN=0.0.22 "$HOME/.blood/bin/blood" --version
+      - name: Verify generated catalog matches committed files
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          docker run --rm --user root \
+            -v "${GITHUB_WORKSPACE}:/app" \
+            -v "${tmp}:/tmp/catalog-check" \
+            -w /app/cli/portal-mcp \
+            ghcr.io/reisinger-pictures/portal-base:8.6 \
+            php generate-catalog.php /tmp/catalog-check
+          diff -u catalog.json "${tmp}/catalog.json"
+          diff -u catalog.blood "${tmp}/catalog.blood"
+      - name: Blood check, test, lint
+        run: |
+          blood pkg fetch
+          blood check
+          blood test
+          blood lint
+      - name: Build native binary
+        run: blood build portal_mcp.main -o "${RUNNER_TEMP}/portal-mcp"
+      - name: Smoke --version and --help
+        run: |
+          "${RUNNER_TEMP}/portal-mcp" --version
+          "${RUNNER_TEMP}/portal-mcp" --help
+
   ci-gate:
     # The event suffix is part of the check-run identity. Dependabot creates
     # both a push run and a pull_request run for the same head SHA; distinct
@@ -913,6 +960,7 @@ jobs:
       - backend-postgres
       - frontend
       - e2e
+      - cli
     runs-on: ubuntu-latest
     steps:
       - name: Require every CI dependency to succeed
@@ -923,6 +971,7 @@ jobs:
           BACKEND_POSTGRES_RESULT: ${{ needs.backend-postgres.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          CLI_RESULT: ${{ needs.cli.result }}
         run: |
           set -euo pipefail
           [[ "$SECURITY_CONTRACT_RESULT" == "success" ]]
@@ -931,3 +980,4 @@ jobs:
           [[ "$BACKEND_POSTGRES_RESULT" == "success" ]]
           [[ "$FRONTEND_RESULT" == "success" ]]
           [[ "$E2E_RESULT" == "success" ]]
+          [[ "$CLI_RESULT" == "success" ]]

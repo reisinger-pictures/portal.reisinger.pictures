@@ -1,0 +1,364 @@
+/// Local credential storage, path resolution and secret redaction.
+/// Config is written atomically with mode 0600 in a 0700 directory.
+namespace portal_mcp
+
+pub fn allow_http_enabled() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var("PORTAL_MCP_ALLOW_HTTP") {
+        .Some(v) => {
+            let low = std.text.lower(std.text.trim(v))
+            low == "1" || low == "true" || low == "yes"
+        }
+        .None => false
+    }
+}
+
+pub fn config_path(override_path: str) -> str needs { std.sys.Env } fails { CliError } {
+    if !override_path.is_empty() { return override_path.clone() }
+    match std.sys.Env.var("PORTAL_MCP_CONFIG") {
+        .Some(p) => if !p.is_empty() { return p } else { () }
+        .None => ()
+    }
+    match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(xdg) => if !xdg.is_empty() { return "$xdg/portal-mcp/config.json" } else { () }
+        .None => ()
+    }
+    let home = match std.sys.home_dir() {
+        .Some(h) => h
+        .None => fail usage_err("cannot resolve home directory (set PORTAL_MCP_CONFIG)")
+    }
+    "$home/.config/portal-mcp/config.json"
+}
+
+priv fn path_parent(p: str) -> str {
+    match std.path.parent_view(p) {
+        .Some(v) => if v.is_empty() { "." } else { "$v" }
+        .None => "."
+    }
+}
+
+priv fn path_join(a: str, b: str) -> str {
+    std.path.join(a, b)
+}
+
+pub fn trim_trailing_slash(s: str) -> str {
+    let out = s.clone()
+    while out.ends_with("/") && out.len() > 1u64 {
+        out = out[0..out.len() - 1u64].clone()
+    }
+    out.clone()
+}
+
+pub fn load_config(override_path: str) -> Config needs { std.sys.Env, std.sys.Fs } fails { CliError } {
+    let p = config_path(override_path)?
+    let env_secret = std.sys.Env.var("PORTAL_MCP_SECRET") ?? ""
+    let cfg = Config { base_url: "", secret: "" }
+    if try { std.sys.Fs.exists(p)? } catch {
+        std.sys.IoError { path, .. } => fail io_cli("stat", path, env_secret)
+    } {
+        let text = try { std.sys.Fs.read_text(p)? } catch {
+            std.sys.IoError { path, .. } => fail io_cli("read", path, env_secret)
+            std.Malformed { .. } => fail general_err("config is not valid UTF-8: ${redact_error_path(p, env_secret)}")
+        }
+        let decoded = try { std.json.decode<Config>(text)? } catch {
+            std.json.Bad { .. } => fail general_err("cannot parse config: ${redact_error_path(p, env_secret)}")
+        }
+        Config { base_url: trim_trailing_slash(decoded.base_url), secret: decoded.secret }
+    } else {
+        cfg
+    }
+}
+
+/// Best-effort secret lookup for stderr redaction; never fails the error path.
+pub fn best_effort_secret(override_path: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let cfg = try load_config(override_path)
+    match cfg {
+        .Ok(c) => c.secret
+        .Err(_) => ""
+    }
+}
+
+/// Rejects an existing config parent directory that is readable/writable by
+/// group or others (e.g. 0755) on POSIX: a 0600 config file inside it would
+/// still be exposed to directory traversal by other local users. Windows
+/// synthesizes 0755 for directories and enforces the user-profile ACL instead.
+priv fn check_private_dir(dir: str, secret: str) -> () needs { std.sys.Fs } fails { CliError } {
+    if std.os.target() is .Windows { return () }
+    if dir.is_empty() || dir == "." || dir == "/" { return () }
+    if !try { std.sys.Fs.exists(dir)? } catch {
+        std.sys.IoError { path, .. } => fail io_cli("stat", path, secret)
+    } {
+        return ()
+    }
+    let st = try { std.sys.Fs.lstat(dir)? } catch {
+        std.sys.IoError { path, .. } => fail io_cli("stat", path, secret)
+    }
+    if (st.mode & 0o077u16) != 0u16 {
+        fail usage_err("config directory is not private (group/other access): ${redact_secrets(dir, secret)}; chmod 0700 it or choose a private --config directory")
+    }
+}
+
+/// Creates each missing directory component with mode 0700.
+priv fn ensure_private_dir(dir: str, secret: str) -> () needs { std.sys.Fs } fails { CliError } {
+    if dir.is_empty() || dir == "." || dir == "/" { return () }
+    let parts = std.text.split(dir, "/")
+    let cur = if dir.starts_with("/") { "/" } else { "" }
+    let i: u64 = 0u64
+    while i < parts.len() {
+        let part = parts[i]
+        if !part.is_empty() && part != "." {
+            let next = if cur.is_empty() { part.clone() } else if cur == "/" { "/$part" } else { "$cur/$part" }
+            if !try { std.sys.Fs.exists(next)? } catch {
+                std.sys.IoError { path, .. } => fail io_cli("stat", path, secret)
+            } {
+                let made = try {
+                    std.sys.Fs.create_dir_mode(next, 0o700)?
+                    Option<str>.None
+                } catch {
+                    std.sys.IoError { path, .. } => Option<str>.Some(path)
+                }
+                match made {
+                    .Some(path) => {
+                        let exists = try { std.sys.Fs.exists(next)? } catch {
+                            std.sys.IoError { path, .. } => fail io_cli("stat", path, secret)
+                        }
+                        if !exists { fail io_cli("mkdir", path, secret) }
+                    }
+                    .None => ()
+                }
+            }
+            cur = next
+        }
+        i += 1u64
+    }
+}
+
+/// Writes config atomically with mode 0600 in a 0700 directory.
+pub fn save_config(cfg: Config, override_path: str) -> str needs { std.sys.Env, std.sys.Fs } fails { CliError } {
+    let p = config_path(override_path)?
+    let dir = path_parent(p)
+    check_private_dir(dir, cfg.secret)?
+    ensure_private_dir(dir, cfg.secret)?
+    let text = std.json.encode_pretty(cfg)
+    try { write_private_file(p, "$text\n")? } catch {
+        std.sys.IoError { path, .. } => fail io_cli("write", path, cfg.secret)
+    }
+    p
+}
+
+pub fn logout(override_path: str) -> bool needs { std.sys.Env, std.sys.Fs } fails { CliError } {
+    let p = config_path(override_path)?
+    let env_secret = std.sys.Env.var("PORTAL_MCP_SECRET") ?? ""
+    let exists = try { std.sys.Fs.exists(p)? } catch {
+        std.sys.IoError { path, .. } => fail io_cli("stat", path, env_secret)
+    }
+    if exists {
+        try { std.sys.Fs.remove(p)? } catch {
+            std.sys.IoError { path, .. } => fail io_cli("remove", path, env_secret)
+        }
+        true
+    } else {
+        false
+    }
+}
+
+priv fn remove_tmp_quiet(path: str) needs { std.sys.Fs } {
+    std.sys.Fs.remove(path) ?? ()
+}
+
+/// Atomic create/rename with explicit 0600 mode; safe even when overwriting 0644.
+pub fn write_private_file(path: str, content: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let (pid, nonce) = std.sys.Fs.temp_seed(path)
+    let dir = path_parent(path)
+    let leaf = std.path.file_name_view(path) ?? "config.json"
+    let tmp = path_join(dir, ".${leaf}.tmp-$pid-$nonce")
+    errdefer remove_tmp_quiet(tmp)
+    let tmp_path = std.path.OsPath.from_str(tmp)
+    let fd = std.sys.Fs.open_mode_os(tmp_path, std.sys.OpenHow.CreateNew, 0o600)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, std.bytes.of_str(content))?
+    std.sys.Fs.rename(tmp, path)?
+}
+
+/// Removes the configured secret and every query string or Bearer token from
+/// error/log text. `secret` may be empty when no config is available.
+pub fn redact_secrets(s: str, secret: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0u64
+    let secret_len = secret.len()
+    while i < s.len() {
+        if secret_len > 0u64 && starts_at(s, secret, i) {
+            out.push_str("<redacted>")
+            i += secret_len
+        } else if s.byte(i) == '?' && i + 1u64 < s.len() && !redact_delim(s.byte(i + 1u64)) {
+            let j = i + 1u64
+            while j < s.len() && !redact_delim(s.byte(j)) { j += 1u64 }
+            out.push_str("?<redacted>")
+            i = j
+        } else if is_bearer_at(s, i) {
+            let j = i + 7u64
+            while j < s.len() && !redact_delim(s.byte(j)) { j += 1u64 }
+            out.push_str("Bearer <redacted>")
+            i = j
+        } else if starts_mcp_secret_at(s, i) {
+            let j = i + 9u64
+            while j < s.len() && !url_secret_delim(s.byte(j)) { j += 1u64 }
+            out.push_str("/api/mcp/<redacted>")
+            i = j
+        } else {
+            out.push_byte(s.byte(i))
+            i += 1u64
+        }
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// Redacts a local path plus any known secret embedded in it.
+priv fn redact_error_path(p: str, secret: str) -> str {
+    let q = try { std.text.find(p, "?")? } catch { std.NotFound { .. } => return redact_secrets(p, secret) }
+    redact_secrets("${p[0..q]}?<redacted>", secret)
+}
+
+priv fn redact_delim(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\r' || b == '\n' || b == '"' || b == '\'' || b == ')' || b == ','
+}
+
+priv fn url_secret_delim(b: u8) -> bool {
+    redact_delim(b) || b == '/' || b == '#' || b == '?'
+}
+
+priv fn starts_at(s: str, pat: str, at: u64) -> bool {
+    if at + pat.len() > s.len() { return false }
+    let k: u64 = 0u64
+    while k < pat.len() {
+        if s.byte(at + k) != pat.byte(k) { return false }
+        k += 1u64
+    }
+    true
+}
+
+priv fn is_bearer_at(s: str, at: u64) -> bool {
+    let pat: [u8; 7] = b"Bearer "
+    if at + pat.len() > s.len() { return false }
+    let k: u64 = 0u64
+    while k < pat.len() {
+        if std.text.ascii_lower(s.byte(at + k)) != std.text.ascii_lower(pat[k]) { return false }
+        k += 1u64
+    }
+    true
+}
+
+priv fn starts_mcp_secret_at(s: str, at: u64) -> bool {
+    let pat: [u8; 9] = b"/api/mcp/"
+    if at + pat.len() > s.len() { return false }
+    let k: u64 = 0u64
+    while k < pat.len() {
+        if s.byte(at + k) != pat[k] { return false }
+        k += 1u64
+    }
+    true
+}
+
+pub fn io_cli(op: str, path: str, secret: str) -> CliError {
+    general_err("$op failed: ${redact_error_path(path, secret)}")
+}
+
+test "config save uses mode 0600 and loads back" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("portal-mcp-cfg-")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let cfg_path = path_join(std.r#test.TempDir.path(td), "config.json")
+        let env = std.sys.EnvMap.from([("PORTAL_MCP_CONFIG", cfg_path.clone())])?
+        provide { std.sys.Env.Fixed(move env) } {
+            let saved = save_config(Config { base_url: "https://portal.example/api/mcp", secret: "s3cr3t" }, "")?
+            assert saved == cfg_path
+            let loaded = load_config("")?
+            assert loaded.base_url == "https://portal.example/api/mcp"
+            assert loaded.secret == "s3cr3t"
+            // POSIX mode 0600; Windows inherits the user-profile ACL and
+            // synthesizes a mode that does not reflect POSIX permissions.
+            if !(std.os.target() is .Windows) {
+                let st = std.sys.Fs.lstat(saved)?
+                assert (st.mode & 0o777u16) == 0o600u16
+            }
+            assert logout("")?
+            assert !logout("")?
+        }
+    }
+}
+
+test "config path honors PORTAL_MCP_CONFIG, XDG_CONFIG_HOME and --config" {
+    provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("XDG_CONFIG_HOME", "/xdg")])?) } {
+        assert config_path("")? == "/xdg/portal-mcp/config.json"
+        assert config_path("/custom/cfg.json")? == "/custom/cfg.json"
+    }
+    provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("PORTAL_MCP_CONFIG", "/env/cfg.json"), ("XDG_CONFIG_HOME", "/xdg")])?) } {
+        assert config_path("")? == "/env/cfg.json"
+        assert config_path("/flag/cfg.json")? == "/flag/cfg.json"
+    }
+    if std.os.target() is .Windows {
+        assert std.os.target() is .Windows
+        let env = std.sys.EnvMap.from([("USERPROFILE", "C:/Users/alice")])?
+        provide { std.sys.Env.Fixed(move env) } {
+            assert config_path("")? == "C:/Users/alice/.config/portal-mcp/config.json"
+        }
+    } else {
+        assert !(std.os.target() is .Windows)
+        let env = std.sys.EnvMap.from([("HOME", "/home/alice")])?
+        provide { std.sys.Env.Fixed(move env) } {
+            assert config_path("")? == "/home/alice/.config/portal-mcp/config.json"
+        }
+    }
+}
+
+test "redact_secrets strips literal secrets, query strings, bearer values and URL secrets" {
+    let clean = redact_secrets(
+        "failed Bearer SUPERSECRET at https://portal.example/api/mcp/MYSECRET?token=ONE_TIME&x=1",
+        "MYSECRET",
+    )
+    assert !clean.contains("SUPERSECRET")
+    assert !clean.contains("MYSECRET")
+    assert !clean.contains("ONE_TIME")
+    assert clean.contains("Bearer <redacted>")
+    assert clean.contains("?<redacted>")
+    let repeated = redact_secrets("Bearer KEY1 /api/mcp/TOK1 Bearer KEY2 /api/mcp/TOK2?x=A", "")
+    assert !repeated.contains("KEY1") && !repeated.contains("KEY2")
+    assert !repeated.contains("TOK1") && !repeated.contains("TOK2") && !repeated.contains("x=A")
+}
+
+test "redact_secrets is UTF-8 safe on non-ASCII input" {
+    let clean = redact_secrets("éééé Bearer secret?token=abc", "")
+    assert !clean.contains("secret")
+    assert !clean.contains("abc")
+    assert clean.starts_with("éééé Bearer <redacted>")
+}
+
+test "io_cli redacts the configured secret in paths" {
+    let e = io_cli("write", "/tmp/MYSECRET/config.json?token=ONE_TIME", "MYSECRET")
+    assert e.exit_code == EXIT_GENERAL
+    assert !e.message.contains("MYSECRET")
+    assert !e.message.contains("ONE_TIME")
+}
+
+test "save_config rejects a non-private existing parent directory (POSIX)" {
+    if std.os.target() is .Windows {
+        assert std.os.target() is .Windows
+    } else {
+        assert !(std.os.target() is .Windows)
+        provide { std.sys.Host } {
+            let td = std.r#test.TempDir.with_prefix("portal-mcp-open-")?
+            defer std.r#test.TempDir.close_quiet(move td)
+            let parent = path_join(std.r#test.TempDir.path(td), "world-readable")
+            std.sys.Fs.create_dir_mode(parent, 0o755)?
+            let cfg_path = path_join(parent, "config.json")
+            let env = std.sys.EnvMap.from([("PORTAL_MCP_CONFIG", cfg_path.clone())])?
+            provide { std.sys.Env.Fixed(move env) } {
+                let bad = try save_config(Config { base_url: "https://portal.example/api/mcp", secret: "s3cr3t" }, "")
+                assert match bad.err() {
+                    .Some(e) => e.exit_code == EXIT_USAGE && e.message.contains("not private")
+                    .None => false
+                }
+                assert !std.sys.Fs.exists(cfg_path)?
+            }
+        }
+    }
+}

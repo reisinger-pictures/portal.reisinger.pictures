@@ -1,0 +1,3 @@
+*.blood text eol=lf
+cli/portal-mcp/package.lock text eol=lf
+cli/portal-mcp/catalog.json text eol=lf

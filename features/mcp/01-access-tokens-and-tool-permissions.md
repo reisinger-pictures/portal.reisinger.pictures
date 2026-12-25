@@ -768,15 +768,57 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
    zu behandeln: nicht in Chats, Tickets oder Repositories einfügen. Falls sie
    später erneut gebraucht wird, **URL anzeigen** am Zugang aufrufen — die
    Offenlegung ist auditiert, dreht das Secret nicht und setzt keine neue URL.
-3. In ChatGPT: **Einstellungen → Connectors → Custom MCP server hinzufügen**,
+3. Optional für die Kommandozeile: das native `portal-mcp` (Companion-CLI,
+   Installation über GitHub Releases, Doku `docs/cli/portal-mcp.md`) mit
+   `portal-mcp login --url "<die kopierte MCP-URL>"` anmelden. Statt das Secret
+   im URL-Pfad oder über `--secret` auf der Kommandozeile zu übergeben, sind
+   `--secret-stdin` und `PORTAL_MCP_SECRET` bevorzugt (argv ist im Prozessliste
+   sichtbar). Die CLI speichert Basis-URL und Secret atomisch mit POSIX-Modus
+   `0600` in einem `0700`-Verzeichnis (unter Windows erbt die Datei die ACL des
+   Benutzerprofils) und sendet das Secret ausschließlich als
+   Pfadsegment oder `Authorization: Bearer`, nie in der Query. `portal-mcp
+   status` zeigt die Basis-URL und die Anzahl freigegebener Tools ohne das
+   Secret; `portal-mcp tools` listet die Tools, `portal-mcp call <tool> [--arg
+   key=value ...]` ruft ein einzelnes Tool auf und `portal-mcp setup` gibt die
+   Browser-URL `/mcp?setup=1` aus. Ein `confirmation_url` wird nur ausgegeben,
+   nicht ausgeführt.
+4. In ChatGPT: **Einstellungen → Connectors → Custom MCP server hinzufügen**,
    die URL einfügen und den Hinweis zu Drittanbieter-Servern bestätigen. Danach den
    Connector aktivieren. Tools, die das Portal als schreibend markiert, fragen
    vor der Ausführung nach Bestätigung.
-4. In Claude: **Einstellungen → Connectors → Add custom connector**, Remote-MCP
+5. In Claude: **Einstellungen → Connectors → Add custom connector**, Remote-MCP
    auswählen und dieselbe URL eintragen. Alternativ kann die Basis-URL
    `/api/mcp` mit `Authorization: Bearer <secret>` konfiguriert werden.
-5. Zum Widerruf den Zugang in der Liste entfernen. Bestehende Client-Verbindungen
+6. Zum Widerruf den Zugang in der Liste entfernen. Bestehende Client-Verbindungen
    verlieren damit sofort ihre Berechtigung; eine neue Verbindung ist nötig.
+
+### 9.1 Companion-CLI `portal-mcp` (#535)
+
+Die Companion-CLI ist ein native, in Blood `0.0.22` implementierte Laufzeit-
+Client für den Remote-MCP-Endpunkt; Releases werden für `macos-arm64`,
+`linux-x64`, `linux-arm64` und `windows-x64` (experimentell) gebaut. Sie nutzt
+dieselbe POST-/JSON-RPC-Schnittstelle und dasselbe Secret wie jeder andere
+MCP-Client, validiert Tool-Namen und Argument-Schlüssel gegen das aus
+`McpToolRegistry::TOOLS` erzeugte Manifest `cli/portal-mcp/catalog.json` und
+bildet stabile Exit-Codes ab (`0` ok, `1` allgemein/Transport, `2` Nutzung,
+`3` verweigert/`-32601`/`-32602`/401/403, `4` Tool-/Serverfehler/`isError`/5xx).
+
+Die **Verwaltungsgrenze bleibt die Browser-Sitzung**: Erzeugen, Ändern und
+Offenlegen von Tokens laufen ausschließlich über `/mcp?setup=1` bzw.
+`POST /api/mcp/tokens`, `PUT /api/mcp/tokens/{id}` und `POST
+/api/mcp/tokens/{id}/secret` mit `BrowserSessionOnly`, CSRF und Audit. Das
+Laufzeit-Credential der CLI darf keine Nachfolge-Credentials erzeugen oder
+Secrets zurücklesen; die CLI bietet keinen Admin-Login-Flow, der diese Grenze
+umgeht. Alle Auth-, Token-, Scope- und Rollenprüfungen bleiben serverseitig.
+
+**Akzeptiertes Risiko (Owner-Entscheidung, Blood):** Blood `0.0.22` ist
+Pre-Alpha ohne Kompatibilitätsgarantie vor 1.0; `std.crypto` und `pkg/tls` sind
+ausdrücklich nicht auditiert. TLS wird serverseitig terminiert, die
+Krypto-/TLS-Implementierung von Blood ist nicht als auditierte
+Sicherheitsgrenze zu behandeln, und die CLI ist keine Authentifizierungs- oder
+Autorisierungsinstanz. Secrets erscheinen nie in Query-Strings, Logs oder
+Fehlermeldungen (Redaktion von Literal-Secret, Query, `Bearer` und
+`/api/mcp/<secret>`).
 
 ## 10. Nachweise
 
@@ -870,6 +912,7 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   `{ tag: ['@feature:mcp'] }`, Main-scoped Dialoge; die Deep-Links nutzen
   `page.goto()` als begründete Ausnahme. Die Suite läuft in der CI; auf diesem
   Host wird sie nicht lokal ausgeführt.
+- Companion-CLI (#535): `blood check`, `blood test`, `blood lint` und `blood build portal_mcp.main -o <tmp>/portal-mcp` in `cli/portal-mcp/` mit `--version`/`--help`-Smoke; CI-Job `cli` und Release-Workflow `.github/workflows/cli-release.yml`; Doku `docs/cli/portal-mcp.md`.
 - Gates: `pnpm lint:fix && pnpm build`, `php artisan test`, `ratchet check`.
 
 ## Related

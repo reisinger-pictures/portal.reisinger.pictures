@@ -12,7 +12,8 @@
       "value": 0
     },
     "glossary-term-count": {
-      "value": 49
+      "value": 52,
+      "reason": "Added canonical term Companion-CLI (#535)"
     },
     "inventory-not-forwarded": {
       "value": 0

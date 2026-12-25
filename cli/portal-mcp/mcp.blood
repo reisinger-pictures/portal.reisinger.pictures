@@ -1,0 +1,292 @@
+/// MCP JSON-RPC client over pkg/http.
+/// The secret is sent only as a path segment (`POST <base>/<secret>`), never in
+/// the query string. Tool calls are never retried automatically (mutations).
+namespace portal_mcp
+
+const HTTP_TIMEOUT: http.ClientTimeout = http.ClientTimeout {
+    connect_ms: 10_000u64
+    headers_ms: 30_000u64
+    total_ms: 120_000u64
+    idle_ms: 30_000u64
+}
+
+@derive(std.Json, std.Default, Eq, Show)
+pub struct ToolDescription {
+    @std.Json(default) pub name: str
+    @std.Json(default) pub description: str
+}
+
+@derive(std.Json, std.Default)
+pub struct ToolsListResult {
+    @std.Json(default) pub tools: Vec<ToolDescription>
+}
+
+@derive(std.Json, std.Default, Eq, Show)
+pub struct ContentItem {
+    @std.Json(default) pub type: str
+    @std.Json(default) pub text: str
+    @std.Json(rename: "mimeType", default) pub mime_type: str
+    @std.Json(default) pub data: str
+}
+
+@derive(std.Json, std.Default)
+pub struct CallResult {
+    @std.Json(rename: "isError", default) pub is_error: bool
+    @std.Json(default) pub content: Vec<ContentItem>
+    @std.Json(rename: "confirmation_url", default) pub confirmation_url: str
+}
+
+pub struct RpcResponse {
+    pub result: str
+}
+
+pub fn escape_path(s: str) -> str {
+    let out = ""
+    std.enc.push_percent(mut out, s, .Component)
+    out
+}
+
+pub fn endpoint_url(cfg: Config) -> str {
+    "${trim_trailing_slash(cfg.base_url)}/${escape_path(cfg.secret)}"
+}
+
+pub fn build_request(cfg: Config, body: str) -> http.ClientRequest fails { CliError } {
+    let base = http.ClientRequest.new(.Post, endpoint_url(cfg)).with_timeout(HTTP_TIMEOUT).with_json_body(body)
+    try {
+        base.with_header("Accept", "application/json, text/event-stream")?
+            .with_header("Content-Type", "application/json")?
+            .with_header("MCP-Protocol-Version", PROTOCOL_VERSION)?
+    } catch {
+        http.InvalidHeader.EmptyBearerToken | http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } => fail general_err("invalid MCP request header")
+    }
+}
+
+/// Stable exit code for HTTP status: 401/403 -> denied (3), 5xx -> tool/server (4).
+pub fn status_exit_code(status: u16) -> u8 {
+    if status >= 200u16 && status < 300u16 { return EXIT_OK }
+    if status == 401u16 || status == 403u16 { return EXIT_DENIED }
+    if status >= 500u16 { return EXIT_TOOL }
+    EXIT_GENERAL
+}
+
+/// Stable exit code for JSON-RPC error codes: -32601/-32602/-32001 -> denied (3).
+pub fn rpc_error_exit_code(code: i64) -> u8 {
+    if code == -32601i64 || code == -32602i64 || code == -32001i64 {
+        EXIT_DENIED
+    } else {
+        EXIT_TOOL
+    }
+}
+
+pub fn http_error(status: u16, payload: Vec<u8>, secret: str) -> CliError {
+    let text = redact_secrets(std.text.trim(std.text.from_utf8_lossy(payload.view_of())), secret)
+    let message = if text.is_empty() { "HTTP $status" } else { text }
+    CliError { exit_code: status_exit_code(status), status, code: "Http", message }
+}
+
+pub fn rpc_error(code: i64, message: str, secret: str) -> CliError {
+    let clean = redact_secrets(message, secret)
+    CliError { exit_code: rpc_error_exit_code(code), status: 200u16, code: "Rpc", message: clean }
+}
+
+pub fn parse_response(payload: Vec<u8>, secret: str) -> RpcResponse fails { CliError } {
+    let cur = std.json.Cursor.new(payload.view_of())
+    match try { cur.opt_field("error")? } catch {
+        std.json.Bad { .. } => fail general_err("invalid JSON-RPC response")
+    } {
+        .Some(err) => {
+            let code = try { err.field("code")?.as_i64()? } catch { std.json.Bad { .. } => -32603i64 }
+            let msg = try { err.str_or("message", "MCP request failed")? } catch { std.json.Bad { .. } => "MCP request failed" }
+            let clean = redact_secrets(msg, secret)
+            fail rpc_error(code, "$code: $clean", "")
+        }
+        .None => ()
+    }
+    let result_cur = try { cur.field("result")? } catch {
+        std.json.Bad { .. } => fail general_err("invalid JSON-RPC response: missing result")
+    }
+    let raw = try { result_cur.raw()? } catch {
+        std.json.Bad { .. } => fail general_err("invalid JSON-RPC result")
+    }
+    let text = try { std.text.from_utf8_slice(raw)? } catch {
+        std.Malformed { .. } => fail general_err("invalid UTF-8 in JSON-RPC result")
+    }
+    RpcResponse { result: text }
+}
+
+/// Executes one MCP JSON-RPC call with no retries.
+pub fn rpc_call(cfg: Config, body: str) -> RpcResponse needs { http.Client } fails { CliError } {
+    let req = build_request(cfg, body)?
+    let (status, payload) = try {
+        let response = http.Client.execute(req)?
+        (response.status, response.body)
+    } catch {
+        http.ClientError.Request { kind, .. } => fail CliError {
+            exit_code: EXIT_GENERAL, status: 0u16, code: "Transport",
+            message: redact_secrets("$kind", cfg.secret)
+        }
+        http.ClientError.Response { status, body: resp_body, .. } => fail http_error(status, resp_body, cfg.secret)
+    }
+    if status < 200u16 || status >= 300u16 {
+        fail http_error(status, payload, cfg.secret)
+    }
+    parse_response(payload, cfg.secret)?
+}
+
+pub fn pretty_json(raw: str) -> str {
+    try { std.json.format_pretty(raw)? } catch { std.json.Bad { .. } => raw.clone() }
+}
+
+pub fn decode_tools_list(result: str) -> ToolsListResult fails { CliError } {
+    try { std.json.decode<ToolsListResult>(result)? } catch {
+        std.json.Bad { .. } => fail general_err("invalid tools/list result")
+    }
+}
+
+/// Reads `confirmation_url` from `structuredContent.result` (the real portal
+/// envelope produced by McpToolDispatcher::result) and from nested JSON text.
+priv fn nested_confirmation(cur: std.json.Cursor) -> Option<str> {
+    let structured = try { cur.opt_field("structuredContent")? } catch {
+        std.json.Bad { .. } => Option<std.json.Cursor>.None
+    }
+    let inner = match structured {
+        .Some(sc) => try { sc.opt_field("result")? } catch {
+            std.json.Bad { .. } => Option<std.json.Cursor>.None
+        }
+        .None => Option<std.json.Cursor>.None
+    }
+    match inner {
+        .Some(res) => try { res.opt_str("confirmation_url")? } catch {
+            std.json.Bad { .. } => Option<str>.None
+        }
+        .None => Option<str>.None
+    }
+}
+
+priv fn confirmation_from_text(items: [ContentItem]) -> Option<str> {
+    for item in items {
+        if item.type == "text" && !item.text.is_empty() {
+            let cur = std.json.Cursor.new(std.bytes.of_str(item.text))
+            let direct = try { cur.opt_str("confirmation_url")? } catch {
+                std.json.Bad { .. } => Option<str>.None
+            }
+            match direct {
+                .Some(url) => return Option<str>.Some(url.clone())
+                .None => ()
+            }
+            match nested_confirmation(cur) {
+                .Some(url) => return Option<str>.Some(url)
+                .None => ()
+            }
+        }
+    }
+    Option<str>.None
+}
+
+pub fn decode_call_result(result: str) -> CallResult fails { CliError } {
+    let decoded = try { std.json.decode<CallResult>(result)? } catch {
+        std.json.Bad { .. } => fail general_err("invalid tools/call result")
+    }
+    let url = if !decoded.confirmation_url.is_empty() {
+        decoded.confirmation_url.clone()
+    } else {
+        let cur = std.json.Cursor.new(std.bytes.of_str(result))
+        nested_confirmation(cur) ?? (confirmation_from_text(decoded.content.view_of()) ?? "")
+    }
+    CallResult {
+        is_error: decoded.is_error,
+        content: decoded.content,
+        confirmation_url: url,
+    }
+}
+
+test "endpoint_url uses path segment only and build_request sets MCP headers" {
+    let cfg = Config { base_url: "https://portal.example/api/mcp/", secret: "tok 1" }
+    assert endpoint_url(cfg) == "https://portal.example/api/mcp/tok%201"
+    let req = build_request(cfg, build_list_body())?
+    assert req.method == .Post
+    assert req.headers.get("Accept") == .Some("application/json, text/event-stream")
+    assert req.headers.get("Content-Type") == .Some("application/json")
+    assert req.headers.get("MCP-Protocol-Version") == .Some(PROTOCOL_VERSION)
+    assert !req.url.contains("?")
+}
+
+test "HTTP stub verifies tools/list and tools/call request construction" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()) } {
+        let url = "/api/mcp/test-secret"
+        http.ClientStubCtrl.on_post(url, 200,
+            r#"{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"search.query","description":"Search"}]}}"#)
+        let cfg = Config { base_url: "http://local/api/mcp", secret: "test-secret" }
+        let res = rpc_call(cfg, build_list_body())?
+        assert decode_tools_list(res.result)?.tools.len() == 1u64
+        let reqs = http.ClientStubCtrl.requests()
+        assert reqs.len() == 1u64
+        assert reqs[0].url == "http://local$url"
+        assert reqs[0].headers.get("MCP-Protocol-Version") == .Some(PROTOCOL_VERSION)
+    }
+}
+
+test "HTTP stub verifies tools/call arguments and JSON-RPC envelope" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()) } {
+        let url = "/api/mcp/test-secret"
+        http.ClientStubCtrl.on_post(url, 200,
+            r#"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}],"isError":false}}"#)
+        let cfg = Config { base_url: "http://local/api/mcp", secret: "test-secret" }
+        let body = build_call_body("search.query", parse_arg_pairs(["q=hello", "limit=5"])?)
+        let res = rpc_call(cfg, body)?
+        let decoded = decode_call_result(res.result)?
+        assert !decoded.is_error
+        assert decoded.content[0].text == "ok"
+        let reqs = http.ClientStubCtrl.requests()
+        assert reqs.len() == 1u64
+        assert reqs[0].body == http.ClientBody.Json { data: body }
+    }
+}
+
+test "stable exit code mapping for HTTP, JSON-RPC and isError" {
+    assert status_exit_code(200u16) == EXIT_OK
+    assert status_exit_code(401u16) == EXIT_DENIED
+    assert status_exit_code(403u16) == EXIT_DENIED
+    assert status_exit_code(500u16) == EXIT_TOOL
+    assert status_exit_code(422u16) == EXIT_GENERAL
+    assert rpc_error_exit_code(-32601i64) == EXIT_DENIED
+    assert rpc_error_exit_code(-32602i64) == EXIT_DENIED
+    assert rpc_error_exit_code(-32001i64) == EXIT_DENIED
+    assert rpc_error_exit_code(-32000i64) == EXIT_TOOL
+    let denied = try parse_response(std.bytes.of_str(
+        r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found"}}"#), "")
+    assert match denied.err() {
+        .Some(e) => e.exit_code == EXIT_DENIED
+        .None => false
+    }
+    let invalid = try parse_response(std.bytes.of_str(
+        r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Bearer SECRET invalid"}}"#), "SECRET")
+    assert match invalid.err() {
+        .Some(e) => e.exit_code == EXIT_DENIED && !e.message.contains("SECRET")
+        .None => false
+    }
+    let server = try parse_response(std.bytes.of_str(
+        r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Internal error"}}"#), "")
+    assert match server.err() {
+        .Some(e) => e.exit_code == EXIT_TOOL
+        .None => false
+    }
+}
+
+test "decode_call_result finds confirmation_url in the portal envelope" {
+    // Real McpToolDispatcher::result shape: content[0].text is JSON of
+    // structuredContent, which carries the URL under `result`.
+    let portal = r#"{"content":[{"type":"text","text":"{\"tool\":\"action.draft.create\",\"result\":{\"draft\":{\"id\":\"d1\"},\"confirmation_url\":\"https://portal.example/admin-orders?draft=d1\"}}"}],"structuredContent":{"tool":"action.draft.create","result":{"draft":{"id":"d1"},"confirmation_url":"https://portal.example/admin-orders?draft=d1"}}}"#
+    let decoded = decode_call_result(portal)?
+    assert decoded.confirmation_url == "https://portal.example/admin-orders?draft=d1"
+    assert decoded.content[0].text.contains("confirmation_url")
+
+    let top = r#"{"content":[],"confirmation_url":"https://portal.example/aktionen/draft-1"}"#
+    assert decode_call_result(top)?.confirmation_url == "https://portal.example/aktionen/draft-1"
+
+    let text_json = r#"{"content":[{"type":"text","text":"{\"confirmation_url\":\"https://portal.example/aktionen/draft-2\"}"}]}"#
+    assert decode_call_result(text_json)?.confirmation_url == "https://portal.example/aktionen/draft-2"
+
+    let plain = r#"{"content":[{"type":"text","text":"ok"}]}"#
+    assert decode_call_result(plain)?.confirmation_url == ""
+}

@@ -64,6 +64,7 @@ section count. The `glossary-term-count` ratchet counts exactly these rows.
 | Finalität | Endzustand der Bearbeitbarkeit eines aktiven Vertrags: mindestens eine Kunden-Partei und alle Parteien `signed` (`Contract::isFullySigned()`). Danach ist der Vertrag nicht mehr bearbeitbar; der Auto-Close schließt ihn. | Digitale Verträge | Schließung (`closed`), Unterschrift | `backend/app/Http/Controllers/ContractController.php`; `features/ecommerce/10-digital-contracts.md` |
 | Deploy-Agent | Dienst auf dem Produktionshost, der einen per OIDC autorisierten Deploy-Auftrag (`stack`, `image_tag`) annimmt, die Compose-Datei in das Stack-Verzeichnis schreibt und `pull` + `up -d --wait` ausführt. | Produktions-Deploy | GitHub-Actions-Runner, SSH-Deploy, Watchtower | `.github/workflows/deploy.yml`; `deploy/compose.yaml` |
 | Image-Tag | Unveränderlicher `:<git-sha>`-Bezeichner eines in `images.yml` gebauten Anwendungs-Images, der über `DEPLOY_IMAGE_TAG` genau einen Rollout adressiert. | Produktions-Deploy, Rollback | `:latest`, Image-Digest | `.github/workflows/images.yml`; `deploy/compose.yaml` |
+| Companion-CLI | Native `portal-mcp`-Laufzeitclient für den Remote-MCP-Endpunkt, der das gespeicherte MCP-Secret nur für `tools/list`/`tools/call` nutzt und keine Tokens verwaltet. | MCP-Zugänge (`docs/cli/portal-mcp.md`) | Allgemeiner MCP-Client (ChatGPT/Claude), Token-Verwaltung in der Browser-Sitzung | `cli/portal-mcp/main.blood`; `features/mcp/01-access-tokens-and-tool-permissions.md` §9.1 |
 
 ## Maintenance
 
