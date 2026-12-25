@@ -38,6 +38,18 @@ final class EaReceiptOcrService
     /** Letzte 120 Zeichen vor einem Betrag sind der Label-Kontext; mehr braucht keine Rolle. */
     private const LABEL_CONTEXT_CHARS = 120;
 
+    /** Obergrenze für dekodierte Pixel vor der GD-Vorverarbeitung (16 MP). */
+    private const OCR_PREPROCESS_MAX_PIXELS = 16_000_000;
+
+    /** Obergrenze für das vergrößerte GD-Ergebnis (8 MP), damit Speicher/CPU begrenzt bleiben. */
+    private const OCR_PREPROCESS_MAX_OUTPUT_PIXELS = 8_000_000;
+
+    /** Nur Raster mit kürzerer langer Kante werden vor Tesseract vergrößert. */
+    private const OCR_PREPROCESS_MAX_EDGE = 2000;
+
+    /** Ganzzahliger Maximalfaktor der Vergrößerung (begrenzt Speicher/CPU). */
+    private const OCR_PREPROCESS_MAX_FACTOR = 4;
+
     private const TOTAL_LABEL = '/\b(Summe|Gesamt(?:betrag|summe)?|Endbetrag|Zahlbetrag|Total|Amount due|Total amount|abgebucht|Abbuchung)\b/iu';
 
     private const CREDIT_LABEL = '/\b(Gutschrift|Credit Note|Korrektur|Rabatt|Skonto|Nachlass)\b/iu';
@@ -84,7 +96,9 @@ final class EaReceiptOcrService
             }
 
             $process = new Process(['tesseract', 'stdin', 'stdout', '-l', 'deu']);
-            $process->setInput($bytes);
+            // Nur der echte CLI-Pfad wird vorverarbeitet; injizierte Test-Runner
+            // erhalten weiterhin die unveränderten Bytes.
+            $process->setInput(self::prepareRasterForOcr($bytes));
             $process->setTimeout(self::TIMEOUT_SECONDS);
             $process->mustRun();
         } catch (Throwable) {
@@ -94,6 +108,106 @@ final class EaReceiptOcrService
         $text = trim($process->getOutput());
 
         return $text === '' ? ['text' => null, 'failure' => 'no_text'] : ['text' => $text, 'failure' => null];
+    }
+
+    /**
+     * Begrenzte GD-Vorverarbeitung kleiner Raster für Tesseract: Graustufen +
+     * ganzzahlige Vergrößerung mit IMG_BILINEAR_FIXED (IMG_BICUBIC_FIXED
+     * liefert bei kleinen Bildern false). Der Faktor ist der größte Wert in
+     * `1..min(4, ceil(2000 / lange Kante))`, für den das Ergebnis höchstens
+     * 8 Mio. Pixel hat; bei Faktor 1 (z. B. 1999×1001) bleibt das Original
+     * unangetastet und wird nicht einmal in Graustufen umgewandelt. Große
+     * Raster, zu viele Pixel und GD-Fehler liefern ebenfalls die Originalbytes;
+     * imagedestroy ist unter PHP 8.5 veraltet und wird nicht aufgerufen.
+     */
+    public static function prepareRasterForOcr(string $bytes): string
+    {
+        if (! function_exists('getimagesizefromstring')
+            || ! function_exists('imagecreatefromstring')
+            || ! function_exists('imagefilter')
+            || ! function_exists('imagescale')
+            || ! function_exists('imagepng')) {
+            return $bytes;
+        }
+
+        $dimensions = self::rasterDimensions($bytes);
+        if ($dimensions === null) {
+            return $bytes;
+        }
+
+        [$width, $height] = $dimensions;
+        $longest = max($width, $height);
+
+        if ($width <= 0
+            || $height <= 0
+            || ($width * $height) > self::OCR_PREPROCESS_MAX_PIXELS
+            || $longest >= self::OCR_PREPROCESS_MAX_EDGE) {
+            return $bytes;
+        }
+
+        $sourcePixels = $width * $height;
+        $factor = min(self::OCR_PREPROCESS_MAX_FACTOR, (int) ceil(self::OCR_PREPROCESS_MAX_EDGE / $longest));
+        while ($factor > 1 && ($sourcePixels * $factor * $factor) > self::OCR_PREPROCESS_MAX_OUTPUT_PIXELS) {
+            $factor--;
+        }
+
+        if ($factor <= 1) {
+            return $bytes;
+        }
+
+        set_error_handler(static fn (): bool => true);
+        try {
+            $image = imagecreatefromstring($bytes);
+        } finally {
+            restore_error_handler();
+        }
+        if (! $image instanceof \GdImage) {
+            return $bytes;
+        }
+
+        $buffered = false;
+        try {
+            if (! @imagefilter($image, IMG_FILTER_GRAYSCALE)) {
+                return $bytes;
+            }
+
+            $scaled = @imagescale($image, $width * $factor, $height * $factor, IMG_BILINEAR_FIXED);
+            if (! $scaled instanceof \GdImage) {
+                return $bytes;
+            }
+
+            ob_start();
+            $buffered = true;
+            if (@imagepng($scaled) !== true) {
+                return $bytes;
+            }
+
+            $png = ob_get_clean();
+            $buffered = false;
+
+            return $png === false || $png === '' ? $bytes : $png;
+        } catch (Throwable) {
+            return $bytes;
+        } finally {
+            if ($buffered) {
+                ob_end_clean();
+            }
+        }
+    }
+
+    /** @return array{0: int, 1: int}|null */
+    private static function rasterDimensions(string $bytes): ?array
+    {
+        set_error_handler(static fn (): bool => true);
+        try {
+            $size = getimagesizefromstring($bytes);
+        } finally {
+            restore_error_handler();
+        }
+
+        return is_array($size) && isset($size[0], $size[1])
+            ? [(int) $size[0], (int) $size[1]]
+            : null;
     }
 
     /**

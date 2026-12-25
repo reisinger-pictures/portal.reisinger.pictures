@@ -278,7 +278,7 @@ function ContractContentView({ token, contractId, preview = false }: {
         <PublicPageLayout>
             <div className="max-w-4xl mx-auto p-4 md:p-10 space-y-8">
                 {preview && (
-                    <div role="status" data-testid="contract-preview-banner" className="alert alert-info shadow-lg">
+                    <div role="status" data-testid="contract-preview-banner" className="alert alert-info text-info-content shadow-lg">
                         <span className="iconify mdi--eye-outline text-xl" aria-hidden="true"></span>
                         <span><Trans>Vorschau: So sieht der Kunde den Vertrag. Es wird nichts unterschrieben oder versendet.</Trans></span>
                     </div>
@@ -301,7 +301,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                         {/* Hinweis aus dem Sign-Payload; die Sperre ist
                             serverseitig im Sign-Endpunkt (#344). */}
                         {data?.contract.identity_document_required && (
-                            <div className="alert alert-info mt-4" role="status" data-testid="contract-identity-required-explainer">
+                            <div className="alert alert-info text-info-content mt-4" role="status" data-testid="contract-identity-required-explainer">
                                 <span className="iconify mdi--information-outline text-xl"></span>
                                 <div>
                                     <p className="font-bold"><Trans>Warum ein Ausweis erforderlich ist</Trans></p>
@@ -503,9 +503,9 @@ function ContractContentView({ token, contractId, preview = false }: {
                             </ul>
                         </div>
 
-                        <div className="alert alert-info mb-4">
+                        <div className="alert alert-info text-info-content mb-4">
                             <span className="iconify mdi--information-outline text-xl"></span>
-                            <span><Trans>Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert. Details stehen in der </Trans><a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary"><Trans>Datenschutzerklärung</Trans></a><Trans>.</Trans></span>
+                            <span><Trans>Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert. Details stehen in der </Trans><a href="/privacy" target="_blank" rel="noopener noreferrer" className="link underline font-semibold text-current"><Trans>Datenschutzerklärung</Trans></a><Trans>.</Trans></span>
                         </div>
 
                         {preview && (

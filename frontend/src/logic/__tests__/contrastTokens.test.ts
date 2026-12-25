@@ -123,6 +123,11 @@ describe('semantic colour tokens (#163-#166)', () => {
                 return token;
             };
 
+            it('keeps body text readable on base-100', () => {
+                const ratio = contrastRatio(value('--color-base-content'), value('--color-base-100'));
+                expect(ratio, `--color-base-content on --color-base-100 (${theme.name})`).toBeGreaterThanOrEqual(4.5);
+            });
+
             it('keeps warning text readable on base-100 and base-200 (#163)', () => {
                 for (const surface of [theme.body, theme.raised]) {
                     const ratio = contrastRatio(value('--ea-warning-strong'), value(surface));

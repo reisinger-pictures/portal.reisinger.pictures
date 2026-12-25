@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Ea;
 
 use App\Services\Ea\EaReceiptOcrService;
+use GdImage;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -404,5 +405,74 @@ final class EaReceiptOcrServiceTest extends TestCase
         } finally {
             @unlink($path);
         }
+    }
+
+    public function test_small_raster_is_grayscaled_and_upscaled_by_four(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagesetpixel')
+            || ! function_exists('imagecolorat') || ! function_exists('imagepng')) {
+            self::markTestSkipped('GD not available');
+        }
+
+        $image = imagecreatetruecolor(100, 80);
+        imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+        imagesetpixel($image, 10, 10, imagecolorallocate($image, 200, 100, 50));
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+
+        $prepared = EaReceiptOcrService::prepareRasterForOcr($png);
+        $size = getimagesizefromstring($prepared);
+        self::assertIsArray($size);
+        self::assertSame(400, $size[0]);
+        self::assertSame(320, $size[1]);
+
+        $decoded = imagecreatefromstring($prepared);
+        self::assertInstanceOf(GdImage::class, $decoded);
+        $sample = imagecolorat($decoded, 40, 40);
+        $red = ($sample >> 16) & 0xFF;
+        $green = ($sample >> 8) & 0xFF;
+        $blue = $sample & 0xFF;
+        self::assertSame($red, $green);
+        self::assertSame($green, $blue);
+        self::assertNotSame(0xFFFFFF, $sample);
+    }
+
+    public function test_a_raster_whose_upscale_would_exceed_the_output_pixel_cap_is_unchanged(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagepng')) {
+            self::markTestSkipped('GD not available');
+        }
+
+        // 1999×1001 → factor 2 would be 8,003,996 px (> 8,000,000), so no
+        // grayscale conversion or rescaling happens at all.
+        $image = imagecreatetruecolor(1999, 1001);
+        imagefill($image, 0, 0, imagecolorallocate($image, 200, 100, 50));
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+
+        self::assertSame($png, EaReceiptOcrService::prepareRasterForOcr($png));
+    }
+
+    public function test_a_raster_with_a_longest_edge_of_2000_or_more_is_unchanged(): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagepng')) {
+            self::markTestSkipped('GD not available');
+        }
+
+        $image = imagecreatetruecolor(2100, 20);
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+
+        self::assertSame($png, EaReceiptOcrService::prepareRasterForOcr($png));
+    }
+
+    public function test_invalid_bytes_are_returned_unchanged(): void
+    {
+        $bytes = 'kein Bild';
+
+        self::assertSame($bytes, EaReceiptOcrService::prepareRasterForOcr($bytes));
     }
 }

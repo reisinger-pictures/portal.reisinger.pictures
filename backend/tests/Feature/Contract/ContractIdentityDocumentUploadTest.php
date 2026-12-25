@@ -13,19 +13,23 @@ use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Ercsctt\FileEncryption\Facades\FileEncrypter;
+use GdImage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
+use Throwable;
 
 /**
  * Issue #344: public token-scoped upload, local OCR and the hard signing gate.
  *
- * OCR is injected as a fixed-text runner; no Tesseract binary is involved, so
- * these tests are deterministic. Rejected uploads must leave neither a file
- * nor a database row behind.
+ * Most tests inject OCR as a fixed-text runner and stay deterministic without
+ * a Tesseract binary; the opt-in real-OCR integration tests exercise the
+ * original, the upscaled small-raster and the non-MRZ specimen fixtures.
+ * Rejected uploads must leave neither a file nor a database row behind.
  */
 final class ContractIdentityDocumentUploadTest extends TestCase
 {
@@ -156,6 +160,105 @@ final class ContractIdentityDocumentUploadTest extends TestCase
         $this->signRequest()->assertOk();
         $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'signed']);
         Mail::assertNothingSent();
+    }
+
+    /**
+     * Opt-in real-OCR integration test: uses the synthetic specimen fixture and
+     * the real Tesseract `deu` model (no fake OCR binding). Skipped when the
+     * language data is absent; CI's portal-base and local runs with
+     * TESSDATA_PREFIX set to the pinned best model provide it.
+     */
+    public function test_real_ocr_on_specimen_fixture_verifies_and_unlocks_signing(): void
+    {
+        $this->requireRealOcr();
+
+        [, $signer] = $this->contractWithFlag(true, 'Max Mustermann');
+        app()->forgetInstance(EaReceiptOcrService::class);
+
+        $path = __DIR__.'/../../Fixtures/identity/max-mustermann.jpg';
+        self::assertFileExists($path);
+        $upload = $this->uploadRequest(new UploadedFile($path, 'max-mustermann.jpg', 'image/jpeg', null, true));
+
+        $upload->assertCreated();
+        $upload->assertJsonPath('document.status', 'verified');
+        $upload->assertJsonPath('document.name_matches', true);
+        $upload->assertJsonPath('document.birthdate_valid', true);
+        $upload->assertJsonPath('document.age_ok', true);
+        $this->assertSame(1, ContractIdentityDocument::query()->count());
+
+        $this->signRequest()->assertOk();
+        $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'signed']);
+    }
+
+    /**
+     * Opt-in real-OCR integration test for the bounded GD upscale path: the
+     * synthetic specimen fixture is downscaled below 2000 px long edge, so
+     * Tesseract receives a grayscaled 2× upscaled raster before scoring.
+     */
+    public function test_real_ocr_on_downscaled_specimen_fixture_uses_the_upscale_path_and_unlocks_signing(): void
+    {
+        $this->requireRealOcr();
+        if (! function_exists('imagecreatefromjpeg') || ! function_exists('imagecopyresampled')
+            || ! function_exists('imagejpeg') || ! function_exists('imagecreatetruecolor')) {
+            self::markTestSkipped('GD with JPEG support not available');
+        }
+
+        [, $signer] = $this->contractWithFlag(true, 'Max Mustermann');
+        app()->forgetInstance(EaReceiptOcrService::class);
+
+        $fixture = __DIR__.'/../../Fixtures/identity/max-mustermann.jpg';
+        self::assertFileExists($fixture);
+        $source = imagecreatefromjpeg($fixture);
+        self::assertInstanceOf(GdImage::class, $source);
+        $scaled = imagecreatetruecolor(1000, 630);
+        self::assertInstanceOf(GdImage::class, $scaled);
+        imagecopyresampled($scaled, $source, 0, 0, 0, 0, 1000, 630, imagesx($source), imagesy($source));
+
+        $path = tempnam(sys_get_temp_dir(), 'identity-upscale-');
+        self::assertIsString($path);
+        try {
+            self::assertTrue(imagejpeg($scaled, $path, 90));
+            $upload = $this->uploadRequest(new UploadedFile($path, 'max-mustermann-small.jpg', 'image/jpeg', null, true));
+
+            $upload->assertCreated();
+            $upload->assertJsonPath('document.status', 'verified');
+            $upload->assertJsonPath('document.name_matches', true);
+            $upload->assertJsonPath('document.birthdate_valid', true);
+            $upload->assertJsonPath('document.age_ok', true);
+            $this->assertSame(1, ContractIdentityDocument::query()->count());
+
+            $this->signRequest()->assertOk();
+            $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'signed']);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
+     * Opt-in real-OCR integration test without any MRZ: the synthetic specimen
+     * fixture is cropped above the MRZ box, so Tesseract must recognize the
+     * visible name and birthdate alone (no fake OCR binding).
+     */
+    public function test_real_ocr_on_non_mrz_specimen_fixture_verifies_and_unlocks_signing(): void
+    {
+        $this->requireRealOcr();
+
+        [, $signer] = $this->contractWithFlag(true, 'Max Mustermann');
+        app()->forgetInstance(EaReceiptOcrService::class);
+
+        $path = __DIR__.'/../../Fixtures/identity/max-mustermann-ohne-mrz.jpg';
+        self::assertFileExists($path);
+        $upload = $this->uploadRequest(new UploadedFile($path, 'max-mustermann-ohne-mrz.jpg', 'image/jpeg', null, true));
+
+        $upload->assertCreated();
+        $upload->assertJsonPath('document.status', 'verified');
+        $upload->assertJsonPath('document.name_matches', true);
+        $upload->assertJsonPath('document.birthdate_valid', true);
+        $upload->assertJsonPath('document.age_ok', true);
+        $this->assertSame(1, ContractIdentityDocument::query()->count());
+
+        $this->signRequest()->assertOk();
+        $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'signed']);
     }
 
     public function test_a_store_failure_after_writing_removes_the_file_and_leaves_no_row(): void
@@ -305,10 +408,24 @@ final class ContractIdentityDocumentUploadTest extends TestCase
         $this->assertCount(1, Storage::disk(BoundFileEncryption::DISK)->allFiles('contracts'));
     }
 
+    private function requireRealOcr(): void
+    {
+        try {
+            $process = (new Process(['tesseract', '--list-langs']))->mustRun();
+        } catch (Throwable) {
+            self::markTestSkipped('Tesseract deu not installed');
+        }
+
+        $langs = array_map('trim', preg_split('/\R/u', trim($process->getOutput())) ?: []);
+        if (! in_array('deu', $langs, true)) {
+            self::markTestSkipped('Tesseract deu not installed');
+        }
+    }
+
     /**
      * @return array{0: Contract, 1: ContractSigner}
      */
-    private function contractWithFlag(bool $required): array
+    private function contractWithFlag(bool $required, string $name = self::NAME, string $token = self::TOKEN): array
     {
         $contract = Contract::factory()->create([
             'status' => 'active',
@@ -318,8 +435,8 @@ final class ContractIdentityDocumentUploadTest extends TestCase
         ]);
         $signer = ContractSigner::factory()->create([
             'contract_id' => $contract->getKey(),
-            'name' => self::NAME,
-            'personal_token' => self::TOKEN,
+            'name' => $name,
+            'personal_token' => $token,
             'status' => 'joined',
         ]);
 
@@ -355,17 +472,17 @@ final class ContractIdentityDocumentUploadTest extends TestCase
         return ['Content-Type' => 'multipart/form-data; boundary=identityboundary'];
     }
 
-    private function uploadRequest(UploadedFile $file)
+    private function uploadRequest(UploadedFile $file, string $token = self::TOKEN)
     {
         return $this->withHeaders($this->uploadHeaders())
-            ->post('/api/contracts/sign/'.self::TOKEN.'/identity-document', ['document' => $file]);
+            ->post('/api/contracts/sign/'.$token.'/identity-document', ['document' => $file]);
     }
 
-    private function signRequest()
+    private function signRequest(string $token = self::TOKEN)
     {
         $contract = Contract::query()->where('brand', Brand::B2B)->sole();
 
-        return $this->postJson('/api/contracts/sign/'.self::TOKEN, [
+        return $this->postJson('/api/contracts/sign/'.$token, [
             'accept_contract' => true,
             'content_version' => $contract->content_version,
         ]);

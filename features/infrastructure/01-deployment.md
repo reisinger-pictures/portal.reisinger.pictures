@@ -301,3 +301,5 @@ Keep `API_THROTTLE_LIMIT=1000` in `backend/.env.ci` and document `60` as the pro
 ### D-82: Tesseract-deu is approved for the deployment image
 
 German Tesseract language data (`tesseract-deu`) belongs in the deployment image so receipt OCR can be implemented, and `poppler-utils` (`pdftoppm`) is approved for the same image so PDFs can be rasterised before Tesseract (#160); ImageMagick is not used for PDF rasterisation, and OCR results stay advisory metadata that never overrides bookings or server-authoritative values.
+
+The German model in the deployment image is the pinned `tessdata_best` `deu.traineddata` fetched at build time from the pinned commit via `curl` (bounded timeouts/retries) and verified by SHA-256 so a corrupt or changed download fails the build closed; it replaces apt's `fast` model while `tesseract-ocr-deu` stays installed and `curl` remains a build-time tool only. `OMP_THREAD_LIMIT=1` is the image default to cap Tesseract's peak RAM. Small rasters are GD-preprocessed with bounded integer upscaling as documented in [`../ecommerce/10-digital-contracts.md`](../ecommerce/10-digital-contracts.md); `poppler-utils` usage is unchanged.

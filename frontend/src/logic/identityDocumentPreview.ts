@@ -37,6 +37,8 @@ export interface IdentityDocumentPreviewInput {
     source: IdentityDocumentPreviewSource;
     /** Explicit MIME wins over the blob's own type when one is available. */
     mime?: string;
+    /** Cancels an in-flight image FileReader; PDF object URLs are unaffected. */
+    signal?: AbortSignal;
 }
 
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
@@ -66,12 +68,45 @@ export function identityDocumentFilename(extension: string): string {
     return `ausweis.${KNOWN_EXTENSIONS.includes(safe) ? safe : 'bin'}`;
 }
 
-/** `FileReader` keeps image previews on the CSP's `data:` allowlist. */
-export function readBlobAsDataUrl(blob: Blob): Promise<string | null> {
+/**
+ * `FileReader` keeps image previews on the CSP's `data:` allowlist.
+ * An optional AbortSignal cancels an in-flight read via `reader.abort()`.
+ */
+export function readBlobAsDataUrl(blob: Blob, signal?: AbortSignal): Promise<string | null> {
     return new Promise(resolve => {
+        if (signal?.aborted === true) {
+            resolve(null);
+            return;
+        }
+
         const reader = new FileReader();
-        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-        reader.onerror = () => resolve(null);
+        let settled = false;
+        const cleanup = (): void => {
+            reader.onload = null;
+            reader.onerror = null;
+            reader.onabort = null;
+            signal?.removeEventListener('abort', onAbort);
+        };
+        const finish = (result: string | null): void => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve(result);
+        };
+        const onAbort = (): void => {
+            finish(null);
+            // Detached handlers prevent the abort event from re-settling.
+            try {
+                reader.abort();
+            } catch {
+                // A reader that already finished needs no abort.
+            }
+        };
+
+        reader.onload = () => finish(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => finish(null);
+        reader.onabort = () => finish(null);
+        signal?.addEventListener('abort', onAbort, {once: true});
         reader.readAsDataURL(blob);
     });
 }
@@ -96,7 +131,7 @@ export async function buildIdentityDocumentPreview(
 
     const filename = input.filename || identityDocumentFilename(info.extension);
     if (info.kind === 'image') {
-        const src = await readBlobAsDataUrl(input.blob);
+        const src = await readBlobAsDataUrl(input.blob, input.signal);
         return src === null ? null : {
             kind: 'image', src, objectUrl: null, filename, source: input.source,
         };

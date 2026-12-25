@@ -537,8 +537,11 @@ Endpunkts. Siehe
   `pdftotext -layout -f 1 -l 1` verwendet (kein Bild, kaum Speicher). Erst bei
   leerem Ergebnis wird die **erste Seite** mit poppler (`pdftoppm`, begrenzte
   lange Kante) gerastert und an Tesseract-deu gegeben, damit Belegnummer und
-  Betrag nicht aus verschiedenen Seiten stammen. Ein anderer Dateityp ergibt
-  `unsupported`/`mime`. D-82 steuert die Deployment-Abhängigkeiten.
+  Betrag nicht aus verschiedenen Seiten stammen. Tesseract-deu nutzt das im
+  Deployment-Image gepinnte `tessdata_best`-Modell; kleine Raster werden vorher
+  per GD begrenzt vorverarbeitet (siehe [D-82](../infrastructure/01-deployment.md#d-82-tesseract-deu-is-approved-for-the-deployment-image)).
+  Ein anderer Dateityp ergibt `unsupported`/`mime`. D-82 steuert die
+  Deployment-Abhängigkeiten.
 - `POST /ea/interne-ausgaben` — interne Ausgabe (`year`, `month`, `day`,
   `description`, `amount_cents`, `business_share?`, …; `day` darf kein
   Zukunftsdatum sein, #404). Er erzeugt die Ausgabe **und** persistiert die

@@ -5093,6 +5093,10 @@ msgstr "Das Ausweisdokument konnte nicht geprüft werden."
 msgid "Das Ausweisdokument konnte nicht heruntergeladen werden."
 msgstr "Das Ausweisdokument konnte nicht heruntergeladen werden."
 
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Das Bild wurde für den Upload verkleinert ({before} → {after})."
+msgstr "Das Bild wurde für den Upload verkleinert ({before} → {after})."
+
 #. placeholder {0}: pendingIdentityFile.name
 #: src/ui/management/components/CustomerModal.tsx
 #~ msgid "Das bisherige Ausweisdokument wird durch <0>{0}</0> ersetzt und geht dabei verloren."

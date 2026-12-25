@@ -1,6 +1,57 @@
-import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { browserAuthHeaders } from '../helpers/BrowserAuthHeaders';
+
+const SYNTHETIC_IDENTITY_FIXTURE = path.resolve(
+    process.cwd(), '../backend/tests/Fixtures/identity/max-mustermann.jpg',
+);
+
+/** Create and open an identity-gated contract, joined by a synthetic signer. */
+async function createIdentitySignLink(
+    helper: E2ESessionHelper,
+    request: APIRequestContext,
+    signerName: string,
+): Promise<string> {
+    const admin = await helper.createIsolatedUser('super_admin');
+    const cookie = await helper.loginAs(admin.email);
+    const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
+    const suffix = Math.random().toString(36).substring(2, 10);
+    const roleName = `Ausweis-${suffix}`;
+
+    const createRes = await request.post('/api/management/contracts', {
+        data: {
+            available_roles: [roleName],
+            allow_multiple_roles_per_signer: false,
+            terms_html: `<p>Ausweisprüfung ${suffix}</p>`,
+            items: [],
+            discounts: [],
+            identity_document_required: true,
+        },
+        headers,
+    });
+    expect(createRes.ok()).toBeTruthy();
+    const { contract } = await createRes.json() as { contract: { id: string } };
+    helper.trackContract(contract.id);
+
+    const openRes = await request.post(`/api/management/contracts/${contract.id}/open`, { headers });
+    expect(openRes.ok()).toBeTruthy();
+    const { join_link } = await openRes.json() as { join_link: string };
+    const joinToken = join_link.split('/contracts/join/')[1];
+    expect(joinToken).toBeDefined();
+
+    const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
+        data: { name: signerName, email: `max-${suffix}@example.com`, roles: [roleName] },
+        // The shared request context carries the admin session cookie, so the
+        // mutation needs the same CSRF header as the management calls above.
+        headers: { Accept: 'application/json', ...browserAuthHeaders(cookie) },
+    });
+    expect(joinRes.ok()).toBeTruthy();
+    const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
+    expect(personalToken).toBeDefined();
+    return personalToken;
+}
 
 /**
  * Issue #344: UI gating of the public sign view. The personal signing link is
@@ -213,5 +264,55 @@ test.describe('Contract identity upload gate', () => {
         await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
         await expect(main.getByTestId('contract-signed-next-step'))
             .toContainText('Deine unterschriftsbezogenen Bestätigungs- und Vertragsdokumente werden nach deiner Unterschrift per E-Mail an');
+    });
+
+    // Unstubbed real flow: exercises the backend OCR on the synthetic
+    // MUSTERAUSWEIS/SPECIMEN fixture, then signs the contract for real.
+    test('Real OCR: synthetic specimen passes verification and unlocks signing', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
+        const personalToken = await createIdentitySignLink(helper, request, 'Max Mustermann');
+
+        await page.goto(`/contracts/sign/${personalToken}`);
+
+        const main = page.locator('main');
+        await expect(main.getByTestId('identity-upload')).toBeVisible();
+        await main.getByLabel(/Ausweisdokument/).setInputFiles(SYNTHETIC_IDENTITY_FIXTURE);
+        await expect(main.getByTestId('identity-file-ready')).toBeVisible();
+        await main.getByRole('button', { name: 'Ausweis prüfen' }).click();
+
+        await expect(main.getByTestId('identity-verified')).toBeVisible();
+        await main.locator('label').filter({ hasText: 'Ich habe den oben angezeigten Vertrag' })
+            .locator('input[type="checkbox"]').check();
+        const signButton = main.getByRole('button', { name: /Verbindlich unterschreiben/ });
+        await expect(signButton).toBeEnabled();
+        await signButton.click();
+        await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
+    });
+
+    // The browser downscales an oversized JPEG so the signer can upload it;
+    // canvas re-encoding strips the trailing padding before it reaches OCR.
+    test('Browser compresses an oversized JPEG before verification', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
+        const personalToken = await createIdentitySignLink(helper, request, 'Max Mustermann');
+        const fixture = readFileSync(SYNTHETIC_IDENTITY_FIXTURE);
+        // JPEG decoders ignore trailing bytes after EOI, so padding the
+        // specimen above 10 MiB keeps a decodable image while tripping the
+        // frontend size limit.
+        const padded = Buffer.concat([fixture, Buffer.alloc(10 * 1024 * 1024 + 1 - fixture.length)]);
+        expect(padded.length).toBeGreaterThan(10 * 1024 * 1024);
+
+        await page.goto(`/contracts/sign/${personalToken}`);
+
+        const main = page.locator('main');
+        await expect(main.getByTestId('identity-upload')).toBeVisible();
+        await main.getByLabel(/Ausweisdokument/).setInputFiles({
+            name: 'grosser-ausweis.jpg',
+            mimeType: 'image/jpeg',
+            buffer: padded,
+        });
+
+        await expect(main.getByTestId('identity-compressed')).toBeVisible();
+        await expect(main.getByTestId('identity-file-ready')).toBeVisible();
+        await expect(main.getByTestId('contract-identity-preview-image')).toBeVisible();
+        await main.getByRole('button', { name: 'Ausweis prüfen' }).click();
+        await expect(main.getByTestId('identity-verified')).toBeVisible();
     });
 });
