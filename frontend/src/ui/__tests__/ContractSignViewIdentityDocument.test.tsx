@@ -321,7 +321,9 @@ describe('ContractSignView identity document gate', () => {
         const user = userEvent.setup();
         mockFlag(true);
         const original = new File([new Uint8Array(11 * 1024 * 1024)], 'grosser-ausweis.png', {type: 'image/png'});
-        const compressed = new File([new Uint8Array(Math.round(1.8 * 1024 * 1024))], 'grosser-ausweis.jpg', {type: 'image/jpeg'});
+        // A small reduced fixture keeps the jsdom data: URL preview cheap;
+        // the compression module's own tests cover real canvas re-encoding.
+        const compressed = new File([new Uint8Array(Math.round(0.18 * 1024 * 1024))], 'grosser-ausweis.jpg', {type: 'image/jpeg'});
         vi.mocked(prepareIdentityDocumentFile).mockResolvedValueOnce({
             file: compressed, compressed: true, originalBytes: original.size,
         });
@@ -334,11 +336,11 @@ describe('ContractSignView identity document gate', () => {
         await user.upload(screen.getByLabelText(/Ausweisdokument/), original);
 
         const notice = await screen.findByTestId('identity-compressed');
-        expect(notice).toHaveTextContent('Das Bild wurde für den Upload verkleinert (11,0 MB → 1,8 MB).');
+        expect(notice).toHaveTextContent('Das Bild wurde für den Upload verkleinert (11,0 MB → 0,2 MB).');
         expect(notice).toHaveAttribute('role', 'status');
         expect(notice).toHaveClass('text-sm', 'text-base-content', 'mt-1');
         expect(notice).not.toHaveClass('text-info-content');
-        expect(screen.getByTestId('identity-file-ready')).toHaveTextContent('Datei bereit zur Prüfung (1,8 MB, höchstens 10 MB).');
+        expect(screen.getByTestId('identity-file-ready')).toHaveTextContent('Datei bereit zur Prüfung (0,2 MB, höchstens 10 MB).');
         expect(await screen.findByTestId('contract-identity-preview-image')).toBeInTheDocument();
         // Once as the selected-file label and once in the preview caption.
         expect(screen.getAllByText('grosser-ausweis.jpg')).toHaveLength(2);
