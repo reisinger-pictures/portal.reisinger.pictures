@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { Link, useInRouterContext } from 'react-router-dom';
 import type { McpRevealResponse, McpToken } from '../api';
 import { useAuth } from '../logic/useAuth';
 import { copyTextToClipboard } from '../logic/modelContactSheet';
@@ -45,6 +46,7 @@ function formatMcpDate(value: string | null | undefined): string {
 
 export default function McpAccessView() {
     "use no memo";
+    const inRouter = useInRouterContext();
     const { user, isLoading: authLoading } = useAuth();
     const { showToast } = useUI();
     const enabled = !!user && !authLoading;
@@ -239,6 +241,19 @@ export default function McpAccessView() {
             <div className="p-4 md:p-8 w-full max-w-5xl mx-auto flex flex-col gap-6">
                 <header>
                     <h1 className="text-3xl font-bold"><Trans>MCP-Zugänge</Trans></h1>
+                    <div className="mt-2">
+                        {/* React Router Link inside the SPA; the anchored fallback keeps
+                            the existing Router-less unit test working unchanged. */}
+                        {inRouter ? (
+                            <Link to="/mcp?setup=1" className="link link-primary inline-flex items-center min-h-11">
+                                <Trans>MCP-Einrichtung öffnen</Trans>
+                            </Link>
+                        ) : (
+                            <a href="/mcp?setup=1" className="link link-primary inline-flex items-center min-h-11">
+                                <Trans>MCP-Einrichtung öffnen</Trans>
+                            </a>
+                        )}
+                    </div>
                     <p className="mt-2 opacity-80">
                         <Trans>
                             Erstelle einen Zugang für deinen KI-Assistenten. Die URL enthält das Secret und ist wie
