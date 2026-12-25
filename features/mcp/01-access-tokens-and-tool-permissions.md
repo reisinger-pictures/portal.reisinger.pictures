@@ -761,22 +761,53 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
 
 ## 9. Einrichtung (DE)
 
-1. Im Portal unter **Profil → MCP-Zugänge** auf „Zugang erstellen" klicken,
-   einen Namen vergeben und genau die Operationen auswählen, die der AI-Assistent
-   brauchen darf. Weniger ist immer sicher als mehr.
-2. Die angezeigte URL kopieren. Sie enthält das Secret und ist wie ein Passwort
-   zu behandeln: nicht in Chats, Tickets oder Repositories einfügen. Falls sie
-   später erneut gebraucht wird, **URL anzeigen** am Zugang aufrufen — die
-   Offenlegung ist auditiert, dreht das Secret nicht und setzt keine neue URL.
-3. In ChatGPT: **Einstellungen → Connectors → Custom MCP server hinzufügen**,
-   die URL einfügen und den Hinweis zu Drittanbieter-Servern bestätigen. Danach den
-   Connector aktivieren. Tools, die das Portal als schreibend markiert, fragen
-   vor der Ausführung nach Bestätigung.
-4. In Claude: **Einstellungen → Connectors → Add custom connector**, Remote-MCP
-   auswählen und dieselbe URL eintragen. Alternativ kann die Basis-URL
-   `/api/mcp` mit `Authorization: Bearer <secret>` konfiguriert werden.
-5. Zum Widerruf den Zugang in der Liste entfernen. Bestehende Client-Verbindungen
-   verlieren damit sofort ihre Berechtigung; eine neue Verbindung ist nötig.
+Der Einstieg ist die tief verlinkbare **MCP-Einrichtung** unter
+`/mcp?setup=1` (Seitenleiste „MCP-Einrichtung", Umschaltung zu „Zugänge
+verwalten" unter `/mcp`). `portal-mcp setup` gibt genau diese URL aus; ein
+optionales `?token=<id>` wählt einen bestehenden aktiven Zugang vor. Weder der
+Basis-Deep-Link noch ein anderer Teil der Browser-URL enthält das Secret — es
+liegt ausschließlich im Komponentenzustand und wird nie in SWR, Cache, Log oder
+Analytics geschrieben. Alle Aktionen nutzen die bestehende
+Selbstverwaltungs-API (§7); es gibt keine zweite Berechtigungs- oder
+Admin-Schnittstelle für die CLI.
+
+1. **Zugang anlegen:** In **MCP-Einrichtung** einen Namen vergeben, eine
+   Laufzeit aus den Presets (kein Ablauf, 7, 30, 90, 365 Tage) wählen und genau
+   die Berechtigungen aus dem live Katalog auswählen (Gruppen-/Alle-Schalter,
+   Anzeigezähler). Die optionale IP-Beschränkung sollte für Cloud-MCP-Clients
+   leer gelassen werden; der Editor warnt vor aktiven Listen (§3). Erst danach
+   „Zugang erstellen" auslösen.
+2. **Secret-URL einmalig übernehmen:** Nach dem Anlegen erscheint die URL
+   ausschließlich in dieser Ansicht, standardmäßig maskiert, mit Schalter zum
+   Anzeigen und Kopierbutton. Sie enthält das Secret und ist wie ein Passwort zu
+   behandeln: nicht in Chats, Tickets oder Repositorys einfügen. Für einen
+   bestehenden aktiven Zugang wählt „URL anzeigen" denselben Wert über den
+   ausdrücklichen, auditierten `POST /api/mcp/tokens/{id}/secret`
+   (`Cache-Control: no-store`); die Offenlegung dreht das Secret nicht. Die
+   Kopierbausteine sind ebenfalls standardmäßig maskiert und jeweils mit eigenem
+   Kopierbutton und Statusrückmeldung versehen:
+   - **MCP-URL:** `https://host/api/mcp/<secret>`
+   - **CLI-Login-Befehl:** `portal-mcp login --url 'https://host/api/mcp/<secret>'`
+     (das Secret liegt im Argument und kann in Prozessliste oder Shell-Historie
+     sichtbar werden; bevorzugt ist
+     `portal-mcp login --url 'https://host/api/mcp' --secret-stdin`)
+   - **MCP-Client-Konfiguration:** `{"type":"remote","url":"https://host/api/mcp/<secret>"}`
+     oder die Bearer-Variante
+     `{"type":"remote","url":"https://host/api/mcp","headers":{"Authorization":"Bearer <secret>"}}`
+3. **Client verbinden:** In ChatGPT **Einstellungen → Connectors → Custom MCP
+   server hinzufügen** die MCP-URL einfügen, den Hinweis zu Drittanbieter-Servern
+   bestätigen und den Connector aktivieren. In Claude **Einstellungen →
+   Connectors → Add custom connector** (Remote-MCP) dieselbe URL oder die
+   Bearer-Variante eintragen. Tools, die das Portal als schreibend markiert,
+   fragen vor der Ausführung nach Bestätigung.
+4. **Berechtigungen nachträglich einschränken:** In der Sektion
+   „Berechtigungen ändern" der Setup-Seite den Zugang auswählen, Scopes ändern
+   und speichern (`PUT /api/mcp/tokens/{id}`). Das Secret wird dabei **nicht**
+   rotiert: die kopierte MCP-URL bleibt gültig, bestehende Verbindungen
+   funktionieren innerhalb der neu gewählten Berechtigungen weiter.
+5. **Widerruf:** Den Zugang unter `/mcp` („Zugänge verwalten") widerrufen.
+   Bestehende Client-Verbindungen verlieren damit sofort ihre Berechtigung; eine
+   neue Verbindung ist nötig.
 
 ## 10. Nachweise
 
@@ -865,11 +896,19 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
 - Frontend Unit-Tests für Ableitungslogik (Obergrenze, nur Änderung innerhalb
   der Obergrenze), Offenlegung, `secret_available`, Nutzerfilter/Drilldown und
   CSV-PII-Grenze der Usage-Ansicht.
-- Playwright: `frontend/tests/e2e/client/mcp-access.spec.ts` und
+- Playwright: `frontend/tests/e2e/client/mcp-access.spec.ts`,
+  `frontend/tests/e2e/client/mcp-setup.spec.ts` und
   `frontend/tests/e2e/admin/management-action-draft-prefill.spec.ts` mit
   `{ tag: ['@feature:mcp'] }`, Main-scoped Dialoge; die Deep-Links nutzen
-  `page.goto()` als begründete Ausnahme. Die Suite läuft in der CI; auf diesem
+  `page.goto()` als begründete Ausnahme. `mcp-setup.spec.ts` beweist Anlegen,
+  maskiertes Kopieren von URL/CLI-Befehl/Client-Konfiguration, `?token=`-Vorauswahl,
+  auditierten Reveal und Scope-Änderung ohne Secret-Rotation (Vergleich der
+  offengelegten URL vor und nach `PUT`). Die Suite läuft in der CI; auf diesem
   Host wird sie nicht lokal ausgeführt.
+- Frontend Unit-Tests: `frontend/src/logic/__tests__/mcpSetup.test.ts` (Copy-Bausteine,
+  Deep-Link ohne Secret, `?token=`-Parsing, Maskierung, TTL-/Scope-Helfer) und
+  `frontend/src/ui/__tests__/McpSetupView.test.tsx` (Setup-Ansicht, Erzeugnis,
+  auditierter Reveal, Kopierrückmeldung, Hinweis zur Scope-Änderung ohne Rotation).
 - Gates: `pnpm lint:fix && pnpm build`, `php artisan test`, `ratchet check`.
 
 ## Related

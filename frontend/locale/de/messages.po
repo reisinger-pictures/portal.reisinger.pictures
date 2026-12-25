@@ -559,6 +559,10 @@ msgstr "{totalDownloads} Downloads gesamt"
 msgid "{userNameEdit} bearbeiten"
 msgstr "{userNameEdit} bearbeiten"
 
+#: src/ui/McpSetupView.tsx
+msgid "{value} Tage"
+msgstr "{value} Tage"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{visibleAssetsCount} von {shownAssetsCount} Anlagegütern werden angezeigt."
 msgstr "{visibleAssetsCount} von {shownAssetsCount} Anlagegütern werden angezeigt."
@@ -721,6 +725,10 @@ msgstr "1. Geltungsbereich"
 msgid "1. IP-Adressen und technische Protokolle"
 msgstr "1. IP-Adressen und technische Protokolle"
 
+#: src/ui/McpSetupView.tsx
+msgid "1. Neuen Zugang erstellen"
+msgstr "1. Neuen Zugang erstellen"
+
 #: src/ui/client/components/LicenseSelectorCard.tsx
 msgid "1. Typ / Grundhonorar"
 msgstr "1. Typ / Grundhonorar"
@@ -750,6 +758,10 @@ msgstr "11. Schlussbestimmungen"
 msgid "2,5 % pro Jahr"
 msgstr "2,5 % pro Jahr"
 
+#: src/ui/McpSetupView.tsx
+msgid "2. Bestehenden Zugang auswählen"
+msgstr "2. Bestehenden Zugang auswählen"
+
 #: src/ui/Privacy.tsx
 msgid "2. Cookies und Authentifizierung"
 msgstr "2. Cookies und Authentifizierung"
@@ -778,6 +790,14 @@ msgstr "3. Download-Tracking und Urheberrechtsschutz"
 msgid "3. Übertragen und importieren"
 msgstr "3. Übertragen und importieren"
 
+#: src/ui/McpSetupView.tsx
+msgid "3. URL, CLI-Befehl und Client-Konfiguration für „{secretTokenName}“ kopieren"
+msgstr "3. URL, CLI-Befehl und Client-Konfiguration für „{secretTokenName}“ kopieren"
+
+#: src/ui/McpSetupView.tsx
+#~ msgid "3. URL, CLI-Befehl und Client-Konfiguration kopieren"
+#~ msgstr "3. URL, CLI-Befehl und Client-Konfiguration kopieren"
+
 #: src/ui/LicenseTerms.tsx
 msgid "3. Zustandekommen des Vertrages"
 msgstr "3. Zustandekommen des Vertrages"
@@ -793,6 +813,10 @@ msgstr "30 Tage"
 #: src/ui/McpAccessView.tsx
 msgid "365 Tage"
 msgstr "365 Tage"
+
+#: src/ui/McpSetupView.tsx
+msgid "4. Berechtigungen von „{selectedTokenName}“ ändern"
+msgstr "4. Berechtigungen von „{selectedTokenName}“ ändern"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "4. Drei stille Fehler"
@@ -963,6 +987,7 @@ msgstr "Abgleich je Monat"
 
 #: src/ui/components/ApiTokensCard.tsx
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Ablauf"
 msgstr "Ablauf"
 
@@ -1329,6 +1354,10 @@ msgstr "Aktiv"
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Aktiv: {strategyModeLabel} ({strategySourceLabel})"
 msgstr "Aktiv: {strategyModeLabel} ({strategySourceLabel})"
+
+#: src/ui/McpSetupView.tsx
+msgid "Aktiver Zugang"
+msgstr "Aktiver Zugang"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 #: src/ui/management/ManagementCouponsView.tsx
@@ -2764,6 +2793,14 @@ msgstr "Bearbeiten: {title}"
 msgid "Bearbeitung"
 msgstr "Bearbeitung"
 
+#: src/ui/McpSetupView.tsx
+msgid "Bearer-Konfiguration kopieren"
+msgstr "Bearer-Konfiguration kopieren"
+
+#: src/ui/McpSetupView.tsx
+msgid "Bearer-Konfiguration kopiert"
+msgstr "Bearer-Konfiguration kopiert"
+
 #: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Beauftragt"
@@ -3244,12 +3281,30 @@ msgstr "Berechnungsmonat"
 msgid "Berechtigungen"
 msgstr "Berechtigungen"
 
+#: src/ui/McpSetupView.tsx
+msgid "Berechtigungen aktualisiert"
+msgstr "Berechtigungen aktualisiert"
+
+#: src/ui/McpSetupView.tsx
+msgid "Berechtigungen gespeichert. Die MCP-URL bleibt unverändert und gültig; bestehende Verbindungen funktionieren innerhalb der neu gewählten Berechtigungen weiter."
+msgstr "Berechtigungen gespeichert. Die MCP-URL bleibt unverändert und gültig; bestehende Verbindungen funktionieren innerhalb der neu gewählten Berechtigungen weiter."
+
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Berechtigungen konnten nicht geladen werden."
 msgstr "Berechtigungen konnten nicht geladen werden."
 
+#: src/ui/McpSetupView.tsx
+msgid "Berechtigungen konnten nicht gespeichert werden."
+msgstr "Berechtigungen konnten nicht gespeichert werden."
+
+#: src/ui/McpSetupView.tsx
+msgid "Berechtigungen speichern"
+msgstr "Berechtigungen speichern"
+
 #: src/ui/components/McpPermissionPicker.tsx
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Berechtigungen werden geladen …"
 msgstr "Berechtigungen werden geladen …"
 
@@ -4457,6 +4512,7 @@ msgstr "Bitte gib eine Zusammenfassung ein."
 #~ msgstr "Bitte gib einen Betreff ein."
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Bitte gib einen Namen für den Zugang ein."
 msgstr "Bitte gib einen Namen für den Zugang ein."
 
@@ -4543,9 +4599,17 @@ msgstr "Bitte lies diese Texte, bevor du unterschreibst:"
 msgid "Bitte melde dich an"
 msgstr "Bitte melde dich an"
 
+#: src/ui/McpSetupView.tsx
+msgid "Bitte melde dich an, um MCP-Zugänge einzurichten."
+msgstr "Bitte melde dich an, um MCP-Zugänge einzurichten."
+
 #: src/ui/McpAccessView.tsx
 msgid "Bitte melde dich an, um Zugänge zu verwalten."
 msgstr "Bitte melde dich an, um Zugänge zu verwalten."
+
+#: src/ui/McpSetupView.tsx
+msgid "Bitte mindestens eine Berechtigung auswählen."
+msgstr "Bitte mindestens eine Berechtigung auswählen."
 
 #: src/logic/modelRegistration.ts
 msgid "Bitte mindestens eine Option wählen."
@@ -4767,6 +4831,26 @@ msgstr "Canon EOS R1 / R6 Mark II → Portal. Menüpfade und Nummerierung aus de
 #: src/ui/components/WorkflowEventHistory.tsx
 msgid "Chronik"
 msgstr "Chronik"
+
+#: src/ui/McpSetupView.tsx
+msgid "CLI-Befehl kopieren"
+msgstr "CLI-Befehl kopieren"
+
+#: src/ui/McpSetupView.tsx
+msgid "CLI-Befehl kopiert"
+msgstr "CLI-Befehl kopiert"
+
+#: src/ui/McpSetupView.tsx
+msgid "CLI-Login-Befehl"
+msgstr "CLI-Login-Befehl"
+
+#: src/ui/McpSetupView.tsx
+msgid "Client-Konfiguration kopieren"
+msgstr "Client-Konfiguration kopieren"
+
+#: src/ui/McpSetupView.tsx
+msgid "Client-Konfiguration kopiert"
+msgstr "Client-Konfiguration kopiert"
 
 #: src/ui/components/McpIpAllowlistEditor.tsx
 msgid "Cloud-Clients wie ChatGPT oder Claude nutzen dynamische ausgehende IPs. Eine aktive Liste blockiert diese Clients. Leer gelassen ist der Zugang uneingeschränkt."
@@ -6043,6 +6127,10 @@ msgstr "Der Link ist möglicherweise abgelaufen. Bitte fordere eine neue E-Mail 
 msgid "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
 msgstr "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
 
+#: src/ui/McpSetupView.tsx
+msgid "Der Login-Befehl übergibt das Secret als Argument und kann deshalb in der Prozessliste oder Shell-Historie sichtbar werden. Bevorzugt ist die Eingabe über die Standardeingabe:"
+msgstr "Der Login-Befehl übergibt das Secret als Argument und kann deshalb in der Prozessliste oder Shell-Historie sichtbar werden. Bevorzugt ist die Eingabe über die Standardeingabe:"
+
 #: src/ui/management/ManagementGalleryView.tsx
 msgid "Der Mail-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts versendet."
 msgstr "Der Mail-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts versendet."
@@ -6242,6 +6330,10 @@ msgstr "Der Vertrag wurde nicht gefunden."
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 msgstr "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
+
+#: src/ui/McpSetupView.tsx
+msgid "Der vorausgewählte Zugang ist nicht verfügbar. Bitte wähle einen aktiven Zugang aus."
+msgstr "Der vorausgewählte Zugang ist nicht verfügbar. Bitte wähle einen aktiven Zugang aus."
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, erscheint die Änderung als „Änderungen nach Signatur“ und verlangt eine signierte Berichtigung."
@@ -7191,6 +7283,10 @@ msgstr "Die Telefonnummer ist zu lang."
 msgid "Die URL enthält das Secret. Dieser Abruf wurde protokolliert ({revealCount} Aufrufe insgesamt)."
 msgstr "Die URL enthält das Secret. Dieser Abruf wurde protokolliert ({revealCount} Aufrufe insgesamt)."
 
+#: src/ui/McpSetupView.tsx
+msgid "Die URL wird nur einmal bei der Erstellung angezeigt. Bei Bedarf kannst du sie oben über „URL anzeigen“ erneut abrufen; jeder Abruf wird protokolliert."
+msgstr "Die URL wird nur einmal bei der Erstellung angezeigt. Bei Bedarf kannst du sie oben über „URL anzeigen“ erneut abrufen; jeder Abruf wird protokolliert."
+
 #: src/ui/ContractSignView.tsx
 msgid "Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben. Jede eindeutige Erklärung gegenüber dem Anbieter genügt."
 msgstr "Die Verwendung des Muster-Widerrufsformulars ist nicht vorgeschrieben. Jede eindeutige Erklärung gegenüber dem Anbieter genügt."
@@ -7392,6 +7488,10 @@ msgstr "Diese Nummer wurde beim Generieren reserviert und ist fest."
 msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 
+#: src/ui/McpSetupView.tsx
+msgid "Diese URL enthält das Secret und ist wie ein Passwort zu behandeln: nicht in Chats, Tickets oder Repositorys einfügen. Ein Widerruf des Zugangs beendet bestehende Verbindungen sofort."
+msgstr "Diese URL enthält das Secret und ist wie ein Passwort zu behandeln: nicht in Chats, Tickets oder Repositorys einfügen. Ein Widerruf des Zugangs beendet bestehende Verbindungen sofort."
+
 #: src/ui/McpAccessView.tsx
 #~ msgid "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
 #~ msgstr "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
@@ -7411,6 +7511,10 @@ msgstr "Diesem Link fehlt der Anmelde-Token. Bitte fordere eine neue E-Mail an."
 #: src/ui/ContractJoinView.tsx
 #~ msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
 #~ msgstr "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
+
+#: src/ui/McpSetupView.tsx
+msgid "Dieser Abruf wurde protokolliert ({revealCountValue} Aufrufe insgesamt)."
+msgstr "Dieser Abruf wurde protokolliert ({revealCountValue} Aufrufe insgesamt)."
 
 #: src/ui/components/SidebarLoginForm.tsx
 msgid "Dieser Account ist für ein anderes Portal registriert."
@@ -7529,6 +7633,10 @@ msgstr "Dieser Wert wird in neue Bilder geschrieben, falls die Galerie Metadaten
 #: src/ui/WithdrawalFormView.tsx
 msgid "Dieser Widerrufslink ist unvollständig oder abgelaufen."
 msgstr "Dieser Widerrufslink ist unvollständig oder abgelaufen."
+
+#: src/ui/McpSetupView.tsx
+#~ msgid "Dieser Zugang kann nicht erneut angezeigt werden; bitte einen neuen Zugang erstellen."
+#~ msgstr "Dieser Zugang kann nicht erneut angezeigt werden; bitte einen neuen Zugang erstellen."
 
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Dieses Dateiformat wird nicht unterstützt. Bitte lade ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch."
@@ -8082,11 +8190,16 @@ msgstr "Ein unerwarteter Serverfehler ist aufgetreten."
 msgid "eine"
 msgstr "eine"
 
+#: src/ui/McpSetupView.tsx
+msgid "Eine Änderung der Berechtigungen dreht das Secret nicht: die bestehende MCP-URL bleibt gültig, und verbundene Clients arbeiten innerhalb der neu gewählten Berechtigungen weiter."
+msgstr "Eine Änderung der Berechtigungen dreht das Secret nicht: die bestehende MCP-URL bleibt gültig, und verbundene Clients arbeiten innerhalb der neu gewählten Berechtigungen weiter."
+
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Eine Anlagegruppe mit gebuchtem Jahr darf nicht geändert werden."
 msgstr "Eine Anlagegruppe mit gebuchtem Jahr darf nicht geändert werden."
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Eine ausgewählte Berechtigung ist nicht verfügbar."
 msgstr "Eine ausgewählte Berechtigung ist nicht verfügbar."
 
@@ -11660,6 +11773,7 @@ msgid "Kauf auf Rechnung"
 msgstr "Kauf auf Rechnung"
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Kein Ablauf"
 msgstr "Kein Ablauf"
 
@@ -12277,6 +12391,10 @@ msgstr "Konto aktiv"
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Kopieren"
 msgstr "Kopieren"
+
+#: src/ui/McpSetupView.tsx
+msgid "Kopieren nicht möglich. Bitte den Wert manuell markieren."
+msgstr "Kopieren nicht möglich. Bitte den Wert manuell markieren."
 
 #: src/ui/McpAccessView.tsx
 msgid "Kopieren nicht möglich. Bitte die URL manuell markieren."
@@ -13050,12 +13168,42 @@ msgstr "Maximal 900%"
 msgid "Maximale Beitragsgrundlage"
 msgstr "Maximale Beitragsgrundlage"
 
+#: src/ui/McpSetupView.tsx
+msgid "MCP-Client-Konfiguration (Bearer-Header)"
+msgstr "MCP-Client-Konfiguration (Bearer-Header)"
+
+#: src/ui/McpSetupView.tsx
+msgid "MCP-Client-Konfiguration (URL)"
+msgstr "MCP-Client-Konfiguration (URL)"
+
+#: src/ui/components/Sidebar.tsx
+#: src/ui/McpSetupView.tsx
+msgid "MCP-Einrichtung"
+msgstr "MCP-Einrichtung"
+
+#: src/ui/McpAccessView.tsx
+msgid "MCP-Einrichtung öffnen"
+msgstr "MCP-Einrichtung öffnen"
+
 #: src/ui/components/Sidebar.tsx
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "MCP-Nutzung"
 msgstr "MCP-Nutzung"
 
+#: src/ui/McpSetupView.tsx
+msgid "MCP-URL"
+msgstr "MCP-URL"
+
+#: src/ui/McpSetupView.tsx
+msgid "MCP-URL kopieren"
+msgstr "MCP-URL kopieren"
+
+#: src/ui/McpSetupView.tsx
+msgid "MCP-URL kopiert"
+msgstr "MCP-URL kopiert"
+
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "MCP-Zugang erstellt"
 msgstr "MCP-Zugang erstellt"
 
@@ -13899,6 +14047,7 @@ msgid "Name des Inhabers"
 msgstr "Name des Inhabers"
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Name des Zugangs"
 msgstr "Name des Zugangs"
 
@@ -14514,6 +14663,7 @@ msgid "Noch keine Zahlungsflüsse vorhanden."
 msgstr "Noch keine Zahlungsflüsse vorhanden."
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Noch keine Zugänge vorhanden."
 msgstr "Noch keine Zugänge vorhanden."
 
@@ -16585,6 +16735,10 @@ msgstr "Restriktiv (Nur zugewiesene Fotografen)"
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Reverse Charge (€)"
 msgstr "Reverse Charge (€)"
+
+#: src/ui/McpSetupView.tsx
+msgid "Richte deinen KI-Assistenten oder die CLI mit einer widerrufbaren MCP-URL ein. Wähle nur die Berechtigungen aus, die wirklich nötig sind."
+msgstr "Richte deinen KI-Assistenten oder die CLI mit einer widerrufbaren MCP-URL ein. Wähle nur die Berechtigungen aus, die wirklich nötig sind."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #~ msgid "Richtung"
@@ -18693,6 +18847,7 @@ msgid "URL"
 msgstr "URL"
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "URL anzeigen"
 msgstr "URL anzeigen"
 
@@ -18705,6 +18860,7 @@ msgid "URL für den MCP-Client:"
 msgstr "URL für den MCP-Client:"
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "URL konnte nicht angezeigt werden."
 msgstr "URL konnte nicht angezeigt werden."
 
@@ -18728,6 +18884,10 @@ msgstr "URL Slug"
 #: src/ui/McpAccessView.tsx
 msgid "URL verbergen"
 msgstr "URL verbergen"
+
+#: src/ui/McpSetupView.tsx
+msgid "URL von {selectedTokenName} anzeigen"
+msgstr "URL von {selectedTokenName} anzeigen"
 
 #: src/ui/McpAccessView.tsx
 msgid "URL von {tokenName} anzeigen"
@@ -19612,6 +19772,10 @@ msgstr "Wer diesen Link hat, kann das Contact Sheet ohne Login herunterladen. Bi
 msgid "Wert"
 msgstr "Wert"
 
+#: src/ui/McpSetupView.tsx
+msgid "Wert anzeigen"
+msgstr "Wert anzeigen"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Wert darf nicht negativ sein"
 msgstr "Wert darf nicht negativ sein"
@@ -19629,6 +19793,10 @@ msgstr "Wert für {name}"
 msgid "Wert für Rabatt {position}"
 msgstr "Wert für Rabatt {position}"
 
+#: src/ui/McpSetupView.tsx
+msgid "Wert kopiert"
+msgstr "Wert kopiert"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 #~ msgid "Wert muss eine Zahl sein"
 #~ msgstr "Wert muss eine Zahl sein"
@@ -19640,6 +19808,10 @@ msgstr "Wert muss positiv sein"
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Wert pro Share:"
 msgstr "Wert pro Share:"
+
+#: src/ui/McpSetupView.tsx
+msgid "Wert verbergen"
+msgstr "Wert verbergen"
 
 #: src/ui/management/ea/EaAusfuellhilfeDialog.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -19962,6 +20134,7 @@ msgstr "z.B. 500,00"
 #~ msgstr "z.B. 50000 für 500€"
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "z.B. ChatGPT Reiseplanung"
 msgstr "z.B. ChatGPT Reiseplanung"
 
@@ -20256,11 +20429,16 @@ msgstr "Zugang {tokenName} widerrufen"
 msgid "Zugang aktualisiert"
 msgstr "Zugang aktualisiert"
 
+#: src/ui/McpSetupView.tsx
+msgid "Zugang auswählen"
+msgstr "Zugang auswählen"
+
 #: src/ui/McpAccessView.tsx
 msgid "Zugang bearbeiten"
 msgstr "Zugang bearbeiten"
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Zugang erstellen"
 msgstr "Zugang erstellen"
 
@@ -20273,6 +20451,7 @@ msgid "Zugang konnte nicht aktualisiert werden."
 msgstr "Zugang konnte nicht aktualisiert werden."
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Zugang konnte nicht erstellt werden."
 msgstr "Zugang konnte nicht erstellt werden."
 
@@ -20289,10 +20468,16 @@ msgid "Zugänge"
 msgstr "Zugänge"
 
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Zugänge konnten nicht geladen werden."
 msgstr "Zugänge konnten nicht geladen werden."
 
+#: src/ui/McpSetupView.tsx
+msgid "Zugänge verwalten"
+msgstr "Zugänge verwalten"
+
 #: src/ui/McpAccessView.tsx
+#: src/ui/McpSetupView.tsx
 msgid "Zugänge werden geladen …"
 msgstr "Zugänge werden geladen …"
 
