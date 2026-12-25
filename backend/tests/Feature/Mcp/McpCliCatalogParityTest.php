@@ -150,11 +150,7 @@ final class McpCliCatalogParityTest extends TestCase
     public function test_setup_page_commands_match_the_cli_contract(): void
     {
         $path = $this->repoRoot().'/frontend/src/logic/mcpSetup.ts';
-        if (! is_file($path)) {
-            // #536 is merged shortly after this branch; the gate activates as
-            // soon as the setup page exists on the tested branch.
-            $this->markTestSkipped('frontend/src/logic/mcpSetup.ts (#536) ist auf diesem Branch noch nicht vorhanden.');
-        }
+        $this->assertFileExists($path, 'Setup-Seite (#536) fehlt; die CLI-Kommando-Parität darf nicht stillschweigend entfallen.');
 
         $source = (string) file_get_contents($path);
         $this->assertStringContainsString('MCP_SETUP_PATH = \'/mcp?setup=1\'', $source);

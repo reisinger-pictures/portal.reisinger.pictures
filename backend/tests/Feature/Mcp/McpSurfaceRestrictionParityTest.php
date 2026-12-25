@@ -371,7 +371,7 @@ final class McpSurfaceRestrictionParityTest extends TestCase
         $signer = $this->rpcCall($secret, 'contract.signer.add', [
             'id' => $draft->id, 'customer_id' => $customer->id, 'roles' => ['Kunde'],
         ], 4)->assertJsonMissingPath('error')->assertJsonMissingPath('result.isError');
-        $this->assertFalse((bool) $signer->json('result.structuredContent.result.mail_sent'));
+        $signer->assertJsonPath('result.structuredContent.result.mail_sent', false);
         $this->assertNotEmpty($signer->json('result.structuredContent.result.sign_link'));
 
         Mail::assertNothingSent();
