@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator } from '@playwright/test';
+import { test, expect, type Page, type Locator, type Request } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
@@ -41,6 +41,14 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *   fetch, so the #451 readiness stayed stale and the create button
  *   remained disabled; fixed by outlasting the window and proving the
  *   refetch via the documents GET (see the inline comment at the test).
+ *   Recurred in CI 51866911318 (Desktop Chrome, 3 retries): a late
+ *   `revalidateEa()` from the signed upload started a browser documents GET
+ *   after the fixed 2.1s sleep, so SWR's `dedupingInterval` was still active
+ *   at the tab remount. SWR 2.5.1 clears its FETCH dedupe entry 2 s after
+ *   the fetcher resolves (response body parsed), not from response headers;
+ *   fixed by tracking in-flight and finished browser documents GETs and
+ *   waiting until none is in flight and 2.5 s have passed since the last
+ *   `requestfinished` before switching tabs.
  */
 test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-month-2026-09'}, () => {
     let helper: E2ESessionHelper;
@@ -279,6 +287,33 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // repariert die in der 422 genannten fremden Belegnummern unten,
         // bevor die Monats-PDF entsteht; der Gate selbst bleibt Vertrag.
         const headers = await login(page);
+        // SWR 2.5.1 loescht seinen FETCH-Dedupe-Eintrag erst 2 s, nachdem
+        // der Fetcher aufgeloest ist (Response-Body geparst), nicht ab den
+        // Response-Headern (CI 51866911318: eine verspaetete revalidateEa()
+        // aus dem signierten Upload liess den Mount-Refetch im Dedupe-Fenster
+        // untergehen). Deshalb Browser-GETs auf In-Flight und Abschluss
+        // ueberwachen und vor dem Tab-Wechsel warten, bis keiner mehr laeuft
+        // und 2,5 s seit dem letzten `requestfinished` vergangen sind
+        // (0,5 s Puffer fuer das JSON-Parsing im Fetcher). page.request.get
+        // unten nutzt einen eigenen Context und beruehrt den SWR-Cache nicht.
+        const isDocumentsGet = (request: Request) =>
+            request.method() === 'GET'
+            && request.url().includes('/api/management/ea/documents?year=');
+        let documentsRequestsInFlight = 0;
+        let lastDocumentsRequestFinishedAt = 0;
+        const finishDocumentsRequest = () => {
+            documentsRequestsInFlight = Math.max(0, documentsRequestsInFlight - 1);
+            lastDocumentsRequestFinishedAt = Date.now();
+        };
+        page.on('request', (request) => {
+            if (isDocumentsGet(request)) documentsRequestsInFlight += 1;
+        });
+        page.on('requestfinished', (request) => {
+            if (isDocumentsGet(request)) finishDocumentsRequest();
+        });
+        page.on('requestfailed', (request) => {
+            if (isDocumentsGet(request)) finishDocumentsRequest();
+        });
         const year = 2026;
         // Kein Quartalsmonat (SV-9225): die D-135-Vorprüfung würde die
         // Monatsbericht-Signatur sonst vor der Inhaltsprüfung blockieren.
@@ -502,11 +537,11 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // den `openBelege` sonst navigiert (CI 48890891019).
         //
         // Die Mount-Revalidierung darf aber nicht im SWR-Dedupe-Fenster
-        // (Default 2 s seit dem letzten Documents-Fetch beim signierten
-        // Upload) untergehen — sonst bleibt die Bereitschaft von vor der
-        // Buchung stehen und der Knopf für immer deaktiviert (CI
-        // 48893544769, enabled-Timeout an dieser Stelle). Deshalb das
-        // Fenster ablaufen lassen und den Refetch per Response abwarten.
+        // (Default 2 s nach Auflösung des Fetchers, siehe oben) untergehen —
+        // sonst bleibt die Bereitschaft von vor der Buchung stehen und der
+        // Knopf für immer deaktiviert (CI 48893544769, enabled-Timeout an
+        // dieser Stelle). Deshalb das Fenster ablaufen lassen und den Refetch
+        // per Response abwarten.
         const readinessResponse = await page.request.get(
             `/api/management/ea/documents?year=${year}`, { headers });
         expect(readinessResponse.ok(), await readinessResponse.text()).toBe(true);
@@ -515,7 +550,12 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         }).berichtigung_readiness?.find((entry) => entry.month === month);
         expect(readiness?.allowed, 'API-Bereitschaft nach der Buchung').toBe(true);
 
-        await page.waitForTimeout(2_100);
+        await expect.poll(
+            () => documentsRequestsInFlight === 0
+                && (lastDocumentsRequestFinishedAt === 0
+                    || Date.now() - lastDocumentsRequestFinishedAt > 2_500),
+            { timeout: 20_000, intervals: [100, 250, 500] },
+        ).toBe(true);
         const documentsRefreshed = page.waitForResponse((response) =>
             response.request().method() === 'GET'
             && response.url().includes(`/api/management/ea/documents?year=${year}`),
