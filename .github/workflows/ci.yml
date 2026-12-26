@@ -1,18 +1,26 @@
 name: CI
 
-# Push auf ALLE Branches (inkl. Dependabot-Branches wie
-# dependabot/npm_and_yarn/frontend/...). Ein Dependabot-ausgeloester Run — `push`
-# UND `pull_request` — erhaelt KEINE Actions-Secrets, sondern die
+# Ein vollständiger CI-Lauf pro Head-SHA im Normalfall, nicht zwei:
+# - `push` auf ALLE Branches (inkl. Dependabot-Branches) ist der autoritative
+#   Lauf fuer Same-Repo-Arbeit. GitHub haengt dessen Checks (insbesondere
+#   `CI gate (push)`) an den Head-SHA und zeigt sie damit auch im PR an.
+#   `automerge.yml` und `rebuild-on-base.yml` warten exakt auf `CI gate (push)`.
+# - `pull_request` fuehrt die volle Matrix NUR aus, wenn kein Push-Lauf fuer
+#   diesen Head-SHA existiert (Fork-PRs sowie der fail-closed Fall, dass ein
+#   spaeterer Docs-only-Commit den Push-Pfadfilter uebersprungen hat, waehrend
+#   der kumulierte PR-Diff den PR-Pfadfilter trifft). `resolve-ci-scope`
+#   entscheidet darueber anhand der Actions-Runs; bei API-Fehler laeuft die
+#   PR-Seite (fail closed); auch ein Fehler/Abbruch des Resolvers lässt die
+#   PR-Matrix laufen. Dieser Workflow nutzt keine Secrets.
+# Die zweiundzwanzigteilige E2E-Matrix laeuft damit im Normalfall genau einmal
+# pro Head-SHA; bleibt ein Push-Lauf nach dem begrenzten Sichtbarkeitsfenster
+# unsichtbar, kann im Ausnahmefall auch die PR-Matrix starten (fail closed,
+# nie ohne CI). Siehe features/infrastructure/28-ci-test-image.md.
+# Ein Dependabot-ausgeloester Run erhaelt KEINE Actions-Secrets, sondern die
 # **Dependabot**-Secrets; nur `pull_request_target` faellt heraus — und dort
 # auch nur, wenn der Base-Ref des PRs von Dependabot stammt. Bei einem
 # Dependabot-PR gegen main greift das nicht — deshalb kann `automerge.yml` mit
-# `secrets.GITHUB_TOKEN` mergen. Der
-# PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-# sondern bewusst: die zweiundzwanzigteilige E2E-Matrix soll pro Dependabot-PR einmal
-# statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
-# Autoritativ ist der Push-Lauf auf demselben Head-SHA — `automerge.yml` wartet
-# exakt auf `CI gate (push)`. `pull_request` deckt normale Same-Repo-PRs
-# weiterhin fail-closed ab.
+# `secrets.GITHUB_TOKEN` mergen.
 # Docs-only commits have run all jobs (incl. 8 Playwright shards) — 3352977
 # is one example. The trigger block below re-includes `features/infrastructure/**`,
 # `features/ai/**`, `features/security/**` and `features/e2e-test-strategy.md`, so
@@ -31,6 +39,10 @@ name: CI
 # `automerge.yml` is the one consumer a filtered check breaks: it waits for
 # `'CI gate (push)'` with `fail-on-no-checks: true`, so a never-reporting check
 # stalls `should-merge` to its `timeout-minutes: 65` and fails closed.
+# The push/PR path filters can diverge on a docs-only follow-up commit
+# (no push run, but the cumulative PR diff still matches pull_request paths);
+# `resolve-ci-scope` detects the missing push run and runs the PR-side matrix
+# fail-closed instead of leaving that head SHA unchecked.
 # Not reachable today: npm, composer and both docker ecosystems touch manifests,
 # never docs alone — so `dependabot.yml` alone holds that invariant, and a new
 # `.md`-producing ecosystem is what breaks it.
@@ -75,8 +87,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  resolve-ci-scope:
+    name: Resolve CI scope
+    # A same-repo PR normally relies on the authoritative push run for its
+    # head SHA. If no push workflow run exists for that SHA (fork PR, or a
+    # docs-only follow-up push skipped by the push path filter while the
+    # cumulative PR diff still matches pull_request paths), the PR-side jobs
+    # must run — fail closed on any API error too.
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_jobs: ${{ steps.scope.outputs.run_jobs }}
+    steps:
+      - name: Decide whether PR-side CI must run
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          # A PR synchronize event can arrive before the push workflow run is
+          # visible in the Actions API. Bounded polling for same-repo PRs avoids
+          # starting a duplicate PR matrix in that window; fork PRs have no
+          # push run here and resolve immediately.
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "Fork PR ($HEAD_REPO != $GITHUB_REPOSITORY) -> run PR-side CI"
+            echo "run_jobs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          attempts=1
+          max_attempts=12
+          while :; do
+            if ! count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=push&head_sha=$HEAD_SHA" \
+              --jq '[.workflow_runs[] | select(.name == "CI")] | length' 2>/dev/null)"; then
+              echo "No readable push runs for $HEAD_SHA -> run PR-side CI"
+              echo "run_jobs=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$count" != '0' ]; then
+              echo "Authoritative CI push run exists for $HEAD_SHA -> skip PR-side jobs"
+              echo "run_jobs=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$attempts" -ge "$max_attempts" ]; then
+              echo "No CI push run for $HEAD_SHA after $attempts attempts -> run PR-side CI"
+              echo "run_jobs=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Push run for $HEAD_SHA not visible yet (attempt $attempts/$max_attempts); retrying in 5s"
+            sleep 5
+            attempts=$((attempts + 1))
+          done
+
   security-contract:
     name: CI security contract
+    # Same-repo PRs skip only when `resolve-ci-scope` succeeded and returned
+    # `run_jobs=false`; fork PRs, missing push runs and resolver failures run
+    # here. `always()` is required because `resolve-ci-scope` is skipped on
+    # push events.
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -101,6 +175,8 @@ jobs:
     # audit are fixed) — the gate says so, and any new open critical/high
     # finding turns it red.
     name: Ratchet gates
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -126,6 +202,8 @@ jobs:
     # Each shard keeps its own PostgreSQL/Meilisearch/Mailpit services and
     # runs `artisan test --parallel` (per-process parallel databases).
     name: Backend (PHPUnit) — shard ${{ matrix.shard }}/2
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -314,6 +392,8 @@ jobs:
     # disappear. The aggregate already waits for the E2E matrix, so this adds no
     # latency to the CI gate.
     name: Backend (PostgreSQL contracts)
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -438,6 +518,8 @@ jobs:
 
   frontend:
     name: Frontend (Lint, Build, Vitest)
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -504,20 +586,16 @@ jobs:
     # ausgewählten Specs werden im Serial-Shard isoliert.
     name: E2E (Playwright) — ${{ matrix.name }}
     # Job-level `if` darf KEINEN secrets-Context lesen (offizielle Context
-    # availability: jobs.<job_id>.if -> github, needs, vars, inputs). Secrets
-    # fuer Dependabot-ausgeloeste Runs kommen aus dem **Dependabot**-Secret-Store,
-    # nicht aus den Actions-Secrets — das gilt fuer `push` UND `pull_request`;
-    # `pull_request_target` faellt heraus — und dort auch nur, wenn der Base-Ref
-    # des PRs von Dependabot stammt; bei einem Dependabot-PR gegen main greift
-    # das nicht (`automerge.yml` mergt dort mit `secrets.GITHUB_TOKEN`). Der
-    # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-    # sondern bewusst: die zweiundzwanzigteilige E2E-Matrix soll pro Dependabot-PR einmal
-    # statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
-    # Autoritativ ist der Push-Lauf auf dem Dependabot-Branch (dort greifen die
-    # Dependabot-Secrets) — `automerge.yml` wartet exakt auf `CI gate (push)`.
-    # Fork-PRs bleiben ebenfalls uebersprungen, normale Same-Repo-PRs laufen. Der
-    # eigentliche Missing-Secret-Check bleibt im ersten Step unten.
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork == false)
+    # availability: jobs.<job_id>.if -> github, needs, vars, inputs). Der
+    # PR-seitige Lauf wird fuer Same-Repo-PRs mit autoritativem Push-Lauf
+    # bewusst uebersprungen: die zweiundzwanzigteilige E2E-Matrix soll pro
+    # Head-SHA genau einmal laufen (features/infrastructure/28-ci-test-image.md).
+    # `automerge.yml` wartet exakt auf `CI gate (push)`. Fork-PRs und Head-SHAs
+    # ohne Push-Lauf (Docs-only-Follow-up) laufen hier fail-closed; dieser
+    # Workflow nutzt keine Secrets. Der Missing-Secret-Check bleibt im ersten
+    # Step unten.
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     # Gesamter E2E-Job laeuft im Test-Image portal-e2e (portal-base + Node/
     # pnpm/Composer + Playwright-Chromium vorinstalliert) -> kein Browser-
@@ -889,6 +967,8 @@ jobs:
 
   cli:
     name: CLI (Blood check, test, build)
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -935,25 +1015,24 @@ jobs:
           "${RUNNER_TEMP}/portal-mcp" --help
 
   ci-gate:
-    # The event suffix is part of the check-run identity. Dependabot creates
-    # both a push run and a pull_request run for the same head SHA; distinct
-    # names keep the PR aggregate usable without making the push aggregate
-    # wait on (or be poisoned by) the PR-side jobs.
+    # The event suffix is part of the check-run identity: `CI gate (push)` is
+    # authoritative for same-repo commits, while a fork PR reports
+    # `CI gate (pull_request)` (its own check-run identity, without a push run
+    # in this repository).
     name: CI gate (${{ github.event_name }})
-    # Keep the fail-closed always() gate for push and normal PRs. The
-    # Dependabot pull_request aggregate is intentionally skipped together with
-    # its E2E job — not because that run lacks secrets (a Dependabot
-    # pull_request run reads the Dependabot secret store, exactly like its push
-    # run; only pull_request_target is excluded, and only when the PR base ref
-    # was created by Dependabot — not the case for a Dependabot PR against main,
-    # which is why automerge.yml merges with secrets.GITHUB_TOKEN), but to run
-    # the twenty-two-part E2E matrix once per Dependabot PR instead of twice (see
-    # features/infrastructure/28-ci-test-image.md). The push aggregate on the
-    # Dependabot branch is authoritative — it reads the Dependabot secret store
-    # and runs the full E2E, and `automerge.yml` waits for exactly
-    # `CI gate (push)`.
-    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]')) }}
+    # Keep the fail-closed always() gate for the authoritative push run and
+    # for PR-side runs (fork PRs, or same-repo heads with no push run).
+    # Same-repo PR-side runs with an authoritative push run — Dependabot
+    # included — skip the worker jobs and this aggregate (resolve-ci-scope
+    # itself still runs) so the twenty-two-part E2E matrix runs once per head
+    # SHA; a failed or cancelled resolver fails closed and runs the PR-side
+    # matrix (see
+    # features/infrastructure/28-ci-test-image.md). `CI gate (push)` on the
+    # head SHA remains authoritative for `automerge.yml` and
+    # `rebuild-on-base.yml`.
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     needs:
+      - resolve-ci-scope
       - security-contract
       - ratchet
       - backend

@@ -62,6 +62,240 @@ assert_contains_text() {
 # exactly the same logic. Each *_violation function prints a message and returns
 # 0 when the input violates the rule, and returns 1 with no output when clean.
 
+# Prints every job name in the `jobs:` block of $1. Accepts unquoted and
+# single/double-quoted YAML keys as well as trailing comments, so a valid
+# newly added job cannot escape the shared guard assertion.
+ci_job_names() {
+    awk '
+        /^jobs:[[:space:]]*(#.*)?$/ { in_jobs = 1; next }
+        in_jobs && /^[^[:space:]]/ { exit }
+        in_jobs && /^  (["\047][^"\047]+["\047]|[A-Za-z0-9_-]+):[[:space:]]*(#.*)?$/ {
+            line = $0
+            sub(/^  /, "", line)
+            sub(/:.*$/, "", line)
+            gsub(/["\047]/, "", line)
+            print line
+        }
+    ' "$1"
+}
+
+# Prints the body of job $2 in workflow $1 (header through the next job header).
+ci_job_block() {
+    awk -v job="$2" '
+        /^  (["\047][^"\047]+["\047]|[A-Za-z0-9_-]+):[[:space:]]*(#.*)?$/ {
+            line = $0
+            sub(/^  /, "", line)
+            sub(/:.*$/, "", line)
+            gsub(/["\047]/, "", line)
+            if (line == job) { in_job = 1; next }
+            if (in_job) exit
+        }
+        in_job { print }
+    ' "$1"
+}
+
+# Prints the value of a job-level scalar field (4-space indent inside the job
+# block), ignoring comments and nested steps/env/run text.
+ci_job_field() {
+    awk -v job="$2" -v key="$3" '
+        function strip_comment(s,   i, c, q, in_q) {
+            in_q = 0
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (in_q) { if (c == q) in_q = 0 }
+                else if (c == "\047" || c == "\"") { q = c; in_q = 1 }
+                else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]]/)) {
+                    return substr(s, 1, i - 1)
+                }
+            }
+            return s
+        }
+        /^  (["\047][^"\047]+["\047]|[A-Za-z0-9_-]+):[[:space:]]*(#.*)?$/ {
+            line = $0
+            sub(/^  /, "", line)
+            sub(/:.*$/, "", line)
+            gsub(/["\047]/, "", line)
+            if (line == job) { in_job = 1; next }
+            if (in_job) exit
+        }
+        in_job && $0 ~ ("^    " key ":[[:space:]]*") {
+            line = $0
+            sub("^    " key ":[[:space:]]*", "", line)
+            line = strip_comment(line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line != "") print line
+            exit
+        }
+    ' "$1"
+}
+
+# Succeeds iff job $2 in workflow $1 declares `needs: $3` as an exact YAML
+# dependency token (inline scalar, inline flow list, or block-list item), never
+# as a substring, comment, or nested run text.
+ci_job_needs_has() {
+    awk -v job="$2" -v needed="$3" '
+        function trim(s) {
+            sub(/^[[:space:]]+/, "", s)
+            sub(/[[:space:]]+$/, "", s)
+            return s
+        }
+        function strip_comment(s,   i, c, q, in_q) {
+            in_q = 0
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (in_q) { if (c == q) in_q = 0 }
+                else if (c == "\047" || c == "\"") { q = c; in_q = 1 }
+                else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]]/)) {
+                    return substr(s, 1, i - 1)
+                }
+            }
+            return s
+        }
+        function tokens_have(s,   t, arr, n, i) {
+            s = strip_comment(s)
+            gsub(/\[/, "", s)
+            gsub(/\]/, "", s)
+            n = split(s, arr, ",")
+            for (i = 1; i <= n; i++) {
+                t = trim(arr[i])
+                gsub(/^["\047]|["\047]$/, "", t)
+                if (t == needed) return 1
+            }
+            return 0
+        }
+        /^  (["\047][^"\047]+["\047]|[A-Za-z0-9_-]+):[[:space:]]*(#.*)?$/ {
+            line = $0
+            sub(/^  /, "", line)
+            sub(/:.*$/, "", line)
+            gsub(/["\047]/, "", line)
+            if (line == job) { in_job = 1; next }
+            if (in_job) exit
+        }
+        in_job && /^    needs:/ {
+            line = $0
+            sub(/^    needs:[[:space:]]*/, "", line)
+            if (tokens_have(line)) found = 1
+            in_needs = 1
+            next
+        }
+        in_needs && /^      -[[:space:]]+/ {
+            item = $0
+            sub(/^      -[[:space:]]*/, "", item)
+            if (tokens_have(item)) found = 1
+            next
+        }
+        in_needs && /^    [^[:space:]]/ { in_needs = 0 }
+        END { exit !found }
+    ' "$1"
+}
+
+# Prints the names of worker jobs that lack the shared single-run guard.
+unguarded_ci_jobs() {
+    local workflow="$1"
+    local guard="\${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}"
+    local job actual_guard
+    for job in $(ci_job_names "$workflow"); do
+        [[ "$job" == 'ci-gate' || "$job" == 'resolve-ci-scope' ]] && continue
+        actual_guard="$(ci_job_field "$workflow" "$job" 'if')"
+        if [[ "$actual_guard" != "$guard" ]] \
+            || ! ci_job_needs_has "$workflow" "$job" 'resolve-ci-scope'; then
+            printf '%s\n' "$job"
+        fi
+    done
+}
+
+# Prints the non-comment, non-blank shell lines inside `run: |` steps of job
+# $2 in workflow $1, preserving indentation so statements can be anchored.
+# A `__STEP__` separator preserves step boundaries: an `exit 0` in one step
+# does not stop later steps.
+ci_job_run_executable() {
+    awk -v job="$2" '
+        /^  (["\047][^"\047]+["\047]|[A-Za-z0-9_-]+):[[:space:]]*(#.*)?$/ {
+            line = $0
+            sub(/^  /, "", line)
+            sub(/:.*$/, "", line)
+            gsub(/["\047]/, "", line)
+            if (line == job) { in_job = 1; next }
+            if (in_job) exit
+        }
+        in_job && /^        run: \|[[:space:]]*(#.*)?$/ {
+            if (seen_step) print "__STEP__"
+            seen_step = 1
+            in_run = 1
+            next
+        }
+        in_run && /^      -[[:space:]]/ { in_run = 0 }
+        in_run && /^    [^[:space:]]/ { in_run = 0 }
+        in_run && $0 !~ /^[[:space:]]*(#|$)/ { print }
+    ' "$1"
+}
+
+# Prints "<step>:<line>" of the first line in $1 starting with "$2$3";
+# steps are separated by `__STEP__` lines. Prints nothing when absent.
+exec_stmt_line() {
+    awk -v indent="$2" -v stmt="$3" 'BEGIN { step = 1 }
+        /^__STEP__$/ { step += 1; next }
+        index($0, indent stmt) == 1 { print step ":" NR; exit }
+    ' <<<"$1"
+}
+
+# Prints a diagnostic and returns 0 when the `resolve-ci-scope` job in $1
+# violates the single-run contract; returns 1 when clean.
+resolver_violation() {
+    local workflow="$1"
+    local body fork api found false_stmt true_stmt label loc
+    local fork_step fork_line api_step api_line found_step found_line
+    local false_step false_line exit_offset exit_line tail_slice
+    body="$(ci_job_run_executable "$workflow" 'resolve-ci-scope')"
+    [[ -n "$body" ]] || { printf '%s\n' 'no executable resolve-ci-scope run body'; return 0; }
+    fork="$(exec_stmt_line "$body" '          ' 'if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then')"
+    api="$(exec_stmt_line "$body" '            ' 'if ! count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=push&head_sha=$HEAD_SHA"')"
+    found="$(exec_stmt_line "$body" '            ' "if [ \"\$count\" != '0' ]; then")"
+    false_stmt="$(exec_stmt_line "$body" '              ' 'echo "run_jobs=false" >> "$GITHUB_OUTPUT"')"
+    if ! grep -Fxq '            echo "run_jobs=true" >> "$GITHUB_OUTPUT"' <<<"$body"; then
+        printf '%s\n' 'resolve-ci-scope must fail closed with run_jobs=true'
+        return 0
+    fi
+    for pair in "fork:$fork" "api:$api" "found:$found" "false:$false_stmt"; do
+        label="${pair%%:*}"
+        loc="${pair#*:}"
+        if [[ -z "$loc" ]]; then
+            printf '%s\n' "resolve-ci-scope lacks the executable $label statement"
+            return 0
+        fi
+    done
+    fork_step="${fork%%:*}"; fork_line="${fork#*:}"
+    api_step="${api%%:*}"; api_line="${api#*:}"
+    found_step="${found%%:*}"; found_line="${found#*:}"
+    false_step="${false_stmt%%:*}"; false_line="${false_stmt#*:}"
+    if [[ "$fork_step" -ne "$api_step" || "$fork_line" -ge "$api_line" ]]; then
+        printf '%s\n' 'resolve-ci-scope must short-circuit forks before the first API call in the same step'
+        return 0
+    fi
+    if [[ "$found_step" -ne "$false_step" || "$false_line" -le "$found_line" ]]; then
+        printf '%s\n' 'resolve-ci-scope must set run_jobs=false after the count check in the same step'
+        return 0
+    fi
+    tail_slice="$(sed -n "$((found_line + 1)),$((found_line + 8))p" <<<"$body")"
+    if grep -Fxq '__STEP__' <<<"$tail_slice"; then
+        printf '%s\n' 'resolve-ci-scope found-run branch must stay in one step'
+        return 0
+    fi
+    exit_offset="$(grep -nFx '              exit 0' <<<"$tail_slice" | head -1 | cut -d: -f1)"
+    [[ -n "$exit_offset" ]] || { printf '%s\n' 'resolve-ci-scope found-run branch must exit before fallback'; return 0; }
+    exit_line=$((found_line + exit_offset))
+    if [[ "$false_line" -ge "$exit_line" ]]; then
+        printf '%s\n' 'resolve-ci-scope must set run_jobs=false before exiting the found-run branch'
+        return 0
+    fi
+    if ! grep -Fxq '          max_attempts=12' <<<"$body" \
+        || ! grep -Fxq '            sleep 5' <<<"$body"; then
+        printf '%s\n' 'resolve-ci-scope push-run visibility polling must remain bounded'
+        return 0
+    fi
+    return 1
+}
+
 # Prints every `permissions:` block (header plus its more-indented body). Scopes
 # are detected structurally via indentation, so a later job-level escalation
 # cannot hide behind an earlier top-level `read`.
@@ -525,13 +759,40 @@ for contract_step in \
     assert_contains "$ROOT_DIR/scripts/gates.sh" "$contract_step" \
         "the grouped security gate must run $contract_step"
 done
-assert_contains_text "$e2e_ci_job" \
-    "    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork == false)" \
-    'E2E must run on push and normal same-repository PRs, but skip Dependabot PR-side secret-dependent runs'
-if grep -Fq 'github.event.pull_request.head.repo.fork == false' <<<"$e2e_ci_job" \
-    && ! grep -Fq "github.actor != 'dependabot[bot]'" <<<"$e2e_ci_job"; then
-    fail 'E2E condition must distinguish Dependabot PRs from normal same-repository PRs'
+# One CI run per head SHA: the authoritative push run covers same-repo PRs,
+# and PR-side jobs run only when the head repository differs from this
+# repository (fork PRs, including when this repository itself is a fork) or
+# `resolve-ci-scope` found no push workflow run for that head SHA (docs-only
+# follow-up push skipped by the push path filter; fail closed on API error).
+# Enumerate every worker job dynamically so a newly added job cannot bypass
+# the shared guard; `ci-gate` has its own `always()` aggregate guard below.
+ci_jobs="$(ci_job_names "$CI_WORKFLOW")"
+[[ -n "$ci_jobs" ]] || fail 'CI must define jobs'
+if [[ -n "$(unguarded_ci_jobs "$CI_WORKFLOW")" ]]; then
+    fail "CI worker jobs lack the shared single-run guard: $(unguarded_ci_jobs "$CI_WORKFLOW" | tr '\n' ' ')"
 fi
+for ci_job in $ci_jobs; do
+    if grep -Fq 'github.actor' <<<"$(ci_job_block "$CI_WORKFLOW" "$ci_job")"; then
+        fail "job $ci_job must not depend on actor identity; all same-repository PR-side runs skip"
+    fi
+done
+scope_job="$(ci_job_block "$CI_WORKFLOW" 'resolve-ci-scope')"
+[[ -n "$scope_job" ]] || fail 'CI must define the fail-closed resolve-ci-scope job'
+[[ "$(ci_job_field "$CI_WORKFLOW" 'resolve-ci-scope' 'if')" == "\${{ github.event_name == 'pull_request' }}" ]] \
+    || fail 'resolve-ci-scope must run on pull_request events only'
+assert_contains_text "$scope_job" 'actions/runs?event=push&head_sha=$HEAD_SHA' \
+    'resolve-ci-scope must look up push workflow runs for the exact head SHA'
+for scope_probe in 'max_attempts=12' 'sleep 5'; do
+    assert_contains_text "$scope_job" "$scope_probe" \
+        "resolve-ci-scope must bound its push-run visibility polling ($scope_probe)"
+done
+assert_contains_text "$scope_job" '[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]' \
+    'resolve-ci-scope must short-circuit fork PRs before querying the Actions API'
+if diagnostic="$(resolver_violation "$CI_WORKFLOW")"; then
+    fail "$diagnostic"
+fi
+assert_contains_text "$scope_job" '      actions: read' \
+    'resolve-ci-scope needs read access to Actions runs'
 
 # Meilisearch readiness is deliberately bounded at every call site. The helper
 # owns the maximums; CI and the local E2E harness pass the documented 60/2/1
@@ -600,13 +861,15 @@ ci_gate_job="$(
 [[ -n "$ci_gate_job" ]] || fail 'CI must define the required ci-gate job'
 assert_contains_text "$ci_gate_job" '    name: CI gate (${{ github.event_name }})' \
     'CI gate must expose distinct push and pull_request aggregate names'
-assert_contains_text "$ci_gate_job" \
-    "    if: \${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]')) }}" \
-    'CI gate must stay fail-closed for push/normal PRs and skip only Dependabot PR-side runs'
+[[ "$(ci_job_field "$CI_WORKFLOW" 'ci-gate' 'if')" == \
+    "\${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}" ]] \
+    || fail 'CI gate must stay fail-closed for push, fork PRs, missing push runs and resolver failures'
+ci_job_needs_has "$CI_WORKFLOW" 'ci-gate' 'resolve-ci-scope' \
+    || fail 'CI gate must depend on the fail-closed scope resolver'
 assert_contains_text "$ci_gate_job" '    needs:' \
     'CI gate must retain its dependency aggregate'
-assert_contains "$CI_WORKFLOW" '  push:' 'CI must retain the push aggregate used by Dependabot automerge'
-assert_contains "$CI_WORKFLOW" '  pull_request:' 'CI must retain the normal pull-request aggregate'
+assert_contains "$CI_WORKFLOW" '  push:' 'CI must retain the authoritative push aggregate'
+assert_contains "$CI_WORKFLOW" '  pull_request:' 'CI must retain the fork pull-request aggregate'
 
 # The pinned prod image runs as `USER www-data` (uid 1000) and both test jobs
 # bind-mount the runner-owned workspace. Without an explicit root override the
@@ -792,6 +1055,133 @@ if write_all_violation "$fixture_dir/clean.yml" >/dev/null \
     || artifact_path_violation "$fixture_dir/clean.yml" >/dev/null \
     || run_block_violation "$fixture_dir/clean.yml" >/dev/null; then
     fail 'the clean fixture was rejected by a contract probe'
+fi
+
+# The single-run guard probe must enumerate quoted YAML job keys and trailing
+# comments (valid YAML, round-2 finding), and must reject an unguarded job.
+cat > "$fixture_dir/job-guards.yml" <<'YAML'
+name: fixture
+on:
+  pull_request:
+jobs:
+  'lint': # frontend checks
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo guarded
+  "build":
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo unguarded
+YAML
+job_names="$(ci_job_names "$fixture_dir/job-guards.yml")"
+grep -Fxq 'lint' <<<"$job_names" || fail 'job enumeration missed a single-quoted key with a trailing comment'
+grep -Fxq 'build' <<<"$job_names" || fail 'job enumeration missed a double-quoted key'
+if [[ "$(unguarded_ci_jobs "$fixture_dir/job-guards.yml" | tr '\n' ' ')" != 'build ' ]]; then
+    fail 'the unguarded quoted job was not detected by the single-run guard probe'
+fi
+cat > "$fixture_dir/job-guards-clean.yml" <<'YAML'
+name: fixture
+on:
+  pull_request:
+jobs:
+  'lint': # frontend checks
+    needs: resolve-ci-scope
+    if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo guarded
+YAML
+if [[ -n "$(unguarded_ci_jobs "$fixture_dir/job-guards-clean.yml")" ]]; then
+    fail 'the guarded quoted job was rejected by the single-run guard probe'
+fi
+cat > "$fixture_dir/job-guards-lookalike.yml" <<'YAML'
+name: fixture
+on: pull_request
+jobs:
+  'lint': # frontend checks
+    needs: resolve-ci-scope
+    # if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || needs.resolve-ci-scope.outputs.run_jobs == 'true'))) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "    if: \${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || needs.resolve-ci-scope.outputs.run_jobs == 'true'))) }}"
+YAML
+if [[ "$(unguarded_ci_jobs "$fixture_dir/job-guards-lookalike.yml" | tr '\n' ' ')" != 'lint ' ]]; then
+    fail 'the commented/nested guard lookalike was not rejected by the single-run guard probe'
+fi
+guard_line="if: \${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}"
+cat > "$fixture_dir/job-guards-inline.yml" <<'YAML'
+name: fixture
+on: pull_request
+jobs:
+  'inline': # flow-list needs and trailing comment on if
+    needs: [resolve-ci-scope, backend] # comment
+    __GUARD__ # trailing note
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  'comment-false':
+    needs: backend # resolve-ci-scope
+    __GUARD__
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  'substring-false':
+    needs: [resolve-ci-scope-extra]
+    __GUARD__
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+YAML
+sed -i "s@__GUARD__@${guard_line//&/\\&}@" "$fixture_dir/job-guards-inline.yml"
+if [[ "$(unguarded_ci_jobs "$fixture_dir/job-guards-inline.yml" | tr '\n' ' ')" != 'comment-false substring-false ' ]]; then
+    fail 'the exact-token needs guard probe did not accept inline lists/comments and reject lookalikes'
+fi
+# The resolver probe must ignore shell comments and statement ordering: a
+# commented copy of the fork guard / found-run output cannot satisfy it, and
+# an executable fork guard placed after the API call must be rejected.
+{
+    printf 'name: fixture\non: pull_request\njobs:\n  resolve-ci-scope:\n'
+    ci_job_block "$CI_WORKFLOW" 'resolve-ci-scope'
+} > "$fixture_dir/resolver-clean.yml"
+if resolver_violation "$fixture_dir/resolver-clean.yml"; then
+    fail 'the clean resolver fixture was rejected'
+fi
+sed \
+    -e 's@^          if \[ "\$HEAD_REPO" != "\$GITHUB_REPOSITORY" \]; then@          # if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then@' \
+    -e 's@^              echo "run_jobs=false" >> "\$GITHUB_OUTPUT"@              # echo "run_jobs=false" >> "$GITHUB_OUTPUT"@' \
+    "$fixture_dir/resolver-clean.yml" > "$fixture_dir/resolver-comment-copy.yml"
+if ! resolver_violation "$fixture_dir/resolver-comment-copy.yml" >/dev/null; then
+    fail 'commented copies of the resolver guards were not rejected'
+fi
+awk '
+    /^          if \[ "\$HEAD_REPO" != "\$GITHUB_REPOSITORY" \]; then/ { fork = $0; next }
+    { print }
+    /^            if ! count="\$\(gh api "/ { print fork }
+' "$fixture_dir/resolver-clean.yml" > "$fixture_dir/resolver-reordered.yml"
+if ! resolver_violation "$fixture_dir/resolver-reordered.yml" >/dev/null; then
+    fail 'the reordered fork short-circuit was not rejected'
+fi
+awk '
+    /^            if ! count="\$\(gh api "/ {
+        print "      - name: Second step"
+        print "        run: |"
+    }
+    { print }
+' "$fixture_dir/resolver-clean.yml" > "$fixture_dir/resolver-split-steps.yml"
+if ! resolver_violation "$fixture_dir/resolver-split-steps.yml" >/dev/null; then
+    fail 'fork short-circuit and API call split across steps were not rejected'
+fi
+awk '
+    /^              echo "run_jobs=false" >> "\$GITHUB_OUTPUT"$/ { false_line = $0; next }
+    /^            if \[ "\$count" != '\''0'\'' \]; then/ { found = 1 }
+    /^              exit 0$/ && found && !done { print; print false_line; done = 1; next }
+    { print }
+' "$fixture_dir/resolver-clean.yml" > "$fixture_dir/resolver-unreachable-false.yml"
+if ! resolver_violation "$fixture_dir/resolver-unreachable-false.yml" >/dev/null; then
+    fail 'an unreachable run_jobs=false after exit 0 was not rejected'
 fi
 
 # The Turnstile pairing probe must reject both a drifted pair and a harness that
