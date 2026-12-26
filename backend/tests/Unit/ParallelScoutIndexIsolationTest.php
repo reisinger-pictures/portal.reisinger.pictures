@@ -3,6 +3,8 @@
 namespace Tests\Unit;
 
 use App\Models\Customer;
+use App\Models\TextSnippet;
+use Meilisearch\Client;
 use Tests\TestCase;
 
 /**
@@ -49,5 +51,23 @@ class ParallelScoutIndexIsolationTest extends TestCase
         $this->assertTrue($prefix === ''
             ? $index === 'customers'
             : str_starts_with($index, $prefix));
+    }
+
+    public function test_the_active_worker_index_configures_sortable_attributes(): void
+    {
+        if (! is_string($this->processToken) || $this->processToken === '') {
+            // Outside parallel workers no fresh prefixed index is created;
+            // CI always runs the backend suite with --parallel.
+            $this->assertTrue(true);
+
+            return;
+        }
+
+        $client = app(Client::class);
+
+        foreach ([new Customer, new TextSnippet] as $model) {
+            $settings = $client->index($model->searchableAs())->getSettings();
+            $this->assertContains('created_at', $settings['sortableAttributes']);
+        }
     }
 }
