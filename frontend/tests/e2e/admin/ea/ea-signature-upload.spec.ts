@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator, type Request } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
@@ -41,14 +41,15 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *   fetch, so the #451 readiness stayed stale and the create button
  *   remained disabled; fixed by outlasting the window and proving the
  *   refetch via the documents GET (see the inline comment at the test).
- *   Recurred in CI 51866911318 (Desktop Chrome, 3 retries): a late
- *   `revalidateEa()` from the signed upload started a browser documents GET
- *   after the fixed 2.1s sleep, so SWR's `dedupingInterval` was still active
- *   at the tab remount. SWR 2.5.1 clears its FETCH dedupe entry 2 s after
- *   the fetcher resolves (response body parsed), not from response headers;
- *   fixed by tracking in-flight and finished browser documents GETs and
- *   waiting until none is in flight and 2.5 s have passed since the last
- *   `requestfinished` before switching tabs.
+ *   Recurred in CI 51866911318 (Desktop Chrome, 3 retries) and CI
+ *   51878273783 (Mobile Chrome, 3 retries): waiting out SWR's 2 s
+ *   `dedupingInterval` via a fixed sleep or request-finished tracking still
+ *   left the tab-remount revalidation timing-dependent and silent.
+ *   Root cause: the booking after signing ran out-of-band via `page.request`,
+ *   so the browser's SWR cache kept the pre-booking readiness and nothing
+ *   guaranteed a mount revalidation in the browser. Fixed deterministically
+ *   with a hard `page.reload()`, which clears SWR and restores tab/year/month
+ *   from the URL (`bereich`/`jahr`/`monat`), as in `ea-month-close.spec.ts`.
  */
 test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-month-2026-09'}, () => {
     let helper: E2ESessionHelper;
@@ -287,33 +288,6 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // repariert die in der 422 genannten fremden Belegnummern unten,
         // bevor die Monats-PDF entsteht; der Gate selbst bleibt Vertrag.
         const headers = await login(page);
-        // SWR 2.5.1 loescht seinen FETCH-Dedupe-Eintrag erst 2 s, nachdem
-        // der Fetcher aufgeloest ist (Response-Body geparst), nicht ab den
-        // Response-Headern (CI 51866911318: eine verspaetete revalidateEa()
-        // aus dem signierten Upload liess den Mount-Refetch im Dedupe-Fenster
-        // untergehen). Deshalb Browser-GETs auf In-Flight und Abschluss
-        // ueberwachen und vor dem Tab-Wechsel warten, bis keiner mehr laeuft
-        // und 2,5 s seit dem letzten `requestfinished` vergangen sind
-        // (0,5 s Puffer fuer das JSON-Parsing im Fetcher). page.request.get
-        // unten nutzt einen eigenen Context und beruehrt den SWR-Cache nicht.
-        const isDocumentsGet = (request: Request) =>
-            request.method() === 'GET'
-            && request.url().includes('/api/management/ea/documents?year=');
-        let documentsRequestsInFlight = 0;
-        let lastDocumentsRequestFinishedAt = 0;
-        const finishDocumentsRequest = () => {
-            documentsRequestsInFlight = Math.max(0, documentsRequestsInFlight - 1);
-            lastDocumentsRequestFinishedAt = Date.now();
-        };
-        page.on('request', (request) => {
-            if (isDocumentsGet(request)) documentsRequestsInFlight += 1;
-        });
-        page.on('requestfinished', (request) => {
-            if (isDocumentsGet(request)) finishDocumentsRequest();
-        });
-        page.on('requestfailed', (request) => {
-            if (isDocumentsGet(request)) finishDocumentsRequest();
-        });
         const year = 2026;
         // Kein Quartalsmonat (SV-9225): die D-135-Vorprüfung würde die
         // Monatsbericht-Signatur sonst vor der Inhaltsprüfung blockieren.
@@ -530,18 +504,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         // oben lief über die API und hat diese Liste nicht neu geladen
         // (eine UI-Buchung ruft dagegen `revalidateEa()`) — die
         // Bereitschaft bliebe „nicht erlaubt" und der Knopf deaktiviert.
-        // Ein Tab-Wechsel mountet das Belege-Panel neu; SWR revalidiert die
-        // Dokumente beim Mount (nur Focus-Revalidierung ist aus) und holt
-        // die frische Bereitschaft. Ein Reload scheidet aus: nach ihm steht
-        // die Application-Shell ohne den Portal-Sidebar-Link bereit, über
-        // den `openBelege` sonst navigiert (CI 48890891019).
-        //
-        // Die Mount-Revalidierung darf aber nicht im SWR-Dedupe-Fenster
-        // (Default 2 s nach Auflösung des Fetchers, siehe oben) untergehen —
-        // sonst bleibt die Bereitschaft von vor der Buchung stehen und der
-        // Knopf für immer deaktiviert (CI 48893544769, enabled-Timeout an
-        // dieser Stelle). Deshalb das Fenster ablaufen lassen und den Refetch
-        // per Response abwarten.
+        // Ein harter Reload leert den Browser-SWR-Cache und stellt
+        // Tab/Jahr/Monat aus der URL (`bereich`/`jahr`/`monat`) wieder her;
+        // `openBelege` wird danach nicht mehr benötigt. Das ersetzt den
+        // Timing-Versuch über SWR-Dedupe und Tab-Remount, der in CI
+        // 48893544769, 51866911318 und 51878273783 mehrfach fehlschlug
+        // (siehe Flaky-History oben, derselbe Ansatz wie in
+        // `ea-month-close.spec.ts`).
         const readinessResponse = await page.request.get(
             `/api/management/ea/documents?year=${year}`, { headers });
         expect(readinessResponse.ok(), await readinessResponse.text()).toBe(true);
@@ -550,18 +519,11 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         }).berichtigung_readiness?.find((entry) => entry.month === month);
         expect(readiness?.allowed, 'API-Bereitschaft nach der Buchung').toBe(true);
 
-        await expect.poll(
-            () => documentsRequestsInFlight === 0
-                && (lastDocumentsRequestFinishedAt === 0
-                    || Date.now() - lastDocumentsRequestFinishedAt > 2_500),
-            { timeout: 20_000, intervals: [100, 250, 500] },
-        ).toBe(true);
         const documentsRefreshed = page.waitForResponse((response) =>
             response.request().method() === 'GET'
             && response.url().includes(`/api/management/ea/documents?year=${year}`),
             { timeout: 20_000 });
-        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
-        await page.getByRole('tab', { name: 'Belege', exact: true }).click();
+        await page.reload();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true }))
             .toBeVisible({ timeout: 20_000 });
         expect((await documentsRefreshed).ok()).toBe(true);
