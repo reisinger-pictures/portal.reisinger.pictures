@@ -23,6 +23,7 @@ services:
       driver: "json-file"
       options:
         max-size: "10m"
+        max-file: "3"
     environment:
       POSTGRES_DB: portal_db
       POSTGRES_USER: portal_user
@@ -45,6 +46,7 @@ services:
       driver: "json-file"
       options:
         max-size: "10m"
+        max-file: "3"
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
       MEILI_ENV: production
@@ -87,6 +89,7 @@ services:
       driver: "json-file"
       options:
         max-size: "10m"
+        max-file: "3"
     volumes:
       # Only mutable data is mounted now. The code and vendor/ come from the
       # image; storage/ holds private uploads (age checks, model files) and
@@ -402,6 +405,7 @@ services:
       driver: "json-file"
       options:
         max-size: "10m"
+        max-file: "3"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
       interval: "30s"
@@ -437,6 +441,11 @@ services:
     image: ghcr.io/reisinger-pictures/portal-ftp-events:${DEPLOY_IMAGE_TAG:?DEPLOY_IMAGE_TAG is not set}
     container_name: portal_ftp_events
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       - XDG_DATA_HOME=/tmp/caddy/data
       - XDG_CONFIG_HOME=/tmp/caddy/config
@@ -463,6 +472,7 @@ services:
       driver: "json-file"
       options:
         max-size: "10m"
+        max-file: "3"
     volumes:
       # Schreibzugriff auf denselben Host-Baum, den der Backend-Container als
       # ftp_inbox liest. Ownership-Regeln: features/... 19-ftp 7.9.
