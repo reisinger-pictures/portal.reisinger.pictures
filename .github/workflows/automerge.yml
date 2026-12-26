@@ -104,10 +104,12 @@ jobs:
       # v1.9.1 kennt KEINEN generischen "timeout"-Input. Der
       # checks-discovery-timeout begrenzt nur die Check-Entdeckung; der
       # job-level timeout oben begrenzt die gesamte Warte-/Merge-Kette.
-      # Der Push-Aggregatname ist absichtlich exakt: Dependabot-PRs haben
-      # zusätzlich einen pull_request-Lauf, dessen secret-dependent E2E und
-      # Aggregate-Gate absichtlich übersprungen werden. Nur der Push-Check auf
-      # demselben Head-SHA ist autoritativ.
+      # Der Push-Aggregatname ist absichtlich exakt: Same-Repo-PRs (inkl.
+      # Dependabot) überspringen die PR-seitige Worker-Matrix und das
+      # Aggregate-Gate, sobald ein Push-Lauf für denselben Head-SHA existiert
+      # (resolve-ci-scope selbst läuft weiter). Nur der Push-Check auf
+      # demselben Head-SHA ist autoritativ; die PR-Matrix läuft nur bei
+      # Fork-PRs, fehlendem Push-Lauf oder Resolver-Fehler.
       - name: Wait for CI checks
         if: steps.should-merge.outputs.result == 'true'
         uses: lewagon/wait-on-check-action@369769072fe522a3a8a85c03c96af1e5242a1994
