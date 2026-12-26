@@ -82,7 +82,6 @@ final class PdfBrandLogoTest extends TestCase
             'identityPages' => [],
             'invoiceSnapshot' => null,
             'invoiceItems' => [],
-            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'primaryColor' => '#1E5631',
             'secondaryColor' => '#A4B494',
         ])->render();
@@ -167,7 +166,6 @@ final class PdfBrandLogoTest extends TestCase
             'identityPages' => [],
             'invoiceSnapshot' => null,
             'invoiceItems' => [],
-            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'primaryColor' => '#1E5631',
             'secondaryColor' => '#A4B494',
         ])->render();

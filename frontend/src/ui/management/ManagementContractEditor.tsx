@@ -737,7 +737,7 @@ export default function ManagementContractEditor() {
         try {
             const result = await addSelfContractSigner(editingContract.id);
             setSignerSignLink(result.sign_link);
-            setLastSignerDelivery('link');
+            setLastSignerDelivery(result.delivery ?? 'email');
             setLastSignerMailSent(false);
             const fresh = await fetchContract(editingContract.id);
             setEditingContract(fresh);
