@@ -55,7 +55,7 @@ class ContractPdfServiceTest extends TestCase
                 $this->assertSame(['Anna Model', 'Ben Model'], array_column($data['identityAudits'], 'name'));
                 $this->assertSame('Gültig', $data['identityAudits'][0]['result_label']);
                 $this->assertSame('Ja', $data['identityAudits'][0]['name_label']);
-                $this->assertStringContainsString('keine rechtsverbindliche Altersprüfung', $data['identityWarning']);
+                $this->assertArrayNotHasKey('identityWarning', $data);
                 $this->assertStringNotContainsString('storage_path', json_encode($data['identityAudits'], JSON_THROW_ON_ERROR));
 
                 return true;
@@ -171,7 +171,7 @@ class ContractPdfServiceTest extends TestCase
         app(ContractPdfService::class)->generate($contract);
     }
 
-    public function test_identity_page_renders_audit_block_warning_and_no_storage_path(): void
+    public function test_identity_page_renders_audit_block_without_warning_and_no_storage_path(): void
     {
         [$contract, $signer] = $this->contractWithIdentityDocument();
         $document = $signer->identityDocuments()->sole();
@@ -196,7 +196,6 @@ class ContractPdfServiceTest extends TestCase
             'pfx' => 'P-',
             'ageLabel' => null,
             'identityPages' => [['audit' => $audit, 'image' => null]],
-            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'primaryColor' => '#1E5631',
             'secondaryColor' => '#A4B494',
         ])->render();
@@ -205,7 +204,7 @@ class ContractPdfServiceTest extends TestCase
         $this->assertStringContainsString('Anna Model', $html);
         $this->assertStringContainsString('Für ungültig erklärt', $html);
         $this->assertStringContainsString('Ausweisdokument unrichtig', $html);
-        $this->assertStringContainsString('OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.', $html);
+        $this->assertStringNotContainsString('rechtsverbindliche Altersprüfung', $html);
         $this->assertStringNotContainsString('storage_path', $html);
         $this->assertStringNotContainsString($document->storage_path, $html);
         // The audit payload is the only data source of the page; it must not
@@ -708,7 +707,6 @@ class ContractPdfServiceTest extends TestCase
             'identityPages' => $identityPages,
             'invoiceSnapshot' => $snapshot,
             'invoiceItems' => $snapshot?->customer_details['items'] ?? [],
-            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'primaryColor' => '#1E5631',
             'secondaryColor' => '#A4B494',
         ])->render();
@@ -859,7 +857,6 @@ class ContractPdfServiceTest extends TestCase
             'identityPages' => $identityPages,
             'invoiceSnapshot' => null,
             'invoiceItems' => [],
-            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'primaryColor' => '#1E5631',
             'secondaryColor' => '#A4B494',
         ]);

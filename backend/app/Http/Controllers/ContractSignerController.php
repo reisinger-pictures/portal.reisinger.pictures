@@ -101,8 +101,10 @@ class ContractSignerController extends Controller
 
     /**
      * Add the authenticated staff user as a signer. Since #508 the role is
-     * fixed: the studio party always carries "Fotograf". Delivery stays
-     * link-only.
+     * fixed: the studio party always carries "Fotograf". Delivery is e-mail to
+     * the staff user's address; no invitation is queued at add time
+     * (mail_sent=false), the stored delivery governs
+     * signature-confirmation/closure mails via shouldReceiveMail().
      */
     public function storeSelf(Request $request, $id): JsonResponse
     {
@@ -114,7 +116,7 @@ class ContractSignerController extends Controller
         }
 
         return $this->respond($this->parties->addStudioSigner($contract, $user) + [
-            'delivery' => ContractSigner::DELIVERY_LINK,
+            'delivery' => ContractSigner::DELIVERY_EMAIL,
             'mail_sent' => false,
         ]);
     }

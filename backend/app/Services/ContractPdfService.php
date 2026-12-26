@@ -111,7 +111,6 @@ class ContractPdfService
             'identityImageWarning' => 'Das Ausweisbild konnte nicht in das PDF eingebettet werden — bitte das Dokument manuell prüfen.',
             'invoiceSnapshot' => $invoiceSnapshot,
             'invoiceItems' => $invoiceItems,
-            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'offerMarker' => $offerMarker,
             'pfx' => $brand->prefix(),
             'ageLabel' => $ageLabel,

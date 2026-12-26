@@ -28,7 +28,6 @@
         .identity-page table { width: 100%; border-collapse: collapse; font-size: 11px; }
         .identity-page th, .identity-page td { padding: 8px; border: 1px solid #ddd; text-align: left; }
         .identity-page th { background-color: #f8f9fa; font-weight: bold; color: {{ $primaryColor }}; width: 35%; }
-        .identity-warning { margin-top: 12px; padding: 10px; border: 1px solid {{ $secondaryColor }}; font-size: 11px; font-weight: bold; }
         .identity-image-title { color: {{ $primaryColor }}; margin: 18px 0 6px; font-size: 14px; }
         .identity-page img { max-width: 100%; border: 1px solid #ddd; }
         .identity-image-failed { margin-top: 12px; padding: 10px; border: 1px solid #c00; font-size: 11px; font-weight: bold; color: #c00; }
@@ -310,8 +309,6 @@
                         @endif
                     </tbody>
                 </table>
-
-                <p class="identity-warning">{{ $identityWarning ?? 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.' }}</p>
             @endif
 
             @if($image !== null)

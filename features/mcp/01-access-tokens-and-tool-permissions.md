@@ -485,7 +485,7 @@ bei `delivery=email`; die Antwort enthält `delivery`, `sign_link` und
 `mail_sent: false`. Der Versand bleibt eine Portal-Aktion. Die Parteirolle
 vergibt das Portal: `contract.signer.add` erzeugt einen `Kunde`,
 `contract.signer.add_self` die Fotografen-Partei des angemeldeten Benutzers mit
-`Fotograf` (Link-only). Mitgesendete `roles` bzw. `available_roles` sind
+`Fotograf` (`delivery=email`, ohne beim Anlegen gequeuede Einladungsmail). Mitgesendete `roles` bzw. `available_roles` sind
 Altwerte und werden ignoriert. `contract.create_draft` legt bei direkten
 Verträgen den Ersteller implizit als Unterzeichner mit `Fotograf` an und
 liefert `creator_sign_link`; Vorlagen erhalten keine Unterzeichner, weil deren

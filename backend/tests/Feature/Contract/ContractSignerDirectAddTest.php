@@ -713,6 +713,32 @@ class ContractSignerDirectAddTest extends TestCase
         Mail::assertNothingQueued();
     }
 
+    public function test_the_studio_party_uses_email_delivery_without_queueing_an_invitation(): void
+    {
+        Mail::fake();
+        $user = $this->createSuperAdmin();
+        $contract = Contract::factory()->draft()->create([
+            'brand' => Brand::B2B,
+            'available_roles' => ['Model', 'Fotograf'],
+        ]);
+
+        $this->addSelf($user, $contract->id)
+            ->assertCreated()
+            ->assertJsonPath('delivery', 'email')
+            ->assertJsonPath('mail_sent', false)
+            ->assertJsonPath('signer.delivery', 'email')
+            ->assertJsonPath('signer.roles', ['Fotograf']);
+
+        $signer = ContractSigner::query()->firstOrFail();
+        $this->assertSame('email', $signer->delivery);
+        $this->assertSame((string) $user->email, $signer->email);
+        $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->party_kind);
+        $this->assertSame(['Fotograf'], $signer->roles);
+        $this->assertTrue($signer->shouldReceiveMail());
+
+        Mail::assertNothingQueued();
+    }
+
     public function test_the_studio_party_always_signs_as_fotograf_and_keeps_legacy_roles(): void
     {
         $user = $this->createSuperAdmin();

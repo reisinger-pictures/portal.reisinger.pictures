@@ -39,7 +39,7 @@ class ContractPartyService
             (string) $user->name,
             (string) $user->email,
             $lock,
-            ContractSigner::DELIVERY_LINK,
+            ContractSigner::DELIVERY_EMAIL,
             null,
             ContractSigner::PARTY_PHOTOGRAPHER,
         );
