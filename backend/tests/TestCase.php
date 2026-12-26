@@ -57,6 +57,16 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        // Laravel Scout reads config('scout.prefix') dynamically in
+        // searchableAs(), so a per-worker prefix isolates the Meilisearch
+        // indexes of parallel PHPUnit processes. Without it, one worker's
+        // `scout:flush` and another worker's documents shared one index and
+        // CustomerControllerTest::test_super_admin_can_search_customers_by_name
+        // saw 2 results for "Max" instead of 1 (CI 51874782207).
+        // Resolve the process token before isolateFakedDiskRoots() installs
+        // its per-test token.
+        config(['scout.prefix' => self::parallelScoutPrefix(ParallelTesting::token())]);
+
         $this->isolateFakedDiskRoots();
 
         if (! app()->bound('brand.context')) {
@@ -69,6 +79,17 @@ abstract class TestCase extends BaseTestCase
         $this->restoreParallelTestingToken();
 
         parent::tearDown();
+    }
+
+    /**
+     * The Scout index prefix for a parallel worker token, or the configured
+     * prefix when running outside parallel processes.
+     */
+    protected static function parallelScoutPrefix(string|false $token): string
+    {
+        return is_string($token) && $token !== ''
+            ? 'pt'.$token.'_'
+            : (string) config('scout.prefix');
     }
 
     /**
