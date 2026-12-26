@@ -8,9 +8,12 @@ use App\Support\BrandRegistry;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Meilisearch\Client;
+use Meilisearch\Contracts\TasksQuery;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
@@ -19,6 +22,12 @@ abstract class TestCase extends BaseTestCase
      * The token that gives the faked disk roots of this test a unique name.
      */
     private ?string $fakedDiskToken = null;
+
+    /**
+     * Whether this worker process already configured the per-worker Scout
+     * index settings in Meilisearch.
+     */
+    private static bool $scoutSettingsSynced = false;
 
     /**
      * The disks whose faked roots are removed when this test ends.
@@ -65,7 +74,16 @@ abstract class TestCase extends BaseTestCase
         // saw 2 results for "Max" instead of 1 (CI 51874782207).
         // Resolve the process token before isolateFakedDiskRoots() installs
         // its per-test token.
-        config(['scout.prefix' => self::parallelScoutPrefix(ParallelTesting::token())]);
+        $workerToken = ParallelTesting::token();
+        config(['scout.prefix' => self::parallelScoutPrefix($workerToken)]);
+
+        // A fresh per-worker index starts without sortableAttributes; search
+        // endpoints that order by created_at then fail with 500
+        // (CI 51878273783, TextSnippetControllerTest). Configure all Scout
+        // model indexes once per worker before any test searches them.
+        if (is_string($workerToken) && $workerToken !== '' && ! self::$scoutSettingsSynced) {
+            self::syncScoutIndexSettings();
+        }
 
         $this->isolateFakedDiskRoots();
 
@@ -90,6 +108,28 @@ abstract class TestCase extends BaseTestCase
         return is_string($token) && $token !== ''
             ? 'pt'.$token.'_'
             : (string) config('scout.prefix');
+    }
+
+    /**
+     * Apply the configured Scout index settings to this worker's prefixed
+     * indexes and wait for Meilisearch to finish the settings tasks.
+     */
+    private static function syncScoutIndexSettings(): void
+    {
+        Artisan::call('scout:sync-index-settings');
+
+        $client = app(Client::class);
+        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing'])->setLimit(1000);
+        foreach ($client->getTasks($query) as $task) {
+            $uid = is_array($task) ? $task['uid'] : $task->getUid();
+            $result = $client->waitForTask($uid, 5000, 50);
+            $status = is_array($result) ? ($result['status'] ?? null) : ($result->status ?? null);
+            if ($status !== 'succeeded') {
+                throw new RuntimeException("Scout index settings task $uid ended with status ".var_export($status, true));
+            }
+        }
+
+        self::$scoutSettingsSynced = true;
     }
 
     /**
