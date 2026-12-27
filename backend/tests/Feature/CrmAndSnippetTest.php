@@ -19,15 +19,28 @@ class CrmAndSnippetTest extends TestCase
         $superAdmin->roles()->attach(Role::firstOrCreate(['name' => UserRole::SUPER_ADMIN->value]));
         $token = AuthTokenFactory::forUser($superAdmin);
 
-        // Test Customer Creation
-        $res = $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->postJson('/api/management/customers', ['name' => 'Test Kunde', 'email' => 'test@kunde.de']);
+        $meilisearch = $this->bindBoundedMeilisearchClient();
+        $this->ensureScoutIndexSettingsSynced();
+        [$res, $res2] = $meilisearch->withinBudget(
+            5000,
+            'CRM and snippet creation Scout indexing',
+            function () use ($token): array {
+
+                // Test Customer Creation
+                $res = $this->withHeaders(['Authorization' => "Bearer $token"])
+                    ->postJson('/api/management/customers', ['name' => 'Test Kunde', 'email' => 'test@kunde.de']);
+
+                // Test Snippet Creation
+                $res2 = $this->withHeaders(['Authorization' => "Bearer $token"])
+                    ->postJson('/api/management/text-snippets', ['title' => 'Test Snippet', 'content_html' => '<p>Hello</p>']);
+
+                return [$res, $res2];
+            },
+        );
+
         $res->assertStatus(200);
         $this->assertDatabaseHas('customers', ['email' => 'test@kunde.de']);
 
-        // Test Snippet Creation
-        $res2 = $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->postJson('/api/management/text-snippets', ['title' => 'Test Snippet', 'content_html' => '<p>Hello</p>']);
         $res2->assertStatus(200);
         $this->assertDatabaseHas('text_snippets', ['title' => 'Test Snippet']);
     }

@@ -56,9 +56,10 @@ class ContractPreviewTest extends TestCase
             ->assertStatus(404);
 
         // A brand-less super admin is the only cross-brand actor.
-        $this->withHeaders($this->authHeaders($this->createUser('super_admin', null)))
+        $response = $this->withHeaders($this->authHeaders($this->createUser('super_admin', null)))
             ->getJson('/api/management/contracts/'.$contract->getKey().'/preview')
             ->assertOk();
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_preview_rejects_a_template(): void
@@ -92,6 +93,7 @@ class ContractPreviewTest extends TestCase
             ->assertJsonPath('signer.status', 'joined')
             ->assertJsonPath('signer.roles', [ContractSigner::CUSTOMER_ROLE])
             ->assertJsonMissingPath('signer.personal_token');
+        $this->assertPrivateNoStore($response);
 
         $this->assertStringNotContainsString('personal_token', $response->getContent());
 
@@ -120,6 +122,7 @@ class ContractPreviewTest extends TestCase
             ->assertJsonPath('signer.name', 'Anna Kunde')
             ->assertJsonPath('signer.email', 'anna@example.com')
             ->assertJsonMissingPath('signer.personal_token');
+        $this->assertPrivateNoStore($response);
 
         $this->assertStringNotContainsString('customer-personal-token', $response->getContent());
     }
@@ -150,6 +153,7 @@ class ContractPreviewTest extends TestCase
         $response = $this->withHeaders($this->authHeaders($this->createUser('super_admin', null)))
             ->getJson('/api/management/contracts/'.$contract->getKey().'/preview');
         $response->assertOk();
+        $this->assertPrivateNoStore($response);
         // No credential reaches the preview, neither the signer's personal
         // token nor the contract's join token.
         $this->assertStringNotContainsString('unchanged-personal-token', $response->getContent());
@@ -186,10 +190,11 @@ class ContractPreviewTest extends TestCase
             'closes_at' => now()->subDay(),
         ]);
 
-        $this->withHeaders($this->authHeaders($this->createUser('super_admin', null)))
+        $response = $this->withHeaders($this->authHeaders($this->createUser('super_admin', null)))
             ->getJson('/api/management/contracts/'.$contract->getKey().'/preview')
             ->assertOk()
             ->assertJsonPath('contract.id', $contract->getKey());
+        $this->assertPrivateNoStore($response);
     }
 
     private function createUser(string $role, ?string $brand): User

@@ -81,7 +81,7 @@ describe('submitJoin', () => {
         const { apiMutate } = await import('../../api');
 
         vi.mocked(apiMutate).mockResolvedValue({
-            personal_token: 'pt_123',
+            success: true,
             name: 'Max Mustermann',
             roles: ['Kunde'],
         });
@@ -93,7 +93,7 @@ describe('submitJoin', () => {
             'POST',
             { name: 'Max Mustermann', email: 'max@test.com' },
         );
-        expect(result.personal_token).toBe('pt_123');
+        expect(result.success).toBe(true);
         expect(result.name).toBe('Max Mustermann');
     });
 

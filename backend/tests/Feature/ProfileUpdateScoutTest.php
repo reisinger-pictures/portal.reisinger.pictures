@@ -46,21 +46,31 @@ class ProfileUpdateScoutTest extends TestCase
         $photographer = User::factory()->create(['name' => 'Old Name', 'metadata_copyright' => 'Old Copyright']);
         $photographer->roles()->attach(Role::firstOrCreate(['name' => UserRole::PHOTOGRAPHER->value]));
 
-        $gallery = Gallery::factory()->create();
-        $photographer->galleries()->attach($gallery);
-
-        $photo = Photo::factory()->create(['user_id' => $photographer->id, 'gallery_id' => $gallery->id]);
-
-        // Mock für Scout
-        Bus::fake();
-
         $token = AuthTokenFactory::forUser($photographer);
+        $meilisearch = $this->bindBoundedMeilisearchClient();
+        $this->ensureScoutIndexSettingsSynced();
+        [$response, $photo] = $meilisearch->withinBudget(
+            5000,
+            'profile metadata Scout photo reindexing',
+            function () use ($photographer, $token): array {
 
-        $response = $this->withHeaders(['Authorization' => "Bearer $token"])
-            ->putJson('/api/auth/profile', [
-                'name' => 'New Name',
-                'metadata_copyright' => 'New Awesome Copyright',
-            ]);
+                $gallery = Gallery::factory()->create();
+                $photographer->galleries()->attach($gallery);
+
+                $photo = Photo::factory()->create(['user_id' => $photographer->id, 'gallery_id' => $gallery->id]);
+
+                // Mock für Scout
+                Bus::fake();
+
+                $response = $this->withHeaders(['Authorization' => "Bearer $token"])
+                    ->putJson('/api/auth/profile', [
+                        'name' => 'New Name',
+                        'metadata_copyright' => 'New Awesome Copyright',
+                    ]);
+
+                return [$response, $photo];
+            },
+        );
 
         $response->assertStatus(200);
 

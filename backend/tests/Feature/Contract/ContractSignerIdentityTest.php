@@ -10,6 +10,7 @@ use App\Support\BrandRegistry;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -21,6 +22,7 @@ class ContractSignerIdentityTest extends TestCase
     {
         parent::setUp();
         BrandRegistry::set(Brand::B2B);
+        Mail::fake();
     }
 
     public function test_model_derives_direct_and_template_identity_and_freezes_it(): void
@@ -429,7 +431,11 @@ class ContractSignerIdentityTest extends TestCase
             'roles' => ['Model'],
         ]);
         $first->assertCreated();
-        $firstToken = $first->json('personal_token');
+        $this->assertArrayNotHasKey('personal_token', $first->json());
+        $firstToken = ContractSigner::query()
+            ->where('contract_id', $contract->getKey())
+            ->where('email', 'direct.identity@example.com')
+            ->value('personal_token');
 
         $second = $this->postJson('/api/contracts/join/identity-direct', [
             'name' => 'Second signer',

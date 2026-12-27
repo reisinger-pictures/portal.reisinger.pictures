@@ -83,11 +83,15 @@ final class ContractIdentityInvalidationTest extends TestCase
     {
         [$contract, $signer] = $this->contractWithDocument('active', 'joined');
 
-        $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
+        $response = $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody());
+        $response->assertOk();
+        $this->assertPrivateNoStore($response);
         Mail::assertQueued(ContractResignRequestMail::class, 1);
 
         [$secondContract, $secondSigner] = $this->contractWithDocument('active', 'joined', false, 'super-admin-token');
-        $this->invalidateAs($this->createUser('super_admin', 'rp'), $secondContract, $secondSigner, $this->validBody())->assertOk();
+        $response = $this->invalidateAs($this->createUser('super_admin', 'rp'), $secondContract, $secondSigner, $this->validBody());
+        $response->assertOk();
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_super_admin_without_brand_may_invalidate(): void
@@ -134,6 +138,7 @@ final class ContractIdentityInvalidationTest extends TestCase
 
         $missing = $this->invalidateAs($admin, $contract, $signer, []);
         $missing->assertStatus(422);
+        $this->assertPrivateNoStore($missing);
         $missing->assertJsonPath('errors.reason_code.0', 'Bitte wählen Sie einen Grund aus.');
         $missing->assertJsonPath('errors.reason_text.0', 'Bitte begründen Sie die Ungültigerklärung.');
 
@@ -142,6 +147,7 @@ final class ContractIdentityInvalidationTest extends TestCase
             'reason_text' => 'zu kurz',
         ]);
         $short->assertStatus(422);
+        $this->assertPrivateNoStore($short);
         $short->assertJsonPath('errors.reason_text.0', 'Die Begründung muss mindestens 10 Zeichen lang sein.');
 
         $this->assertSame($auditsBefore, ContractAuditLog::query()->count());
@@ -164,6 +170,7 @@ final class ContractIdentityInvalidationTest extends TestCase
         $response = $this->invalidateAs($admin, $contract, $signer, $this->validBody());
 
         $response->assertOk();
+        $this->assertPrivateNoStore($response);
         $this->assertDatabaseHas('contract_signers', [
             'id' => $signer->getKey(),
             'status' => 'joined',

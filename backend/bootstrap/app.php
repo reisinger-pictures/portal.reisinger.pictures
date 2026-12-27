@@ -1,16 +1,20 @@
 <?php
 
+use App\Http\Middleware\AtomicThrottleRequests;
 use App\Http\Middleware\BrandContextMiddleware;
 use App\Http\Middleware\EnsureEaMonthWritable;
 use App\Http\Middleware\ManagementMiddleware;
 use App\Http\Middleware\ProtectApiMutations;
 use App\Http\Middleware\SetSecurityHeaders;
 use App\Http\Middleware\SuperAdminMiddleware;
+use App\Support\BearerRouteCachePolicy;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -32,6 +36,10 @@ return Application::configure(basePath: dirname(__DIR__))
             // unter /api/management/ea/* und löst den Zielmonat selbst auf.
             'ea_month_writable' => EnsureEaMonthWritable::class,
         ]);
+        // The API-wide throttle must run before token-scoped atomic throttles.
+        // Laravel sorts route middleware by priority, so make this order
+        // explicit instead of relying on the route declaration order.
+        $middleware->appendToPriorityList(ThrottleRequests::class, AtomicThrottleRequests::class);
 
         // Diese App ist API-only und hat keine `login`-Route. Laravels
         // `withMiddleware()` setzt vor diesem Callback den Framework-Default
@@ -92,5 +100,13 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json(['message' => $e->getMessage()], 401);
             }
+        });
+
+        // Route middleware can return ordinary controller errors, but a
+        // throttle exception is rendered after the route pipeline unwinds.
+        // Apply the shared bearer-route policy so framework-rendered errors
+        // keep the same body/status and cannot be cached.
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
+            return BearerRouteCachePolicy::apply($response, $request);
         });
     })->create();

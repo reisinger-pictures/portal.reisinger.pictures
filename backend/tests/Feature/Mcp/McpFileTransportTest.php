@@ -144,6 +144,7 @@ final class McpFileTransportTest extends TestCase
 
         $download = $this->get($url);
         $download->assertOk();
+        $this->assertPrivateNoStore($download);
         $this->assertSame(self::BYTES, $download->streamedContent());
         $this->assertSame('application/pdf', $download->headers->get('Content-Type'));
 
@@ -257,6 +258,7 @@ final class McpFileTransportTest extends TestCase
             'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', self::PDF_BYTES),
         ]);
         $upload->assertOk();
+        $this->assertPrivateNoStore($upload);
 
         $path = (string) $customer->fresh()->identity_document_path;
         $this->assertNotSame('', $path);

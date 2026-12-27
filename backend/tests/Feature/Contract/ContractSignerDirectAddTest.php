@@ -93,6 +93,7 @@ class ContractSignerDirectAddTest extends TestCase
             ->assertJsonPath('delivery', 'link')
             ->assertJsonPath('mail_sent', false)
             ->assertJsonMissingPath('signer.personal_token');
+        $this->assertPrivateNoStore($response);
 
         $signer = ContractSigner::query()->firstOrFail();
         $this->assertSame('invited', $signer->status);
@@ -795,7 +796,7 @@ class ContractSignerDirectAddTest extends TestCase
             'email' => 'link@example.test',
         ]);
 
-        $this->withHeaders($this->authHeaders($user))
+        $response = $this->withHeaders($this->authHeaders($user))
             ->postJson('/api/management/contracts/'.$contract->id.'/signers/'.$signer->id.'/link')
             ->assertOk()
             ->assertJsonPath('signer_id', $signer->id)
@@ -804,6 +805,7 @@ class ContractSignerDirectAddTest extends TestCase
                 BrandRegistry::frontendUrl(BrandRegistry::resolveFromContract($contract))
                     .'/contracts/sign/'.rawurlencode($signer->personal_token),
             );
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_creating_a_contract_adds_the_creator_as_signer(): void
@@ -823,6 +825,7 @@ class ContractSignerDirectAddTest extends TestCase
             // Legacy role input is accepted but never written; the fixed
             // default keeps old readers working.
             ->assertJsonPath('contract.available_roles', ['Fotograf', 'Kunde']);
+        $this->assertPrivateNoStore($response);
 
         $signer = ContractSigner::query()->firstOrFail();
         $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->party_kind);
@@ -847,6 +850,7 @@ class ContractSignerDirectAddTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('creator_sign_link', null);
+        $this->assertPrivateNoStore($response);
 
         $this->assertDatabaseCount('contract_signers', 0);
     }

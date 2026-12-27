@@ -68,7 +68,8 @@ class ContractSigner extends Model
      * The personal token is the credential for the unauthenticated
      * `POST /api/contracts/sign/{token}` endpoint. Management list/detail
      * serialization must never leak a foreign signer's credential; the join
-     * response returns the freshly created signer's token explicitly instead.
+     * response never returns the token and sends it only through the signer
+     * invitation e-mail.
      *
      * @var list<string>
      */

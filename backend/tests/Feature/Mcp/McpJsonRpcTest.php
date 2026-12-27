@@ -39,6 +39,12 @@ final class McpJsonRpcTest extends TestCase
         return app(McpAccessTokenService::class)->issue('Testzugang', null, $scopes, $user);
     }
 
+    public function test_method_mismatch_on_mcp_bearer_url_is_no_store(): void
+    {
+        $response = $this->getJson('/api/mcp/'.str_repeat('a', 64))->assertStatus(405);
+        $this->assertPrivateNoStore($response);
+    }
+
     public function test_initialize_notification_list_and_discover_handshake(): void
     {
         $user = $this->userWithRole(UserRole::CLIENT->value);

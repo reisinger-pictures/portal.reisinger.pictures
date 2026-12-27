@@ -72,6 +72,7 @@ final class ContractSignerCustomerSaveTest extends TestCase
         ]);
 
         $response->assertOk();
+        $this->assertPrivateNoStore($response);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('customer.id', $existing->getKey());
         $response->assertJsonPath('created', false);
@@ -104,6 +105,7 @@ final class ContractSignerCustomerSaveTest extends TestCase
         ]);
 
         $response->assertStatus(422);
+        $this->assertPrivateNoStore($response);
         $response->assertJsonPath('reason', 'email_mismatch');
         $response->assertJsonPath('error', 'Die eingegebene E-Mail-Adresse stimmt nicht mit der E-Mail-Adresse des Unterzeichners überein.');
         $this->assertNull($other->fresh()->identity_document_path);

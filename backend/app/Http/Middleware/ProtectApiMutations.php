@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Auth\BrowserSessionService;
+use App\Support\BearerRouteCachePolicy;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -71,17 +72,17 @@ class ProtectApiMutations
 
         if ($this->isUnsafeMethod($request)) {
             if (! $this->hasAllowedMutationContentType($request)) {
-                return response()->json(['error' => 'Unsupported mutation content type.'], 415);
+                return $this->mutationError($request, ['error' => 'Unsupported mutation content type.'], 415);
             }
 
             $isTrustedIngress = $this->matchesPath($request, self::TRUSTED_INGRESS_PATHS);
 
             if (! $isTrustedIngress && ! $this->hasAllowedOrigin($request)) {
-                return response()->json(['error' => 'Cross-origin mutation rejected.'], 403);
+                return $this->mutationError($request, ['error' => 'Cross-origin mutation rejected.'], 403);
             }
 
             if (! $isTrustedIngress && $this->hasSessionCookie($request) && ! $this->hasValidCsrfToken($request)) {
-                return response()->json(['error' => 'CSRF token missing or invalid.'], 403);
+                return $this->mutationError($request, ['error' => 'CSRF token missing or invalid.'], 403);
             }
         }
 
@@ -89,6 +90,19 @@ class ProtectApiMutations
         $response->headers->setCookie($this->csrfCookie($request, $response));
 
         return $response;
+    }
+
+    /**
+     * Global mutation-boundary rejections occur before route middleware, so
+     * apply the route's cache policy here without changing other API responses.
+     *
+     * @param  array<string, string>  $body
+     */
+    private function mutationError(Request $request, array $body, int $status): Response
+    {
+        $response = response()->json($body, $status);
+
+        return BearerRouteCachePolicy::apply($response, $request);
     }
 
     private function isUnsafeMethod(Request $request): bool

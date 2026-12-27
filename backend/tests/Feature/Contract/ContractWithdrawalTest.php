@@ -104,6 +104,11 @@ final class ContractWithdrawalTest extends TestCase
         ]);
         $hit->assertStatus(202);
         $hit->assertExactJson(['success' => true]);
+        $this->assertStringNotContainsString(
+            'no-store',
+            (string) $hit->headers->get('Cache-Control'),
+            'The public lookup must not receive the signed-withdrawal no-store policy.',
+        );
 
         $wrongEmail = $this->postJson('/api/contracts/withdraw/lookup', [
             'contract_reference' => '2026-0042',
@@ -231,6 +236,11 @@ final class ContractWithdrawalTest extends TestCase
         $response = $this->get('/api/contracts/withdraw/form.pdf?contract=2026-0042');
 
         $response->assertOk();
+        $this->assertStringNotContainsString(
+            'no-store',
+            (string) $response->headers->get('Cache-Control'),
+            'The anonymous model form PDF must not receive the signed-withdrawal no-store policy.',
+        );
         $response->assertHeader('content-type', 'application/pdf');
         $this->assertSame('%PDF-1.4 model', (string) $response->getContent());
     }
@@ -262,6 +272,7 @@ final class ContractWithdrawalTest extends TestCase
         $response = $this->getJson($this->signedFormUrl($contract, $signer));
 
         $response->assertOk();
+        $this->assertPrivateNoStore($response);
         $response->assertJsonPath('contract_number', '2026-0077');
         $response->assertJsonPath('signer.email', 'anna@example.test');
         $response->assertJsonPath('period.ends_at_label', '02.11.2026');
@@ -293,8 +304,9 @@ final class ContractWithdrawalTest extends TestCase
         $signer = $this->signer($contract, now());
         $this->freeze($contract, $signer, now());
 
-        $this->getJson('/api/contracts/withdraw/'.$contract->getKey().'?signer='.$signer->getKey().'&email=anna@example.test')
-            ->assertForbidden();
+        $response = $this->getJson('/api/contracts/withdraw/'.$contract->getKey().'?signer='.$signer->getKey().'&email=anna@example.test');
+        $response->assertForbidden();
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_signed_link_of_a_foreign_brand_contract_is_rejected_on_this_host(): void
@@ -366,8 +378,9 @@ final class ContractWithdrawalTest extends TestCase
             'confirm' => true,
         ];
 
-        $this->postJson('/api/contracts/withdraw/'.$contract->getKey().'?signer='.$signer->getKey(), $payload)
-            ->assertForbidden();
+        $missingSignature = $this->postJson('/api/contracts/withdraw/'.$contract->getKey().'?signer='.$signer->getKey(), $payload);
+        $missingSignature->assertForbidden();
+        $this->assertPrivateNoStore($missingSignature);
 
         $expired = URL::temporarySignedRoute('api.withdrawal.form.show', now()->subMinute(), [
             'contract' => (string) $contract->getKey(),
@@ -375,7 +388,9 @@ final class ContractWithdrawalTest extends TestCase
             'token' => app(WithdrawalLinkService::class)->token($signer),
         ], false);
 
-        $this->postJson($expired, $payload)->assertForbidden();
+        $expiredSignature = $this->postJson($expired, $payload);
+        $expiredSignature->assertForbidden();
+        $this->assertPrivateNoStore($expiredSignature);
         $this->assertDatabaseCount('contract_withdrawal_requests', 0);
         $this->assertDatabaseMissing('contract_audit_logs', ['action' => 'withdrawal_requested']);
         Mail::assertNotQueued(ContractWithdrawalConfirmationMail::class);
@@ -395,6 +410,7 @@ final class ContractWithdrawalTest extends TestCase
         ]);
 
         $response->assertStatus(201);
+        $this->assertPrivateNoStore($response);
         $response->assertJsonPath('status', ContractWithdrawalRequest::STATUS_RECEIVED);
         $response->assertJsonPath('contract_reference', '2026-0123');
 
@@ -478,11 +494,13 @@ final class ContractWithdrawalTest extends TestCase
         $signer = $this->signer($contract, now());
         $this->freeze($contract, $signer, now());
 
-        $this->postJson($this->signedFormUrl($contract, $signer), [
+        $response = $this->postJson($this->signedFormUrl($contract, $signer), [
             'name' => 'Anna Beispiel',
             'email' => 'changed@example.test',
             'confirm' => true,
-        ])->assertStatus(422);
+        ]);
+        $response->assertStatus(422);
+        $this->assertPrivateNoStore($response);
 
         $this->assertDatabaseCount('contract_withdrawal_requests', 0);
         Mail::assertNotQueued(ContractWithdrawalConfirmationMail::class);
@@ -638,10 +656,12 @@ final class ContractWithdrawalTest extends TestCase
         $signer = $this->signer($contract, now());
         $this->freeze($contract, $signer, now());
 
-        $this->postJson($this->signedFormUrl($contract, $signer), [
+        $response = $this->postJson($this->signedFormUrl($contract, $signer), [
             'name' => 'Anna Beispiel',
             'email' => 'anna@example.test',
-        ])->assertStatus(422);
+        ]);
+        $response->assertStatus(422);
+        $this->assertPrivateNoStore($response);
 
         $this->assertDatabaseCount('contract_withdrawal_requests', 0);
     }

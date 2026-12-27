@@ -62,7 +62,6 @@ class ContractDownloadController extends Controller
         }, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="Vorschau-Vertrag_'.$contract->id.'.pdf"',
-            'Cache-Control' => 'no-store',
         ]);
     }
 

@@ -96,12 +96,14 @@ use App\Http\Controllers\WorkflowPhotoJobBoardController;
 use App\Http\Controllers\WorkflowProjectBoardController;
 use App\Http\Middleware\AtomicThrottleRequests;
 use App\Http\Middleware\BrowserSessionOnly;
+use App\Http\Middleware\CachePrivateNoStore;
 use App\Models\DownloadLog;
 use App\Models\InvoiceSnapshot;
 use App\Models\MolliePaymentAttempt;
 use App\Models\Order;
 use App\Models\PhotographerStatement;
 use App\Models\User;
+use App\Support\BearerRouteCachePolicy;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -273,25 +275,31 @@ Route::get('/public/model-contact-sheet/{token}', [ModelContactSheetPublicContro
 // F5: the join token is the credential on these public routes, so they carry
 // the generic `throttle:api` budget like the other public read endpoints
 // instead of sitting unthrottled next to them.
-Route::middleware('throttle:api')->group(function () {
+Route::middleware([CachePrivateNoStore::class, 'throttle:api'])->group(function () {
     Route::get('/contracts/join/{token}', [ContractJoinController::class, 'check'])->name('api.contracts.join.check');
     Route::post('/contracts/join/{token}', [ContractJoinController::class, 'join'])->name('api.contracts.join.join');
 });
 // SEC-20261018-12: the per-token budget must hold under simultaneous requests,
 // so this route uses the count-first middleware instead of `throttle:contract-content`.
-// Every other `throttle:` route stays on the framework middleware unchanged.
-Route::middleware(AtomicThrottleRequests::class.':contract-content')
+// The limiter's response callback renders its 429 through Laravel's exception
+// handler and sets no-store without depending on middleware exception wrapping.
+// The other contract-token writes use count-first limits too; unrelated routes
+// keep their existing framework throttles.
+Route::middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':contract-content'])
     ->get('/contracts/sign/{personalToken}', [ContractJoinController::class, 'contractContent'])
     ->name('api.contracts.sign.content');
-// F5: the signing POST was the one contract endpoint still unthrottled (the
-// content GET above already carries the count-first `contract-content`
-// limiter); the token is the credential here too.
-Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])->middleware('throttle:api')->name('api.contracts.sign.sign');
+// The generic API/actor-IP budget is the first limit in the named atomic
+// limiter, avoiding token-key allocation for requests already rejected by API.
+Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])
+    ->middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':api'])
+    ->name('api.contracts.sign.sign');
 // #509: token-scoped PDF download (after own signature or once closed). The
 // personal token is the credential and the response must never be cached.
-Route::middleware('throttle:10,1')->get('/contracts/sign/{personalToken}/download', [ContractJoinController::class, 'download'])->name('api.contracts.sign.download');
-Route::middleware('throttle:20,1')->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])->name('api.contracts.sign.identity-document');
-Route::middleware('throttle:60,1')->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
+Route::middleware([CachePrivateNoStore::class, 'throttle:10,1'])->get('/contracts/sign/{personalToken}/download', [ContractJoinController::class, 'download'])->name('api.contracts.sign.download');
+Route::middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':contract-identity-upload'])
+    ->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])
+    ->name('api.contracts.sign.identity-document');
+Route::middleware([CachePrivateNoStore::class, 'throttle:60,1'])->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
 
 // FAGG § 13a: electronic withdrawal without login. The lookup is deliberately
 // indistinguishable for hit and miss (always 202); the form endpoints are
@@ -300,8 +308,8 @@ Route::middleware('throttle:60,1')->post('/contracts/sign/{personalToken}/page-e
 // signed query string verbatim to these endpoints.
 Route::middleware('throttle:10,1')->post('/contracts/withdraw/lookup', [ContractWithdrawalController::class, 'lookup'])->name('api.withdrawal.lookup');
 Route::middleware('throttle:10,1')->get('/contracts/withdraw/form.pdf', [ContractWithdrawalController::class, 'form'])->name('api.withdrawal.model-form');
-Route::middleware(['signed:relative', 'throttle:30,1'])->get('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'show'])->name('api.withdrawal.form.show');
-Route::middleware(['signed:relative', 'throttle:10,1'])->post('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'submit'])->name('api.withdrawal.form.submit');
+Route::middleware([CachePrivateNoStore::class, 'signed:relative', 'throttle:30,1'])->get('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'show'])->name('api.withdrawal.form.show');
+Route::middleware([CachePrivateNoStore::class, 'signed:relative', 'throttle:10,1'])->post('/contracts/withdraw/{contract}', [ContractWithdrawalController::class, 'submit'])->name('api.withdrawal.form.submit');
 Route::middleware("throttle:$throttleLimit,1")->post('/invites/redeem', [InviteController::class, 'redeem'])->name('api.invites.redeem');
 Route::middleware("throttle:$throttleLimit,1")->post('/org-invites/redeem', [OrgInviteController::class, 'redeem'])->name('api.org-invites.redeem');
 
@@ -407,10 +415,10 @@ Route::middleware([BrowserSessionOnly::class, 'auth:api', 'throttle:api'])->grou
 // single-use and re-checked by the controller. Registered before the JSON-RPC
 // route so `/api/mcp/files/...` is never mistaken for an MCP secret.
 Route::get('/mcp/files/download', [McpFileTransferController::class, 'download'])
-    ->middleware(['signed', 'throttle:60,1'])
+    ->middleware(['signed', 'throttle:60,1', CachePrivateNoStore::class])
     ->name('api.mcp.files.download');
 Route::post('/mcp/files/upload', [McpFileTransferController::class, 'upload'])
-    ->middleware(['signed', 'throttle:60,1'])
+    ->middleware(['signed', 'throttle:60,1', CachePrivateNoStore::class])
     ->name('api.mcp.files.upload');
 
 // D-139: single POST-only JSON-RPC endpoint; deliberately outside `auth:api`
@@ -419,7 +427,8 @@ Route::post('/mcp/files/upload', [McpFileTransferController::class, 'upload'])
 // Registered after the self-service routes so a Bearer call to `/api/mcp` and
 // a secret in the path segment both reach the same controller.
 Route::post('/mcp/{secret?}', [McpController::class, 'handle'])
-    ->middleware(['auth:mcp', 'throttle:mcp', 'throttle:mcp-global'])
+    ->middleware([CachePrivateNoStore::class, 'auth:mcp', 'throttle:mcp', 'throttle:mcp-global'])
+    ->where('secret', BearerRouteCachePolicy::mcpSecretRouteConstraint())
     ->name('api.mcp.rpc');
 
 // #94/D-97: `ea_month_writable` sitzt auf der ganzen Management-Gruppe und
@@ -623,6 +632,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // document on their own brand; the controller repeats the role check and
     // applies the same brand-isolation guard as the other contract routes.
     Route::post('/management/contracts/{contract}/signers/{signer}/identity/invalidate', [ContractIdentityInvalidationController::class, 'invalidate'])
+        ->middleware(CachePrivateNoStore::class)
         ->name('api.management.contracts.signers.identity.invalidate');
 
     // FAGG withdrawal requests: effective on receipt; these endpoints only
@@ -655,32 +665,65 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::post('/management/payouts/{id}/approve', [PayoutController::class, 'approveStatement'])->name('api.management.payouts.approve');
         Route::post('/management/payouts/{id}/pay', [PayoutController::class, 'markAsPaid'])->name('api.management.payouts.pay');
 
-        Route::get('/management/contracts', [ContractController::class, 'index'])->name('api.management.contracts.index');
-        Route::post('/management/contracts', [ContractController::class, 'store'])->name('api.management.contracts.store');
-        Route::get('/management/contracts/{id}', [ContractController::class, 'show'])->name('api.management.contracts.show');
-        Route::put('/management/contracts/{id}', [ContractController::class, 'update'])->name('api.management.contracts.update');
-        Route::post('/management/contracts/{id}/open', [ContractController::class, 'open'])->name('api.management.contracts.open');
+        Route::get('/management/contracts', [ContractController::class, 'index'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.index');
+        Route::post('/management/contracts', [ContractController::class, 'store'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.store');
+        Route::get('/management/contracts/{id}', [ContractController::class, 'show'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.show');
+        Route::put('/management/contracts/{id}', [ContractController::class, 'update'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.update');
+        Route::post('/management/contracts/{id}/open', [ContractController::class, 'open'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.open');
         // #531: reopen a prematurely closed contract into the draft state.
-        Route::post('/management/contracts/{id}/reopen', [ContractController::class, 'reopen'])->name('api.management.contracts.reopen');
-        Route::post('/management/contracts/{id}/signers', [ContractSignerController::class, 'store'])->name('api.management.contracts.signers.store');
-        Route::post('/management/contracts/{id}/signers/self', [ContractSignerController::class, 'storeSelf'])->name('api.management.contracts.signers.self');
-        Route::post('/management/contracts/{id}/signers/{signer_id}/link', [ContractSignerController::class, 'link'])->name('api.management.contracts.signers.link');
+        Route::post('/management/contracts/{id}/reopen', [ContractController::class, 'reopen'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.reopen');
+        Route::post('/management/contracts/{id}/signers', [ContractSignerController::class, 'store'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.signers.store');
+        Route::post('/management/contracts/{id}/signers/self', [ContractSignerController::class, 'storeSelf'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.signers.self');
+        Route::post('/management/contracts/{id}/signers/{signer_id}/link', [ContractSignerController::class, 'link'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.signers.link');
         // #531: resend the invitation e-mail to an unsigned e-mail party.
         Route::post('/management/contracts/{id}/signers/{signer_id}/resend', [ContractSignerController::class, 'resend'])->name('api.management.contracts.signers.resend');
         // Issue #522: staff save a verified signer identity document on a CRM
         // customer (find-or-create by normalized e-mail) for later reuse.
         Route::post('/management/contracts/{contract}/signers/{signer}/customer', [ContractSignerCustomerController::class, 'save'])
+            ->middleware(CachePrivateNoStore::class)
             ->name('api.management.contracts.signers.customer.save');
-        Route::post('/management/contracts/{id}/draft/append', [ContractDraftController::class, 'append'])->name('api.management.contracts.draft.append');
-        Route::post('/management/contracts/{id}/draft/patch', [ContractDraftController::class, 'patch'])->name('api.management.contracts.draft.patch');
-        Route::post('/management/contracts/{id}/close', [ContractController::class, 'close'])->name('api.management.contracts.close');
-        Route::get('/management/contracts/{id}/instances', [ContractController::class, 'instances'])->name('api.management.contracts.instances');
-        Route::get('/management/contracts/{id}/download', [ContractDownloadController::class, 'downloadContract'])->name('api.management.contracts.download');
+        Route::post('/management/contracts/{id}/draft/append', [ContractDraftController::class, 'append'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.draft.append');
+        Route::post('/management/contracts/{id}/draft/patch', [ContractDraftController::class, 'patch'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.draft.patch');
+        Route::post('/management/contracts/{id}/close', [ContractController::class, 'close'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.close');
+        Route::get('/management/contracts/{id}/instances', [ContractController::class, 'instances'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.instances');
+        Route::get('/management/contracts/{id}/download', [ContractDownloadController::class, 'downloadContract'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.download');
         // Issue #517: read-only preview of the signer page, no token and no
         // writes. Same super_admin/brand-scoped group as the other routes.
-        Route::get('/management/contracts/{id}/preview', [ContractPreviewController::class, 'preview'])->name('api.management.contracts.preview');
+        Route::get('/management/contracts/{id}/preview', [ContractPreviewController::class, 'preview'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.preview');
         // Side-effect-free inline PDF preview of the archive variant (draft/active/closed).
-        Route::get('/management/contracts/{id}/preview-pdf', [ContractDownloadController::class, 'previewContractPdf'])->name('api.management.contracts.preview-pdf');
+        Route::get('/management/contracts/{id}/preview-pdf', [ContractDownloadController::class, 'previewContractPdf'])
+            ->middleware(CachePrivateNoStore::class)
+            ->name('api.management.contracts.preview-pdf');
 
         // Super-Admin SMTP-Verbindungstest: sendet eine Test-Mail an die eigene Adresse.
         Route::post('/management/settings/test-email', [MailController::class, 'sendTest'])->name('api.management.settings.test-email');

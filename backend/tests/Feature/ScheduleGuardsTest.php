@@ -43,4 +43,16 @@ class ScheduleGuardsTest extends TestCase
         $this->assertTrue($event->withoutOverlapping);
         $this->assertTrue($event->onOneServer);
     }
+
+    public function test_expired_database_cache_rows_are_pruned_every_minute_with_guards(): void
+    {
+        $event = collect(app(Schedule::class)->events())
+            ->first(fn ($candidate): bool => str_contains((string) $candidate->command, 'app:prune-expired-cache-rows'));
+
+        $this->assertNotNull($event, 'Expired database cache rows must be pruned.');
+        $this->assertSame('* * * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(2, $event->expiresAt);
+        $this->assertTrue($event->onOneServer);
+    }
 }

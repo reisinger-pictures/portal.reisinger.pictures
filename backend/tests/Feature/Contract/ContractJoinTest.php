@@ -5,6 +5,7 @@ namespace Tests\Feature\Contract;
 use App\Enums\Brand;
 use App\Mail\ContractClosedMail;
 use App\Mail\ContractSignatureConfirmationMail;
+use App\Mail\ContractSignerInvitationMail;
 use App\Models\Contract;
 use App\Models\ContractAuditLog;
 use App\Models\ContractSigner;
@@ -41,6 +42,7 @@ class ContractJoinTest extends TestCase
 
         $response = $this->getJson('/api/contracts/join/test-join-token');
         $response->assertStatus(200);
+        $this->assertPrivateNoStore($response);
         $response->assertJson([
             'available_roles' => ['Model', 'Fotograf'],
             'status' => 'active',
@@ -51,6 +53,7 @@ class ContractJoinTest extends TestCase
     {
         $response = $this->getJson('/api/contracts/join/nonexistent');
         $response->assertStatus(404);
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_410_for_closed_contract(): void
@@ -63,6 +66,7 @@ class ContractJoinTest extends TestCase
 
         $response = $this->getJson('/api/contracts/join/closed-token');
         $response->assertStatus(410);
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_410_for_contract_after_closes_at_on_check(): void
@@ -78,6 +82,7 @@ class ContractJoinTest extends TestCase
 
         $response->assertStatus(410);
         $response->assertJsonPath('error', 'Die Signaturphase ist beendet');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_410_for_contract_after_closes_at_on_join(): void
@@ -100,8 +105,10 @@ class ContractJoinTest extends TestCase
         $response->assertJsonPath('error', 'Die Signaturphase ist beendet');
     }
 
-    public function test_join_contract_returns_personal_token(): void
+    public function test_join_contract_queues_the_personal_link_and_does_not_return_its_token(): void
     {
+        Mail::fake();
+
         $contract = Contract::factory()->create([
             'status' => 'active',
             'join_token' => 'joinme',
@@ -116,25 +123,31 @@ class ContractJoinTest extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $response->assertJsonStructure(['personal_token', 'name', 'roles']);
+        $this->assertPrivateNoStore($response);
+        $response->assertExactJson([
+            'success' => true,
+            'name' => 'Anna Test',
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
+        $this->assertArrayNotHasKey('personal_token', $response->json());
         $response->assertJsonPath('roles', [ContractSigner::CUSTOMER_ROLE]);
         $this->assertDatabaseHas('contract_signers', [
+            'contract_id' => $contract->id,
             'name' => 'Anna Test',
             'email' => 'anna@example.com',
             'status' => 'joined',
             'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'delivery' => ContractSigner::DELIVERY_EMAIL,
         ]);
+        Mail::assertQueued(ContractSignerInvitationMail::class, 1);
+        Mail::assertQueued(
+            ContractSignerInvitationMail::class,
+            static fn (ContractSignerInvitationMail $mail): bool => $mail->hasTo('anna@example.com'),
+        );
     }
 
-    public function test_join_accepts_an_unverified_third_party_email_and_returns_its_token(): void
+    public function test_join_binds_signing_access_to_the_submitted_mailbox(): void
     {
-        // ACCEPTED PRODUCT DECISION (CTR-7): anyone holding a valid join link
-        // may join under a not-yet-joined e-mail address and receives the
-        // personal signing token inline. V039 guarantees uniqueness of
-        // (join_scope_key, normalized_email), not proof of address ownership.
-        // This test pins the behaviour so a future change cannot drift
-        // silently; the secure alternative requires a frontend + mail flow
-        // owned by other implementers.
         $contract = Contract::factory()->create([
             'status' => 'active',
             'join_token' => 'third-party-join',
@@ -150,23 +163,33 @@ class ContractJoinTest extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $token = $response->json('personal_token');
-        $this->assertIsString($token);
+        $response->assertJson([
+            'success' => true,
+            'name' => 'Not The Counterparty',
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
+        $this->assertArrayNotHasKey('personal_token', $response->json());
         $this->assertDatabaseHas('contract_signers', [
             'contract_id' => $contract->id,
             'email' => 'counterparty@example.com',
             'status' => 'joined',
         ]);
 
-        // The returned token grants access to the public signature endpoints.
-        $this->getJson('/api/contracts/sign/'.$token)->assertOk();
+        $token = ContractSigner::query()
+            ->where('contract_id', $contract->id)
+            ->where('email', 'counterparty@example.com')
+            ->value('personal_token');
+        $this->assertIsString($token);
+
+        // The personal signing credential is usable through its mailed link.
+        $response = $this->getJson('/api/contracts/sign/'.$token)->assertOk();
+        $this->assertPrivateNoStore($response);
     }
 
     /**
-     * P0-B7 boundary: a join response may only carry the token of the signer
-     * created by that request, bound to the e-mail supplied in it. It must
-     * never return a pre-existing signer's credential — neither for a new,
-     * distinct identity nor by colliding with an existing canonical identity.
+     * P0-B7 boundary: a join response never carries a personal token. A new
+     * signer gets a separately mailed credential, while a collision must not
+     * reveal any part of an existing signer's identity or credential.
      */
     public function test_standard_join_never_returns_a_pre_existing_signers_personal_token(): void
     {
@@ -184,17 +207,22 @@ class ContractJoinTest extends TestCase
             'status' => 'joined',
         ]);
 
-        // A distinct, not-yet-joined identity receives its own fresh token and
-        // that token resolves back to the requested identity.
+        // A distinct, not-yet-joined identity is created without returning its
+        // personal token in the public join response.
         $new = $this->postJson('/api/contracts/join/token-binding', [
             'name' => 'Newcomer',
             'email' => 'newcomer@example.com',
             'roles' => ['Model'],
         ]);
         $new->assertCreated();
-        $this->assertNotSame('pre-existing-direct-token', $new->json('personal_token'));
+        $this->assertArrayNotHasKey('personal_token', $new->json());
         $this->assertStringNotContainsString('pre-existing-direct-token', $new->getContent());
-        $this->getJson('/api/contracts/sign/'.$new->json('personal_token'))
+        $newSigner = ContractSigner::query()
+            ->where('contract_id', $contract->id)
+            ->where('email', 'newcomer@example.com')
+            ->sole();
+        $this->assertNotSame('pre-existing-direct-token', $newSigner->personal_token);
+        $this->getJson('/api/contracts/sign/'.$newSigner->personal_token)
             ->assertOk()
             ->assertJsonPath('signer.email', 'newcomer@example.com');
 
@@ -206,6 +234,7 @@ class ContractJoinTest extends TestCase
             'roles' => ['Model'],
         ]);
         $collision->assertStatus(409);
+        $this->assertPrivateNoStore($collision);
         $collision->assertExactJson(['error' => ContractSigner::DUPLICATE_JOIN_ERROR]);
         $this->assertStringNotContainsString('pre-existing-direct-token', $collision->getContent());
         $this->assertStringNotContainsString('Existing Signer', $collision->getContent());
@@ -493,6 +522,7 @@ class ContractJoinTest extends TestCase
         ]);
 
         $response->assertStatus(200);
+        $this->assertPrivateNoStore($response);
         $response->assertJson(['success' => true]);
         $this->assertDatabaseHas('contract_signers', [
             'personal_token' => 'sign-here',
@@ -867,6 +897,7 @@ class ContractJoinTest extends TestCase
             'content_version' => $contract->content_version,
         ]);
         $second->assertStatus(409);
+        $this->assertPrivateNoStore($second);
 
         $this->assertDatabaseCount('contract_audit_logs', 1);
         $this->assertDatabaseHas('contract_audit_logs', [
@@ -1253,6 +1284,7 @@ class ContractJoinTest extends TestCase
 
         $response = $this->postJson('/api/contracts/sign/exit-token/page-exit');
         $response->assertStatus(204);
+        $this->assertPrivateNoStore($response);
 
         $this->assertDatabaseHas('contract_audit_logs', [
             'action' => 'page_exit',
@@ -1307,7 +1339,11 @@ class ContractJoinTest extends TestCase
             'roles' => ['Model'],
         ]);
         $first->assertStatus(201);
-        $firstToken = $first->json('personal_token');
+        $this->assertArrayNotHasKey('personal_token', $first->json());
+        $firstToken = ContractSigner::query()
+            ->where('contract_id', $contract->getKey())
+            ->where('email', 'anna@example.com')
+            ->value('personal_token');
 
         // A competing request reaches the same cache-lock identity even when
         // case and surrounding whitespace differ. Holding that exact lock for
@@ -1459,6 +1495,8 @@ class ContractJoinTest extends TestCase
 
     public function test_template_join_creates_instance_and_signer(): void
     {
+        Mail::fake();
+
         $template = Contract::factory()->create([
             'type' => 'template',
             'status' => 'active',
@@ -1475,7 +1513,12 @@ class ContractJoinTest extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $response->assertJsonStructure(['personal_token', 'name', 'roles']);
+        $response->assertJson([
+            'success' => true,
+            'name' => 'Max Mustermann',
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
+        $this->assertArrayNotHasKey('personal_token', $response->json());
 
         $this->assertDatabaseHas('contracts', [
             'type' => 'contract',
@@ -1492,9 +1535,17 @@ class ContractJoinTest extends TestCase
             'status' => 'joined',
             'party_kind' => ContractSigner::PARTY_CUSTOMER,
         ]);
+        $signer = ContractSigner::query()->where('contract_id', $instance->getKey())->sole();
+        $this->assertSame(ContractSigner::DELIVERY_EMAIL, $signer->effectiveDelivery());
+        Mail::assertQueued(ContractSignerInvitationMail::class, 1);
+        Mail::assertQueued(
+            ContractSignerInvitationMail::class,
+            static fn (ContractSignerInvitationMail $mail): bool => $mail->hasTo('max@example.com')
+                && $mail->contract->getKey() === $instance->getKey(),
+        );
         $this->assertSame(
             [ContractSigner::CUSTOMER_ROLE],
-            ContractSigner::query()->where('contract_id', $instance->id)->firstOrFail()->roles,
+            $signer->roles,
         );
     }
 
@@ -1514,7 +1565,10 @@ class ContractJoinTest extends TestCase
             'roles' => ['Model'],
         ]);
         $first->assertStatus(201);
-        $firstToken = $first->json('personal_token');
+        $this->assertArrayNotHasKey('personal_token', $first->json());
+        $firstToken = ContractSigner::query()
+            ->whereRaw('LOWER(TRIM(email)) = ?', ['max-rejoin@example.com'])
+            ->value('personal_token');
 
         $lockKey = Contract::joinLockKey($template->getKey(), '  MAX-REJOIN@EXAMPLE.COM  ');
         $lock = Cache::lock($lockKey, 1);
@@ -1614,10 +1668,13 @@ class ContractJoinTest extends TestCase
             $response->assertCreated();
         }
 
-        $tokens = array_map(
-            static fn ($response): string => (string) $response->json('personal_token'),
-            $responses,
-        );
+        foreach ($responses as $response) {
+            $this->assertArrayNotHasKey('personal_token', $response->json());
+        }
+        $tokens = ContractSigner::query()
+            ->whereRaw('LOWER(TRIM(email)) = ?', ['scoped-signer@example.com'])
+            ->pluck('personal_token')
+            ->all();
         $this->assertCount(4, array_unique($tokens));
 
         foreach ($directContracts as $contract) {

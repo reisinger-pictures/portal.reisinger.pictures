@@ -12,17 +12,31 @@ const isAbortError = (error: unknown): boolean =>
 const describeError = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
 
+const isClosedContractDownloadError = (error: unknown): boolean => {
+    if (typeof error !== 'object' || error === null) return false;
+    if (!('status' in error) || error.status !== 410 || !('info' in error)) return false;
+    const info = error.info;
+    return typeof info === 'object' && info !== null
+        && 'download_available' in info && info.download_available === true;
+};
+
 export function useContractHeartbeat(
     token: string | undefined,
     contentVersion: number | null,
     signed: boolean,
     onStale: () => void,
     intervalMs: number = 5000,
+    onDownloadAvailable?: () => void,
 ): void {
     const onStaleRef = useRef(onStale);
+    const onDownloadAvailableRef = useRef(onDownloadAvailable);
 
     useEffect(() => {
         onStaleRef.current = onStale;
+    });
+
+    useEffect(() => {
+        onDownloadAvailableRef.current = onDownloadAvailable;
     });
 
     useEffect(() => {
@@ -55,6 +69,9 @@ export function useContractHeartbeat(
                     if (message === lastReportedError) return;
                     lastReportedError = message;
                     console.warn('Contract heartbeat request failed:', message);
+                    if (isClosedContractDownloadError(error)) {
+                        onDownloadAvailableRef.current?.();
+                    }
                 });
         }, intervalMs);
         return () => {

@@ -7,44 +7,80 @@ use App\Models\Gallery;
 use App\Models\Photo;
 use App\Models\Role;
 use App\Models\User;
+use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
-use Meilisearch\Client;
-use Meilisearch\Contracts\TasksQuery;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\BoundedMeilisearch;
 use Tests\TestCase;
 
 class SearchTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const MEILISEARCH_TIMEOUT_MS = 5000;
+
+    private BoundedMeilisearch $meilisearch;
+
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('scout:flush', ['model' => Photo::class]);
-        Artisan::call('scout:flush', ['model' => Gallery::class]);
-        Artisan::call('scout:sync-index-settings');
+        $this->meilisearch = $this->bindBoundedMeilisearchClient();
+        $this->ensureScoutIndexSettingsSynced();
+        $this->meilisearch->withinBudget(
+            self::MEILISEARCH_TIMEOUT_MS,
+            'search test index setup and flush',
+            function (): void {
+                $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
+                Artisan::call('scout:flush', ['model' => Photo::class]);
+                Artisan::call('scout:flush', ['model' => Gallery::class]);
+                $this->waitForSearchIndex($taskWindowStart, 'search test index flush');
+            },
+        );
     }
 
-    protected function waitForSearchIndex()
+    /**
+     * Run fixture indexing, task completion, and the endpoint search under one
+     * monotonic budget so pending task count cannot multiply the timeout.
+     */
+    private function withinSearchOperation(string $operation, callable $createFixtures, callable $search): mixed
     {
-        $client = app(Client::class);
-        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing']);
-        $tasks = $client->getTasks($query);
+        return $this->meilisearch->withinBudget(
+            self::MEILISEARCH_TIMEOUT_MS,
+            $operation,
+            function () use ($operation, $createFixtures, $search): mixed {
+                $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
+                $createFixtures();
+                $this->waitForSearchIndex($taskWindowStart, $operation);
 
-        foreach ($tasks as $task) {
-            // SDK Fix: $task ist ein Array
-            $uid = is_array($task) ? $task['uid'] : $task->getUid();
-            $client->waitForTask($uid, 5000, 50);
-        }
+                return $search();
+            },
+        );
+    }
+
+    /**
+     * @param  list<string>|null  $indexUids
+     */
+    private function waitForSearchIndex(DateTimeImmutable $windowStart, string $operation, ?array $indexUids = null): void
+    {
+        $this->meilisearch->waitForTasks(
+            $indexUids ?? [(new Photo)->searchableAs(), (new Gallery)->searchableAs()],
+            $windowStart,
+            (new DateTimeImmutable('now'))->modify('+1 second'),
+            $operation,
+        );
     }
 
     public function test_search_discovery_returns_public_galleries()
     {
-        Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'name' => 'Public Wedding', 'brand' => 'rp']);
-        Gallery::factory()->create(['is_public' => false, 'name' => 'Private Secret', 'brand' => 'rp']);
-
-        $response = $this->getJson('/api/search?q=');
+        $response = $this->withinSearchOperation(
+            'public gallery discovery search',
+            static function (): void {
+                Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'name' => 'Public Wedding', 'brand' => 'rp']);
+                Gallery::factory()->create(['is_public' => false, 'name' => 'Private Secret', 'brand' => 'rp']);
+            },
+            fn () => $this->getJson('/api/search?q='),
+        );
         $response->assertStatus(200);
         $this->assertCount(1, $response->json('galleries'));
         $this->assertFalse($response->json('galleries_capped'));
@@ -56,11 +92,15 @@ class SearchTest extends TestCase
         // FS-08: the discovery branch caps galleries at 12 — with 13 public
         // galleries the response must flag the cap instead of letting the
         // UI present the page size as the total.
-        for ($i = 1; $i <= 13; $i++) {
-            Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'name' => "Public {$i}", 'brand' => 'rp']);
-        }
-
-        $response = $this->getJson('/api/search?q=');
+        $response = $this->withinSearchOperation(
+            'capped public gallery discovery search',
+            static function (): void {
+                for ($i = 1; $i <= 13; $i++) {
+                    Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'name' => "Public {$i}", 'brand' => 'rp']);
+                }
+            },
+            fn () => $this->getJson('/api/search?q='),
+        );
         $response->assertStatus(200);
         $this->assertCount(12, $response->json('galleries'));
         $this->assertTrue($response->json('galleries_capped'));
@@ -69,15 +109,17 @@ class SearchTest extends TestCase
 
     public function test_search_filters_photos_by_metadata()
     {
-        $gallery = Gallery::factory()->create(['is_public' => true, 'type' => 'delivery', 'brand' => 'rp']);
-        Photo::factory()->create([
-            'gallery_id' => $gallery->id,
-            'title' => 'UniqueMountainView',
-        ]);
-
-        $this->waitForSearchIndex();
-
-        $response = $this->getJson('/api/search?q=UniqueMountainView');
+        $response = $this->withinSearchOperation(
+            'photo metadata search',
+            static function (): void {
+                $gallery = Gallery::factory()->create(['is_public' => true, 'type' => 'delivery', 'brand' => 'rp']);
+                Photo::factory()->create([
+                    'gallery_id' => $gallery->id,
+                    'title' => 'UniqueMountainView',
+                ]);
+            },
+            fn () => $this->getJson('/api/search?q=UniqueMountainView'),
+        );
         $response->assertStatus(200);
         $this->assertCount(1, $response->json('photos'));
     }
@@ -87,13 +129,15 @@ class SearchTest extends TestCase
         $admin = User::factory()->create();
         $admin->roles()->attach(Role::firstOrCreate(['name' => UserRole::ADMIN->value]));
 
-        Gallery::factory()->create(['is_public' => false, 'name' => 'Secret Admin Stuff', 'brand' => 'rp']);
-        Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'name' => 'Public Showcase', 'brand' => 'rp']);
-
-        $this->waitForSearchIndex();
-
         $adminToken = AuthTokenFactory::forUser($admin);
-        $response = $this->withHeaders(['Authorization' => "Bearer $adminToken"])->getJson('/api/search?q=');
+        $response = $this->withinSearchOperation(
+            'role-filtered gallery search',
+            static function (): void {
+                Gallery::factory()->create(['is_public' => false, 'name' => 'Secret Admin Stuff', 'brand' => 'rp']);
+                Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'name' => 'Public Showcase', 'brand' => 'rp']);
+            },
+            fn () => $this->withHeaders(['Authorization' => "Bearer $adminToken"])->getJson('/api/search?q='),
+        );
 
         $this->assertCount(1, $response->json('galleries'));
     }
@@ -103,14 +147,16 @@ class SearchTest extends TestCase
         $client = User::factory()->create();
         $client->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
 
-        $privateGallery = Gallery::factory()->create(['is_public' => false, 'type' => 'delivery', 'brand' => 'rp']);
-        $client->galleries()->attach($privateGallery);
-        Photo::factory()->create(['gallery_id' => $privateGallery->id, 'title' => 'AllowedPhoto123']);
-
-        $this->waitForSearchIndex();
-
         $token = AuthTokenFactory::forUser($client);
-        $response = $this->withHeaders(['Authorization' => "Bearer $token"])->getJson('/api/search?q=AllowedPhoto123');
+        $response = $this->withinSearchOperation(
+            'authorized private-gallery photo search',
+            function () use ($client): void {
+                $privateGallery = Gallery::factory()->create(['is_public' => false, 'type' => 'delivery', 'brand' => 'rp']);
+                $client->galleries()->attach($privateGallery);
+                Photo::factory()->create(['gallery_id' => $privateGallery->id, 'title' => 'AllowedPhoto123']);
+            },
+            fn () => $this->withHeaders(['Authorization' => "Bearer $token"])->getJson('/api/search?q=AllowedPhoto123'),
+        );
 
         $this->assertCount(1, $response->json('photos'));
     }
@@ -120,14 +166,16 @@ class SearchTest extends TestCase
         $photog = User::factory()->create();
         $photog->roles()->attach(Role::firstOrCreate(['name' => UserRole::PHOTOGRAPHER->value]));
 
-        $ownGallery = Gallery::factory()->create(['is_public' => false, 'type' => 'delivery', 'brand' => 'rp']);
-        $photog->galleries()->attach($ownGallery);
-        Photo::factory()->create(['gallery_id' => $ownGallery->id, 'title' => 'PhotogOwnPhoto']);
-
-        $this->waitForSearchIndex();
-
         $token = AuthTokenFactory::forUser($photog);
-        $response = $this->withHeaders(['Authorization' => "Bearer $token"])->getJson('/api/search?q=PhotogOwnPhoto');
+        $response = $this->withinSearchOperation(
+            'photographer gallery photo search',
+            function () use ($photog): void {
+                $ownGallery = Gallery::factory()->create(['is_public' => false, 'type' => 'delivery', 'brand' => 'rp']);
+                $photog->galleries()->attach($ownGallery);
+                Photo::factory()->create(['gallery_id' => $ownGallery->id, 'title' => 'PhotogOwnPhoto']);
+            },
+            fn () => $this->withHeaders(['Authorization' => "Bearer $token"])->getJson('/api/search?q=PhotogOwnPhoto'),
+        );
 
         $this->assertCount(1, $response->json('photos'));
     }
@@ -139,20 +187,24 @@ class SearchTest extends TestCase
      */
     public function test_search_is_typo_tolerant_for_photos()
     {
-        $gallery = Gallery::factory()->create(['is_public' => true, 'type' => 'delivery', 'brand' => 'rp']);
-        Photo::factory()->create([
-            'gallery_id' => $gallery->id,
-            'title' => 'MountainPanorama',
-        ]);
+        [$correct, $typo] = $this->withinSearchOperation(
+            'typo-tolerant photo search',
+            static function (): void {
+                $gallery = Gallery::factory()->create(['is_public' => true, 'type' => 'delivery', 'brand' => 'rp']);
+                Photo::factory()->create([
+                    'gallery_id' => $gallery->id,
+                    'title' => 'MountainPanorama',
+                ]);
+            },
+            function (): array {
+                // Korrekte Schreibweise
+                $correct = $this->getJson('/api/search?q=MountainPanorama');
+                $typo = $this->getJson('/api/search?q=MountainPnaorama');
 
-        $this->waitForSearchIndex();
-
-        // Korrekte Schreibweise
-        $correct = $this->getJson('/api/search?q=MountainPanorama');
+                return [$correct, $typo];
+            },
+        );
         $this->assertCount(1, $correct->json('photos'));
-
-        // Tippfehler (transponierter Buchstabe) — muss typo-tolerant gefunden werden
-        $typo = $this->getJson('/api/search?q=MountainPnaorama');
         $this->assertCount(1, $typo->json('photos'), 'Typo-tolerante Suche sollte Tippfehler korrigieren');
     }
 }

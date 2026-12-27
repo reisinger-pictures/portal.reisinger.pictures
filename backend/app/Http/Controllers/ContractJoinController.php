@@ -7,6 +7,7 @@ use App\Exceptions\ContractBillingRecipientException;
 use App\Exceptions\ContractCloseConflictException;
 use App\Exceptions\ContractIdentityException;
 use App\Exceptions\ContractUnavailableException;
+use App\Mail\ContractSignerInvitationMail;
 use App\Models\Contract;
 use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
@@ -157,9 +158,10 @@ class ContractJoinController extends Controller
         $instance = $result['instance'];
 
         $this->contractAuditService->log($instance->getKey(), $signer->getKey(), 'opened', $request);
+        Mail::to((string) $signer->email)->queue(new ContractSignerInvitationMail($instance, $signer));
 
         return response()->json([
-            'personal_token' => $signer->personal_token,
+            'success' => true,
             'name' => $signer->name,
             'roles' => $signer->roles,
         ], 201);
@@ -351,7 +353,6 @@ class ContractJoinController extends Controller
             echo $pdf;
         }, 'Vertrag_'.$contract->id.'.pdf', [
             'Content-Type' => 'application/pdf',
-            'Cache-Control' => 'no-store',
         ]);
     }
 
@@ -1056,6 +1057,7 @@ class ContractJoinController extends Controller
                     'name' => $validated['name'],
                     'email' => $email,
                     'normalized_email' => $email,
+                    'delivery' => ContractSigner::DELIVERY_EMAIL,
                     'join_scope_key' => $scopeKey,
                     // Fixed party role (#508): every join party is a customer.
                     'roles' => [ContractSigner::CUSTOMER_ROLE],

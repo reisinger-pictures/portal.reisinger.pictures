@@ -8,6 +8,7 @@ use App\Services\CustomerSearchSyncService;
 use App\Services\ModelFileStore;
 use App\Services\ModelProfileContactService;
 use App\Services\ModelProfileEraser;
+use App\Support\BearerRouteCachePolicy;
 use App\Support\BrandRegistry;
 use App\Support\IdentityDocumentRules;
 use Illuminate\Http\Request;
@@ -139,7 +140,7 @@ class CustomerController extends Controller
             : 'bin';
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
-        return response()->stream(function () use ($path, $fileStore): void {
+        $response = response()->stream(function () use ($path, $fileStore): void {
             try {
                 $fileStore->streamDecrypted($path, static function (string $chunk): void {
                     echo $chunk;
@@ -152,9 +153,10 @@ class CustomerController extends Controller
         }, 200, [
             'Content-Type' => $mime,
             'Content-Disposition' => $disposition.'; filename="ausweis.'.$safeExtension.'"',
-            'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+
+        return BearerRouteCachePolicy::applyHeader($response);
     }
 
     public function update(Request $request, $id)
