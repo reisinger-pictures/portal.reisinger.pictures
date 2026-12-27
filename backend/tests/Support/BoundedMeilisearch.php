@@ -159,88 +159,113 @@ final class BoundedMeilisearch implements ClientInterface
 
         $start = DateTimeImmutable::createFromInterface($windowStart);
         $end = DateTimeImmutable::createFromInterface($windowEnd);
-        $taskUids = [];
-        $offset = 0;
 
+        // Meilisearch `/tasks` paginates by descending task-uid cursor
+        // (`from`), not by offset: `from=0` lists nothing current, which
+        // would silently skip every pending task. List by pending status
+        // instead and re-list after each wait round, so tasks enqueued
+        // just before the wait are picked up on the next round. The local
+        // window check keeps adjacent operations out of this wait set.
         while (true) {
-            $page = $this->request(
-                'GET',
-                '/tasks',
-                query: [
-                    'indexUids' => implode(',', $indexUids),
-                    // Task timestamps can have millisecond precision. Expand
-                    // the API query slightly, then enforce the exact bounds
-                    // locally so adjacent operations cannot leak into the set.
-                    'afterEnqueuedAt' => $start->modify('-1 second')->format(DateTimeInterface::RFC3339_EXTENDED),
-                    'beforeEnqueuedAt' => $end->modify('+1 second')->format(DateTimeInterface::RFC3339_EXTENDED),
-                    'from' => $offset,
-                    'limit' => self::TASK_PAGE_SIZE,
-                ],
-                operation: "{$operation} task listing",
-            );
-            $tasks = $page['results'] ?? null;
-            if (! is_array($tasks)) {
-                throw new RuntimeException("Meilisearch {$operation} task listing returned no results array.");
-            }
+            $pendingUids = [];
 
-            foreach ($tasks as $task) {
-                if (! is_array($task) || (! is_int($task['uid'] ?? null) && ! is_string($task['uid'] ?? null))) {
-                    throw new RuntimeException("Meilisearch {$operation} task listing returned a task without a valid uid.");
-                }
-
-                $uid = $task['uid'];
-                $enqueuedAt = $task['enqueuedAt'] ?? null;
-                if (! is_string($enqueuedAt)) {
-                    throw new RuntimeException("Meilisearch {$operation} task {$uid} has no enqueuedAt timestamp.");
-                }
-
-                try {
-                    $taskTime = new DateTimeImmutable($enqueuedAt);
-                } catch (Throwable $exception) {
-                    throw new RuntimeException(
-                        "Meilisearch {$operation} task {$uid} has an invalid enqueuedAt timestamp.",
-                        previous: $exception,
-                    );
-                }
+            foreach ($this->taskResults([
+                'indexUids' => implode(',', $indexUids),
+                'statuses' => 'enqueued,processing',
+                'limit' => self::TASK_PAGE_SIZE,
+            ], $operation) as $task) {
+                $taskTime = $this->taskEnqueuedAt($task, $operation);
 
                 if ($taskTime < $start || $taskTime > $end) {
                     continue;
                 }
 
-                $status = $task['status'] ?? null;
-                if ($status === 'succeeded') {
-                    continue;
-                }
-
-                if ($status === 'failed' || $status === 'canceled') {
-                    throw new RuntimeException("Meilisearch {$operation} task {$uid} ended with status {$status}.");
-                }
-
-                if ($status !== 'enqueued' && $status !== 'processing') {
-                    throw new RuntimeException(sprintf(
-                        'Meilisearch %s task %s returned unexpected status %s.',
-                        $operation,
-                        $uid,
-                        var_export($status, true),
-                    ));
-                }
-
-                $taskUids[] = $uid;
+                $pendingUids[] = $task['uid'];
             }
 
-            $pageCount = count($tasks);
-            if ($pageCount < self::TASK_PAGE_SIZE) {
+            if ($pendingUids === []) {
                 break;
             }
 
-            $offset += $pageCount;
+            foreach (array_values(array_unique($pendingUids)) as $uid) {
+                $this->waitForTask($uid, $operation);
+            }
+
+            $this->remainingSeconds();
         }
 
-        foreach (array_values(array_unique($taskUids)) as $uid) {
-            $this->waitForTask($uid, $operation);
+        // A task that failed before the first listing must fail this
+        // operation loudly instead of letting the following search or
+        // assertion report a misleading empty result.
+        foreach ($this->taskResults([
+            'indexUids' => implode(',', $indexUids),
+            // Task timestamps can have millisecond precision. Expand the
+            // API query slightly, then enforce the exact bounds locally.
+            'afterEnqueuedAt' => $start->modify('-1 second')->format(DateTimeInterface::RFC3339_EXTENDED),
+            'beforeEnqueuedAt' => $end->modify('+1 second')->format(DateTimeInterface::RFC3339_EXTENDED),
+            'limit' => 1000,
+        ], $operation) as $task) {
+            $taskTime = $this->taskEnqueuedAt($task, $operation);
+
+            if ($taskTime < $start || $taskTime > $end) {
+                continue;
+            }
+
+            $status = $task['status'] ?? null;
+            if ($status === 'failed' || $status === 'canceled') {
+                throw new RuntimeException("Meilisearch {$operation} task {$task['uid']} ended with status {$status}.");
+            }
         }
 
         $this->remainingSeconds();
+    }
+
+    /**
+     * List tasks through the bounded transport and return validated rows.
+     *
+     * @param  array<string, mixed>  $query
+     * @return list<array<string, mixed>>
+     */
+    private function taskResults(array $query, string $operation): array
+    {
+        $page = $this->request(
+            'GET',
+            '/tasks',
+            query: $query,
+            operation: "{$operation} task listing",
+        );
+        $tasks = $page['results'] ?? null;
+        if (! is_array($tasks)) {
+            throw new RuntimeException("Meilisearch {$operation} task listing returned no results array.");
+        }
+
+        foreach ($tasks as $task) {
+            if (! is_array($task) || (! is_int($task['uid'] ?? null) && ! is_string($task['uid'] ?? null))) {
+                throw new RuntimeException("Meilisearch {$operation} task listing returned a task without a valid uid.");
+            }
+        }
+
+        return array_values($tasks);
+    }
+
+    /**
+     * @param  array<string, mixed>  $task
+     */
+    private function taskEnqueuedAt(array $task, string $operation): DateTimeImmutable
+    {
+        $enqueuedAt = $task['enqueuedAt'] ?? null;
+        if (! is_string($enqueuedAt)) {
+            throw new RuntimeException("Meilisearch {$operation} task {$task['uid']} has no enqueuedAt timestamp.");
+        }
+
+        try {
+            return new DateTimeImmutable($enqueuedAt);
+        } catch (Throwable $exception) {
+            throw new RuntimeException(
+                "Meilisearch {$operation} task {$task['uid']} has an invalid enqueuedAt timestamp.",
+                previous: $exception,
+            );
+        }
     }
 
     /**

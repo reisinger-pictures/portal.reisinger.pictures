@@ -519,7 +519,7 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
                 $assetsParentLocation,
                 'Hashed assets must retain their immutable cache policy.',
             );
-            $this->assertStringContainsString('try_files $uri =404;', $assetsParentLocation, 'Missing hashed assets must remain 404s.');
+            $this->assertStringContainsString('try_files $uri =404;', $assetsLocation, 'Missing hashed assets must remain 404s.');
             $assetsDotfileLocation = substr($assetsLocation, $assetsDotfileStart);
             $this->assertStringContainsString('access_log off;', $assetsDotfileLocation, 'Nested asset dotfile probes must remain unlogged.');
             $this->assertStringContainsString('return 404;', $assetsDotfileLocation, 'Nested asset dotfiles must remain denied.');

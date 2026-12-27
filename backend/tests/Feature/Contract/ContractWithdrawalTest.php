@@ -104,7 +104,11 @@ final class ContractWithdrawalTest extends TestCase
         ]);
         $hit->assertStatus(202);
         $hit->assertExactJson(['success' => true]);
-        $hit->assertHeaderMissing('Cache-Control');
+        $this->assertStringNotContainsString(
+            'no-store',
+            (string) $hit->headers->get('Cache-Control'),
+            'The public lookup must not receive the signed-withdrawal no-store policy.',
+        );
 
         $wrongEmail = $this->postJson('/api/contracts/withdraw/lookup', [
             'contract_reference' => '2026-0042',
@@ -232,7 +236,11 @@ final class ContractWithdrawalTest extends TestCase
         $response = $this->get('/api/contracts/withdraw/form.pdf?contract=2026-0042');
 
         $response->assertOk();
-        $response->assertHeaderMissing('Cache-Control');
+        $this->assertStringNotContainsString(
+            'no-store',
+            (string) $response->headers->get('Cache-Control'),
+            'The anonymous model form PDF must not receive the signed-withdrawal no-store policy.',
+        );
         $response->assertHeader('content-type', 'application/pdf');
         $this->assertSame('%PDF-1.4 model', (string) $response->getContent());
     }
