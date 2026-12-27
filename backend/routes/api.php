@@ -96,6 +96,7 @@ use App\Http\Controllers\WorkflowPhotoJobBoardController;
 use App\Http\Controllers\WorkflowProjectBoardController;
 use App\Http\Middleware\AtomicThrottleRequests;
 use App\Http\Middleware\BrowserSessionOnly;
+use App\Http\Middleware\CachePrivateNoStore;
 use App\Models\DownloadLog;
 use App\Models\InvoiceSnapshot;
 use App\Models\MolliePaymentAttempt;
@@ -273,25 +274,31 @@ Route::get('/public/model-contact-sheet/{token}', [ModelContactSheetPublicContro
 // F5: the join token is the credential on these public routes, so they carry
 // the generic `throttle:api` budget like the other public read endpoints
 // instead of sitting unthrottled next to them.
-Route::middleware('throttle:api')->group(function () {
+Route::middleware([CachePrivateNoStore::class, 'throttle:api'])->group(function () {
     Route::get('/contracts/join/{token}', [ContractJoinController::class, 'check'])->name('api.contracts.join.check');
     Route::post('/contracts/join/{token}', [ContractJoinController::class, 'join'])->name('api.contracts.join.join');
 });
 // SEC-20261018-12: the per-token budget must hold under simultaneous requests,
 // so this route uses the count-first middleware instead of `throttle:contract-content`.
-// Every other `throttle:` route stays on the framework middleware unchanged.
-Route::middleware(AtomicThrottleRequests::class.':contract-content')
+// The limiter's response callback renders its 429 through Laravel's exception
+// handler and sets no-store without depending on middleware exception wrapping.
+// The other contract-token writes use count-first limits too; unrelated routes
+// keep their existing framework throttles.
+Route::middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':contract-content'])
     ->get('/contracts/sign/{personalToken}', [ContractJoinController::class, 'contractContent'])
     ->name('api.contracts.sign.content');
-// F5: the signing POST was the one contract endpoint still unthrottled (the
-// content GET above already carries the count-first `contract-content`
-// limiter); the token is the credential here too.
-Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])->middleware('throttle:api')->name('api.contracts.sign.sign');
+// The generic API/actor-IP budget is the first limit in the named atomic
+// limiter, avoiding token-key allocation for requests already rejected by API.
+Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])
+    ->middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':api'])
+    ->name('api.contracts.sign.sign');
 // #509: token-scoped PDF download (after own signature or once closed). The
 // personal token is the credential and the response must never be cached.
-Route::middleware('throttle:10,1')->get('/contracts/sign/{personalToken}/download', [ContractJoinController::class, 'download'])->name('api.contracts.sign.download');
-Route::middleware('throttle:20,1')->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])->name('api.contracts.sign.identity-document');
-Route::middleware('throttle:60,1')->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
+Route::middleware([CachePrivateNoStore::class, 'throttle:10,1'])->get('/contracts/sign/{personalToken}/download', [ContractJoinController::class, 'download'])->name('api.contracts.sign.download');
+Route::middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':contract-identity-upload'])
+    ->post('/contracts/sign/{personalToken}/identity-document', [ContractJoinController::class, 'uploadIdentityDocument'])
+    ->name('api.contracts.sign.identity-document');
+Route::middleware([CachePrivateNoStore::class, 'throttle:60,1'])->post('/contracts/sign/{personalToken}/page-exit', [ContractJoinController::class, 'pageExit'])->name('api.contracts.sign.page-exit');
 
 // FAGG § 13a: electronic withdrawal without login. The lookup is deliberately
 // indistinguishable for hit and miss (always 202); the form endpoints are
@@ -419,7 +426,7 @@ Route::post('/mcp/files/upload', [McpFileTransferController::class, 'upload'])
 // Registered after the self-service routes so a Bearer call to `/api/mcp` and
 // a secret in the path segment both reach the same controller.
 Route::post('/mcp/{secret?}', [McpController::class, 'handle'])
-    ->middleware(['auth:mcp', 'throttle:mcp', 'throttle:mcp-global'])
+    ->middleware([CachePrivateNoStore::class, 'auth:mcp', 'throttle:mcp', 'throttle:mcp-global'])
     ->name('api.mcp.rpc');
 
 // #94/D-97: `ea_month_writable` sitzt auf der ganzen Management-Gruppe und

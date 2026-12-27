@@ -30,7 +30,9 @@ use App\Support\UuidDatabaseFailedJobProvider;
 use App\Support\UuidDatabaseQueueConnector;
 use ArrayObject;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +44,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
+use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -319,11 +322,43 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(config('app.throttle_api', 120))->by(
-            $request->user('api')
-                ? ActorIdentity::cacheIdentifier($request->user('api'))
-                : $request->ip()
-        ));
+        RateLimiter::for('api', function (Request $request) {
+            $limit = Limit::perMinute(config('app.throttle_api', 120))->by(
+                $request->user('api')
+                    ? ActorIdentity::cacheIdentifier($request->user('api'))
+                    : $request->ip()
+            );
+            $routeName = $request->route()?->getName();
+
+            if ($routeName === 'api.contracts.sign.sign') {
+                $limit->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
+                    $request,
+                    $headers,
+                ));
+
+                return [
+                    $limit,
+                    Limit::perMinute(10)
+                        ->by('contract-sign:token:'.hash('sha256', (string) $request->route('personalToken')))
+                        ->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
+                            $request,
+                            $headers,
+                        )),
+                ];
+            }
+
+            if (in_array($routeName, [
+                'api.contracts.join.check',
+                'api.contracts.join.join',
+            ], true)) {
+                $limit->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
+                    $request,
+                    $headers,
+                ));
+            }
+
+            return $limit;
+        });
 
         // D-139: default per-token budget is 120 req/min (config/mcp.php).
         // The bucket is keyed by the token hash, never the raw secret. Without
@@ -377,14 +412,43 @@ class AppServiceProvider extends ServiceProvider
                 : $request->ip()
         ));
 
-        // The signing page polls its content endpoint every few seconds. Bound
-        // heartbeat writes by personal token without forcing legitimate polling
-        // over a short interval to abandon a valid signing session. Consumed by
-        // App\Http\Middleware\AtomicThrottleRequests on the content route, which
-        // counts before it decides (SEC-20261018-12).
-        RateLimiter::for('contract-content', fn (Request $request) => Limit::perMinute(30)->by(
-            hash('sha256', (string) $request->route('personalToken'))
-        ));
+        // The signing page polls its content endpoint every few seconds. Keep
+        // the per-token budget above legitimate polling, and add an aggregate
+        // per-IP bucket so random-token sprays cannot evade counting. Both
+        // buckets use the count-first middleware (SEC-20261018-12); token
+        // secrets enter cache keys only as SHA-256 digests.
+        RateLimiter::for('contract-content', fn (Request $request) => [
+            Limit::perMinute(600)
+                ->by('contract-content:ip:'.$request->ip())
+                ->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
+                    $request,
+                    $headers,
+                )),
+            Limit::perMinute(30)
+                ->by('contract-content:token:'.hash('sha256', (string) $request->route('personalToken')))
+                ->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
+                    $request,
+                    $headers,
+                )),
+        ]);
+
+        // Identity uploads are public and can invoke OCR. Bound both a single
+        // signer's token and aggregate traffic from one IP atomically; the
+        // personal token is represented in cache keys only by its SHA-256 hash.
+        RateLimiter::for('contract-identity-upload', fn (Request $request) => [
+            Limit::perMinute(20)
+                ->by('contract-identity-upload:ip:'.$request->ip())
+                ->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
+                    $request,
+                    $headers,
+                )),
+            Limit::perMinute(5)->by(
+                'contract-identity-upload:token:'.hash('sha256', (string) $request->route('personalToken'))
+            )->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
+                $request,
+                $headers,
+            )),
+        ]);
 
         // Dedicated bucket for the public model-registration endpoints. A named
         // limiter gets its own cache key (md5(name.key)) instead of sharing the
@@ -426,5 +490,20 @@ class AppServiceProvider extends ServiceProvider
         // encrypted age proof / person photo cleanup and Scout removal after
         // the database commit.
         Customer::observe(CustomerObserver::class);
+    }
+
+    /**
+     * Render Laravel's normal throttle exception response, then prevent caching
+     * of responses tied to a contract credential.
+     *
+     * @param  array<string, string>  $headers
+     */
+    private function renderNoStoreThrottleResponse(Request $request, array $headers): Response
+    {
+        $exception = new ThrottleRequestsException('Too Many Attempts.', null, $headers);
+        $response = $this->app->make(ExceptionHandler::class)->render($request, $exception);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 }

@@ -713,7 +713,8 @@ class ContractControllerTest extends TestCase
         $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertHeader('Cache-Control', 'private, no-store');
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('contract.status', 'active');
         $this->assertNotNull($response->json('contract.join_token'));

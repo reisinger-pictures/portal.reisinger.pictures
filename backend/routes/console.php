@@ -55,3 +55,6 @@ Schedule::command('privacy:anonymize-ips')->dailyAt('03:15')->withoutOverlapping
 // Abgelaufene Sanctum-Zeilen (transiente Bearer-Tokens und API-Tokens mit
 // expires_at) aufräumen, sonst wächst personal_access_tokens langsam weiter.
 Schedule::command('sanctum:prune-expired --hours=24')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
+
+// Abgelaufene Counter und Timer im Datenbank-Cache schrittweise entfernen.
+Schedule::command('app:prune-expired-cache-rows')->everyMinute()->withoutOverlapping()->onOneServer();

@@ -65,6 +65,7 @@ command -v curl >/dev/null 2>&1 || fail 'curl is required to probe the running c
 CONTEXT="$TMP_ROOT/context"
 DIST="$CONTEXT/dist"
 mkdir -p "$DIST/assets" "$DIST/steuern" "$DIST/brands/rp" "$DIST/demo-videos"
+mkdir -p "$DIST/contracts/sign/synthetic-token"
 cp "$DOCKERFILE" "$CONTEXT/Dockerfile"
 cp "$NGINX_CONF" "$CONTEXT/nginx.conf"
 printf 'INDEX'      > "$DIST/index.html"
@@ -78,6 +79,7 @@ printf 'User-agent: *\n' > "$DIST/robots.txt"
 dd if=/dev/zero of="$DIST/demo-videos/promo-video.webm" bs=1024 count=200 2>/dev/null
 # A dotfile in the served tree: the dotfile deny must answer it, not the SPA.
 printf 'SECRET=1\n' > "$DIST/.env"
+printf 'SECRET=1\n' > "$DIST/contracts/sign/synthetic-token/.env"
 
 IMAGE_TAG="portal-frontend-contract:$$"
 if ! docker build -t "$IMAGE_TAG" "$CONTEXT" > "$TMP_ROOT/build.log" 2>&1; then
@@ -305,6 +307,14 @@ request GET '/.env'
 [[ "$STATUS" == '403' || "$STATUS" == '404' ]] \
     || fail "/.env must be denied (403/404), got ${STATUS}"
 pass '/.env is denied'
+
+request GET '/contracts/sign/synthetic-token/.env'
+expect_status 404 'a dotfile nested under a bearer path'
+pass 'a dotfile nested under a bearer path is denied'
+if docker logs "$CONTAINER_NAME" 2>&1 | grep -Fq 'synthetic-token'; then
+    fail 'nginx error logs exposed a bearer path while denying a dotfile probe'
+fi
+pass 'a dotfile probe under a bearer path does not appear in container logs'
 
 request GET '/brands/'
 if [[ "$STATUS" == '200' ]] && grep -q 'Index of' "$BODY_FILE"; then

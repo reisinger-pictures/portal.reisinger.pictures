@@ -77,22 +77,22 @@ class ContractJoinController extends Controller
     {
         $contract = Contract::where('join_token', $token)->first();
         if (! $contract) {
-            return response()->json(['error' => 'Ungültiger Vertragslink'], 404);
+            return $this->privateNoStore(response()->json(['error' => 'Ungültiger Vertragslink'], 404));
         }
 
         $availabilityResponse = $this->availabilityResponse($contract);
         if ($availabilityResponse !== null) {
-            return $availabilityResponse;
+            return $this->privateNoStore($availabilityResponse);
         }
 
-        return response()->json([
+        return $this->privateNoStore(response()->json([
             'contract_id' => $contract->id,
             'status' => $contract->status,
             'type' => $contract->type,
             'available_roles' => $contract->available_roles,
             'allow_multiple_roles' => $contract->allow_multiple_roles_per_signer,
             'terms_html' => $contract->terms_html,
-        ]);
+        ]));
     }
 
     public function join(Request $request, $token)
@@ -158,18 +158,18 @@ class ContractJoinController extends Controller
 
         $this->contractAuditService->log($instance->getKey(), $signer->getKey(), 'opened', $request);
 
-        return response()->json([
+        return $this->privateNoStore(response()->json([
             'personal_token' => $signer->personal_token,
             'name' => $signer->name,
             'roles' => $signer->roles,
-        ], 201);
+        ], 201));
     }
 
     public function contractContent($personalToken)
     {
         $signer = ContractSigner::where('personal_token', $personalToken)->with('contract')->first();
         if (! $signer || ! $signer->contract) {
-            return response()->json(['error' => 'Ungültiger persönlicher Link'], 404);
+            return $this->privateNoStore(response()->json(['error' => 'Ungültiger persönlicher Link'], 404));
         }
 
         try {
@@ -289,19 +289,19 @@ class ContractJoinController extends Controller
                 ];
             }, 3);
         } catch (InvalidArgumentException) {
-            return response()->json(['error' => 'Der Vertragsbetrag ist ungültig.'], 422);
+            return $this->privateNoStore(response()->json(['error' => 'Der Vertragsbetrag ist ungültig.'], 422));
         }
 
         if (($result['status'] ?? 500) !== 200) {
-            return response()->json([
+            return $this->privateNoStore(response()->json([
                 'error' => $result['error'] ?? 'Der Vertrag konnte nicht gelesen werden.',
                 ...(array_key_exists('download_available', $result)
                     ? ['download_available' => (bool) $result['download_available']]
                     : []),
-            ], (int) ($result['status'] ?? 500));
+            ], (int) ($result['status'] ?? 500)));
         }
 
-        return response()->json($result['payload']);
+        return $this->privateNoStore(response()->json($result['payload']));
     }
 
     /**
@@ -1207,5 +1207,10 @@ class ContractJoinController extends Controller
         }
 
         return response()->json(['error' => $error], 410);
+    }
+
+    private function privateNoStore(JsonResponse $response): JsonResponse
+    {
+        return $response->header('Cache-Control', 'private, no-store');
     }
 }

@@ -123,7 +123,7 @@ final class McpSurfaceRestrictionParityTest extends TestCase
             'MCP-Protocol-Version' => '2025-11-25',
         ])->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
-        ])->assertOk();
+        ])->assertOk()->assertHeader('Cache-Control', 'private, no-store');
     }
 
     /** @param  array<string, mixed>  $arguments */
@@ -138,7 +138,7 @@ final class McpSurfaceRestrictionParityTest extends TestCase
         ])->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => $id, 'method' => 'tools/call',
             'params' => ['name' => $tool, 'arguments' => $arguments],
-        ])->assertOk();
+        ])->assertOk()->assertHeader('Cache-Control', 'private, no-store');
     }
 
     /** CLI-equivalent: extracts the opaque secret path segment from a secret URL. */
@@ -373,11 +373,32 @@ final class McpSurfaceRestrictionParityTest extends TestCase
         ], 4)->assertJsonMissingPath('error')->assertJsonMissingPath('result.isError');
         $signer->assertJsonPath('result.structuredContent.result.mail_sent', false);
         $this->assertNotEmpty($signer->json('result.structuredContent.result.sign_link'));
+        $this->assertSame('private, no-store', $signer->headers->get('Cache-Control'));
 
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
         Bus::assertNothingDispatched();
         Notification::assertNothingSent();
+    }
+
+    public function test_json_rpc_error_response_is_private_no_store(): void
+    {
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = app(McpAccessTokenService::class)->issue('JSON-RPC-Fehler', null, ['search.read'], $owner);
+
+        $this->clearBrowserState();
+        $this->withHeaders([
+            'Accept' => 'application/json, text/event-stream',
+            'Content-Type' => 'application/json',
+            'MCP-Protocol-Version' => '2025-11-25',
+        ])->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'unknown/method',
+        ])
+            ->assertOk()
+            ->assertJsonPath('error.code', -32601)
+            ->assertHeader('Cache-Control', 'private, no-store');
     }
 
     public function test_a_planted_send_path_is_blocked_by_the_runtime_guard_on_a_json_rpc_call(): void

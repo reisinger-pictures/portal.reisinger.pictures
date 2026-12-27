@@ -52,6 +52,11 @@ der gepinnten OpenAPI ([D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-
   `protocolVersion`; `tools/call` trägt nur `resultType` und keine Cache-Felder.
   Erlaubte `cacheScope`-Werte sind `public` und `private`; weil die
   Tool-Auswahl an Nutzer und Zugang gebunden ist, ist `private` verpflichtend.
+  Unabhängig davon tragen alle HTTP-Antworten des JSON-RPC-Endpunkts
+  `Cache-Control: private, no-store`, auch JSON-RPC-Fehler. Erfolgsantworten
+  können Link-Credentials wie `creator_sign_link`, `join_link` oder `sign_link`
+  enthalten; `ttlMs` und `cacheScope` sind Protokollmetadaten und setzen die
+  HTTP-Cache-Regel nicht außer Kraft.
 - **Protokollheader:** Der Request trägt
   `_meta["io.modelcontextprotocol/protocolVersion"]` unter `params`; die
   Top-Level-Position bleibt nur für ältere Clients als Fallback erhalten.
@@ -68,6 +73,8 @@ der gepinnten OpenAPI ([D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-
   Scope erneut, bevor die Portal-Route erneut läuft. Das MCP-Secret und die
   Dateibytes stehen nie in der URL, im Audit oder im Log. Uploads nutzen
   denselben Mechanismus in Gegenrichtung über `/api/mcp/files/upload`.
+  Caddys Access-Logs lassen bei signierten Download- und Upload-URLs den
+  gesamten Query-String weg, weil er Signatur und Transfer-Payload enthält.
 - **Capability:** nur `tools`. Keine Prompts, keine Resources, keine Elicitation.
 - **Schemas:** `inputSchema.properties` ist immer ein JSON-Objekt; Tools ohne
   Parameter melden `{}`, nie `[]`.

@@ -83,6 +83,7 @@ class ContractSignerDirectAddTest extends TestCase
         ]);
 
         $response->assertCreated()
+            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertJsonPath('success', true)
             ->assertJsonPath('signer.contract_id', $contract->id)
             ->assertJsonPath('signer.name', 'Anna Müller')
@@ -798,6 +799,7 @@ class ContractSignerDirectAddTest extends TestCase
         $this->withHeaders($this->authHeaders($user))
             ->postJson('/api/management/contracts/'.$contract->id.'/signers/'.$signer->id.'/link')
             ->assertOk()
+            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertJsonPath('signer_id', $signer->id)
             ->assertJsonPath(
                 'sign_link',
@@ -818,6 +820,7 @@ class ContractSignerDirectAddTest extends TestCase
             ]);
 
         $response->assertCreated()
+            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertJsonPath('contract.signers.0.email', $user->email)
             ->assertJsonPath('contract.signers.0.roles', ['Fotograf'])
             // Legacy role input is accepted but never written; the fixed
@@ -846,6 +849,7 @@ class ContractSignerDirectAddTest extends TestCase
             ]);
 
         $response->assertCreated()
+            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertJsonPath('creator_sign_link', null);
 
         $this->assertDatabaseCount('contract_signers', 0);

@@ -476,6 +476,59 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
         );
     }
 
+    public function test_frontend_nginx_disables_access_logs_for_public_bearer_paths_only(): void
+    {
+        $nginx = $this->read('frontend/nginx.conf');
+        $matcher = 'location ~ ^/(?:invite|org-invite|model-registrierung|model-profil|kontaktbogen|contracts/(?:join|sign))/[^/]+(?:/.*)?$ {';
+        $this->assertStringContainsString($matcher, $nginx);
+        $this->assertSame(5, substr_count($nginx, 'access_log off;'), 'Only health, SPA-shell, dotfile, and bearer-path locations disable access logging.');
+        $this->assertStringContainsString(
+            "location = /healthz {\n        access_log off;",
+            $nginx,
+            'The existing health endpoint must remain unlogged.'
+        );
+        $this->assertStringContainsString(
+            "location = /index.html {\n        access_log off;",
+            $nginx,
+            'The internal SPA fallback must not log a bearer-path request after redirect.'
+        );
+        $assetsStart = strpos($nginx, 'location ^~ /assets/');
+        $apiStart = strpos($nginx, '# Defense in depth:', $assetsStart === false ? 0 : $assetsStart);
+        $this->assertNotFalse($assetsStart, 'Static assets must keep their dedicated location.');
+        $this->assertNotFalse($apiStart, 'The static asset location must remain before the API deny location.');
+        $assetsLocation = substr($nginx, $assetsStart, $apiStart - $assetsStart);
+        $assetsDotfileStart = strpos($assetsLocation, 'location ~ /\\.');
+        $this->assertNotFalse($assetsDotfileStart, 'Dotfiles under static assets must keep their dedicated deny location.');
+        if ($assetsDotfileStart !== false) {
+            $assetsParentLocation = substr($assetsLocation, 0, $assetsDotfileStart);
+            $this->assertStringNotContainsString('access_log off;', $assetsParentLocation, 'Normal static asset access logs must remain enabled.');
+            $this->assertStringContainsString('access_log off;', substr($assetsLocation, $assetsDotfileStart), 'Nested asset dotfile probes must remain unlogged.');
+        }
+        $dotfileStart = strpos($nginx, 'location ~ /\\.');
+        $bearerStart = strpos($nginx, $matcher);
+        $this->assertNotFalse($dotfileStart, 'The dotfile deny location must remain present.');
+        $this->assertNotFalse($bearerStart, 'The bearer-path location must remain present.');
+        $this->assertTrue($dotfileStart < $bearerStart, 'Dotfile denial must take precedence over bearer-path SPA fallback.');
+
+        $bearerPathPattern = '#^/(?:invite|org-invite|model-registrierung|model-profil|kontaktbogen|contracts/(?:join|sign))/[^/]+(?:/.*)?$#';
+        foreach ([
+            '/invite/invite-token',
+            '/org-invite/org-token',
+            '/model-registrierung/registration-token',
+            '/model-profil/profile-token',
+            '/kontaktbogen/contact-token',
+            '/contracts/join/join-token',
+            '/contracts/sign/sign-token',
+            '/contracts/sign/sign-token/identity-document',
+        ] as $path) {
+            $this->assertSame(1, preg_match($bearerPathPattern, $path), "{$path} must be covered by the no-log matcher.");
+        }
+
+        foreach (['/assets/app-hash.js', '/contracts/sign', '/contracts/join/'] as $path) {
+            $this->assertSame(0, preg_match($bearerPathPattern, $path), "{$path} must not be covered by the no-log matcher.");
+        }
+    }
+
     /**
      * The artifact half is only a gate while it is wired into a job that has no
      * image dependency, and while the pin it inspects is the pin production

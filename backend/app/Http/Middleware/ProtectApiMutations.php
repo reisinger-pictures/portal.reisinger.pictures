@@ -15,6 +15,18 @@ class ProtectApiMutations
     private const CSRF_HEADER = 'X-XSRF-TOKEN';
 
     /**
+     * Credential-bearing public endpoints whose responses must never be cached.
+     *
+     * @var list<string>
+     */
+    private const NO_STORE_MUTATION_PATHS = [
+        'api/contracts/join/*',
+        'api/contracts/sign/*',
+        'api/mcp',
+        'api/mcp/*',
+    ];
+
+    /**
      * Server-to-server callbacks: no browser, no cookie, no CSRF token. They
      * authenticate themselves — the FTP event by its shared secret, Mollie by
      * re-reading the payment with the server credential.
@@ -71,22 +83,43 @@ class ProtectApiMutations
 
         if ($this->isUnsafeMethod($request)) {
             if (! $this->hasAllowedMutationContentType($request)) {
-                return response()->json(['error' => 'Unsupported mutation content type.'], 415);
+                return $this->mutationError($request, ['error' => 'Unsupported mutation content type.'], 415);
             }
 
             $isTrustedIngress = $this->matchesPath($request, self::TRUSTED_INGRESS_PATHS);
 
             if (! $isTrustedIngress && ! $this->hasAllowedOrigin($request)) {
-                return response()->json(['error' => 'Cross-origin mutation rejected.'], 403);
+                return $this->mutationError($request, ['error' => 'Cross-origin mutation rejected.'], 403);
             }
 
             if (! $isTrustedIngress && $this->hasSessionCookie($request) && ! $this->hasValidCsrfToken($request)) {
-                return response()->json(['error' => 'CSRF token missing or invalid.'], 403);
+                return $this->mutationError($request, ['error' => 'CSRF token missing or invalid.'], 403);
             }
         }
 
         $response = $next($request);
         $response->headers->setCookie($this->csrfCookie($request, $response));
+
+        return $response;
+    }
+
+    /**
+     * Global mutation-boundary rejections occur before route middleware, so
+     * apply the route's cache policy here without changing other API responses.
+     *
+     * @param  array<string, string>  $body
+     */
+    private function mutationError(Request $request, array $body, int $status): Response
+    {
+        $response = response()->json($body, $status);
+        foreach (self::NO_STORE_MUTATION_PATHS as $path) {
+            if (! $request->is($path)) {
+                continue;
+            }
+
+            $response->headers->set('Cache-Control', 'private, no-store');
+            break;
+        }
 
         return $response;
     }

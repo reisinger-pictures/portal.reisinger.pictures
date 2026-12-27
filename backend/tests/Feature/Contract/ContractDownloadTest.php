@@ -139,6 +139,10 @@ class ContractDownloadTest extends TestCase
 
     public function test_content_409_and_410_responses_report_whether_the_download_is_available(): void
     {
+        $this->getJson('/api/contracts/sign/unknown-content-token')
+            ->assertNotFound()
+            ->assertHeader('Cache-Control', 'private, no-store');
+
         $signedContract = Contract::factory()->create([
             'status' => 'active',
             'brand' => Brand::B2B,
@@ -152,7 +156,8 @@ class ContractDownloadTest extends TestCase
 
         $this->getJson('/api/contracts/sign/signed-content-token')
             ->assertStatus(409)
-            ->assertJsonPath('download_available', true);
+            ->assertJsonPath('download_available', true)
+            ->assertHeader('Cache-Control', 'private, no-store');
 
         $closedContract = Contract::factory()->create([
             'status' => 'closed',
@@ -168,7 +173,8 @@ class ContractDownloadTest extends TestCase
 
         $this->getJson('/api/contracts/sign/closed-content-token')
             ->assertStatus(410)
-            ->assertJsonPath('download_available', true);
+            ->assertJsonPath('download_available', true)
+            ->assertHeader('Cache-Control', 'private, no-store');
 
         $expiredContract = Contract::factory()->create([
             'status' => 'active',
@@ -185,7 +191,8 @@ class ContractDownloadTest extends TestCase
 
         $this->getJson('/api/contracts/sign/expired-content-token')
             ->assertStatus(410)
-            ->assertJsonPath('download_available', false);
+            ->assertJsonPath('download_available', false)
+            ->assertHeader('Cache-Control', 'private, no-store');
     }
 
     public function test_management_download_is_brand_isolated_and_still_works_for_the_own_brand(): void

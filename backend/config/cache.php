@@ -21,6 +21,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Database Cache Pruning
+    |--------------------------------------------------------------------------
+    |
+    | Maximum batches to process per scheduled prune run. The command clamps
+    | this value to 1–200 batches; lower values are useful for bounded tests.
+    |
+    */
+
+    'database_prune_max_batches' => env('CACHE_DATABASE_PRUNE_MAX_BATCHES', 200),
+
+    /*
+    |--------------------------------------------------------------------------
     | Cache Stores
     |--------------------------------------------------------------------------
     |

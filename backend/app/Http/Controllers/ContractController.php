@@ -148,7 +148,7 @@ class ContractController extends Controller
             'success' => true,
             'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
             'creator_sign_link' => $signer === null ? null : $this->parties->link($contract, $signer),
-        ], 201);
+        ], 201)->header('Cache-Control', 'private, no-store');
     }
 
     public function show($id)
@@ -460,7 +460,7 @@ class ContractController extends Controller
             'success' => true,
             'join_link' => rtrim($frontendUrl, '/').'/contracts/join/'.$contract->join_token,
             'contract' => $this->serializeContract($contract->load($this->contractReadRelations())),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function instances($id)

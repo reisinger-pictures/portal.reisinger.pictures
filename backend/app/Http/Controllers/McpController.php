@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * One POST-only JSON-RPC endpoint for both MCP protocol eras (D-139, §2).
+ * HTTP responses are private/no-store even when an RPC result contains a
+ * bearer link; protocol-level cache metadata is not an HTTP cache directive.
  *
  * Authentication is `auth:mcp` only: the browser cookie chain is explicitly
  * excluded, so a cookie can never become an MCP credential.
