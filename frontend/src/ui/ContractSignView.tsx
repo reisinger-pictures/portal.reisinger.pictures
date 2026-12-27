@@ -359,7 +359,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                         <h1 className="text-3xl font-bold"><Trans>Vertrag</Trans></h1>
                         <div className="divider"></div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                            <div>
+                            <div data-testid="contract-signer-info">
                                 <p className="font-bold text-base-content/60"><Trans>Unterzeichner</Trans></p>
                                 <p>{data?.signer.name}</p>
                                 <p>{data?.signer.email ?? t`Keine E-Mail-Adresse`}</p>
