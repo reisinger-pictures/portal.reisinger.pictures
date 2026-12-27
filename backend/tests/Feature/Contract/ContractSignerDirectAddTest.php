@@ -407,7 +407,7 @@ class ContractSignerDirectAddTest extends TestCase
         ]);
 
         $result = app(McpToolDispatcher::class)->call(
-            $this->mcpToken($user, ['contract.signer.add_self']),
+            $this->mcpToken($user, ['contract.signer.add']),
             'contract.signer.add_self',
             ['id' => $contract->id],
         );
@@ -448,7 +448,7 @@ class ContractSignerDirectAddTest extends TestCase
             'party_kind' => ContractSigner::PARTY_CUSTOMER,
             'roles' => [ContractSigner::CUSTOMER_ROLE],
         ]);
-        $token = $this->mcpToken($user, ['contract.signer.link']);
+        $token = $this->mcpToken($user, ['contract.signer.add']);
         $dispatcher = app(McpToolDispatcher::class);
 
         $firstResult = $dispatcher->call($token, 'contract.signer.link', [
