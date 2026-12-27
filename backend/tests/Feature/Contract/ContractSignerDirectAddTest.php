@@ -397,6 +397,86 @@ class ContractSignerDirectAddTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_mcp_self_add_uses_link_delivery_without_sending_mail(): void
+    {
+        Mail::fake();
+        $user = $this->createSuperAdmin();
+        $contract = Contract::factory()->draft()->create([
+            'brand' => Brand::B2B,
+            'available_roles' => ['Model'],
+        ]);
+
+        $result = app(McpToolDispatcher::class)->call(
+            $this->mcpToken($user, ['contract.signer.add_self']),
+            'contract.signer.add_self',
+            ['id' => $contract->id],
+        );
+
+        $this->assertArrayNotHasKey('isError', $result);
+        $this->assertSame('ok', $result['structuredContent']['status']);
+        $this->assertSame('link', $result['structuredContent']['result']['delivery']);
+        $this->assertFalse($result['structuredContent']['result']['mail_sent']);
+        $this->assertNotEmpty($result['structuredContent']['result']['sign_link']);
+
+        $signer = ContractSigner::query()->sole();
+        $this->assertSame(ContractSigner::DELIVERY_LINK, $signer->delivery);
+        $this->assertFalse($signer->shouldReceiveMail());
+        $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->party_kind);
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
+    public function test_mcp_personal_signer_links_are_distinct_and_scoped_to_each_signer(): void
+    {
+        Mail::fake();
+        $user = $this->createSuperAdmin();
+        $contract = Contract::factory()->draft()->create([
+            'brand' => Brand::B2B,
+            'available_roles' => ['Model'],
+        ]);
+        $first = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Erster Kunde',
+            'email' => 'first@example.test',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
+        $second = ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Zweiter Kunde',
+            'email' => 'second@example.test',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+        ]);
+        $token = $this->mcpToken($user, ['contract.signer.link']);
+        $dispatcher = app(McpToolDispatcher::class);
+
+        $firstResult = $dispatcher->call($token, 'contract.signer.link', [
+            'id' => $contract->id,
+            'signer_id' => $first->id,
+        ]);
+        $secondResult = $dispatcher->call($token, 'contract.signer.link', [
+            'id' => $contract->id,
+            'signer_id' => $second->id,
+        ]);
+        $firstPayload = $firstResult['structuredContent']['result'];
+        $secondPayload = $secondResult['structuredContent']['result'];
+
+        $this->assertSame($first->id, $firstPayload['signer_id']);
+        $this->assertSame($second->id, $secondPayload['signer_id']);
+        $this->assertStringContainsString(
+            rawurlencode($first->personal_token),
+            $firstPayload['sign_link'],
+        );
+        $this->assertStringContainsString(
+            rawurlencode($second->personal_token),
+            $secondPayload['sign_link'],
+        );
+        $this->assertNotSame($firstPayload['sign_link'], $secondPayload['sign_link']);
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
     public function test_the_personal_link_of_an_invited_signer_can_sign(): void
     {
         Mail::fake();
@@ -714,7 +794,7 @@ class ContractSignerDirectAddTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_the_studio_party_uses_email_delivery_without_queueing_an_invitation(): void
+    public function test_the_self_added_studio_party_uses_link_delivery_without_queueing_an_invitation(): void
     {
         Mail::fake();
         $user = $this->createSuperAdmin();
@@ -725,17 +805,17 @@ class ContractSignerDirectAddTest extends TestCase
 
         $this->addSelf($user, $contract->id)
             ->assertCreated()
-            ->assertJsonPath('delivery', 'email')
+            ->assertJsonPath('delivery', 'link')
             ->assertJsonPath('mail_sent', false)
-            ->assertJsonPath('signer.delivery', 'email')
+            ->assertJsonPath('signer.delivery', 'link')
             ->assertJsonPath('signer.roles', ['Fotograf']);
 
         $signer = ContractSigner::query()->firstOrFail();
-        $this->assertSame('email', $signer->delivery);
+        $this->assertSame('link', $signer->delivery);
         $this->assertSame((string) $user->email, $signer->email);
         $this->assertSame(ContractSigner::PARTY_PHOTOGRAPHER, $signer->party_kind);
         $this->assertSame(['Fotograf'], $signer->roles);
-        $this->assertTrue($signer->shouldReceiveMail());
+        $this->assertFalse($signer->shouldReceiveMail());
 
         Mail::assertNothingQueued();
     }
@@ -770,18 +850,65 @@ class ContractSignerDirectAddTest extends TestCase
         $this->assertSame(['Model'], $contract->fresh()->available_roles);
     }
 
-    public function test_a_second_self_add_on_the_same_contract_is_rejected(): void
+    public function test_a_second_self_add_returns_the_existing_party_and_link(): void
     {
+        Mail::fake();
         $user = $this->createSuperAdmin();
         $contract = Contract::factory()->draft()->create([
             'brand' => Brand::B2B,
             'available_roles' => ['Fotograf'],
         ]);
 
-        $this->addSelf($user, $contract->id)->assertCreated();
-        $this->addSelf($user, $contract->id)
-            ->assertStatus(409)
-            ->assertJsonPath('error', ContractSigner::DUPLICATE_JOIN_ERROR);
+        $first = $this->addSelf($user, $contract->id)->assertCreated();
+        $signer = ContractSigner::query()->sole();
+
+        $second = $this->addSelf($user, $contract->id)
+            ->assertCreated()
+            ->assertJsonPath('signer.id', $signer->id)
+            ->assertJsonPath('sign_link', $first->json('sign_link'));
+
+        $this->assertSame(1, ContractSigner::query()
+            ->where('contract_id', $contract->id)
+            ->where('party_kind', ContractSigner::PARTY_PHOTOGRAPHER)
+            ->count());
+        $this->assertSame('link', $second->json('delivery'));
+        Mail::assertNothingQueued();
+    }
+
+    public function test_store_self_returns_the_automatically_created_creator_party_idempotently(): void
+    {
+        Mail::fake();
+        $user = $this->createSuperAdmin();
+        $created = $this->withHeaders($this->authHeaders($user))
+            ->postJson('/api/management/contracts', [
+                'items' => [],
+                'discounts' => [],
+            ])
+            ->assertCreated();
+
+        $contractId = (string) $created->json('contract.id');
+        $creator = ContractSigner::query()
+            ->where('contract_id', $contractId)
+            ->where('party_kind', ContractSigner::PARTY_PHOTOGRAPHER)
+            ->sole();
+        $creatorLink = $created->json('creator_sign_link');
+
+        $response = $this->addSelf($user, $contractId)
+            ->assertCreated()
+            ->assertJsonPath('signer.id', $creator->id)
+            ->assertJsonPath('signer.delivery', 'email')
+            ->assertJsonPath('delivery', 'email')
+            ->assertJsonPath('sign_link', $creatorLink);
+
+        $this->assertSame(1, ContractSigner::query()
+            ->where('contract_id', $contractId)
+            ->where('party_kind', ContractSigner::PARTY_PHOTOGRAPHER)
+            ->count());
+        $this->assertStringContainsString(
+            '/contracts/sign/'.rawurlencode($creator->personal_token),
+            (string) $response->json('sign_link'),
+        );
+        Mail::assertNothingQueued();
     }
 
     public function test_the_personal_link_of_an_existing_signer_can_be_read_back(): void

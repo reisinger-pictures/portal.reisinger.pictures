@@ -2,7 +2,7 @@
 Module rules for `backend/`; root [`AGENTS.md`](../AGENTS.md) applies too. Commands from `backend/` unless stated. Parallel-DB/smoke/E2E-location mechanics: [`../docs/agents/backend-db-and-tests.md`](../docs/agents/backend-db-and-tests.md).
 
 ## Commands
-`php` MUST be **8.5+** (`composer.json`: `"php": "^8.5"`) — check first: `php -r 'echo PHP_VERSION, PHP_EOL;'`. Scripts use `scripts/check-php-version.sh` (root; reads `composer.json`, `scripts/e2e-up.sh` calls it first); on `Composer detected issues in your platform` check PHP version before suspecting `vendor/` (`composer install` won't fix). macOS: `/opt/homebrew/bin/php`; Windows Git Bash: `export PATH="/c/Users/flori/.config/herd/bin/php85:$PATH"`.
+`php` MUST be **8.6+** (`composer.json`: `"php": "^8.6"`) — check first: `php -r 'echo PHP_VERSION, PHP_EOL;'`. Scripts use `scripts/check-php-version.sh` (root; reads `composer.json`, `scripts/e2e-up.sh` calls it first); on `Composer detected issues in your platform` check PHP version before suspecting `vendor/` (`composer install` won't fix). macOS: `/opt/homebrew/bin/php`; Windows Git Bash: `export PATH="/c/Users/flori/.config/herd/bin/php86:$PATH"`.
 - Tests: locally run only tests covering changed/new code (`php artisan test --filter=<class>`); the full `php artisan test` gate runs in CI only. Pint (`STRICT`) formats+auto-fixes: `./vendor/bin/pint` (never hand-fix style), `./vendor/bin/pint --test` CI check.
 - Money text in messages: `PersistedMoney::formatEuroCents()`; fields/API stay integer cents — never print raw `ct` amounts in UI-rendered text.
 

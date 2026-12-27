@@ -245,6 +245,16 @@ export default function WysiwygEditor({ value, onChange, ariaLabel }: Props) {
     });
 
     useEffect(() => {
+        if (!editor) return;
+
+        return () => {
+            // useEditor defers teardown by 1 ms; destroy here while the owning
+            // browser environment is still mounted, so its timer becomes a no-op.
+            if (!editor.isDestroyed) editor.destroy();
+        };
+    }, [editor]);
+
+    useEffect(() => {
         if (editor && !editor.isDestroyed && value !== editor.getHTML()) {
             editor.commands.setContent(value);
         }

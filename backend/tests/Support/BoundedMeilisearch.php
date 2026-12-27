@@ -213,7 +213,10 @@ final class BoundedMeilisearch implements ClientInterface
 
             $status = $task['status'] ?? null;
             if ($status === 'failed' || $status === 'canceled') {
-                throw new RuntimeException("Meilisearch {$operation} task {$task['uid']} ended with status {$status}.");
+                throw new RuntimeException(
+                    "Meilisearch {$operation} task {$task['uid']} ended with status {$status}"
+                    .$this->taskFailureDetails($task).'.',
+                );
             }
         }
 
@@ -363,7 +366,10 @@ final class BoundedMeilisearch implements ClientInterface
             }
 
             if ($status === 'failed' || $status === 'canceled') {
-                throw new RuntimeException("Meilisearch {$operation} task {$uid} ended with status {$status}.");
+                throw new RuntimeException(
+                    "Meilisearch {$operation} task {$uid} ended with status {$status}"
+                    .$this->taskFailureDetails($task).'.',
+                );
             }
 
             if ($status !== 'enqueued' && $status !== 'processing') {
@@ -379,6 +385,29 @@ final class BoundedMeilisearch implements ClientInterface
             usleep(min(50_000, max(1, (int) floor($remainingSeconds * 1_000_000))));
             $this->remainingSeconds();
         }
+    }
+
+    /**
+     * Format optional task error details for failure diagnostics.
+     *
+     * @param  array<string, mixed>  $task
+     */
+    private function taskFailureDetails(array $task): string
+    {
+        $error = $task['error'] ?? null;
+        if (! is_array($error)) {
+            return '';
+        }
+
+        $details = [];
+        foreach (['code', 'message'] as $key) {
+            $value = $error[$key] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                $details[] = "{$key}: ".trim($value);
+            }
+        }
+
+        return $details === [] ? '' : ' ('.implode(', ', $details).')';
     }
 
     /**

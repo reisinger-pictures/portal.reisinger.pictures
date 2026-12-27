@@ -38,6 +38,70 @@ final class ContractBillingRecipientTest extends TestCase
         Mail::fake();
     }
 
+    public function test_create_ignores_billing_payload_and_close_derives_pdf_and_invoice_from_customer_party(): void
+    {
+        $creator = $this->createSuperAdmin();
+        $created = $this->withHeaders($this->authHeaders($creator))
+            ->postJson('/api/management/contracts', [
+                'billing_details' => [
+                    'name' => 'Falscher Empfänger',
+                    'email' => 'wrong@example.com',
+                    'street' => 'Falsche Straße 1',
+                ],
+                'items' => [[
+                    'type' => 'item',
+                    'description' => 'Fotoshooting',
+                    'notes' => '',
+                    'qty' => 1,
+                    'price' => 10000,
+                ]],
+                'discounts' => [],
+            ])
+            ->assertCreated();
+
+        $contract = Contract::query()->findOrFail($created->json('contract.id'));
+        $this->assertNull($contract->billing_details);
+
+        $customer = Customer::factory()->create([
+            'brand' => Brand::B2B,
+            'name' => 'Kunde Firma',
+            'company' => 'Kunde GmbH',
+            'email' => 'kunde@example.com',
+            'street' => 'Kundenstraße 7',
+            'zip' => '1010',
+            'city' => 'Wien',
+            'country' => 'Österreich',
+            'uid' => 'ATU99999999',
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->id,
+            'name' => 'Kunde Signer',
+            'email' => 'kunde@example.com',
+            'delivery' => ContractSigner::DELIVERY_LINK,
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'roles' => [ContractSigner::CUSTOMER_ROLE],
+            'customer_id' => $customer->id,
+        ]);
+        $contract->update(['status' => 'active']);
+
+        $result = app(ContractCloseService::class)->close($contract);
+
+        $this->assertSame(ContractCloseService::RESULT_CLOSED, $result['status']);
+        $this->assertSame('Kunde Signer', $contract->fresh()->billing_details['name']);
+        $this->assertSame('kunde@example.com', $contract->fresh()->billing_details['email']);
+        $this->assertSame('Kundenstraße 7', $contract->fresh()->billing_details['street']);
+
+        $invoiceDetails = InvoiceSnapshot::query()->sole()->customer_details;
+        $this->assertSame('Kunde Signer', $invoiceDetails['name']);
+        $this->assertSame('kunde@example.com', $invoiceDetails['email']);
+        $this->assertSame('Kunde GmbH', $invoiceDetails['company']);
+        $this->assertSame('Kundenstraße 7', $invoiceDetails['street']);
+        $this->assertSame('1010', $invoiceDetails['zip']);
+        $this->assertSame('Wien', $invoiceDetails['city']);
+        $this->assertSame('Österreich', $invoiceDetails['country']);
+        $this->assertSame('ATU99999999', $invoiceDetails['uid']);
+    }
+
     public function test_close_derives_the_recipient_from_the_customer_party(): void
     {
         $customerUser = User::factory()->create(['email' => 'kunde@example.com', 'brand' => Brand::B2B]);

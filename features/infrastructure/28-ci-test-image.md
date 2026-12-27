@@ -20,7 +20,7 @@ aktuellen Commits werden weiterhin im Job installiert.
 
 1. **`deployment/Dockerfile.e2e`** ist ein Derivat von
    `ghcr.io/reisinger-pictures/portal-base:8.6`
-   (PHP-8.5-Prod-Runtime inklusive exiftool/ImageMagick/Extensions, Debian
+   (PHP-8.6-Prod-Runtime inklusive exiftool/ImageMagick/Extensions, Debian
    trixie) und enthält:
    - Composer (Dist-Binary via `COPY --from=composer:2.10.3`)
    - Node.js 26 (offizielles Linux-Binary)

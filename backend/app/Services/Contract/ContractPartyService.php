@@ -32,17 +32,35 @@ class ContractPartyService
      *
      * @return array{status: int, error: ?string, signer?: ContractSigner, contract?: Contract}
      */
-    public function addStudioSigner(Contract $contract, User $user, bool $lock = true): array
-    {
+    public function addStudioSigner(
+        Contract $contract,
+        User $user,
+        bool $lock = true,
+        string $delivery = ContractSigner::DELIVERY_EMAIL,
+    ): array {
         return $this->addSigner(
             $contract,
             (string) $user->name,
             (string) $user->email,
             $lock,
-            ContractSigner::DELIVERY_EMAIL,
+            $delivery,
             null,
             ContractSigner::PARTY_PHOTOGRAPHER,
         );
+    }
+
+    /**
+     * Find the photographer party belonging to this user's stored e-mail
+     * identity. Signer rows do not store a user foreign key.
+     */
+    public function findExistingStudioSigner(Contract $contract, User $user): ?ContractSigner
+    {
+        $signer = ContractSigner::query()
+            ->where('contract_id', $contract->getKey())
+            ->where('normalized_email', Contract::normalizeSignerEmail((string) $user->email))
+            ->first();
+
+        return $signer?->partyKind() === ContractSigner::PARTY_PHOTOGRAPHER ? $signer : null;
     }
 
     /**

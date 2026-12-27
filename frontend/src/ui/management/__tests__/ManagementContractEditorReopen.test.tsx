@@ -16,6 +16,8 @@ const emailSigner: ContractSigner = {
     name: 'Anna Müller',
     email: 'anna@example.test',
     delivery: 'email',
+    roles: ['Kunde'],
+    party_kind: 'customer',
     status: 'invited',
     signed_at: null,
     created_at: '2026-01-01T00:00:00Z',
@@ -282,14 +284,21 @@ describe('ManagementContractEditor title, reopen and resend (#531)', () => {
         await waitFor(() => expect(screen.getByTestId('contract-title-input')).toHaveValue('Gespeicherter Titel'));
     });
 
-    it('gives distinct accessible names to the Join-Link and Unterschrifts-Link copy buttons', async () => {
+    it('presents the group link separately from personal links for known parties', async () => {
         const user = userEvent.setup();
         mocks.contracts = [contractFixture({status: 'draft', signers: []})];
+        mocks.openContract.mockResolvedValueOnce({
+            success: true,
+            join_link: 'https://portal.example/contracts/join/join-token',
+            contract: contractFixture({status: 'active', signers: [emailSigner]}),
+        });
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
         expect(await screen.findByTestId('contract-title-input')).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', {name: 'Vertrag jetzt unterzeichnen'}));
-        expect(await screen.findByRole('button', {name: 'Join-Link kopieren'})).toHaveTextContent('Kopieren');
+        expect(await screen.findByRole('button', {name: 'Gruppen-Link kopieren'})).toHaveTextContent('Kopieren');
+        expect(screen.getByText('Für weitere, noch nicht angelegte Parteien (Gruppe):')).toBeInTheDocument();
+        expect(screen.getByTestId(`signer-link-${SIGNER_ID}`)).toBeInTheDocument();
 
         await user.click(screen.getByTestId('add-self-signer-button'));
         expect(await screen.findByRole('button', {name: 'Unterschrifts-Link kopieren'})).toHaveTextContent('Kopieren');

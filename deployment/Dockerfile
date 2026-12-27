@@ -1,6 +1,6 @@
 # PHP Version (tag pins the minor series; digest pins would freeze to one build
 # and need manual updates per patch release)
-ARG PHP_VERSION=8.5
+ARG PHP_VERSION=8.6
 FROM php:${PHP_VERSION}-fpm
 
 # Runtime identity. The image's own user is www-data 1000:1000 (the CI and E2E
