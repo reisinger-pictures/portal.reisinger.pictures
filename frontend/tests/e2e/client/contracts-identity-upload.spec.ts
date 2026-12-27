@@ -3,6 +3,7 @@ import path from 'node:path';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { browserAuthHeaders } from '../helpers/BrowserAuthHeaders';
+import { MailpitHelper } from '../helpers/MailpitHelper';
 
 const SYNTHETIC_IDENTITY_FIXTURE = path.resolve(
     process.cwd(), '../backend/tests/Fixtures/identity/max-mustermann.jpg',
@@ -41,15 +42,17 @@ async function createIdentitySignLink(
     const joinToken = join_link.split('/contracts/join/')[1];
     expect(joinToken).toBeDefined();
 
+    const signerEmail = `max-${suffix}@example.com`;
     const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
-        data: { name: signerName, email: `max-${suffix}@example.com`, roles: [roleName] },
+        data: { name: signerName, email: signerEmail, roles: [roleName] },
         // The shared request context carries the admin session cookie, so the
         // mutation needs the same CSRF header as the management calls above.
         headers: { Accept: 'application/json', ...browserAuthHeaders(cookie) },
     });
     expect(joinRes.ok()).toBeTruthy();
-    const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
-    expect(personalToken).toBeDefined();
+    expect((await joinRes.json()).success).toBe(true);
+    const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
+    if (!personalToken) throw new Error(`No personal signing link was mailed to ${signerEmail}`);
     return personalToken;
 }
 
@@ -99,14 +102,16 @@ test.describe('Contract identity upload gate', () => {
         const joinToken = join_link.split('/contracts/join/')[1];
         expect(joinToken).toBeDefined();
 
+        const signerEmail = `anna-${suffix}@example.com`;
         const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
-            data: { name: 'Anna Model', email: `anna-${suffix}@example.com`, roles: [roleName] },
+            data: { name: 'Anna Model', email: signerEmail, roles: [roleName] },
             // The shared request context carries the admin session cookie, so the
             // mutation needs the same CSRF header as the management calls above.
             headers: { Accept: 'application/json', ...browserAuthHeaders(cookie) },
         });
         expect(joinRes.ok()).toBeTruthy();
-        const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
+        expect((await joinRes.json()).success).toBe(true);
+        const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
         expect(personalToken).toBeDefined();
 
         // The first upload is rejected like a wrong document, the second one
@@ -223,12 +228,14 @@ test.describe('Contract identity upload gate', () => {
         const joinToken = join_link.split('/contracts/join/')[1];
         expect(joinToken).toBeDefined();
 
+        const signerEmail = `anna-verbraucher-${suffix}@example.com`;
         const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
-            data: { name: 'Anna Verbraucherin', email: `anna-verbraucher-${suffix}@example.com`, roles: [roleName] },
+            data: { name: 'Anna Verbraucherin', email: signerEmail, roles: [roleName] },
             headers: { Accept: 'application/json', ...browserAuthHeaders(cookie) },
         });
         expect(joinRes.ok()).toBeTruthy();
-        const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
+        expect((await joinRes.json()).success).toBe(true);
+        const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
         expect(personalToken).toBeDefined();
 
         await page.route('**/api/contracts/sign/**', async route => {

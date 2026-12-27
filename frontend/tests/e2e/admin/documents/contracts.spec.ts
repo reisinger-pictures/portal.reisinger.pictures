@@ -3,6 +3,7 @@ import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 import {browserAuthHeaders, browserAuthHeadersFromRequest} from '../../helpers/BrowserAuthHeaders';
+import { MailpitHelper } from '../../helpers/MailpitHelper';
 
 test.describe('Digital Contracts Workflow', () => {
     let helper: E2ESessionHelper;
@@ -112,30 +113,37 @@ test.describe('Digital Contracts Workflow', () => {
         // Both clients join before anyone signs: since #509 the photographer's
         // publish signature already counts, so the last signature closes the
         // contract automatically and no further party could join afterwards.
+        const email1 = `anna-${uniqueSuffix}@example.com`;
+        const email2 = `ben-${uniqueSuffix}@example.com`;
         const join1Res = await request.post(`/api/contracts/join/${joinToken}`, {
             data: {
                 name: 'Anna Model',
-                email: `anna-${uniqueSuffix}@example.com`,
+                email: email1,
                 roles: ['Model'],
             },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(join1Res.ok()).toBeTruthy();
         const join1Data = await join1Res.json();
-        const token1 = join1Data.personal_token;
+        expect(join1Data.success).toBe(true);
+        expect(join1Data).not.toHaveProperty('personal_token');
+        const mailpit = new MailpitHelper(request);
+        const token1 = await mailpit.extractContractSignToken(email1);
         expect(token1).toBeDefined();
 
         const join2Res = await request.post(`/api/contracts/join/${joinToken}`, {
             data: {
                 name: 'Ben Fotograf',
-                email: `ben-${uniqueSuffix}@example.com`,
+                email: email2,
                 roles: ['Fotograf'],
             },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(join2Res.ok()).toBeTruthy();
         const join2Data = await join2Res.json();
-        const token2 = join2Data.personal_token;
+        expect(join2Data.success).toBe(true);
+        expect(join2Data).not.toHaveProperty('personal_token');
+        const token2 = await mailpit.extractContractSignToken(email2);
         expect(token2).toBeDefined();
 
         // CLIENT 1 signs; client 2 is still unsigned, so the contract stays open.
@@ -209,16 +217,19 @@ test.describe('Digital Contracts Workflow', () => {
         const joinToken = ((await openRes.json()).join_link as string).split('/contracts/join/')[1];
         expect(joinToken).toBeTruthy();
 
+        const signerEmail = `discount-${uniqueSuffix}@example.com`;
         const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
             data: {
                 name: 'Discount Signer',
-                email: `discount-${uniqueSuffix}@example.com`,
+                email: signerEmail,
                 roles: ['Model'],
             },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(joinRes.ok()).toBeTruthy();
-        const personalToken = (await joinRes.json()).personal_token as string;
+        expect((await joinRes.json()).success).toBe(true);
+        const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
+        expect(personalToken).toBeTruthy();
 
         const contentRes = await request.get(`/api/contracts/sign/${personalToken}`, {
             headers: { 'Accept': 'application/json' },
@@ -273,19 +284,30 @@ test.describe('Digital Contracts Workflow', () => {
             joinTokens.push(openData.join_link.split('/contracts/join/')[1]);
         }
 
+        const firstEmail = `first-${uniqueSuffix}@example.com`;
+        const secondEmail = `second-${uniqueSuffix}@example.com`;
         const firstJoinRes = await request.post(`/api/contracts/join/${joinTokens[0]}`, {
-            data: { name: 'First Signer', email: `first-${uniqueSuffix}@example.com`, roles: ['Model'] },
+            data: { name: 'First Signer', email: firstEmail, roles: ['Model'] },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(firstJoinRes.ok()).toBeTruthy();
         const firstJoinData = await firstJoinRes.json();
+        expect(firstJoinData.success).toBe(true);
+        expect(firstJoinData).not.toHaveProperty('personal_token');
 
         const secondJoinRes = await request.post(`/api/contracts/join/${joinTokens[1]}`, {
-            data: { name: 'Second Signer', email: `second-${uniqueSuffix}@example.com`, roles: ['Fotograf'] },
+            data: { name: 'Second Signer', email: secondEmail, roles: ['Fotograf'] },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(secondJoinRes.ok()).toBeTruthy();
         const secondJoinData = await secondJoinRes.json();
+        expect(secondJoinData.success).toBe(true);
+        expect(secondJoinData).not.toHaveProperty('personal_token');
+        const mailpit = new MailpitHelper(request);
+        const firstPersonalToken = await mailpit.extractContractSignToken(firstEmail);
+        const secondPersonalToken = await mailpit.extractContractSignToken(secondEmail);
+        expect(firstPersonalToken).toBeTruthy();
+        expect(secondPersonalToken).toBeTruthy();
 
         await page.goto(`/contracts/join/${joinTokens[0]}`);
         const main = page.getByRole('main');
@@ -309,9 +331,9 @@ test.describe('Digital Contracts Workflow', () => {
         await expect(main.getByRole('checkbox')).not.toBeChecked();
         // Identity and consent must reset for the new token; the submit stays
         // available and native `required` guards the empty fields.
-        await expect(main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).toBeEnabled();
+        await expect(main.getByRole('button', { name: 'Link per E-Mail anfordern' })).toBeEnabled();
 
-        await page.goto(`/contracts/sign/${firstJoinData.personal_token}`);
+        await page.goto(`/contracts/sign/${firstPersonalToken}`);
         await expect(main.getByRole('heading', { name: 'Vertrag', exact: true })).toBeVisible({ timeout: 10000 });
         await expect(main.getByText(`First token contract ${uniqueSuffix}`)).toBeVisible();
         await main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ }).check();
@@ -321,9 +343,9 @@ test.describe('Digital Contracts Workflow', () => {
         await page.evaluate((path) => {
             window.history.pushState(window.history.state, '', path);
             window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
-        }, `/contracts/sign/${secondJoinData.personal_token}`);
+        }, `/contracts/sign/${secondPersonalToken}`);
 
-        await expect(page).toHaveURL(new RegExp(`/contracts/sign/${secondJoinData.personal_token}$`));
+        await expect(page).toHaveURL(new RegExp(`/contracts/sign/${secondPersonalToken}$`));
         await expect(main.getByText('Second Signer')).toBeVisible({ timeout: 10000 });
         await expect(main.getByText(`Second token contract ${uniqueSuffix}`)).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toHaveCount(0);
@@ -366,13 +388,17 @@ test.describe('Digital Contracts Workflow', () => {
         const joinToken = joinLink.split('/contracts/join/')[1];
 
         // Client joins
+        const signerEmail = `test-${uniqueSuffix}@example.com`;
         const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
-            data: { name: 'Test User', email: `test-${uniqueSuffix}@example.com`, roles: ['Model'] },
+            data: { name: 'Test User', email: signerEmail, roles: ['Model'] },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(joinRes.ok()).toBeTruthy();
         const joinData = await joinRes.json();
-        const personalToken = joinData.personal_token;
+        expect(joinData.success).toBe(true);
+        expect(joinData).not.toHaveProperty('personal_token');
+        const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
+        expect(personalToken).toBeTruthy();
 
         // Client opens sign page
         await page.goto(`/contracts/sign/${personalToken}`);
@@ -439,13 +465,17 @@ test.describe('Digital Contracts Workflow', () => {
         const joinLink = openData.join_link;
         const joinToken = joinLink.split('/contracts/join/')[1];
 
+        const signerEmail = `tpl-${uniqueSuffix}@example.com`;
         const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
-            data: { name: 'Template Signer', email: `tpl-${uniqueSuffix}@example.com`, roles: ['Model'] },
+            data: { name: 'Template Signer', email: signerEmail, roles: ['Model'] },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(joinRes.ok()).toBeTruthy();
         const joinData = await joinRes.json();
-        const personalToken = joinData.personal_token;
+        expect(joinData.success).toBe(true);
+        expect(joinData).not.toHaveProperty('personal_token');
+        const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
+        expect(personalToken).toBeTruthy();
 
         const contentRes = await request.get(`/api/contracts/sign/${personalToken}`, {
             headers: { 'Accept': 'application/json' },
@@ -576,19 +606,24 @@ test.describe('Digital Contracts Workflow', () => {
         expect(openRes.ok()).toBeTruthy();
         const joinToken = (await openRes.json()).join_link.split('/contracts/join/')[1];
 
+        const email1 = `alice-${uniqueSuffix}@example.com`;
+        const email2 = `bob-${uniqueSuffix}@example.com`;
         const join1Res = await request.post(`/api/contracts/join/${joinToken}`, {
-            data: { name: 'Alice', email: `alice-${uniqueSuffix}@example.com`, roles: ['Model'] },
+            data: { name: 'Alice', email: email1, roles: ['Model'] },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(join1Res.ok()).toBeTruthy();
-        const token1 = (await join1Res.json()).personal_token;
+        expect((await join1Res.json()).success).toBe(true);
+        const mailpit = new MailpitHelper(request);
+        const token1 = await mailpit.extractContractSignToken(email1);
 
         const join2Res = await request.post(`/api/contracts/join/${joinToken}`, {
-            data: { name: 'Bob', email: `bob-${uniqueSuffix}@example.com`, roles: ['Fotograf'] },
+            data: { name: 'Bob', email: email2, roles: ['Fotograf'] },
             headers: { 'Accept': 'application/json', ...await browserAuthHeadersFromRequest(request) },
         });
         expect(join2Res.ok()).toBeTruthy();
-        const token2 = (await join2Res.json()).personal_token;
+        expect((await join2Res.json()).success).toBe(true);
+        const token2 = await mailpit.extractContractSignToken(email2);
 
         for (const token of [token1, token2]) {
             const contentRes = await request.get(`/api/contracts/sign/${token}`, {

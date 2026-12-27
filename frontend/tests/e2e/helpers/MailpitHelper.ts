@@ -50,4 +50,8 @@ export class MailpitHelper {
     async extractModelRegistrationToken(email: string): Promise<string | null> {
         return this.extractLinkForEmail(email, /model-registrierung\/([a-zA-Z0-9]+)/);
     }
+
+    async extractContractSignToken(email: string): Promise<string | null> {
+        return this.extractLinkForEmail(email, /contracts\/sign\/([A-Za-z0-9]+)/);
+    }
 }

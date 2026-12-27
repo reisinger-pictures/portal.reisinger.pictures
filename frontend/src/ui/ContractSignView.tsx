@@ -108,6 +108,7 @@ function ContractContentView({ token, contractId, preview = false }: {
     const [earlyPerformanceAcknowledged, setEarlyPerformanceAcknowledged] = useState(false);
     const [isSigning, setIsSigning] = useState(false);
     const [signed, setSigned] = useState(false);
+    const [contractClosed, setContractClosed] = useState(false);
     const [contentVersion, setContentVersion] = useState<number | null>(null);
     const [isStale, setIsStale] = useState(false);
     const [identityVerified, setIdentityVerified] = useState(false);
@@ -139,8 +140,12 @@ function ContractContentView({ token, contractId, preview = false }: {
     }, [preview, contractId, token]);
 
     const handleStale = () => setIsStale(true);
+    const handleDownloadAvailable = () => {
+        setContractClosed(true);
+        setDownloadAvailable(true);
+    };
     // The preview never polls: no heartbeat, no stale detection, no audit row.
-    useContractHeartbeat(preview ? undefined : token, contentVersion, signed, handleStale);
+    useContractHeartbeat(preview ? undefined : token, contentVersion, signed, handleStale, 5000, handleDownloadAvailable);
 
     useEffect(() => {
         // Page-exit telemetry belongs to a real signing session only.
@@ -432,6 +437,16 @@ function ContractContentView({ token, contractId, preview = false }: {
                     </div>
                 )}
 
+                {!preview && contractClosed && (
+                    <div className="alert alert-info shadow-xl" role="alert" data-testid="contract-closed-alert">
+                        <span className="iconify mdi--information-outline text-xl" aria-hidden="true"></span>
+                        <div>
+                            <p><Trans>Dieser Vertrag ist abgeschlossen. Du kannst ihn als PDF herunterladen.</Trans></p>
+                            {downloadAction}
+                        </div>
+                    </div>
+                )}
+
                 {!preview && token && data?.contract.identity_document_required === true && (
                     <ContractIdentityUpload
                         personalToken={token}
@@ -562,7 +577,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                             )}
                             <button
                                 onClick={handleSign}
-                                disabled={isSigning || !acceptContract || isStale
+                                disabled={isSigning || !acceptContract || isStale || contractClosed
                                     || (data?.contract.identity_document_required === true && !identityGateSatisfied)}
                                 className="btn btn-primary btn-lg min-h-11"
                             >

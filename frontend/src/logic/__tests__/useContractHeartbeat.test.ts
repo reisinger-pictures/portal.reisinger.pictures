@@ -156,6 +156,30 @@ describe('useContractHeartbeat', () => {
         expect(console.warn).toHaveBeenCalledTimes(2);
     });
 
+    it('offers the download once when a heartbeat reports a closed contract', async () => {
+        const onStale = vi.fn();
+        const onDownloadAvailable = vi.fn();
+        const closedError = Object.assign(new Error('Dieser Vertrag ist abgeschlossen'), {
+            status: 410,
+            info: { download_available: true },
+        });
+        vi.mocked(fetchSignContract).mockRejectedValue(closedError);
+
+        renderHook(() => useContractHeartbeat('token-1', 0, false, onStale, 5000, onDownloadAvailable));
+
+        await tick();
+
+        expect(onDownloadAvailable).toHaveBeenCalledTimes(1);
+        expect(onStale).not.toHaveBeenCalled();
+        expect(console.warn).toHaveBeenCalledTimes(1);
+
+        await tick();
+
+        expect(onDownloadAvailable).toHaveBeenCalledTimes(1);
+        expect(onStale).not.toHaveBeenCalled();
+        expect(console.warn).toHaveBeenCalledTimes(1);
+    });
+
     it('does not record an AbortError and keeps polling afterwards', async () => {
         const onStale = vi.fn();
         vi.mocked(fetchSignContract)

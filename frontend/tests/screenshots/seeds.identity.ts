@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { APIRequestContext } from '@playwright/test';
 import { browserAuthHeadersFromRequest } from '../e2e/helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../e2e/helpers/E2ESessionHelper';
+import { MailpitHelper } from '../e2e/helpers/MailpitHelper';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'admin@example.com';
 
@@ -21,7 +22,7 @@ type SeededIdentity = {
 
 type IdResponse = { customer?: { id?: unknown }, contract?: { id?: unknown } };
 type OpenResponse = { join_link?: unknown };
-type JoinResponse = { personal_token?: unknown };
+type JoinResponse = { success?: unknown; name?: unknown; roles?: unknown };
 
 let identityCache: SeededIdentity | null = null;
 
@@ -90,18 +91,20 @@ export async function seedIdentityTakeover(request: APIRequestContext): Promise<
         throw new Error('UI-review identity seed: open did not return a join token');
     }
 
+    const signerEmail = `signer-${suffix}@example.com`;
     const joinedResponse = await request.post(`/api/contracts/join/${joinToken}`, {
-        data: { name: customerName, email: `signer-${suffix}@example.com`, roles: [roleName] },
+        data: { name: customerName, email: signerEmail, roles: [roleName] },
         headers: { Accept: 'application/json', ...await browserAuthHeadersFromRequest(request) },
     });
     if (!joinedResponse.ok()) {
         throw new Error(`UI-review identity seed: join failed (${joinedResponse.status()}): ${await joinedResponse.text()}`);
     }
     const joined = await joinedResponse.json() as JoinResponse;
-    const personalToken = joined.personal_token;
-    if (typeof personalToken !== 'string') {
-        throw new Error('UI-review identity seed: join did not return a personal token');
+    if (joined.success !== true) {
+        throw new Error('UI-review identity seed: join response did not confirm success');
     }
+    const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
+    if (!personalToken) throw new Error(`UI-review identity seed: no signing link was mailed to ${signerEmail}`);
 
     identityCache = { contractId, customerName, personalToken };
 

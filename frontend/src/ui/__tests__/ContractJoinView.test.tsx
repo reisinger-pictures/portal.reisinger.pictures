@@ -74,7 +74,7 @@ describe('ContractJoinView token state', () => {
         fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'First User' } });
         fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'first@example.com' } });
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Link per E-Mail anfordern' }));
 
         await waitFor(() => expect(screen.getByText('Token 1 join failed')).toBeInTheDocument());
         // No role is sent: the portal assigns "Kunde" to every join party (#508).
@@ -108,7 +108,7 @@ describe('ContractJoinView token state', () => {
         fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'First User' } });
         fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'first@example.com' } });
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Link per E-Mail anfordern' }));
         expect(submitJoin).toHaveBeenCalledOnce();
 
         routerState.token = 'join-token-2';
@@ -116,11 +116,12 @@ describe('ContractJoinView token state', () => {
         await waitFor(() => expect(screen.getByLabelText('Dein Name')).toBeInTheDocument());
 
         await act(async () => {
-            submission.resolve({ personal_token: 'old-personal-token', name: 'First User', roles: ['Model'] });
+            submission.resolve({ success: true, name: 'First User', roles: ['Model'] });
             await submission.promise;
         });
 
         expect(routerState.navigate).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('contract-join-mail-sent')).not.toBeInTheDocument();
     });
 
     // VT-08: labels are programmatically linked (getByLabel works, a label
@@ -139,10 +140,10 @@ describe('ContractJoinView token state', () => {
         // (plus getByLabelText above) is the programmatic association.
         expect(screen.getByText('Dein Name').closest('label')).toHaveAttribute('for', 'contract-join-name');
 
-        expect(screen.getByRole('button', {name: 'Vertrag ansehen und unterschreiben'})).toHaveClass('min-h-11');
+        expect(screen.getByRole('button', {name: 'Link per E-Mail anfordern'})).toHaveClass('min-h-11');
 
-        // VT-11: the join button must not promise confidentiality the flow
-        // does not have — clicking it only navigates to the sign page.
+        // VT-11: the personal signing link is sent to the address supplied
+        // during the join; access to that mailbox is required to continue.
         expect(screen.queryByText(/Vertraulich/)).not.toBeInTheDocument();
     });
 
@@ -159,7 +160,7 @@ describe('ContractJoinView token state', () => {
         expect(screen.getByText('Link abgelaufen')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Zur Startseite' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Vertrag ansehen und unterschreiben' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Link per E-Mail anfordern' })).not.toBeInTheDocument();
     });
 
     // #508: no role is offered or required anymore; the form renders and
@@ -169,7 +170,7 @@ describe('ContractJoinView token state', () => {
             ...firstContract,
             available_roles: [],
         });
-        vi.mocked(submitJoin).mockResolvedValue({ personal_token: 'pt-1', name: 'Maria', roles: ['Kunde'] });
+        vi.mocked(submitJoin).mockResolvedValue({ success: true, name: 'Maria', roles: ['Kunde'] });
 
         renderWithProviders(<ContractJoinView />);
 
@@ -180,9 +181,14 @@ describe('ContractJoinView token state', () => {
         fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'Maria' } });
         fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'maria@example.com' } });
         fireEvent.click(screen.getByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Link per E-Mail anfordern' }));
 
         await waitFor(() => expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'Maria', 'maria@example.com'));
-        await waitFor(() => expect(routerState.navigate).toHaveBeenCalledWith('/contracts/sign/pt-1', { replace: true }));
+        const confirmation = await screen.findByTestId('contract-join-mail-sent');
+        expect(confirmation).toHaveAttribute('role', 'status');
+        expect(confirmation).toHaveTextContent('maria@example.com');
+        expect(confirmation).toHaveTextContent('Bitte öffne ihn aus der E-Mail');
+        expect(screen.queryByRole('form')).not.toBeInTheDocument();
+        expect(routerState.navigate).not.toHaveBeenCalled();
     });
 });

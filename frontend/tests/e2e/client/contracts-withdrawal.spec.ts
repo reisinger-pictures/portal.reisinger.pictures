@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { browserAuthHeaders } from '../helpers/BrowserAuthHeaders';
+import { MailpitHelper } from '../helpers/MailpitHelper';
 
 /**
  * Austrian FAGG consumer withdrawal (V108).
@@ -47,12 +48,16 @@ async function createSignLink(
     const joinToken = join_link.split('/contracts/join/')[1];
     expect(joinToken).toBeDefined();
 
+    const signerEmail = `anna-${suffix}@example.com`;
     const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
-        data: { name: 'Anna Verbraucherin', email: `anna-${suffix}@example.com`, roles: [roleName] },
+        data: { name: 'Anna Verbraucherin', email: signerEmail, roles: [roleName] },
         headers: { Accept: 'application/json', ...browserAuthHeaders(cookie) },
     });
     expect(joinRes.ok()).toBeTruthy();
-    const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
+    const joinData = await joinRes.json() as { success?: unknown; name?: unknown; roles?: unknown };
+    expect(joinData.success).toBe(true);
+    expect(joinData).not.toHaveProperty('personal_token');
+    const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
     expect(personalToken).toBeDefined();
     return `/contracts/sign/${personalToken}`;
 }

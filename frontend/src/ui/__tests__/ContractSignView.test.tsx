@@ -217,6 +217,30 @@ describe('ContractSignView stale detection', () => {
         expect(screen.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
     });
 
+    it('offers a download and disables signing when the heartbeat reports a closed contract', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce(version1Data);
+
+        renderWithProviders(<ContractSignView />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Version 1')).toBeInTheDocument();
+        });
+        fireEvent.click(screen.getByRole('checkbox'));
+
+        const heartbeatHook = vi.mocked(useContractHeartbeat);
+        const onDownloadAvailable = heartbeatHook.mock.calls[0][5];
+        expect(onDownloadAvailable).toBeDefined();
+
+        act(() => { onDownloadAvailable?.(); });
+
+        expect(screen.getByTestId('contract-closed-alert')).toHaveTextContent(
+            'Dieser Vertrag ist abgeschlossen. Du kannst ihn als PDF herunterladen.',
+        );
+        expect(screen.getByTestId('contract-download')).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Verbindlich unterschreiben' })).toBeDisabled();
+        expect(screen.queryByTestId('contract-closed-alert')).not.toHaveTextContent('Seite neu laden');
+    });
+
     it('sanitizes XSS payloads from terms_html before rendering (C5 regression)', async () => {
         // terms_html contains a malicious <script> tag + a safe paragraph.
         // The script must be stripped before it reaches the DOM.

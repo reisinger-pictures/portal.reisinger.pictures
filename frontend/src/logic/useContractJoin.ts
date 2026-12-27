@@ -16,7 +16,7 @@ export interface JoinContractResponse {
 }
 
 export interface JoinResult {
-    personal_token: string;
+    success: boolean;
     name: string;
     /** Legacy role labels; the portal assigns "Kunde" itself (#508). */
     roles?: string[];

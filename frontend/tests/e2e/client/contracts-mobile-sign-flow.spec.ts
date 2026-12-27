@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
 import { browserAuthHeaders } from '../helpers/BrowserAuthHeaders';
+import { MailpitHelper } from '../helpers/MailpitHelper';
 
 /**
  * VT-20/VT-06: the public join → identity upload → sign flow on a phone
@@ -103,12 +104,17 @@ test.describe('Public contract sign flow on mobile', () => {
         await expect(main.getByRole('button', { name: roleName })).toHaveCount(0);
 
         await main.getByRole('checkbox').check();
-        const joinButton = main.getByRole('button', { name: 'Vertrag ansehen und unterschreiben' });
+        const joinButton = main.getByRole('button', { name: 'Link per E-Mail anfordern' });
         const joinBox = await joinButton.boundingBox();
         expect(joinBox?.height ?? 0, 'Der Beitritts-Button muss mindestens 44 px hoch sein.').toBeGreaterThanOrEqual(44);
         await joinButton.click();
 
-        // Sign view (real GET): legal texts, identity explanation, upload.
+        await expect(main.getByTestId('contract-join-mail-sent')).toContainText(signerEmail);
+        const personalToken = await new MailpitHelper(request).extractContractSignToken(signerEmail);
+        expect(personalToken).toBeTruthy();
+
+        // Enter the sign view through the personal link delivered by e-mail.
+        await page.goto(`/contracts/sign/${personalToken}`);
         await expect(main.getByTestId('identity-upload')).toBeVisible();
         await expect(main.getByTestId('contract-identity-required-explainer')).toContainText('verschlüsselt und privat gespeichert');
         await expect(main.getByTestId('contract-legal-links').getByRole('link', { name: 'AGB & Lizenzbedingungen' })).toHaveCount(0);

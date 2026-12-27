@@ -100,8 +100,12 @@ export async function createElectronicWithdrawal(
         headers: publicMutationHeaders,
     });
     await requireOk(joinRes, 'Joining the withdrawal contract');
-    const joined = await joinRes.json() as {personal_token?: string};
-    const personalToken = requireString(joined.personal_token, 'Join response carried no personal_token');
+    const joined = await joinRes.json() as {success?: unknown; name?: unknown; roles?: unknown};
+    if (joined.success !== true) throw new Error('Join response did not confirm success');
+    const personalToken = requireString(
+        await new MailpitHelper(request).extractContractSignToken(signerEmail),
+        `No personal signing link was mailed to ${signerEmail}`,
+    );
 
     const contentRes = await request.get(`/api/contracts/sign/${personalToken}`, {
         headers: {Accept: 'application/json'},

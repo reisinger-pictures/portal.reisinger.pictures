@@ -51,6 +51,7 @@ function ContractJoinTokenView({ token }: { token: string }) {
     const [email, setEmail] = useState('');
     const [acceptPrivacy, setAcceptPrivacy] = useState(false);
     const [isJoining, setIsJoining] = useState(false);
+    const [submitted, setSubmitted] = useState(false);
     const viewActive = useRef(true);
 
     useEffect(() => {
@@ -83,9 +84,9 @@ function ContractJoinTokenView({ token }: { token: string }) {
         setIsJoining(true);
         setError('');
         try {
-            const result = await submitJoin(token, name, email);
+            await submitJoin(token, name, email);
             if (viewActive.current) {
-                navigate(`/contracts/sign/${result.personal_token}`, { replace: true });
+                setSubmitted(true);
             }
         } catch (err: unknown) {
             if (viewActive.current) {
@@ -123,33 +124,42 @@ function ContractJoinTokenView({ token }: { token: string }) {
                         <h2 className="card-title text-2xl mb-1"><Trans>Vertrag beitreten</Trans></h2>
                         <p className="text-base-content/70 mb-6"><Trans>Bitte gib deine Daten an.</Trans></p>
 
-                        {error && <ErrorMessage message={error} className="mb-4" />}
+                        {submitted ? (
+                            <div role="status" data-testid="contract-join-mail-sent" className="alert alert-success">
+                                <span className="iconify mdi--email-check-outline text-xl" aria-hidden="true"></span>
+                                <span><Trans>Wir haben deinen persönlichen Link an {email} gesendet. Bitte öffne ihn aus der E-Mail, um den Vertrag zu unterschreiben.</Trans></span>
+                            </div>
+                        ) : (
+                            <>
+                                {error && <ErrorMessage message={error} className="mb-4" />}
 
-                        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
-                            <div className="form-control">
-                                <label className="label" htmlFor="contract-join-name"><span className="label-text font-bold"><Trans>Dein Name</Trans></span></label>
-                                <input id="contract-join-name" type="text" required value={name} onChange={e => setName(e.target.value)} className="input input-bordered" placeholder={t`z.B. Maria Muster`} />
-                            </div>
-                            <div className="form-control">
-                                <label className="label" htmlFor="contract-join-email"><span className="label-text font-bold"><Trans>Deine E-Mail</Trans></span></label>
-                                <input id="contract-join-email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className="input input-bordered" placeholder={t`maria@beispiel.de`} />
-                            </div>
+                                <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
+                                    <div className="form-control">
+                                        <label className="label" htmlFor="contract-join-name"><span className="label-text font-bold"><Trans>Dein Name</Trans></span></label>
+                                        <input id="contract-join-name" type="text" required value={name} onChange={e => setName(e.target.value)} className="input input-bordered" placeholder={t`z.B. Maria Muster`} />
+                                    </div>
+                                    <div className="form-control">
+                                        <label className="label" htmlFor="contract-join-email"><span className="label-text font-bold"><Trans>Deine E-Mail</Trans></span></label>
+                                        <input id="contract-join-email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className="input input-bordered" placeholder={t`maria@beispiel.de`} />
+                                    </div>
 
-                            <div className="form-control mt-4">
-                            <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptPrivacy} onChange={e => setAcceptPrivacy(e.target.checked)} />
-                                <span className="label-text text-sm leading-tight">
-                                    <Trans>Ich habe die <a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary">Datenschutzerklärung</a> gelesen und akzeptiert.</Trans>
-                                </span>
-                            </label>
-                            </div>
+                                    <div className="form-control mt-4">
+                                        <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
+                                            <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptPrivacy} onChange={e => setAcceptPrivacy(e.target.checked)} />
+                                            <span className="label-text text-sm leading-tight">
+                                                <Trans>Ich habe die <a href="/privacy" target="_blank" rel="noopener noreferrer" className="link link-primary">Datenschutzerklärung</a> gelesen und akzeptiert.</Trans>
+                                            </span>
+                                        </label>
+                                    </div>
 
-                            <div className="form-control mt-6">
-                                <button type="submit" disabled={isJoining} className="btn btn-primary w-full text-lg min-h-11">
-                                    {isJoining ? <><span className="loading loading-spinner" aria-hidden="true"></span><span className="sr-only"><Trans>Wird geladen…</Trans></span></> : t`Vertrag ansehen und unterschreiben`}
-                                </button>
-                            </div>
-                        </form>
+                                    <div className="form-control mt-6">
+                                        <button type="submit" disabled={isJoining} className="btn btn-primary w-full text-lg min-h-11">
+                                            {isJoining ? <><span className="loading loading-spinner" aria-hidden="true"></span><span className="sr-only"><Trans>Wird geladen…</Trans></span></> : t`Link per E-Mail anfordern`}
+                                        </button>
+                                    </div>
+                                </form>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>

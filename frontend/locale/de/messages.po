@@ -7614,6 +7614,10 @@ msgstr "Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt und hinterlege
 msgid "Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben."
 msgstr "Dieser Vertrag hat bereits Unterschriften. Beim Speichern werden diese ungültig und alle Parteien müssen die neue Fassung erneut unterschreiben."
 
+#: src/ui/ContractSignView.tsx
+msgid "Dieser Vertrag ist abgeschlossen. Du kannst ihn als PDF herunterladen."
+msgstr "Dieser Vertrag ist abgeschlossen. Du kannst ihn als PDF herunterladen."
+
 #: src/ui/management/ManagementContractEditor.tsx
 msgid "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
 msgstr "Dieser Vertrag ist geschlossen und kann nicht mehr bearbeitet werden."
@@ -12900,6 +12904,10 @@ msgstr "Link kopiert."
 #: src/ui/WithdrawalFormView.tsx
 msgid "Link nicht mehr gültig"
 msgstr "Link nicht mehr gültig"
+
+#: src/ui/ContractJoinView.tsx
+msgid "Link per E-Mail anfordern"
+msgstr "Link per E-Mail anfordern"
 
 #: src/ui/WithdrawalFormView.tsx
 msgid "Link ungültig"
@@ -19058,8 +19066,8 @@ msgid "Vertrag ansehen"
 msgstr "Vertrag ansehen"
 
 #: src/ui/ContractJoinView.tsx
-msgid "Vertrag ansehen und unterschreiben"
-msgstr "Vertrag ansehen und unterschreiben"
+#~ msgid "Vertrag ansehen und unterschreiben"
+#~ msgstr "Vertrag ansehen und unterschreiben"
 
 #: src/ui/management/ManagementContractsOverview.tsx
 msgid "Vertrag ansehen: {title}"
@@ -19938,6 +19946,10 @@ msgstr "Willkommen zurück, {userName}!"
 #: src/ui/ModelRegistrationView.tsx
 msgid "Willkommen! Bitte erfasse alle Personen des Acts."
 msgstr "Willkommen! Bitte erfasse alle Personen des Acts."
+
+#: src/ui/ContractJoinView.tsx
+msgid "Wir haben deinen persönlichen Link an {email} gesendet. Bitte öffne ihn aus der E-Mail, um den Vertrag zu unterschreiben."
+msgstr "Wir haben deinen persönlichen Link an {email} gesendet. Bitte öffne ihn aus der E-Mail, um den Vertrag zu unterschreiben."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Wir warten auf die Bestätigung des Zahlungsdienstleisters. Das dauert in der Regel nur wenige Sekunden."
