@@ -102,10 +102,28 @@ final class BoundedMeilisearch implements ClientInterface
                 $created = $this->request(
                     'POST',
                     '/indexes',
-                    body: ['uid' => $indexUid],
+                    // Explicit primary key: inference is ambiguous for the
+                    // configured models (Customer documents also carry `uid`,
+                    // Photo documents `gallery_id` — both end in `id`), so a
+                    // fresh index rejects the first batch whenever such a
+                    // field is non-null (see #559).
+                    body: ['uid' => $indexUid, 'primaryKey' => 'id'],
                     operation: $createOperation,
                 );
                 $this->waitForTask($this->taskUid($created, $createOperation), $createOperation);
+            } elseif (($index['primaryKey'] ?? null) !== 'id') {
+                // Index exists but its primary key was never set (e.g. it was
+                // auto-created by a document batch before this sync ran).
+                // Set it explicitly while the index is still empty here;
+                // a mismatch on a populated index fails loudly in waitForTask.
+                $updateOperation = "primary key update for {$indexUid}";
+                $updated = $this->request(
+                    'PATCH',
+                    '/indexes/'.rawurlencode($indexUid),
+                    body: ['primaryKey' => 'id'],
+                    operation: $updateOperation,
+                );
+                $this->waitForTask($this->taskUid($updated, $updateOperation), $updateOperation);
             }
 
             $this->request(
