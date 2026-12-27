@@ -178,6 +178,12 @@ class ContractTemplateService
                         'party_kind' => ContractSigner::PARTY_CUSTOMER,
                         'personal_token' => $signerData['personal_token'],
                         'status' => 'joined',
+                        'company' => $signerData['company'] ?? null,
+                        'street' => $signerData['street'] ?? null,
+                        'zip' => $signerData['zip'] ?? null,
+                        'city' => $signerData['city'] ?? null,
+                        'country' => $signerData['country'] ?? null,
+                        'uid' => $signerData['uid'] ?? null,
                     ]);
 
                     // Roll back both new rows if the deadline crosses while the

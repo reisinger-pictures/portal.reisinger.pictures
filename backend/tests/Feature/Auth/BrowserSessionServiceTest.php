@@ -246,6 +246,14 @@ class BrowserSessionServiceTest extends TestCase
         $this->assertNull($this->sessions->resolve($created['plain']));
     }
 
+    public function test_admin_session_ttl_defaults_are_72_hours_idle_and_30_days_absolute(): void
+    {
+        $this->assertSame(4320, (int) config('auth.browser.admin_idle_ttl'));
+        $this->assertSame(43200, (int) config('auth.browser.admin_absolute_ttl'));
+        $this->assertSame(4320, $this->sessions->idleTtlMinutes(true));
+        $this->assertSame(43200, $this->sessions->absoluteTtlMinutes(true));
+    }
+
     public function test_absolute_deadline_is_a_hard_cap_even_with_a_fresh_idle_window(): void
     {
         $user = User::factory()->create(['brand' => Brand::B2B]);

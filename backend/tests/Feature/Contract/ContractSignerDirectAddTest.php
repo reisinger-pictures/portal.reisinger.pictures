@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\McpAccessToken;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Contract\ContractPartiesService;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpToolDispatcher;
 use App\Support\BrandRegistry;
@@ -74,6 +75,12 @@ class ContractSignerDirectAddTest extends TestCase
             'brand' => Brand::B2B,
             'name' => 'Anna Müller',
             'email' => 'anna@example.test',
+            'company' => 'Müller GmbH',
+            'street' => 'Hauptstraße 5',
+            'zip' => '1010',
+            'city' => 'Wien',
+            'country' => 'Österreich',
+            'uid' => 'ATU12345678',
         ]);
 
         $response = $this->addSigner($user, $contract->id, [
@@ -101,11 +108,25 @@ class ContractSignerDirectAddTest extends TestCase
         $this->assertNotNull($signer->join_scope_key);
         $this->assertSame(ContractSigner::PARTY_CUSTOMER, $signer->party_kind);
         $this->assertSame($customer->id, $signer->customer_id);
+        $this->assertSame('Müller GmbH', $signer->company);
+        $this->assertSame('Hauptstraße 5', $signer->street);
+        $this->assertSame('1010', $signer->zip);
+        $this->assertSame('Wien', $signer->city);
+        $this->assertSame('Österreich', $signer->country);
+        $this->assertSame('ATU12345678', $signer->uid);
         $this->assertSame([ContractSigner::CUSTOMER_ROLE], $signer->roles);
         $this->assertStringContainsString(
             '/contracts/sign/'.rawurlencode($signer->personal_token),
             (string) $response->json('sign_link'),
         );
+
+        $customer->forceFill([
+            'company' => 'Später geänderte Firma',
+            'street' => 'Neue Straße 8',
+        ])->save();
+        $parties = app(ContractPartiesService::class)->forPayload($contract->fresh());
+        $this->assertSame('Müller GmbH', $parties[0]['company']);
+        $this->assertSame('Hauptstraße 5', $parties[0]['street']);
 
         Mail::assertNothingSent();
         Mail::assertNothingQueued();

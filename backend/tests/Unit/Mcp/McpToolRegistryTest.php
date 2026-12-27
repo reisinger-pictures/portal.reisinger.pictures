@@ -369,4 +369,17 @@ final class McpToolRegistryTest extends TestCase
             $this->assertContains('title', $tool['handler']['body']);
         }
     }
+
+    public function test_contract_draft_descriptions_explain_server_generated_parties(): void
+    {
+        $registry = $this->registry(['isAdmin', 'isSuperAdmin']);
+
+        foreach (['contract.create_draft', 'contract.update_draft'] as $name) {
+            $tool = $registry->resolve($name);
+            $this->assertNotNull($tool, $name);
+            $this->assertStringContainsString('serverseitig aus den Signern generiert', $tool['description']);
+            $this->assertStringContainsString('terms_html', $tool['description']);
+            $this->assertStringContainsString('keine manuelle Parteienliste', $tool['description']);
+        }
+    }
 }

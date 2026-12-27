@@ -58,7 +58,7 @@ return [
     | The browser authenticates with one httpOnly `rp_session` cookie
     | (production `__Host-rp_session`) whose SHA-256 hash is the primary key of
     | `browser_sessions`. Idle windows slide, absolute windows are hard caps.
-    | Customers get 12h idle / 7d absolute, admins 30min idle / 12h absolute;
+    | Customers get 12h idle / 7d absolute, admins 72h idle / 30d absolute;
     | every value is overridable per deployment.
     |
     */
@@ -69,8 +69,8 @@ return [
         'cookie' => env('AUTH_BROWSER_COOKIE'),
         'idle_ttl' => (int) env('AUTH_BROWSER_IDLE_TTL', 720),
         'absolute_ttl' => (int) env('AUTH_BROWSER_ABSOLUTE_TTL', 10080),
-        'admin_idle_ttl' => (int) env('AUTH_BROWSER_ADMIN_IDLE_TTL', 30),
-        'admin_absolute_ttl' => (int) env('AUTH_BROWSER_ADMIN_ABSOLUTE_TTL', 720),
+        'admin_idle_ttl' => (int) env('AUTH_BROWSER_ADMIN_IDLE_TTL', 4320),
+        'admin_absolute_ttl' => (int) env('AUTH_BROWSER_ADMIN_ABSOLUTE_TTL', 43200),
         // last_seen_at / sliding idle write interval in minutes.
         'touch_interval' => (int) env('AUTH_BROWSER_TOUCH_INTERVAL', 5),
     ],

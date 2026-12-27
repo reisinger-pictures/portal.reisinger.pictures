@@ -293,6 +293,9 @@ Route::middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':c
 Route::post('/contracts/sign/{personalToken}', [ContractJoinController::class, 'sign'])
     ->middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':api'])
     ->name('api.contracts.sign.sign');
+Route::post('/contracts/sign/{personalToken}/party-data', [ContractJoinController::class, 'updatePartyData'])
+    ->middleware([CachePrivateNoStore::class, AtomicThrottleRequests::class.':api'])
+    ->name('api.contracts.sign.party-data');
 // #509: token-scoped PDF download (after own signature or once closed). The
 // personal token is the credential and the response must never be cached.
 Route::middleware([CachePrivateNoStore::class, 'throttle:10,1'])->get('/contracts/sign/{personalToken}/download', [ContractJoinController::class, 'download'])->name('api.contracts.sign.download');

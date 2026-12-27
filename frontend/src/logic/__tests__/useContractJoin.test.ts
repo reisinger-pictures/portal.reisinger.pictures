@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fetchJoinContract, submitJoin, normalizeSignContractResponse, type SignContractApiResponse } from '../useContractJoin';
+import {
+    fetchJoinContract,
+    normalizeSignContractResponse,
+    saveSignPartyData,
+    submitJoin,
+    type SignContractApiResponse,
+} from '../useContractJoin';
 
 vi.mock('../../api', () => ({
     fetcher: vi.fn(),
@@ -103,5 +109,65 @@ describe('submitJoin', () => {
         vi.mocked(apiMutate).mockRejectedValue(new Error('Submission failed'));
 
         await expect(submitJoin('token-abc', 'Max', 'max@test.com')).rejects.toThrow('Submission failed');
+    });
+
+    it('sends optional party details without changing the required identity fields', async () => {
+        const { apiMutate } = await import('../../api');
+
+        vi.mocked(apiMutate).mockResolvedValue({success: true, name: 'Max Mustermann'});
+
+        await submitJoin('token-abc', 'Max Mustermann', 'max@test.com', {
+            company: 'Muster GmbH',
+            street: 'Musterweg 1',
+            zip: '1010',
+            city: 'Wien',
+            country: 'Österreich',
+            uid: 'ATU123',
+        });
+
+        expect(apiMutate).toHaveBeenCalledWith(
+            '/api/contracts/join/token-abc',
+            'POST',
+            {
+                name: 'Max Mustermann',
+                email: 'max@test.com',
+                company: 'Muster GmbH',
+                street: 'Musterweg 1',
+                zip: '1010',
+                city: 'Wien',
+                country: 'Österreich',
+                uid: 'ATU123',
+            },
+        );
+    });
+});
+
+describe('saveSignPartyData', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('posts the party-data update through the personal token endpoint', async () => {
+        const { apiMutate } = await import('../../api');
+        const response = {
+            party_data: {
+                company: 'Kunden GmbH',
+                street: 'Kundengasse 4',
+                zip: '1010',
+                city: 'Wien',
+                country: 'Österreich',
+                uid: null,
+            },
+            existing_customer_match: false,
+            parties: [{kind: 'customer' as const, name: 'Max Mustermann', company: 'Kunden GmbH'}],
+        };
+        vi.mocked(apiMutate).mockResolvedValue(response);
+
+        await expect(saveSignPartyData('personal-token', {adopt_existing: true})).resolves.toEqual(response);
+        expect(apiMutate).toHaveBeenCalledWith(
+            '/api/contracts/sign/personal-token/party-data',
+            'POST',
+            {adopt_existing: true},
+        );
     });
 });

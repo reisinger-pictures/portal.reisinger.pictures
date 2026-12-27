@@ -331,7 +331,10 @@ class AppServiceProvider extends ServiceProvider
             );
             $routeName = $request->route()?->getName();
 
-            if ($routeName === 'api.contracts.sign.sign') {
+            if (in_array($routeName, [
+                'api.contracts.sign.sign',
+                'api.contracts.sign.party-data',
+            ], true)) {
                 $limit->response(fn (Request $request, array $headers): Response => $this->renderNoStoreThrottleResponse(
                     $request,
                     $headers,

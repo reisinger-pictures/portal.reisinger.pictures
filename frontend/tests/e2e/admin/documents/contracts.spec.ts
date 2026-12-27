@@ -346,7 +346,8 @@ test.describe('Digital Contracts Workflow', () => {
         }, `/contracts/sign/${secondPersonalToken}`);
 
         await expect(page).toHaveURL(new RegExp(`/contracts/sign/${secondPersonalToken}$`));
-        await expect(main.getByText('Second Signer')).toBeVisible({ timeout: 10000 });
+        await expect(main.getByTestId('contract-signer-info').getByText('Second Signer')).toBeVisible({ timeout: 10000 });
+        await expect(main.getByTestId('contract-parties').getByText('Second Signer')).toBeVisible();
         await expect(main.getByText(`Second token contract ${uniqueSuffix}`)).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Vertrag unterschrieben!' })).toHaveCount(0);
         await expect(main.getByRole('checkbox', { name: /Ich habe den oben angezeigten Vertrag/ })).not.toBeChecked();

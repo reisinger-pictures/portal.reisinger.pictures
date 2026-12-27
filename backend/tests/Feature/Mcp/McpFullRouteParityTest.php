@@ -76,6 +76,7 @@ final class McpFullRouteParityTest extends TestCase
         'GET api/public/model-contact-sheet/{}' => 'Öffentlicher Contact-Sheet-Export mit signiertem 7-Tage-Link-Credential.',
         'POST api/contracts/join/{}' => 'Öffentlicher Vertrags-Join mit Join-Token-Credential.',
         'POST api/contracts/sign/{}' => 'Öffentliche Signatur mit persönlichem Signatur-Token-Credential.',
+        'POST api/contracts/sign/{}/party-data' => 'Erfassung/Übernahme eigener Vertragsparteienangaben mit persönlichem Signatur-Token-Credential.',
         'POST api/contracts/sign/{}/identity-document' => 'Öffentlicher Ausweis-Upload mit persönlichem Signatur-Token-Credential.',
         'POST api/contracts/sign/{}/page-exit' => 'Öffentlicher Seitenabgang-Hinweis mit Signatur-Token-Credential.',
         'POST api/contracts/withdraw/lookup' => 'Öffentliche unterschiedslose Widerrufs-Lookup ohne Portal-Login.',

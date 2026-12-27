@@ -143,6 +143,7 @@ class ContractReopenAndResendTest extends TestCase
             'contract_number' => '2026-0042',
             'invoiced_at' => now()->subDay(),
             'billing_details' => ['name' => 'Anna Kunde', 'email' => 'anna@example.com'],
+            'parties_snapshot' => [['kind' => 'customer', 'name' => 'Anna Kunde']],
         ]);
         $studio = ContractSigner::factory()->create([
             'contract_id' => $contract->getKey(),
@@ -178,6 +179,7 @@ class ContractReopenAndResendTest extends TestCase
         $this->assertSame('2026-0042', $contract->contract_number);
         $this->assertNotNull($contract->invoiced_at);
         $this->assertSame(['name' => 'Anna Kunde', 'email' => 'anna@example.com'], $contract->billing_details);
+        $this->assertNull($contract->parties_snapshot);
         $this->assertSame($joinToken, $contract->join_token);
         $this->assertDatabaseHas('contract_signers', ['id' => $studio->getKey(), 'status' => 'joined', 'signed_at' => null]);
         $this->assertDatabaseHas('contract_signers', ['id' => $customer->getKey(), 'status' => 'joined']);

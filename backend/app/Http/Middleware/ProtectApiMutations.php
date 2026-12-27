@@ -366,7 +366,7 @@ class ProtectApiMutations
         return max(
             1,
             (int) config('auth.browser.absolute_ttl', 10080),
-            (int) config('auth.browser.admin_absolute_ttl', 720),
+            (int) config('auth.browser.admin_absolute_ttl', 43200),
         );
     }
 }

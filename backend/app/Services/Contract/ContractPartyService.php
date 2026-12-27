@@ -4,6 +4,7 @@ namespace App\Services\Contract;
 
 use App\Models\Contract;
 use App\Models\ContractSigner;
+use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,10 @@ use Illuminate\Support\Str;
  */
 class ContractPartyService
 {
-    public function __construct(private readonly ContractSignerLinkService $links) {}
+    public function __construct(
+        private readonly ContractSignerLinkService $links,
+        private readonly ContractCustomerLinkResolver $customerLinks,
+    ) {}
 
     public function link(Contract $contract, ContractSigner $signer): string
     {
@@ -123,6 +127,14 @@ class ContractPartyService
                     ];
                 }
 
+                $customer = $customerId === null
+                    ? null
+                    : Customer::query()->find($customerId);
+                $sameBrandCustomer = $this->customerLinks->customerForContract($locked, $customer);
+                $partyFields = $sameBrandCustomer === null
+                    ? []
+                    : $this->customerLinks->signerFieldsFromCustomer($sameBrandCustomer);
+
                 $signer = ContractSigner::create([
                     'contract_id' => $locked->getKey(),
                     'name' => $name,
@@ -137,6 +149,7 @@ class ContractPartyService
                     'customer_id' => $customerId,
                     'personal_token' => Str::random(64),
                     'status' => 'invited',
+                    ...$partyFields,
                 ]);
 
                 return [

@@ -8,6 +8,7 @@ use App\Models\ContractSigner;
 use App\Models\InvoiceSnapshot;
 use App\Services\Contract\ContractIdentityImageService;
 use App\Services\Contract\ContractIdentityVerificationService;
+use App\Services\Contract\ContractPartiesService;
 use App\Support\AgeHelper;
 use App\Support\BrandRegistry;
 use App\Support\EmailNormalizer;
@@ -22,6 +23,7 @@ class ContractPdfService
         private ContractPricingService $contractPricingService,
         private ContractIdentityVerificationService $identityVerification,
         private ContractIdentityImageService $identityImages,
+        private ContractPartiesService $contractParties,
     ) {}
 
     /**
@@ -86,6 +88,12 @@ class ContractPdfService
         // recipient-scoped mail lists only the recipient, the archive all
         // parties (including invited ones that have not signed yet).
         $partySigners = $scopeSignersToRecipient ? $signers : $contract->signers->values();
+        // Archive (unscoped): never filter a frozen parties_snapshot by the
+        // current signer rows; only the recipient-scoped mail scopes parties.
+        $parties = $scopeSignersToRecipient
+            ? $this->contractParties->forRendering($contract, $signers)
+            : $this->contractParties->forRendering($contract);
+        $firstCustomerSignerId = $contract->billingRecipientSigner()?->getKey();
         $identityPages = $this->identityPages($contract, $recipientFilter);
         $identityAudits = array_values(array_filter(array_column($identityPages, 'audit')));
         $identityImages = array_values(array_filter(array_column($identityPages, 'image')));
@@ -105,6 +113,9 @@ class ContractPdfService
             'bankBic' => $bankDetails['bic'],
             'signers' => $signers,
             'partySigners' => $partySigners,
+            'parties' => $parties,
+            'firstCustomerSignerId' => $firstCustomerSignerId,
+            'legacyBillingFallback' => ! $scopeSignersToRecipient && $contract->signers->isEmpty(),
             'identityPages' => $identityPages,
             'identityAudits' => $identityAudits,
             'identityImages' => $identityImages,

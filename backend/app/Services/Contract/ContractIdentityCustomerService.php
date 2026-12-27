@@ -81,6 +81,7 @@ final class ContractIdentityCustomerService
         private readonly ContractAuditService $audit,
         private readonly ModelFileCleanupService $cleanup,
         private readonly CustomerSearchSyncService $searchSync,
+        private readonly ContractCustomerLinkResolver $customerLinks,
     ) {}
 
     /**
@@ -280,9 +281,30 @@ final class ContractIdentityCustomerService
 
                 // The save is an explicit staff link decision: a party that had
                 // no CRM record is linked to the saved customer. An existing
-                // link is never re-pointed.
+                // link is never re-pointed. Linking adopts the customer's
+                // party fields (company/address/uid) only into signer fields
+                // that are still empty; a value already on the signer always
+                // wins. The resolver supplies the field mapping and re-checks
+                // the same-brand condition, so a foreign-brand customer can
+                // never leak its fields onto the signer. This runs for both
+                // linking paths (e-mail match and newly created customer)
+                // because both end at this single link assignment, inside
+                // the same transaction.
                 if ($lockedSigner->customer_id === null) {
                     $lockedSigner->customer_id = $customer->getKey();
+
+                    $sameBrandCustomer = $this->customerLinks->customerForContract($contract, $customer);
+                    if ($sameBrandCustomer !== null) {
+                        foreach ($this->customerLinks->signerFieldsFromCustomer($sameBrandCustomer) as $field => $value) {
+                            $current = $lockedSigner->getAttribute($field);
+                            $isEmpty = $current === null || (is_string($current) && trim($current) === '');
+
+                            if ($isEmpty && is_string($value) && trim($value) !== '') {
+                                $lockedSigner->setAttribute($field, $value);
+                            }
+                        }
+                    }
+
                     $lockedSigner->save();
                 }
 

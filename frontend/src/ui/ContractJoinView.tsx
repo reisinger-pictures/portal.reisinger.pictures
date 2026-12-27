@@ -49,6 +49,14 @@ function ContractJoinTokenView({ token }: { token: string }) {
 
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
+    const [partyData, setPartyData] = useState({
+        company: '',
+        street: '',
+        zip: '',
+        city: '',
+        country: '',
+        uid: '',
+    });
     const [acceptPrivacy, setAcceptPrivacy] = useState(false);
     const [isJoining, setIsJoining] = useState(false);
     const [submitted, setSubmitted] = useState(false);
@@ -84,7 +92,7 @@ function ContractJoinTokenView({ token }: { token: string }) {
         setIsJoining(true);
         setError('');
         try {
-            await submitJoin(token, name, email);
+            await submitJoin(token, name, email, partyData);
             if (viewActive.current) {
                 setSubmitted(true);
             }
@@ -118,7 +126,7 @@ function ContractJoinTokenView({ token }: { token: string }) {
 
     return (
         <PublicPageLayout>
-            <div className="flex h-full items-center justify-center p-4">
+            <div className="flex min-h-full items-center justify-center p-4">
                 <div className="card w-full max-w-md bg-base-100 shadow-2xl">
                     <div className="card-body">
                         <h2 className="card-title text-2xl mb-1"><Trans>Vertrag beitreten</Trans></h2>
@@ -142,6 +150,36 @@ function ContractJoinTokenView({ token }: { token: string }) {
                                         <label className="label" htmlFor="contract-join-email"><span className="label-text font-bold"><Trans>Deine E-Mail</Trans></span></label>
                                         <input id="contract-join-email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className="input input-bordered" placeholder={t`maria@beispiel.de`} />
                                     </div>
+                                    <fieldset className="grid grid-cols-1 gap-4">
+                                        <legend className="font-bold"><Trans>Angaben für den Vertragsparteien-Block</Trans></legend>
+                                        <p className="text-sm text-base-content/70"><Trans>Diese optionalen Angaben erscheinen im Vertragsparteien-Block. Du kannst sie auch später auf der Signierseite ergänzen.</Trans></p>
+                                        <div className="form-control">
+                                            <label className="label" htmlFor="contract-join-company"><span className="label-text font-bold"><Trans>Firma</Trans></span></label>
+                                            <input id="contract-join-company" value={partyData.company} onChange={e => setPartyData({...partyData, company: e.target.value})} className="input input-bordered" />
+                                        </div>
+                                        <div className="form-control">
+                                            <label className="label" htmlFor="contract-join-street"><span className="label-text font-bold"><Trans>Straße</Trans></span></label>
+                                            <input id="contract-join-street" value={partyData.street} onChange={e => setPartyData({...partyData, street: e.target.value})} className="input input-bordered" />
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div className="form-control">
+                                                <label className="label" htmlFor="contract-join-zip"><span className="label-text font-bold"><Trans>PLZ</Trans></span></label>
+                                                <input id="contract-join-zip" value={partyData.zip} onChange={e => setPartyData({...partyData, zip: e.target.value})} className="input input-bordered" />
+                                            </div>
+                                            <div className="form-control">
+                                                <label className="label" htmlFor="contract-join-city"><span className="label-text font-bold"><Trans>Ort</Trans></span></label>
+                                                <input id="contract-join-city" value={partyData.city} onChange={e => setPartyData({...partyData, city: e.target.value})} className="input input-bordered" />
+                                            </div>
+                                        </div>
+                                        <div className="form-control">
+                                            <label className="label" htmlFor="contract-join-country"><span className="label-text font-bold"><Trans>Land</Trans></span></label>
+                                            <input id="contract-join-country" value={partyData.country} onChange={e => setPartyData({...partyData, country: e.target.value})} className="input input-bordered" />
+                                        </div>
+                                        <div className="form-control">
+                                            <label className="label" htmlFor="contract-join-uid"><span className="label-text font-bold"><Trans>UID-Nummer</Trans></span></label>
+                                            <input id="contract-join-uid" value={partyData.uid} onChange={e => setPartyData({...partyData, uid: e.target.value})} className="input input-bordered" />
+                                        </div>
+                                    </fieldset>
 
                                     <div className="form-control mt-4">
                                         <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">

@@ -26,10 +26,12 @@ final class ContractSignContentService
         private ContractCloseService $closeService,
         private WithdrawalPeriodService $withdrawalPeriod,
         private WithdrawalInstructionService $withdrawalInstruction,
+        private ContractPartiesService $parties,
+        private ContractSignerPartyDataService $partyData,
     ) {}
 
     /**
-     * @return array{contract: array<string, mixed>, signer: array<string, mixed>}
+     * @return array{contract: array<string, mixed>, signer: array<string, mixed>, party_data: array<string, ?string>, existing_customer_match: bool}
      */
     public function payload(Contract $contract, ContractSigner $signer, ?string $resignReason = null): array
     {
@@ -48,6 +50,7 @@ final class ContractSignContentService
         ) ?? BrandRegistry::configOrDefault();
 
         return [
+            ...$this->partyData->payload($contract, $signer),
             'contract' => [
                 'id' => $contract->id,
                 'contract_number' => $contract->contract_number ?? $contract->getKey(),
@@ -56,6 +59,7 @@ final class ContractSignContentService
                 'discounts' => $snapshot['discounts'],
                 'total' => $this->closeService->calculateTotal($contract),
                 'billing_details' => $contract->billing_details,
+                'parties' => $this->parties->forPayload($contract),
                 'available_roles' => $contract->available_roles,
                 'content_version' => $contract->content_version,
                 // UI info for the signer. The authoritative signing gate is
@@ -105,6 +109,7 @@ final class ContractSignContentService
                 'name' => $signer->name,
                 'email' => $signer->email,
                 'roles' => $signer->roles,
+                'party_kind' => $signer->partyKind(),
                 'status' => $signer->status,
                 // Signer-scoped display flag (#345): only the signer whose
                 // document was invalidated (or whose signature a contract edit

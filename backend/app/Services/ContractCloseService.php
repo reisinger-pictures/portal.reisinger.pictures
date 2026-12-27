@@ -6,11 +6,12 @@ use App\Exceptions\ContractBillingRecipientException;
 use App\Exceptions\ContractCloseConflictException;
 use App\Models\Contract;
 use App\Models\ContractSigner;
-use App\Models\Customer;
 use App\Models\InvoiceSequence;
 use App\Models\InvoiceSnapshot;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\Contract\ContractCustomerLinkResolver;
+use App\Services\Contract\ContractPartiesService;
 use App\Services\Ea\EaInvoiceTakeoverData;
 use App\Services\Ea\EaInvoiceTakeoverService;
 use App\Support\BrandRegistry;
@@ -48,6 +49,8 @@ class ContractCloseService
     public function __construct(
         private ContractPricingService $contractPricingService,
         private ContractClosedMailDispatcher $closedMailDispatcher,
+        private ContractPartiesService $contractParties,
+        private ContractCustomerLinkResolver $customerLinks,
     ) {}
 
     /**
@@ -188,12 +191,14 @@ class ContractCloseService
                 }
 
                 // #510: `billing_details` remains the legacy/invoice snapshot.
-                // New contracts write the derived recipient at close so invoice
-                // and PDF stay stable; an existing snapshot is never overwritten.
+                // New contracts write the derived recipient at close; an
+                // existing snapshot is never overwritten. #505 freezes the
+                // signer-owned parties block in the same transaction.
+                $lockedContract->parties_snapshot = $this->contractParties->live($lockedContract);
                 if ($this->isEmptyBillingDetails($lockedContract->billing_details)) {
                     $lockedContract->billing_details = $billingDetails;
-                    $lockedContract->save();
                 }
+                $lockedContract->save();
 
                 // The documented auto-invoicing trigger is `total_gross > 0`
                 // alone. A priced contract must never close without a
@@ -390,7 +395,7 @@ class ContractCloseService
      */
     private function deriveBillingDetails(Contract $contract, ContractSigner $recipient, array $legacy): array
     {
-        $customer = $this->linkedCustomerOfBrand($contract, $recipient);
+        $customer = $this->customerLinks->linkedCustomerOfBrand($contract, $recipient);
         $legacyEmail = $this->normalizedEmail($legacy['email'] ?? null);
         $recipientEmail = $this->normalizedEmail($recipient->getAttribute('email'));
         $sameRecipientLegacy = $legacyEmail !== null && $recipientEmail !== null && $legacyEmail === $recipientEmail;
@@ -420,24 +425,6 @@ class ContractCloseService
         }
 
         return $details;
-    }
-
-    /**
-     * The CRM customer behind a party, but only when it belongs to the same
-     * brand as the contract (defence in depth against a stale/foreign link).
-     */
-    private function linkedCustomerOfBrand(Contract $contract, ContractSigner $recipient): ?Customer
-    {
-        $customer = $recipient->customer;
-        if (! $customer instanceof Customer) {
-            return null;
-        }
-
-        $contractBrand = BrandRegistry::normalizeId($contract->brand) ?? BrandRegistry::currentIdOrNull();
-
-        return $contractBrand !== null && BrandRegistry::normalizeId($customer->brand) === $contractBrand
-            ? $customer
-            : null;
     }
 
     /**

@@ -113,6 +113,7 @@ class ContractRateLimitsTest extends TestCase
             ['POST', '/api/contracts/join/join-probe'],
             ['GET', '/api/contracts/sign/sign-probe'],
             ['POST', '/api/contracts/sign/sign-probe'],
+            ['POST', '/api/contracts/sign/sign-probe/party-data'],
             ['GET', '/api/contracts/sign/sign-probe/download'],
             ['POST', '/api/contracts/sign/sign-probe/identity-document'],
             ['POST', '/api/contracts/sign/sign-probe/page-exit'],
@@ -124,6 +125,51 @@ class ContractRateLimitsTest extends TestCase
                 "{$method} {$uri} must apply private/no-store to ordinary responses.",
             );
         }
+    }
+
+    public function test_party_data_route_uses_the_atomic_api_throttle(): void
+    {
+        config(['app.throttle_api' => 1]);
+        $token = 'party-data-probe';
+        $route = $this->routeFor('POST', '/api/contracts/sign/'.$token.'/party-data');
+        $middleware = $route->gatherMiddleware();
+
+        $this->assertContains(CachePrivateNoStore::class, $middleware);
+        $this->assertContains(AtomicThrottleRequests::class.':api', $middleware);
+        $this->assertNotContains('throttle:api', $middleware);
+
+        // Same real limits as the sign POST: the generic API/actor bucket
+        // first, then the 10/min per-token bucket keyed by token hash.
+        /** @var list<Limit> $limits */
+        $limits = $this->limitsFor('api', 'POST', '/api/contracts/sign/'.$token.'/party-data');
+        $this->assertCount(2, $limits);
+        $this->assertSame(1, $limits[0]->maxAttempts);
+        $this->assertSame('127.0.0.1', $limits[0]->key);
+        $this->assertSame(10, $limits[1]->maxAttempts);
+        $this->assertSame(
+            'contract-sign:token:'.hash('sha256', $token),
+            $limits[1]->key
+        );
+        $this->assertStringNotContainsString($token, $limits[1]->key);
+
+        // The generic API bucket rejects first, without allocating the
+        // per-token cache row (mirrors the sign POST ordering).
+        $apiKey = md5('api'.$limits[0]->key);
+        $this->assertSame($this->atomicCacheKey('api', $limits[0]->key), $apiKey);
+        Cache::put($apiKey, 1, 60);
+        Cache::put($apiKey.':timer', time() + 60, 60);
+
+        $response = $this->postJson('/api/contracts/sign/'.$token.'/party-data', [])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Too Many Attempts.');
+        $this->assertPrivateNoStore($response);
+
+        $tokenCacheKey = $this->atomicCacheKey('api', $limits[1]->key);
+        $this->assertFalse(
+            Cache::has($tokenCacheKey),
+            'An API-rejected party-data request must not allocate a per-token cache row.',
+        );
+        $this->assertFalse(Cache::has($tokenCacheKey.':timer'));
     }
 
     public function test_signed_withdrawal_routes_apply_private_no_store_without_changing_throttles(): void
