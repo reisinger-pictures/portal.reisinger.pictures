@@ -559,6 +559,33 @@ class ContractControllerTest extends TestCase
         $this->assertStringNotContainsString('must-not-leak-token', $index->getContent());
     }
 
+    public function test_management_contract_serializations_with_a_live_join_token_are_private_no_store(): void
+    {
+        $user = $this->createSuperAdmin();
+        $headers = $this->authHeaders($user);
+        $joinToken = 'live-management-join-token';
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'join_token' => $joinToken,
+        ]);
+
+        $index = $this->withHeaders($headers)->getJson('/api/management/contracts')->assertOk();
+        $this->assertPrivateNoStore($index);
+        $this->assertSame($joinToken, $index->json('0.join_token'));
+
+        $show = $this->withHeaders($headers)->getJson("/api/management/contracts/{$contract->id}")->assertOk();
+        $this->assertPrivateNoStore($show);
+        $this->assertSame($joinToken, $show->json('contract.join_token'));
+
+        $update = $this->withHeaders($headers)->putJson("/api/management/contracts/{$contract->id}", [
+            'terms_html' => '<p>Updated terms</p>',
+        ])->assertOk();
+        $this->assertPrivateNoStore($update);
+        $this->assertSame($joinToken, $update->json('contract.join_token'));
+        $this->assertSame($joinToken, $contract->fresh()->join_token);
+    }
+
     public function test_management_contract_exposes_the_derived_billing_recipient(): void
     {
         $user = $this->createSuperAdmin();
@@ -713,8 +740,8 @@ class ContractControllerTest extends TestCase
         $contract = Contract::factory()->create(['status' => 'draft', 'brand' => Brand::B2B]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/contracts/{$contract->id}/open");
-        $response->assertStatus(200)
-            ->assertHeader('Cache-Control', 'private, no-store');
+        $response->assertStatus(200);
+        $this->assertPrivateNoStore($response);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('contract.status', 'active');
         $this->assertNotNull($response->json('contract.join_token'));

@@ -41,7 +41,7 @@ class ContractJoinTest extends TestCase
 
         $response = $this->getJson('/api/contracts/join/test-join-token');
         $response->assertStatus(200);
-        $response->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($response);
         $response->assertJson([
             'available_roles' => ['Model', 'Fotograf'],
             'status' => 'active',
@@ -52,7 +52,7 @@ class ContractJoinTest extends TestCase
     {
         $response = $this->getJson('/api/contracts/join/nonexistent');
         $response->assertStatus(404);
-        $response->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_410_for_closed_contract(): void
@@ -65,7 +65,7 @@ class ContractJoinTest extends TestCase
 
         $response = $this->getJson('/api/contracts/join/closed-token');
         $response->assertStatus(410);
-        $response->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_410_for_contract_after_closes_at_on_check(): void
@@ -81,7 +81,7 @@ class ContractJoinTest extends TestCase
 
         $response->assertStatus(410);
         $response->assertJsonPath('error', 'Die Signaturphase ist beendet');
-        $response->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_410_for_contract_after_closes_at_on_join(): void
@@ -120,7 +120,7 @@ class ContractJoinTest extends TestCase
         ]);
 
         $response->assertStatus(201);
-        $response->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($response);
         $response->assertJsonStructure(['personal_token', 'name', 'roles']);
         $response->assertJsonPath('roles', [ContractSigner::CUSTOMER_ROLE]);
         $this->assertDatabaseHas('contract_signers', [
@@ -164,9 +164,8 @@ class ContractJoinTest extends TestCase
         ]);
 
         // The returned token grants access to the public signature endpoints.
-        $this->getJson('/api/contracts/sign/'.$token)
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'private, no-store');
+        $response = $this->getJson('/api/contracts/sign/'.$token)->assertOk();
+        $this->assertPrivateNoStore($response);
     }
 
     /**
@@ -213,7 +212,7 @@ class ContractJoinTest extends TestCase
             'roles' => ['Model'],
         ]);
         $collision->assertStatus(409);
-        $collision->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($collision);
         $collision->assertExactJson(['error' => ContractSigner::DUPLICATE_JOIN_ERROR]);
         $this->assertStringNotContainsString('pre-existing-direct-token', $collision->getContent());
         $this->assertStringNotContainsString('Existing Signer', $collision->getContent());
@@ -501,7 +500,7 @@ class ContractJoinTest extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $response->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($response);
         $response->assertJson(['success' => true]);
         $this->assertDatabaseHas('contract_signers', [
             'personal_token' => 'sign-here',
@@ -876,7 +875,7 @@ class ContractJoinTest extends TestCase
             'content_version' => $contract->content_version,
         ]);
         $second->assertStatus(409);
-        $second->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($second);
 
         $this->assertDatabaseCount('contract_audit_logs', 1);
         $this->assertDatabaseHas('contract_audit_logs', [
@@ -1263,7 +1262,7 @@ class ContractJoinTest extends TestCase
 
         $response = $this->postJson('/api/contracts/sign/exit-token/page-exit');
         $response->assertStatus(204);
-        $response->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($response);
 
         $this->assertDatabaseHas('contract_audit_logs', [
             'action' => 'page_exit',

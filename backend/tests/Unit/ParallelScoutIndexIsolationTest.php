@@ -10,13 +10,10 @@ use Tests\TestCase;
 /**
  * Parallel PHPUnit workers must not share a Meilisearch index.
  *
- * CustomerControllerTest flushes the customers index in setUp() and then
- * searches for "Max" with a strict count of 1. A foreign parallel process
- * writing to the same index between flush and search made the count 2
- * (CI 51874782207). `Tests\TestCase` therefore derives a per-worker Scout
- * prefix from the parallel-testing token, analogous to the per-test faked
- * disk root. These assertions pin that invariant without needing a live
- * Meilisearch service.
+ * Parallel PHPUnit workers must not share Scout index settings or documents.
+ * `Tests\TestCase` therefore derives a per-worker Scout prefix from the
+ * parallel-testing token, analogous to the per-test faked disk root. These
+ * assertions pin that invariant without needing a live Meilisearch service.
  */
 class ParallelScoutIndexIsolationTest extends TestCase
 {
@@ -63,11 +60,24 @@ class ParallelScoutIndexIsolationTest extends TestCase
             return;
         }
 
-        $client = app(Client::class);
+        $meilisearch = $this->bindBoundedMeilisearchClient();
+        $key = config('scout.meilisearch.key');
+        $client = new Client(
+            (string) config('scout.meilisearch.host'),
+            is_string($key) && $key !== '' ? $key : null,
+            $meilisearch,
+        );
 
-        foreach ([new Customer, new TextSnippet] as $model) {
-            $settings = $client->index($model->searchableAs())->getSettings();
-            $this->assertContains('created_at', $settings['sortableAttributes']);
-        }
+        $meilisearch->withinBudget(
+            5000,
+            'parallel Scout index settings verification',
+            function () use ($client): void {
+                $this->ensureScoutIndexSettingsSynced();
+                foreach ([new Customer, new TextSnippet] as $model) {
+                    $settings = $client->index($model->searchableAs())->getSettings();
+                    $this->assertContains('created_at', $settings['sortableAttributes']);
+                }
+            },
+        );
     }
 }

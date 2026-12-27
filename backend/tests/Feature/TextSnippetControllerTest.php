@@ -8,15 +8,19 @@ use App\Models\Role;
 use App\Models\TextSnippet;
 use App\Models\User;
 use App\Support\BrandRegistry;
+use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Meilisearch\Client;
-use Meilisearch\Contracts\TasksQuery;
+use Tests\Support\BoundedMeilisearch;
 use Tests\TestCase;
 
 class TextSnippetControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const MEILISEARCH_TIMEOUT_MS = 5000;
+
+    private BoundedMeilisearch $meilisearch;
 
     private User $superAdmin;
 
@@ -26,6 +30,7 @@ class TextSnippetControllerTest extends TestCase
     {
         parent::setUp();
         BrandRegistry::set(Brand::B2B);
+        $this->meilisearch = $this->bindBoundedMeilisearchClient();
 
         $this->superAdmin = User::factory()->create(['brand' => Brand::B2B]);
         $this->superAdmin->roles()->attach(Role::firstOrCreate(['name' => UserRole::SUPER_ADMIN->value]));
@@ -36,10 +41,14 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_super_admin_can_list_snippets()
     {
-        TextSnippet::factory()->count(3)->create(['brand' => Brand::B2B]);
-
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->getJson('/api/management/text-snippets');
+        $response = $this->withinSnippetSearch(
+            'text snippet list fixture and endpoint',
+            static function (): void {
+                TextSnippet::factory()->count(3)->create(['brand' => Brand::B2B]);
+            },
+            fn () => $this->actingAs($this->superAdmin, 'api')
+                ->getJson('/api/management/text-snippets'),
+        );
 
         $response->assertStatus(200);
         $response->assertJsonCount(3);
@@ -50,12 +59,15 @@ class TextSnippetControllerTest extends TestCase
         // Der Suchindex ist asynchron und kann Altbestand enthalten; ein
         // eindeutiger Suchbegriff macht die Trefferzahl unabhängig davon.
         $unique = 'WellenAuditSnippet'.uniqid();
-        TextSnippet::factory()->create(['title' => $unique.' Treffer', 'brand' => Brand::B2B]);
-        TextSnippet::factory()->create(['title' => 'Impressum', 'brand' => Brand::B2B]);
-        $this->waitForMeilisearchTasks();
-
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->getJson('/api/management/text-snippets?q='.$unique);
+        $response = $this->withinSnippetSearch(
+            'text snippet fixture indexing and endpoint search',
+            static function () use ($unique): void {
+                TextSnippet::factory()->create(['title' => $unique.' Treffer', 'brand' => Brand::B2B]);
+                TextSnippet::factory()->create(['title' => 'Impressum', 'brand' => Brand::B2B]);
+            },
+            fn () => $this->actingAs($this->superAdmin, 'api')
+                ->getJson('/api/management/text-snippets?q='.$unique),
+        );
 
         $response->assertStatus(200);
         // Ein Filter, der alles oder nichts liefert, war mit dem 200-Orakel unsichtbar.
@@ -63,14 +75,46 @@ class TextSnippetControllerTest extends TestCase
         $response->assertJsonFragment(['title' => $unique.' Treffer']);
     }
 
-    private function waitForMeilisearchTasks(): void
+    private function withinSnippetMutation(string $operation, callable $callback): mixed
     {
-        $client = app(Client::class);
-        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing']);
-        foreach ($client->getTasks($query) as $task) {
-            $uid = is_array($task) ? $task['uid'] : $task->getUid();
-            $client->waitForTask($uid, 5000, 50);
-        }
+        return $this->meilisearch->withinBudget(
+            self::MEILISEARCH_TIMEOUT_MS,
+            $operation,
+            function () use ($operation, $callback): mixed {
+                $this->ensureScoutIndexSettingsSynced();
+                $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
+                $result = $callback();
+                $this->waitForMeilisearchTasks($taskWindowStart, $operation);
+
+                return $result;
+            },
+        );
+    }
+
+    private function withinSnippetSearch(string $operation, callable $createFixtures, callable $search): mixed
+    {
+        return $this->meilisearch->withinBudget(
+            self::MEILISEARCH_TIMEOUT_MS,
+            $operation,
+            function () use ($operation, $createFixtures, $search): mixed {
+                $this->ensureScoutIndexSettingsSynced();
+                $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
+                $createFixtures();
+                $this->waitForMeilisearchTasks($taskWindowStart, $operation);
+
+                return $search();
+            },
+        );
+    }
+
+    private function waitForMeilisearchTasks(DateTimeImmutable $windowStart, string $operation): void
+    {
+        $this->meilisearch->waitForTasks(
+            [(new TextSnippet)->searchableAs()],
+            $windowStart,
+            (new DateTimeImmutable('now'))->modify('+1 second'),
+            $operation,
+        );
     }
 
     public function test_super_admin_can_create_snippet()
@@ -81,8 +125,11 @@ class TextSnippetControllerTest extends TestCase
             'content_html' => '<p>Test GmbH, Musterstr. 1</p>',
         ];
 
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->postJson('/api/management/text-snippets', $payload);
+        $response = $this->withinSnippetMutation(
+            'text snippet create endpoint',
+            fn () => $this->actingAs($this->superAdmin, 'api')
+                ->postJson('/api/management/text-snippets', $payload),
+        );
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
@@ -93,10 +140,13 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_snippet_sanitizer_preserves_supported_headings_and_ordered_lists(): void
     {
-        $response = $this->actingAs($this->superAdmin, 'api')->postJson('/api/management/text-snippets', [
-            'title' => 'Formatierung',
-            'content_html' => '<h1>Head</h1><h2>Sub</h2><h3>Sub3</h3><h4>Sub4</h4><ol><li>Eins</li></ol><p>Text</p>',
-        ]);
+        $response = $this->withinSnippetMutation(
+            'text snippet heading sanitizer endpoint',
+            fn () => $this->actingAs($this->superAdmin, 'api')->postJson('/api/management/text-snippets', [
+                'title' => 'Formatierung',
+                'content_html' => '<h1>Head</h1><h2>Sub</h2><h3>Sub3</h3><h4>Sub4</h4><ol><li>Eins</li></ol><p>Text</p>',
+            ]),
+        );
 
         $response->assertOk();
         $content = TextSnippet::query()->latest('id')->value('content_html');
@@ -109,10 +159,13 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_snippet_sanitizer_removes_unsupported_headings_and_scripts(): void
     {
-        $response = $this->actingAs($this->superAdmin, 'api')->postJson('/api/management/text-snippets', [
-            'title' => 'Unsicher',
-            'content_html' => '<h5>Gone</h5><script>alert(1)</script><p>Safe</p>',
-        ]);
+        $response = $this->withinSnippetMutation(
+            'text snippet script sanitizer endpoint',
+            fn () => $this->actingAs($this->superAdmin, 'api')->postJson('/api/management/text-snippets', [
+                'title' => 'Unsicher',
+                'content_html' => '<h5>Gone</h5><script>alert(1)</script><p>Safe</p>',
+            ]),
+        );
 
         $response->assertOk();
         $content = TextSnippet::query()->latest('id')->value('content_html');
@@ -131,14 +184,19 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_snippet_create_validates_unique_shortcut_per_brand()
     {
-        TextSnippet::factory()->create(['shortcut' => 'test', 'brand' => Brand::B2B]);
+        $response = $this->withinSnippetMutation(
+            'text snippet duplicate shortcut validation',
+            function () {
+                TextSnippet::factory()->create(['shortcut' => 'test', 'brand' => Brand::B2B]);
 
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->postJson('/api/management/text-snippets', [
-                'title' => 'Duplicate',
-                'shortcut' => 'test',
-                'content_html' => '<p>Test</p>',
-            ]);
+                return $this->actingAs($this->superAdmin, 'api')
+                    ->postJson('/api/management/text-snippets', [
+                        'title' => 'Duplicate',
+                        'shortcut' => 'test',
+                        'content_html' => '<p>Test</p>',
+                    ]);
+            },
+        );
 
         $response->assertStatus(422);
     }
@@ -153,11 +211,15 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_snippets_are_brand_scoped()
     {
-        TextSnippet::factory()->count(2)->create(['brand' => Brand::B2B]);
-        TextSnippet::factory()->count(1)->create(['brand' => 'test-brand']);
-
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->getJson('/api/management/text-snippets');
+        $response = $this->withinSnippetSearch(
+            'brand-scoped text snippet list',
+            static function (): void {
+                TextSnippet::factory()->count(2)->create(['brand' => Brand::B2B]);
+                TextSnippet::factory()->count(1)->create(['brand' => 'test-brand']);
+            },
+            fn () => $this->actingAs($this->superAdmin, 'api')
+                ->getJson('/api/management/text-snippets'),
+        );
 
         $response->assertStatus(200);
         $response->assertJsonCount(2);
@@ -165,13 +227,19 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_super_admin_can_update_snippet()
     {
-        $snippet = TextSnippet::factory()->create(['brand' => Brand::B2B]);
+        [$snippet, $response] = $this->withinSnippetMutation(
+            'text snippet update endpoint',
+            function (): array {
+                $snippet = TextSnippet::factory()->create(['brand' => Brand::B2B]);
+                $response = $this->actingAs($this->superAdmin, 'api')
+                    ->putJson('/api/management/text-snippets/'.$snippet->id, [
+                        'title' => 'Updated Title',
+                        'content_html' => '<p>Updated</p>',
+                    ]);
 
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->putJson('/api/management/text-snippets/'.$snippet->id, [
-                'title' => 'Updated Title',
-                'content_html' => '<p>Updated</p>',
-            ]);
+                return [$snippet, $response];
+            },
+        );
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
@@ -181,24 +249,39 @@ class TextSnippetControllerTest extends TestCase
 
     public function test_super_admin_can_delete_snippet()
     {
-        $snippet = TextSnippet::factory()->create(['brand' => Brand::B2B]);
+        [$snippet, $response] = $this->withinSnippetMutation(
+            'text snippet delete endpoint',
+            function (): array {
+                $snippet = TextSnippet::factory()->create(['brand' => Brand::B2B]);
+                $response = $this->actingAs($this->superAdmin, 'api')
+                    ->deleteJson('/api/management/text-snippets/'.$snippet->id);
+                $this->actingAs($this->superAdmin, 'api')->getJson('/api/management/text-snippets')
+                    ->assertOk()
+                    ->assertJsonMissing(['id' => $snippet->id]);
 
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->deleteJson('/api/management/text-snippets/'.$snippet->id);
+                return [$snippet, $response];
+            },
+        );
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
         $this->assertSoftDeleted('text_snippets', ['id' => $snippet->id]);
         $this->assertNull(TextSnippet::query()->find($snippet->id));
-        $this->actingAs($this->superAdmin, 'api')->getJson('/api/management/text-snippets')
-            ->assertOk()
-            ->assertJsonMissing(['id' => $snippet->id]);
     }
 
     public function test_snippet_shortcut_is_globally_unique()
     {
-        TextSnippet::factory()->create(['shortcut' => 'global-unique', 'brand' => Brand::B2B]);
         $this->expectException(QueryException::class);
-        TextSnippet::factory()->create(['shortcut' => 'global-unique', 'brand' => 'test-brand']);
+        $this->meilisearch->withinBudget(
+            self::MEILISEARCH_TIMEOUT_MS,
+            'text snippet globally unique shortcut check',
+            function (): void {
+                $this->ensureScoutIndexSettingsSynced();
+                $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
+                TextSnippet::factory()->create(['shortcut' => 'global-unique', 'brand' => Brand::B2B]);
+                $this->waitForMeilisearchTasks($taskWindowStart, 'text snippet globally unique shortcut fixture');
+                TextSnippet::factory()->create(['shortcut' => 'global-unique', 'brand' => 'test-brand']);
+            },
+        );
     }
 }

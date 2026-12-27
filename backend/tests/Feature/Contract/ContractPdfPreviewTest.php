@@ -124,7 +124,7 @@ class ContractPdfPreviewTest extends TestCase
         $disposition = (string) $response->headers->get('content-disposition');
         $this->assertStringContainsString('inline', $disposition);
         $this->assertStringContainsString('Vorschau-Vertrag_'.$contract->id.'.pdf', $disposition);
-        $this->assertStringContainsString('no-store', (string) $response->headers->get('cache-control'));
+        $this->assertPrivateNoStore($response);
 
         $pdf = $response->streamedContent();
         $this->assertStringStartsWith('%PDF-', $pdf);
@@ -248,6 +248,7 @@ class ContractPdfPreviewTest extends TestCase
             ->get("/api/management/contracts/{$own->id}/preview-pdf");
 
         $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertPrivateNoStore($response);
         $this->assertStringContainsString('Eigene Klausel', $this->pdfText($response->streamedContent()));
         $this->assertSame($before, $this->stateSnapshot($foreign));
         Mail::assertNothingQueued();

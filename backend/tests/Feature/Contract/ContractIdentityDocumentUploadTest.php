@@ -69,7 +69,7 @@ final class ContractIdentityDocumentUploadTest extends TestCase
 
         $upload = $this->uploadRequest($this->validPng());
         $upload->assertStatus(422);
-        $upload->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertPrivateNoStore($upload);
         $upload->assertJsonPath('reason', 'not_required');
         $this->assertDatabaseCount('contract_identity_documents', 0);
 
@@ -137,7 +137,8 @@ final class ContractIdentityDocumentUploadTest extends TestCase
 
         $upload = $this->uploadRequest($plain);
 
-        $upload->assertCreated()->assertHeader('Cache-Control', 'private, no-store');
+        $upload->assertCreated();
+        $this->assertPrivateNoStore($upload);
         $this->assertSame(
             ['id', 'status', 'checked_at', 'name_matches', 'birthdate_valid', 'age_ok'],
             array_keys($upload->json('document')),

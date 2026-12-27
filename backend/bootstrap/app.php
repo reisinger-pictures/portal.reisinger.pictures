@@ -7,6 +7,7 @@ use App\Http\Middleware\ManagementMiddleware;
 use App\Http\Middleware\ProtectApiMutations;
 use App\Http\Middleware\SetSecurityHeaders;
 use App\Http\Middleware\SuperAdminMiddleware;
+use App\Support\BearerRouteCachePolicy;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -103,39 +104,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Route middleware can return ordinary controller errors, but a
         // throttle exception is rendered after the route pipeline unwinds.
-        // Finalize only bearer-token contract/MCP routes so their 429 and any
-        // other framework-rendered errors keep the same body/status and cannot
-        // be cached. Exact path checks cover method mismatches, where Laravel
-        // has not attached a named route; reserved MCP management paths are
-        // deliberately excluded from the credential-path fallback.
+        // Apply the shared bearer-route policy so framework-rendered errors
+        // keep the same body/status and cannot be cached.
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
-            $path = $request->getPathInfo();
-            $isContractBearerPath = preg_match(
-                '~^/api/contracts/(?:join/[^/]+|sign/[^/]+(?:/(?:download|identity-document|page-exit))?)$~D',
-                $path,
-            ) === 1;
-            $isMcpBearerPath = $path === '/api/mcp'
-                || preg_match('~^/api/mcp/(?!catalog$|tokens$|files$)[^/]+$~D', $path) === 1;
-            $isMcpFileTransferPath = in_array($path, [
-                '/api/mcp/files/download',
-                '/api/mcp/files/upload',
-            ], true);
-
-            if ($isContractBearerPath || $isMcpBearerPath || $isMcpFileTransferPath || in_array($request->route()?->getName(), [
-                'api.contracts.join.check',
-                'api.contracts.join.join',
-                'api.contracts.sign.content',
-                'api.contracts.sign.sign',
-                'api.contracts.sign.download',
-                'api.contracts.sign.identity-document',
-                'api.contracts.sign.page-exit',
-                'api.mcp.rpc',
-                'api.mcp.files.download',
-                'api.mcp.files.upload',
-            ], true)) {
-                $response->headers->set('Cache-Control', 'private, no-store');
-            }
-
-            return $response;
+            return BearerRouteCachePolicy::apply($response, $request);
         });
     })->create();

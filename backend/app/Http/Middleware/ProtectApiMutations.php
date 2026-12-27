@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Auth\BrowserSessionService;
+use App\Support\BearerRouteCachePolicy;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -13,18 +14,6 @@ class ProtectApiMutations
     private const CSRF_COOKIE = 'XSRF-TOKEN';
 
     private const CSRF_HEADER = 'X-XSRF-TOKEN';
-
-    /**
-     * Credential-bearing public endpoints whose responses must never be cached.
-     *
-     * @var list<string>
-     */
-    private const NO_STORE_MUTATION_PATHS = [
-        'api/contracts/join/*',
-        'api/contracts/sign/*',
-        'api/mcp',
-        'api/mcp/*',
-    ];
 
     /**
      * Server-to-server callbacks: no browser, no cookie, no CSRF token. They
@@ -112,16 +101,8 @@ class ProtectApiMutations
     private function mutationError(Request $request, array $body, int $status): Response
     {
         $response = response()->json($body, $status);
-        foreach (self::NO_STORE_MUTATION_PATHS as $path) {
-            if (! $request->is($path)) {
-                continue;
-            }
 
-            $response->headers->set('Cache-Control', 'private, no-store');
-            break;
-        }
-
-        return $response;
+        return BearerRouteCachePolicy::apply($response, $request);
     }
 
     private function isUnsafeMethod(Request $request): bool

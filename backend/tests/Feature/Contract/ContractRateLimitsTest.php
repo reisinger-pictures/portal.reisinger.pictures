@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Contract;
 
+use App\Enums\UserRole;
 use App\Http\Middleware\AtomicThrottleRequests;
 use App\Http\Middleware\CachePrivateNoStore;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\ActorIdentity;
 use Illuminate\Cache\RateLimiter;
@@ -44,9 +46,8 @@ class ContractRateLimitsTest extends TestCase
         Cache::put($ipKey.':timer', time() + 60, 60);
 
         $this->getJson('/api/contracts/sign/distinct-content-guess-one')->assertNotFound();
-        $this->getJson('/api/contracts/sign/distinct-content-guess-two')
-            ->assertStatus(429)
-            ->assertHeader('Cache-Control', 'private, no-store');
+        $response = $this->getJson('/api/contracts/sign/distinct-content-guess-two')->assertStatus(429);
+        $this->assertPrivateNoStore($response);
         $this->assertFalse(Cache::has($this->atomicCacheKey(
             'contract-content',
             'contract-content:token:'.hash('sha256', 'distinct-content-guess-two'),
@@ -60,13 +61,13 @@ class ContractRateLimitsTest extends TestCase
         Cache::put($tokenKey, 30, 60);
         Cache::put($tokenKey.':timer', time() + 60, 60);
 
-        $this->getJson('/api/contracts/sign/content-token-limit')
+        $response = $this->getJson('/api/contracts/sign/content-token-limit')
             ->assertStatus(429)
             ->assertJsonPath('message', 'Too Many Attempts.')
-            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertHeader('X-RateLimit-Limit', '30')
             ->assertHeader('X-RateLimit-Remaining', '0')
             ->assertHeader('Retry-After');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_join_api_throttle_429_has_private_no_store_for_get_and_post(): void
@@ -77,24 +78,24 @@ class ContractRateLimitsTest extends TestCase
         Cache::put($apiKey, 1, 60);
         Cache::put($apiKey.':timer', time() + 60, 60);
 
-        $this->getJson('/api/contracts/join/join-throttle-probe')
+        $response = $this->getJson('/api/contracts/join/join-throttle-probe')
             ->assertStatus(429)
             ->assertJsonPath('message', 'Too Many Attempts.')
-            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertHeader('X-RateLimit-Limit', '1')
             ->assertHeader('X-RateLimit-Remaining', '0')
             ->assertHeader('Retry-After');
+        $this->assertPrivateNoStore($response);
 
-        $this->postJson('/api/contracts/join/join-throttle-probe', [
+        $response = $this->postJson('/api/contracts/join/join-throttle-probe', [
             'name' => 'Probe',
             'email' => 'probe@example.com',
         ])
             ->assertStatus(429)
             ->assertJsonPath('message', 'Too Many Attempts.')
-            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertHeader('X-RateLimit-Limit', '1')
             ->assertHeader('X-RateLimit-Remaining', '0')
             ->assertHeader('Retry-After');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_non_sign_api_routes_keep_the_single_generic_api_limit(): void
@@ -127,13 +128,237 @@ class ContractRateLimitsTest extends TestCase
         }
     }
 
+    public function test_signed_withdrawal_routes_apply_private_no_store_without_changing_throttles(): void
+    {
+        foreach ([
+            ['GET', '/api/contracts/withdraw/00000000-0000-4000-8000-000000000001', 'throttle:30,1'],
+            ['POST', '/api/contracts/withdraw/00000000-0000-4000-8000-000000000001', 'throttle:10,1'],
+        ] as [$method, $uri, $throttle]) {
+            $middleware = $this->routeFor($method, $uri)->gatherMiddleware();
+            $this->assertContains(CachePrivateNoStore::class, $middleware);
+            $this->assertContains('signed:relative', $middleware);
+            $this->assertContains($throttle, $middleware);
+        }
+
+        foreach ([
+            ['POST', '/api/contracts/withdraw/lookup'],
+            ['GET', '/api/contracts/withdraw/form.pdf'],
+        ] as [$method, $uri]) {
+            $this->assertNotContains(
+                CachePrivateNoStore::class,
+                $this->routeFor($method, $uri)->gatherMiddleware(),
+                "{$method} {$uri} remains an intentionally public withdrawal endpoint.",
+            );
+        }
+    }
+
+    public function test_method_mismatch_on_signed_withdrawal_path_is_no_store_but_public_paths_are_not(): void
+    {
+        $signedMismatch = $this->call('PUT', '/api/contracts/withdraw/00000000-0000-4000-8000-000000000001');
+        $signedMismatch->assertStatus(405);
+        $this->assertPrivateNoStore($signedMismatch);
+
+        foreach ([
+            ['GET', '/api/contracts/withdraw/lookup'],
+            ['POST', '/api/contracts/withdraw/form.pdf'],
+        ] as [$method, $uri]) {
+            $publicMismatch = $this->call($method, $uri);
+            $publicMismatch->assertStatus(405);
+            $publicMismatch->assertHeaderMissing('Cache-Control');
+        }
+    }
+
+    public function test_all_mcp_bearer_routes_apply_private_no_store_middleware(): void
+    {
+        foreach ([
+            ['POST', '/api/mcp'],
+            ['POST', '/api/mcp/ordinary-rpc-secret'],
+            ['GET', '/api/mcp/files/download'],
+            ['POST', '/api/mcp/files/upload'],
+        ] as [$method, $uri]) {
+            $route = $this->routeFor($method, $uri);
+            $this->assertContains(
+                CachePrivateNoStore::class,
+                $route->gatherMiddleware(),
+                "{$method} {$uri} must apply private/no-store to ordinary responses.",
+            );
+        }
+    }
+
+    public function test_management_contract_serialization_routes_apply_private_no_store_middleware(): void
+    {
+        foreach ([
+            ['GET', '/api/management/contracts'],
+            ['POST', '/api/management/contracts'],
+            ['GET', '/api/management/contracts/00000000-0000-4000-8000-000000000001'],
+            ['PUT', '/api/management/contracts/00000000-0000-4000-8000-000000000001'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/open'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/reopen'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/close'],
+            ['GET', '/api/management/contracts/00000000-0000-4000-8000-000000000001/instances'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers/self'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers/00000000-0000-4000-8000-000000000002/link'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/draft/append'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/draft/patch'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers/00000000-0000-4000-8000-000000000002/identity/invalidate'],
+            ['POST', '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers/00000000-0000-4000-8000-000000000002/customer'],
+            ['GET', '/api/management/contracts/00000000-0000-4000-8000-000000000001/download'],
+            ['GET', '/api/management/contracts/00000000-0000-4000-8000-000000000001/preview'],
+            ['GET', '/api/management/contracts/00000000-0000-4000-8000-000000000001/preview-pdf'],
+        ] as [$method, $uri]) {
+            $route = $this->routeFor($method, $uri);
+            $this->assertContains(
+                CachePrivateNoStore::class,
+                $route->gatherMiddleware(),
+                "{$method} {$uri} must protect the contract response from caching.",
+            );
+        }
+    }
+
     public function test_global_mutation_boundary_rejection_is_no_store_on_contract_routes(): void
     {
-        $this->withHeader('Content-Type', 'text/plain')
-            ->post('/api/contracts/sign/mutation-boundary-probe', 'invalid')
+        $response = $this->call(
+            'POST',
+            '/api/contracts/sign/mutation-boundary-probe',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'text/plain'],
+            'invalid',
+        );
+        $response
             ->assertStatus(415)
-            ->assertExactJson(['error' => 'Unsupported mutation content type.'])
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertExactJson(['error' => 'Unsupported mutation content type.']);
+        $this->assertPrivateNoStore($response);
+    }
+
+    public function test_global_mutation_rejection_is_no_store_on_mcp_bearer_paths_but_not_management_paths(): void
+    {
+        $rpcResponse = $this->call(
+            'POST',
+            '/api/mcp/mutation-boundary-probe',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'text/plain'],
+            'invalid',
+        );
+        $rpcResponse->assertStatus(415);
+        $this->assertPrivateNoStore($rpcResponse);
+
+        $fileTransferResponse = $this->call(
+            'POST',
+            '/api/mcp/files/upload',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'text/plain'],
+            'invalid',
+        );
+        $fileTransferResponse->assertStatus(415);
+        $this->assertPrivateNoStore($fileTransferResponse);
+
+        $catalogResponse = $this->call(
+            'POST',
+            '/api/mcp/catalog',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'text/plain'],
+            'invalid',
+        );
+        $catalogResponse->assertStatus(415);
+        $this->assertNull(
+            $catalogResponse->headers->get('Cache-Control'),
+            'MCP catalog requests are management reads, not bearer-secret routes.',
+        );
+
+        $tokenManagementResponse = $this->call(
+            'POST',
+            '/api/mcp/tokens',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'text/plain'],
+            'invalid',
+        );
+        $tokenManagementResponse->assertStatus(415);
+        $this->assertNull(
+            $tokenManagementResponse->headers->get('Cache-Control'),
+            'MCP token-management requests are not bearer-secret routes.',
+        );
+
+        foreach ([
+            '/api/management/contracts',
+            '/api/management/contracts/00000000-0000-4000-8000-000000000001/open',
+            '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers',
+            '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers/self',
+            '/api/management/contracts/00000000-0000-4000-8000-000000000001/signers/00000000-0000-4000-8000-000000000002/link',
+        ] as $uri) {
+            $response = $this->call(
+                'POST',
+                $uri,
+                [],
+                [],
+                [],
+                ['CONTENT_TYPE' => 'text/plain'],
+                'invalid',
+            )->assertStatus(415);
+            $this->assertPrivateNoStore($response);
+        }
+    }
+
+    public function test_framework_method_mismatch_uses_bearer_classification_without_capturing_catalog(): void
+    {
+        $rpcRoute = $this->routeFor('POST', '/api/mcp/method-mismatch-secret');
+        $this->assertSame('api.mcp.rpc', $rpcRoute->getName());
+        $this->assertSame('api.mcp.catalog', $this->routeFor('GET', '/api/mcp/catalog')->getName());
+        $this->assertSame('api.mcp.tokens.store', $this->routeFor('POST', '/api/mcp/tokens')->getName());
+
+        $contractResponse = $this->putJson('/api/contracts/sign/method-mismatch-token', [])
+            ->assertStatus(405);
+        $this->assertPrivateNoStore($contractResponse);
+
+        $response = $this->getJson('/api/mcp/method-mismatch-secret')
+            ->assertStatus(405);
+        $this->assertPrivateNoStore($response);
+
+        $fileTransferResponse = $this->getJson('/api/mcp/files/upload')
+            ->assertStatus(405);
+        $this->assertPrivateNoStore($fileTransferResponse);
+
+        $catalogResponse = $this->postJson('/api/mcp/catalog', [])
+            ->assertStatus(405);
+        $this->assertNull(
+            $catalogResponse->headers->get('Cache-Control'),
+            'The framework exception policy must not classify MCP catalog paths as bearer routes.',
+        );
+
+        $managementResponse = $this->call(
+            'PATCH',
+            '/api/management/contracts/00000000-0000-4000-8000-000000000001/open',
+        )->assertStatus(405);
+        $this->assertPrivateNoStore($managementResponse);
+    }
+
+    public function test_management_api_throttle_429_uses_the_shared_private_no_store_policy(): void
+    {
+        config(['app.throttle_api' => 1]);
+        $user = User::factory()->create();
+        $user->roles()->attach(Role::firstOrCreate(['name' => UserRole::SUPER_ADMIN->value]));
+        $uri = '/api/management/contracts';
+        $limits = $this->limitsFor('api', 'POST', $uri, $user);
+        $cacheKey = md5('api'.$limits[0]->key);
+        Cache::put($cacheKey, 1, 60);
+        Cache::put($cacheKey.':timer', time() + 60, 60);
+
+        $response = $this->actingAs($user, 'api')
+            ->postJson($uri, [])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Too Many Attempts.');
+
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_sign_post_uses_an_ordered_atomic_api_bucket_before_the_token_bucket(): void
@@ -172,10 +397,10 @@ class ContractRateLimitsTest extends TestCase
         Cache::put($apiKey, 1, 60);
         Cache::put($apiKey.':timer', time() + 60, 60);
 
-        $this->postJson('/api/contracts/sign/'.$token, [])
+        $response = $this->postJson('/api/contracts/sign/'.$token, [])
             ->assertStatus(429)
-            ->assertJsonPath('message', 'Too Many Attempts.')
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertJsonPath('message', 'Too Many Attempts.');
+        $this->assertPrivateNoStore($response);
 
         $tokenCacheKey = $this->atomicCacheKey('api', $limits[1]->key);
         $this->assertFalse(
@@ -193,13 +418,13 @@ class ContractRateLimitsTest extends TestCase
         Cache::put($tokenKey, 10, 60);
         Cache::put($tokenKey.':timer', time() + 60, 60);
 
-        $this->postJson('/api/contracts/sign/'.$token, [])
+        $response = $this->postJson('/api/contracts/sign/'.$token, [])
             ->assertStatus(429)
             ->assertJsonPath('message', 'Too Many Attempts.')
-            ->assertHeader('Cache-Control', 'private, no-store')
             ->assertHeader('X-RateLimit-Limit', '10')
             ->assertHeader('X-RateLimit-Remaining', '0')
             ->assertHeader('Retry-After');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_sign_api_bucket_preserves_the_configured_actor_identity_key(): void
@@ -244,9 +469,9 @@ class ContractRateLimitsTest extends TestCase
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->postJson('/api/contracts/sign/upload-probe-token/identity-document', [])->assertNotFound();
         }
-        $this->postJson('/api/contracts/sign/upload-probe-token/identity-document', [])
-            ->assertStatus(429)
-            ->assertHeader('Cache-Control', 'private, no-store');
+        $response = $this->postJson('/api/contracts/sign/upload-probe-token/identity-document', [])
+            ->assertStatus(429);
+        $this->assertPrivateNoStore($response);
 
         // The rejected sixth request must not consume the IP bucket. Fifteen
         // other token guesses reach the remaining aggregate budget; the 21st
@@ -254,9 +479,9 @@ class ContractRateLimitsTest extends TestCase
         for ($attempt = 0; $attempt < 15; $attempt++) {
             $this->postJson('/api/contracts/sign/upload-spray-'.$attempt.'/identity-document', [])->assertNotFound();
         }
-        $this->postJson('/api/contracts/sign/upload-spray-final/identity-document', [])
-            ->assertStatus(429)
-            ->assertHeader('Cache-Control', 'private, no-store');
+        $response = $this->postJson('/api/contracts/sign/upload-spray-final/identity-document', [])
+            ->assertStatus(429);
+        $this->assertPrivateNoStore($response);
         $this->assertFalse(Cache::has($this->atomicCacheKey(
             'contract-identity-upload',
             'contract-identity-upload:token:'.hash('sha256', 'upload-spray-final'),
@@ -280,8 +505,8 @@ class ContractRateLimitsTest extends TestCase
 
             $response
                 ->assertStatus(429)
-                ->assertJsonPath('message', 'Too Many Attempts.')
-                ->assertHeader('Cache-Control', 'private, no-store');
+                ->assertJsonPath('message', 'Too Many Attempts.');
+            $this->assertPrivateNoStore($response);
 
             Cache::forget($cacheKey);
             Cache::forget($cacheKey.':timer');

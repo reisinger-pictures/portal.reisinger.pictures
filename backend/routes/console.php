@@ -57,4 +57,4 @@ Schedule::command('privacy:anonymize-ips')->dailyAt('03:15')->withoutOverlapping
 Schedule::command('sanctum:prune-expired --hours=24')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
 
 // Abgelaufene Counter und Timer im Datenbank-Cache schrittweise entfernen.
-Schedule::command('app:prune-expired-cache-rows')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('app:prune-expired-cache-rows')->everyMinute()->withoutOverlapping(2)->onOneServer();

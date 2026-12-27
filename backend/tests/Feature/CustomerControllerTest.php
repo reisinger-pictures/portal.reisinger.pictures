@@ -8,15 +8,17 @@ use App\Models\Customer;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BrandRegistry;
+use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
-use Meilisearch\Client;
-use Meilisearch\Contracts\TasksQuery;
+use Illuminate\Support\Str;
+use Tests\Support\BoundedMeilisearch;
 use Tests\TestCase;
 
 class CustomerControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const MEILISEARCH_TASK_WAIT_TIMEOUT_MS = 5000;
 
     private User $superAdmin;
 
@@ -29,12 +31,10 @@ class CustomerControllerTest extends TestCase
         parent::setUp();
         BrandRegistry::set(Brand::B2B);
 
-        // Flush + re-sync Meilisearch index settings so sortableAttributes
-        // (e.g. created_at on the customers index) are applied and stale
-        // documents from previous runs (without created_at) are removed.
-        Artisan::call('scout:flush', ['model' => Customer::class]);
-        Artisan::call('scout:sync-index-settings');
-        $this->waitForMeilisearchTasks();
+        // Keep ordinary CRM fixture writes local; the search test adds its two
+        // documents through the bounded helper below.
+        Customer::disableSearchSyncing();
+        $this->bindBoundedMeilisearchClient();
 
         $this->superAdmin = User::factory()->create(['brand' => Brand::B2B]);
         $this->superAdmin->roles()->attach(Role::firstOrCreate(['name' => UserRole::SUPER_ADMIN->value]));
@@ -46,18 +46,10 @@ class CustomerControllerTest extends TestCase
         $this->photographer->roles()->attach(Role::firstOrCreate(['name' => UserRole::PHOTOGRAPHER->value]));
     }
 
-    /**
-     * Wait for pending Meilisearch async tasks (flush, settings update) to finish,
-     * mirroring the pattern in SearchTest.
-     */
-    private function waitForMeilisearchTasks(): void
+    protected function tearDown(): void
     {
-        $client = app(Client::class);
-        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing']);
-        foreach ($client->getTasks($query) as $task) {
-            $uid = is_array($task) ? $task['uid'] : $task->getUid();
-            $client->waitForTask($uid, 5000, 50);
-        }
+        Customer::enableSearchSyncing();
+        parent::tearDown();
     }
 
     public function test_super_admin_can_list_customers()
@@ -73,17 +65,48 @@ class CustomerControllerTest extends TestCase
 
     public function test_super_admin_can_search_customers_by_name()
     {
-        Customer::factory()->create(['name' => 'Max Mustermann', 'brand' => Brand::B2B]);
-        Customer::factory()->create(['name' => 'Erika Musterfrau', 'brand' => Brand::B2B]);
-        $this->waitForMeilisearchTasks();
+        $meilisearch = app(BoundedMeilisearch::class);
+        $searchNeedle = 'portalsearch'.Str::lower(Str::random(16));
+        $meilisearch->withinBudget(
+            self::MEILISEARCH_TASK_WAIT_TIMEOUT_MS,
+            'customer search fixture indexing and query',
+            function () use ($meilisearch, $searchNeedle): void {
+                $this->ensureScoutIndexSettingsSynced();
+                // Include a small timestamp-precision margin before inserts.
+                $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
+                $max = Customer::factory()->create([
+                    'name' => $searchNeedle,
+                    'company' => 'Mustermann GmbH',
+                    'brand' => Brand::B2B,
+                ]);
+                $erika = Customer::factory()->create([
+                    'name' => 'Erika Musterfrau',
+                    'brand' => Brand::B2B,
+                ]);
+                $indexUid = $max->searchableAs();
 
-        $response = $this->actingAs($this->superAdmin, 'api')
-            ->getJson('/api/management/customers?q=Max');
+                $meilisearch->addDocuments($indexUid, [
+                    $max->toSearchableArray(),
+                    $erika->toSearchableArray(),
+                ]);
+                $meilisearch->waitForTasks(
+                    [$indexUid],
+                    $taskWindowStart,
+                    (new DateTimeImmutable('now'))->modify('+1 second'),
+                    'customer search fixture',
+                );
 
-        $response->assertStatus(200);
-        // Ein Filter, der alles oder nichts liefert, war mit dem 200-Orakel unsichtbar.
-        $response->assertJsonCount(1);
-        $response->assertJsonPath('0.name', 'Max Mustermann');
+                $response = $this->actingAs($this->superAdmin, 'api')
+                    ->getJson('/api/management/customers?q='.$searchNeedle);
+
+                $response->assertStatus(200);
+                // Unique fixture text keeps stale or parallel index documents
+                // from changing the assertion's result count.
+                $response->assertJsonCount(1);
+                $response->assertJsonPath('0.name', $searchNeedle);
+                $response->assertJsonPath('0.company', 'Mustermann GmbH');
+            },
+        );
     }
 
     public function test_super_admin_can_create_customer()

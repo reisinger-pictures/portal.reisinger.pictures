@@ -17,6 +17,7 @@ use App\Services\ModelFileStore;
 use App\Services\ModelPhotoPrimaryService;
 use App\Services\ModelQuestionnaire;
 use App\Support\ActorIdentity;
+use App\Support\BearerRouteCachePolicy;
 use App\Support\IdentityDocumentRules;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -77,16 +78,17 @@ class ModelProfileAccessController extends Controller
         // Quotes bleiben wie bisher entfernt, damit der zitierte Wert endet.
         $filename = str_replace(['"', "\r", "\n"], '', $photo->original_name ?? 'foto');
 
-        return response()->stream(function () use ($photo): void {
+        $response = response()->stream(function () use ($photo): void {
             $this->fileStore->streamDecrypted($photo->path, function (string $chunk): void {
                 echo $chunk;
             });
         }, 200, [
             'Content-Type' => $photo->mime_type ?: 'application/octet-stream',
             'Content-Disposition' => 'inline; filename="'.$filename.'"',
-            'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+
+        return BearerRouteCachePolicy::applyHeader($response);
     }
 
     public function confirm(string $token)

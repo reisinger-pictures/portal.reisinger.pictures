@@ -3,14 +3,35 @@
 namespace Tests\Feature;
 
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use PDO;
 use Tests\TestCase;
 
 class PruneExpiredCacheRowsTest extends TestCase
 {
-    use RefreshDatabase;
+    // The command uses a separate PostgreSQL connection, so fixtures must be
+    // committed and visible outside the test's app connection.
+    use DatabaseTruncation;
+
+    /**
+     * Only cache data tables hold committed fixtures in these tests; truncating
+     * every application table between tests would be unnecessary.
+     *
+     * @var list<string>
+     */
+    protected array $tablesToTruncate = ['cache', 'cache_locks'];
+
+    protected function tearDown(): void
+    {
+        try {
+            DB::table('cache')->delete();
+            DB::table('cache_locks')->delete();
+        } finally {
+            parent::tearDown();
+        }
+    }
 
     public function test_it_drains_more_than_one_batch_and_keeps_live_rows_and_locks(): void
     {
@@ -57,7 +78,17 @@ class PruneExpiredCacheRowsTest extends TestCase
         $connection = DB::connection();
         $deleteStatements = [];
         $statementTimeouts = [];
-        DB::listen(function (QueryExecuted $query) use ($connection, &$deleteStatements, &$statementTimeouts): void {
+        $pruneConnectionNames = [];
+        $pruneConnectionConfigs = [];
+        $inspectingPruneTimeout = false;
+        DB::listen(function (QueryExecuted $query) use (
+            $connection,
+            &$deleteStatements,
+            &$statementTimeouts,
+            &$pruneConnectionNames,
+            &$pruneConnectionConfigs,
+            &$inspectingPruneTimeout,
+        ): void {
             $sql = strtolower($query->sql);
             if (str_starts_with($sql, 'delete from') && str_contains($sql, 'cache')) {
                 $deleteStatements[] = $query;
@@ -66,7 +97,25 @@ class PruneExpiredCacheRowsTest extends TestCase
             if ($connection->getDriverName() === 'pgsql'
                 && str_contains($sql, 'cache')
                 && (str_starts_with($sql, 'select') || str_starts_with($sql, 'delete from'))) {
-                $statementTimeouts[] = (string) $connection->scalar("select current_setting('statement_timeout')");
+                $pruneConnectionName = $query->connectionName;
+                if ($pruneConnectionName === null || ! str_starts_with($pruneConnectionName, 'cache_prune_')) {
+                    return;
+                }
+
+                $pruneConnectionNames[] = $pruneConnectionName;
+                $pruneConnection = DB::connection($pruneConnectionName);
+                $pruneConnectionConfigs[] = $pruneConnection->getConfig();
+
+                if (! $inspectingPruneTimeout) {
+                    $inspectingPruneTimeout = true;
+                    try {
+                        $statementTimeouts[] = (string) $pruneConnection->scalar(
+                            "select current_setting('statement_timeout')",
+                        );
+                    } finally {
+                        $inspectingPruneTimeout = false;
+                    }
+                }
             }
         });
 
@@ -76,10 +125,6 @@ class PruneExpiredCacheRowsTest extends TestCase
             )
             ->assertSuccessful();
 
-        $this->assertDatabaseMissing('cache', ['key' => 'prune-test-expired']);
-        $this->assertDatabaseMissing('cache', ['key' => 'prune-test-expired-6008']);
-        $this->assertDatabaseHas('cache', ['key' => 'prune-test-live']);
-        $this->assertDatabaseHas('cache_locks', ['key' => 'prune-test-lock']);
         $this->assertCount(7, $deleteStatements, '5,000- and 1,010-key batches must split into 1,000-key DELETE statements.');
         foreach ($deleteStatements as $query) {
             $this->assertLessThanOrEqual(1001, count($query->bindings));
@@ -89,7 +134,24 @@ class PruneExpiredCacheRowsTest extends TestCase
         if ($connection->getDriverName() === 'pgsql') {
             $this->assertNotEmpty($statementTimeouts);
             $this->assertSame(['1s'], array_values(array_unique($statementTimeouts)));
+            $this->assertNotEmpty($pruneConnectionNames);
+            $this->assertSame(
+                2,
+                $pruneConnectionConfigs[0]['options'][PDO::ATTR_TIMEOUT] ?? null,
+            );
+            $this->assertSame(
+                '1s',
+                $pruneConnectionConfigs[0]['server_options']['statement_timeout'] ?? null,
+            );
+            foreach (array_unique($pruneConnectionNames) as $pruneConnectionName) {
+                $this->assertArrayNotHasKey($pruneConnectionName, DB::getConnections());
+            }
         }
+
+        $this->assertDatabaseMissing('cache', ['key' => 'prune-test-expired']);
+        $this->assertDatabaseMissing('cache', ['key' => 'prune-test-expired-6008']);
+        $this->assertDatabaseHas('cache', ['key' => 'prune-test-live']);
+        $this->assertDatabaseHas('cache_locks', ['key' => 'prune-test-lock']);
     }
 
     public function test_it_is_a_no_op_when_the_default_cache_store_is_not_database(): void
@@ -207,7 +269,7 @@ class PruneExpiredCacheRowsTest extends TestCase
                 && ($context['max_batches'] ?? null) === 1);
     }
 
-    public function test_postgres_prune_restores_the_existing_session_statement_timeout(): void
+    public function test_postgres_prune_does_not_change_the_existing_session_statement_timeout(): void
     {
         $connection = DB::connection();
         if ($connection->getDriverName() !== 'pgsql') {

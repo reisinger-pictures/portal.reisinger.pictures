@@ -139,11 +139,11 @@ class ContractSignerController extends Controller
             ->whereKey($signer_id)
             ->firstOrFail();
 
-        return $this->privateNoStore(response()->json([
+        return response()->json([
             'success' => true,
             'signer_id' => $signer->getKey(),
             'sign_link' => $this->parties->link($contract, $signer),
-        ]));
+        ]);
     }
 
     /**
@@ -252,7 +252,7 @@ class ContractSignerController extends Controller
         /** @var Contract $contract */
         $contract = $result['contract'];
 
-        return $this->privateNoStore(response()->json([
+        return response()->json([
             'success' => true,
             'signer' => [
                 'id' => $signer->getKey(),
@@ -267,11 +267,6 @@ class ContractSignerController extends Controller
             'delivery' => $result['delivery'] ?? $signer->effectiveDelivery(),
             'mail_sent' => (bool) ($result['mail_sent'] ?? false),
             'sign_link' => $this->parties->link($contract, $signer),
-        ], 201));
-    }
-
-    private function privateNoStore(JsonResponse $response): JsonResponse
-    {
-        return $response->header('Cache-Control', 'private, no-store');
+        ], 201);
     }
 }

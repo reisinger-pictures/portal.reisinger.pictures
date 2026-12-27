@@ -139,9 +139,8 @@ class ContractDownloadTest extends TestCase
 
     public function test_content_409_and_410_responses_report_whether_the_download_is_available(): void
     {
-        $this->getJson('/api/contracts/sign/unknown-content-token')
-            ->assertNotFound()
-            ->assertHeader('Cache-Control', 'private, no-store');
+        $response = $this->getJson('/api/contracts/sign/unknown-content-token')->assertNotFound();
+        $this->assertPrivateNoStore($response);
 
         $signedContract = Contract::factory()->create([
             'status' => 'active',
@@ -154,10 +153,10 @@ class ContractDownloadTest extends TestCase
             'personal_token' => 'signed-content-token',
         ]);
 
-        $this->getJson('/api/contracts/sign/signed-content-token')
+        $response = $this->getJson('/api/contracts/sign/signed-content-token')
             ->assertStatus(409)
-            ->assertJsonPath('download_available', true)
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertJsonPath('download_available', true);
+        $this->assertPrivateNoStore($response);
 
         $closedContract = Contract::factory()->create([
             'status' => 'closed',
@@ -171,10 +170,10 @@ class ContractDownloadTest extends TestCase
             'status' => 'invited',
         ]);
 
-        $this->getJson('/api/contracts/sign/closed-content-token')
+        $response = $this->getJson('/api/contracts/sign/closed-content-token')
             ->assertStatus(410)
-            ->assertJsonPath('download_available', true)
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertJsonPath('download_available', true);
+        $this->assertPrivateNoStore($response);
 
         $expiredContract = Contract::factory()->create([
             'status' => 'active',
@@ -189,10 +188,10 @@ class ContractDownloadTest extends TestCase
             'status' => 'joined',
         ]);
 
-        $this->getJson('/api/contracts/sign/expired-content-token')
+        $response = $this->getJson('/api/contracts/sign/expired-content-token')
             ->assertStatus(410)
-            ->assertJsonPath('download_available', false)
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertJsonPath('download_available', false);
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_management_download_is_brand_isolated_and_still_works_for_the_own_brand(): void
@@ -228,10 +227,11 @@ class ContractDownloadTest extends TestCase
             ->assertStatus(403)
             ->assertJsonPath('error', 'Forbidden (Brand Isolation)');
 
-        $this->withHeaders($headers)
+        $response = $this->withHeaders($headers)
             ->get("/api/management/contracts/{$own->id}/download")
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_management_download_generates_under_the_contract_brand_and_restores_it(): void
@@ -258,9 +258,10 @@ class ContractDownloadTest extends TestCase
             })
             ->andReturn('%PDF-1.4 management-download');
 
-        $this->withHeaders($this->authHeaders($user))
+        $response = $this->withHeaders($this->authHeaders($user))
             ->get("/api/management/contracts/{$contract->id}/download")
             ->assertOk();
+        $this->assertPrivateNoStore($response);
 
         $this->assertSame('rp', $seenBrand);
         $this->assertSame('rp', BrandRegistry::currentIdOrNull(), 'The request brand context must be restored after generation.');

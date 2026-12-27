@@ -24,6 +24,7 @@ use App\Services\MolliePaymentService;
 use App\Services\PricingStrategyResolver;
 use App\Services\VolumePresetService;
 use App\Support\ActorIdentity;
+use App\Support\BearerRouteCachePolicy;
 use App\Support\BrandRegistry;
 use App\Support\CheckoutKey;
 use App\Support\UuidDatabaseFailedJobProvider;
@@ -502,8 +503,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $exception = new ThrottleRequestsException('Too Many Attempts.', null, $headers);
         $response = $this->app->make(ExceptionHandler::class)->render($request, $exception);
-        $response->headers->set('Cache-Control', 'private, no-store');
 
-        return $response;
+        return BearerRouteCachePolicy::apply($response, $request);
     }
 }

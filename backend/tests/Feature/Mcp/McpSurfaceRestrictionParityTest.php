@@ -117,13 +117,16 @@ final class McpSurfaceRestrictionParityTest extends TestCase
     {
         $this->clearBrowserState();
 
-        return $this->withHeaders([
+        $response = $this->withHeaders([
             'Accept' => 'application/json, text/event-stream',
             'Content-Type' => 'application/json',
             'MCP-Protocol-Version' => '2025-11-25',
         ])->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
-        ])->assertOk()->assertHeader('Cache-Control', 'private, no-store');
+        ])->assertOk();
+        $this->assertPrivateNoStore($response);
+
+        return $response;
     }
 
     /** @param  array<string, mixed>  $arguments */
@@ -131,14 +134,17 @@ final class McpSurfaceRestrictionParityTest extends TestCase
     {
         $this->clearBrowserState();
 
-        return $this->withHeaders([
+        $response = $this->withHeaders([
             'Accept' => 'application/json, text/event-stream',
             'Content-Type' => 'application/json',
             'MCP-Protocol-Version' => '2025-11-25',
         ])->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => $id, 'method' => 'tools/call',
             'params' => ['name' => $tool, 'arguments' => $arguments],
-        ])->assertOk()->assertHeader('Cache-Control', 'private, no-store');
+        ])->assertOk();
+        $this->assertPrivateNoStore($response);
+
+        return $response;
     }
 
     /** CLI-equivalent: extracts the opaque secret path segment from a secret URL. */
@@ -373,7 +379,7 @@ final class McpSurfaceRestrictionParityTest extends TestCase
         ], 4)->assertJsonMissingPath('error')->assertJsonMissingPath('result.isError');
         $signer->assertJsonPath('result.structuredContent.result.mail_sent', false);
         $this->assertNotEmpty($signer->json('result.structuredContent.result.sign_link'));
-        $this->assertSame('private, no-store', $signer->headers->get('Cache-Control'));
+        $this->assertPrivateNoStore($signer);
 
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
@@ -387,7 +393,7 @@ final class McpSurfaceRestrictionParityTest extends TestCase
         [, $secret] = app(McpAccessTokenService::class)->issue('JSON-RPC-Fehler', null, ['search.read'], $owner);
 
         $this->clearBrowserState();
-        $this->withHeaders([
+        $response = $this->withHeaders([
             'Accept' => 'application/json, text/event-stream',
             'Content-Type' => 'application/json',
             'MCP-Protocol-Version' => '2025-11-25',
@@ -397,8 +403,8 @@ final class McpSurfaceRestrictionParityTest extends TestCase
             'method' => 'unknown/method',
         ])
             ->assertOk()
-            ->assertJsonPath('error.code', -32601)
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertJsonPath('error.code', -32601);
+        $this->assertPrivateNoStore($response);
     }
 
     public function test_a_planted_send_path_is_blocked_by_the_runtime_guard_on_a_json_rpc_call(): void

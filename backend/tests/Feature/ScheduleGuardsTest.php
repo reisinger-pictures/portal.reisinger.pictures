@@ -52,6 +52,7 @@ class ScheduleGuardsTest extends TestCase
         $this->assertNotNull($event, 'Expired database cache rows must be pruned.');
         $this->assertSame('* * * * *', $event->expression);
         $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(2, $event->expiresAt);
         $this->assertTrue($event->onOneServer);
     }
 }

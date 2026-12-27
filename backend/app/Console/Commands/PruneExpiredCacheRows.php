@@ -8,6 +8,8 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use PDO;
 use Throwable;
 
 class PruneExpiredCacheRows extends Command
@@ -23,6 +25,8 @@ class PruneExpiredCacheRows extends Command
     private const MAX_BATCHES = 200;
 
     private const TIME_BUDGET_SECONDS = 30;
+
+    private const POSTGRES_CONNECT_TIMEOUT_SECONDS = 2;
 
     private const POSTGRES_STATEMENT_TIMEOUT = '1s';
 
@@ -46,8 +50,8 @@ class PruneExpiredCacheRows extends Command
             return self::SUCCESS;
         }
 
-        $connection = DB::connection($store['connection'] ?? null);
-        $driver = $connection->getDriverName();
+        $configuredConnection = DB::connection($store['connection'] ?? null);
+        $driver = $configuredConnection->getDriverName();
         if ($driver !== 'pgsql') {
             $this->info('Skipped: database cache pruning requires PostgreSQL for bounded query timeouts.');
             Log::warning('Skipped database cache pruning because the configured driver has no bounded query timeout.', [
@@ -63,6 +67,33 @@ class PruneExpiredCacheRows extends Command
             return self::SUCCESS;
         }
 
+        // Laravel exposes the URL-parsed, effective write config here (including
+        // a selected write host for read/write connections). Copy it so pruning
+        // never changes the app connection or sends DELETEs to a read replica.
+        $connectionConfig = $configuredConnection->getConfig();
+        unset($connectionConfig['name'], $connectionConfig['read'], $connectionConfig['write'], $connectionConfig['url']);
+        $connectionConfig['options'] = array_replace(
+            is_array($connectionConfig['options'] ?? null) ? $connectionConfig['options'] : [],
+            [PDO::ATTR_TIMEOUT => self::POSTGRES_CONNECT_TIMEOUT_SECONDS],
+        );
+        $connectionConfig['server_options'] = array_replace(
+            is_array($connectionConfig['server_options'] ?? null) ? $connectionConfig['server_options'] : [],
+            ['statement_timeout' => self::POSTGRES_STATEMENT_TIMEOUT],
+        );
+
+        $pruningConnectionName = 'cache_prune_'.Str::uuid();
+
+        try {
+            $connection = DB::connectUsing($pruningConnectionName, $connectionConfig);
+
+            return $this->pruneExpiredRows($connection, $table);
+        } finally {
+            DB::purge($pruningConnectionName);
+        }
+    }
+
+    private function pruneExpiredRows(Connection $connection, string $table): int
+    {
         $maxBatches = min(
             self::MAX_BATCHES,
             max(1, (int) config('cache.database_prune_max_batches', self::MAX_BATCHES)),
@@ -77,14 +108,11 @@ class PruneExpiredCacheRows extends Command
 
         while ($batches < $maxBatches && hrtime(true) < $deadline) {
             try {
-                $keys = $this->withStatementTimeout(
-                    $connection,
-                    fn () => $connection->table($table)
-                        ->where('expiration', '<=', $expiredAt)
-                        ->orderBy('expiration')
-                        ->limit(self::BATCH_SIZE)
-                        ->pluck('key'),
-                );
+                $keys = $connection->table($table)
+                    ->where('expiration', '<=', $expiredAt)
+                    ->orderBy('expiration')
+                    ->limit(self::BATCH_SIZE)
+                    ->pluck('key');
             } catch (Throwable $exception) {
                 if (! $this->isStatementTimeout($exception)) {
                     $this->logFailure($connection, $table, $totalDeleted, $batches, $maxBatches, $exception);
@@ -115,13 +143,10 @@ class PruneExpiredCacheRows extends Command
                 }
 
                 try {
-                    $deleted = $this->withStatementTimeout(
-                        $connection,
-                        fn () => $connection->table($table)
-                            ->whereIn('key', $keyChunk)
-                            ->where('expiration', '<=', $expiredAt)
-                            ->delete(),
-                    );
+                    $deleted = $connection->table($table)
+                        ->whereIn('key', $keyChunk)
+                        ->where('expiration', '<=', $expiredAt)
+                        ->delete();
                 } catch (Throwable $exception) {
                     if (! $this->isStatementTimeout($exception)) {
                         $this->logFailure($connection, $table, $totalDeleted, $batches, $maxBatches, $exception);
@@ -154,12 +179,9 @@ class PruneExpiredCacheRows extends Command
                 $incompleteReason = 'time_budget';
             } else {
                 try {
-                    $backlogRemains = $this->withStatementTimeout(
-                        $connection,
-                        fn (): bool => $connection->table($table)
-                            ->where('expiration', '<=', now()->timestamp)
-                            ->exists(),
-                    );
+                    $backlogRemains = $connection->table($table)
+                        ->where('expiration', '<=', now()->timestamp)
+                        ->exists();
                     $backlogCheckComplete = true;
                 } catch (Throwable $exception) {
                     if (! $this->isStatementTimeout($exception)) {
@@ -234,32 +256,6 @@ class PruneExpiredCacheRows extends Command
             'failure_class' => $exception::class,
             'failure_code' => (string) $exception->getCode(),
         ]);
-    }
-
-    /**
-     * Run one data query with a per-statement PostgreSQL timeout, restoring the
-     * connection's prior session value even when the query throws.
-     */
-    private function withStatementTimeout(Connection $connection, callable $query): mixed
-    {
-        if ($connection->getDriverName() !== 'pgsql') {
-            return $query();
-        }
-
-        $previousTimeout = (string) $connection->scalar("select current_setting('statement_timeout')");
-        $connection->select(
-            'select set_config(?, ?, false)',
-            ['statement_timeout', self::POSTGRES_STATEMENT_TIMEOUT],
-        );
-
-        try {
-            return $query();
-        } finally {
-            $connection->select(
-                'select set_config(?, ?, false)',
-                ['statement_timeout', $previousTimeout],
-            );
-        }
     }
 
     private function isStatementTimeout(Throwable $exception): bool

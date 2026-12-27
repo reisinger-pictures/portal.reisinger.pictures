@@ -70,6 +70,7 @@ cp "$DOCKERFILE" "$CONTEXT/Dockerfile"
 cp "$NGINX_CONF" "$CONTEXT/nginx.conf"
 printf 'INDEX'      > "$DIST/index.html"
 printf 'ASSET'      > "$DIST/assets/app-abc123.js"
+printf 'FAVICON-REWRITE' > "$DIST/brand-favicon-rewrite.js"
 printf 'SW'         > "$DIST/sw.js"
 printf 'SW-STEUERN' > "$DIST/steuern/sw.js"
 printf '{"name":"steuern"}' > "$DIST/steuern/manifest.webmanifest"
@@ -223,11 +224,20 @@ expect_header_contains 'Cache-Control' 'no-store' '/steuern/ must not be cached'
 pass '/steuern and /steuern/ answer the shell (no 403 from the PWA directory)'
 
 # --- Hashed assets are immutable, a missing asset is a 404 ------------------
-request GET '/assets/app-abc123.js'
+STATIC_REFERER_TOKEN='synthetic-static-referer-bearer-token'
+STATIC_REFERER="${BASE_URL}/contracts/sign/${STATIC_REFERER_TOKEN}"
+request GET '/assets/app-abc123.js' \
+    -H "Referer: ${STATIC_REFERER}"
 expect_status 200 '/assets/app-abc123.js'
 expect_body 'ASSET' '/assets/app-abc123.js'
 expect_header_contains 'Cache-Control' 'immutable' 'hashed assets must be immutable'
 pass 'hashed assets answer with Cache-Control immutable'
+
+request GET '/brand-favicon-rewrite.js' -H "Referer: ${STATIC_REFERER}"
+expect_status 200 '/brand-favicon-rewrite.js'
+expect_body 'FAVICON-REWRITE' '/brand-favicon-rewrite.js'
+expect_header_contains 'Cache-Control' 'max-age=3600' 'generic static files must keep their short cache'
+pass 'the generic static-extension location serves the rewrite script with its short cache'
 
 request GET '/assets/missing.js'
 expect_status 404 '/assets/missing.js'
@@ -237,13 +247,19 @@ fi
 pass 'a missing asset is a 404, not the SPA shell'
 
 # A dotfile under /assets/ is not covered by the server-level dotfile deny
-# (the `^~` prefix wins); it must still never be served.
+# (the `^~` prefix wins); it must still never be served or logged.
 printf 'SECRET=1\n' > "$DIST/assets/.secret.js"
-request GET '/assets/.secret.js'
-if [[ "$STATUS" == 200 ]] || grep -q 'SECRET=1' "$BODY_FILE"; then
-    fail "/assets/.secret.js was served (status $STATUS); a dotfile must never leave the container"
+ASSET_DOTFILE_REFERER_TOKEN='synthetic-asset-dotfile-referer-token'
+request GET '/assets/.secret.js' \
+    -H "Referer: ${BASE_URL}/contracts/sign/${ASSET_DOTFILE_REFERER_TOKEN}"
+expect_status 404 '/assets/.secret.js'
+if grep -q 'SECRET=1' "$BODY_FILE"; then
+    fail '/assets/.secret.js exposed its contents; a dotfile must never leave the container'
 fi
-pass 'a dotfile under /assets/ is denied, not served'
+if docker logs "$CONTAINER_NAME" 2>&1 | grep -Fq "$ASSET_DOTFILE_REFERER_TOKEN"; then
+    fail 'nginx logs exposed the bearer Referer on a denied asset dotfile request'
+fi
+pass 'a dotfile under /assets/ is denied and its bearer Referer is not logged'
 
 # A missing file of a known static type is a 404, not the SPA shell.
 request GET '/brands/rp/missing.jpg'
@@ -264,11 +280,14 @@ pass '/api, /api/ping and /up answer 404 (defense in depth; the edge routes them
 
 # --- Service workers revalidate, the webmanifest keeps its MIME type -------
 for worker in '/sw.js' '/steuern/sw.js'; do
-    request GET "$worker"
+    request GET "$worker" -H "Referer: ${STATIC_REFERER}"
     expect_status 200 "$worker"
     expect_header_contains 'Cache-Control' 'no-cache' "$worker must revalidate"
 done
-pass 'both service workers answer with Cache-Control no-cache'
+if docker logs "$CONTAINER_NAME" 2>&1 | grep -Fq "$STATIC_REFERER_TOKEN"; then
+    fail 'nginx access logs exposed a bearer Referer on an asset or service-worker request'
+fi
+pass 'both service workers revalidate without logging same-origin bearer Referers'
 
 request GET '/steuern/manifest.webmanifest'
 expect_status 200 '/steuern/manifest.webmanifest'
@@ -315,6 +334,15 @@ if docker logs "$CONTAINER_NAME" 2>&1 | grep -Fq 'synthetic-token'; then
     fail 'nginx error logs exposed a bearer path while denying a dotfile probe'
 fi
 pass 'a dotfile probe under a bearer path does not appear in container logs'
+
+TOKEN_PATH='/contracts/sign/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+request GET "$TOKEN_PATH"
+expect_status 200 'a normal token-shaped contract bearer path'
+expect_body 'INDEX' 'a normal token-shaped contract bearer path'
+if docker logs "$CONTAINER_NAME" 2>&1 | grep -Fq "$TOKEN_PATH"; then
+    fail 'nginx access logs exposed a normal token-shaped bearer path'
+fi
+pass 'a normal token-shaped bearer path is served by the SPA and omitted from container logs'
 
 request GET '/brands/'
 if [[ "$STATUS" == '200' ]] && grep -q 'Index of' "$BODY_FILE"; then

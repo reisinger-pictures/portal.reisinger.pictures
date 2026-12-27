@@ -476,12 +476,16 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
         );
     }
 
-    public function test_frontend_nginx_disables_access_logs_for_public_bearer_paths_only(): void
+    public function test_frontend_nginx_disables_access_logs_for_bearer_paths_and_same_origin_static_resources(): void
     {
         $nginx = $this->read('frontend/nginx.conf');
         $matcher = 'location ~ ^/(?:invite|org-invite|model-registrierung|model-profil|kontaktbogen|contracts/(?:join|sign))/[^/]+(?:/.*)?$ {';
         $this->assertStringContainsString($matcher, $nginx);
-        $this->assertSame(5, substr_count($nginx, 'access_log off;'), 'Only health, SPA-shell, dotfile, and bearer-path locations disable access logging.');
+        $this->assertSame(
+            1,
+            preg_match('/'.preg_quote($matcher, '/').'\s*access_log off;/', $nginx),
+            'The public bearer-path location itself must disable access logging.',
+        );
         $this->assertStringContainsString(
             "location = /healthz {\n        access_log off;",
             $nginx,
@@ -492,6 +496,14 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
             $nginx,
             'The internal SPA fallback must not log a bearer-path request after redirect.'
         );
+        foreach (['/sw.js', '/steuern/sw.js'] as $worker) {
+            $this->assertStringContainsString(
+                "location = {$worker} {\n        access_log off;\n        add_header Cache-Control \"no-cache\" always;",
+                $nginx,
+                "{$worker} must stay revalidating and unlogged because it may be fetched from a bearer page.",
+            );
+        }
+
         $assetsStart = strpos($nginx, 'location ^~ /assets/');
         $apiStart = strpos($nginx, '# Defense in depth:', $assetsStart === false ? 0 : $assetsStart);
         $this->assertNotFalse($assetsStart, 'Static assets must keep their dedicated location.');
@@ -501,9 +513,30 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
         $this->assertNotFalse($assetsDotfileStart, 'Dotfiles under static assets must keep their dedicated deny location.');
         if ($assetsDotfileStart !== false) {
             $assetsParentLocation = substr($assetsLocation, 0, $assetsDotfileStart);
-            $this->assertStringNotContainsString('access_log off;', $assetsParentLocation, 'Normal static asset access logs must remain enabled.');
-            $this->assertStringContainsString('access_log off;', substr($assetsLocation, $assetsDotfileStart), 'Nested asset dotfile probes must remain unlogged.');
+            $this->assertStringContainsString('access_log off;', $assetsParentLocation, 'Normal static asset requests must not log their Referer.');
+            $this->assertStringContainsString(
+                'add_header Cache-Control "public, max-age=31536000, immutable";',
+                $assetsParentLocation,
+                'Hashed assets must retain their immutable cache policy.',
+            );
+            $this->assertStringContainsString('try_files $uri =404;', $assetsParentLocation, 'Missing hashed assets must remain 404s.');
+            $assetsDotfileLocation = substr($assetsLocation, $assetsDotfileStart);
+            $this->assertStringContainsString('access_log off;', $assetsDotfileLocation, 'Nested asset dotfile probes must remain unlogged.');
+            $this->assertStringContainsString('return 404;', $assetsDotfileLocation, 'Nested asset dotfiles must remain denied.');
         }
+        $staticMatcher = 'location ~* \\.(?:webmanifest|xml|txt|webm|png|ico|svg|woff2?|js|css|json|map|jpe?g|gif|webp|avif|mp4|wasm|ttf|otf|pdf)$ {';
+        $this->assertStringContainsString($staticMatcher, $nginx, 'The generic static-resource location must remain present.');
+        $staticStart = strpos($nginx, $staticMatcher);
+        $spaFallbackStart = strpos($nginx, '# SPA fallback', $staticStart === false ? 0 : $staticStart);
+        $this->assertNotFalse($staticStart, 'The generic static-resource location must be found.');
+        $this->assertNotFalse($spaFallbackStart, 'The static-resource location must remain before the SPA fallback.');
+        if ($staticStart !== false && $spaFallbackStart !== false) {
+            $staticLocation = substr($nginx, $staticStart, $spaFallbackStart - $staticStart);
+            $this->assertStringContainsString('access_log off;', $staticLocation, 'Generic static reads must not log their Referer.');
+            $this->assertStringContainsString('add_header Cache-Control "public, max-age=3600";', $staticLocation);
+            $this->assertStringContainsString('try_files $uri =404;', $staticLocation);
+        }
+
         $dotfileStart = strpos($nginx, 'location ~ /\\.');
         $bearerStart = strpos($nginx, $matcher);
         $this->assertNotFalse($dotfileStart, 'The dotfile deny location must remain present.');
@@ -526,6 +559,11 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
 
         foreach (['/assets/app-hash.js', '/contracts/sign', '/contracts/join/'] as $path) {
             $this->assertSame(0, preg_match($bearerPathPattern, $path), "{$path} must not be covered by the no-log matcher.");
+        }
+
+        $staticPathPattern = '#\.(?:webmanifest|xml|txt|webm|png|ico|svg|woff2?|js|css|json|map|jpe?g|gif|webp|avif|mp4|wasm|ttf|otf|pdf)$#i';
+        foreach (['/brand-favicon-rewrite.js', '/robots.txt', '/brands/rp/favicon.ico'] as $path) {
+            $this->assertSame(1, preg_match($staticPathPattern, $path), "{$path} must use the unlogged static-resource location.");
         }
     }
 

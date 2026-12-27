@@ -8,14 +8,15 @@ use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
- * F5: the public search/gallery/media and contract sign/join routes used to
- * carry no throttle at all (bootstrap never calls `throttleApi()`), unlike
- * the neighbouring public endpoints that sit on `throttle:api`.
+ * F5: the public search/gallery/media and contract join routes used to carry
+ * no throttle at all (bootstrap never calls `throttleApi()`), unlike the
+ * neighbouring public endpoints that sit on `throttle:api`.
  *
  * Media delivery keeps a looser positional budget instead of `throttle:api`
  * (120/min): one gallery page legitimately loads many derivatives, so the
  * bound must stop scraping without breaking browsing. The count-first
- * contract-content GET, the Mollie webhook, `/ping` and the signed MCP
+ * contract-content GET and sign POST use specialized atomic limiters covered
+ * by ContractRateLimitsTest. The Mollie webhook, `/ping` and signed MCP
  * transfer routes keep their existing budgets and must not gain
  * `throttle:api` here.
  */
@@ -34,7 +35,6 @@ class PublicThrottleTest extends TestCase
             'api.media.serve' => 'throttle:600,1',
             'api.contracts.join.check' => 'throttle:api',
             'api.contracts.join.join' => 'throttle:api',
-            'api.contracts.sign.sign' => 'throttle:api',
             'api.settings.brand-config' => 'throttle:api',
             'api.sitemap.galleries' => 'throttle:api',
             'api.sitemap.images' => 'throttle:api',

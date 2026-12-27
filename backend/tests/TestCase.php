@@ -8,25 +8,55 @@ use App\Support\BrandRegistry;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Meilisearch\Client;
-use Meilisearch\Contracts\TasksQuery;
+use Illuminate\Testing\TestResponse;
+use Laravel\Scout\EngineManager;
+use Meilisearch\Client as MeilisearchClient;
 use RuntimeException;
+use Tests\Support\BoundedMeilisearch;
 
 abstract class TestCase extends BaseTestCase
 {
+    private const SCOUT_INDEX_SETTINGS_TIMEOUT_MS = 5000;
+
+    protected function assertPrivateNoStore(TestResponse $response): void
+    {
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $directives = array_map('trim', explode(',', strtolower($cacheControl)));
+
+        $this->assertContains('private', $directives);
+        $this->assertContains('no-store', $directives);
+    }
+
+    /**
+     * Bind Laravel Scout's SDK client to the test transport that requires an
+     * active monotonic operation budget for every request.
+     */
+    protected function bindBoundedMeilisearchClient(): BoundedMeilisearch
+    {
+        $meilisearch = app(BoundedMeilisearch::class);
+        $key = config('scout.meilisearch.key');
+
+        $this->app->instance(BoundedMeilisearch::class, $meilisearch);
+        $this->app->forgetInstance(MeilisearchClient::class);
+        $this->app->forgetInstance(EngineManager::class);
+        $this->app->singleton(MeilisearchClient::class, fn (): MeilisearchClient => new MeilisearchClient(
+            (string) config('scout.meilisearch.host'),
+            is_string($key) && $key !== '' ? $key : null,
+            $meilisearch,
+        ));
+
+        return $meilisearch;
+    }
+
     /**
      * The token that gives the faked disk roots of this test a unique name.
      */
     private ?string $fakedDiskToken = null;
 
-    /**
-     * Whether this worker process already configured the per-worker Scout
-     * index settings in Meilisearch.
-     */
+    /** Whether this process already configured its Scout indexes in Meilisearch. */
     private static bool $scoutSettingsSynced = false;
 
     /**
@@ -67,23 +97,13 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         // Laravel Scout reads config('scout.prefix') dynamically in
-        // searchableAs(), so a per-worker prefix isolates the Meilisearch
-        // indexes of parallel PHPUnit processes. Without it, one worker's
-        // `scout:flush` and another worker's documents shared one index and
-        // CustomerControllerTest::test_super_admin_can_search_customers_by_name
-        // saw 2 results for "Max" instead of 1 (CI 51874782207).
+        // searchableAs(), so each parallel PHPUnit worker gets isolated
+        // Meilisearch indexes and cannot mix its search fixtures with another
+        // worker's indexed documents.
         // Resolve the process token before isolateFakedDiskRoots() installs
         // its per-test token.
         $workerToken = ParallelTesting::token();
         config(['scout.prefix' => self::parallelScoutPrefix($workerToken)]);
-
-        // A fresh per-worker index starts without sortableAttributes; search
-        // endpoints that order by created_at then fail with 500
-        // (CI 51878273783, TextSnippetControllerTest). Configure all Scout
-        // model indexes once per worker before any test searches them.
-        if (is_string($workerToken) && $workerToken !== '' && ! self::$scoutSettingsSynced) {
-            self::syncScoutIndexSettings();
-        }
 
         $this->isolateFakedDiskRoots();
 
@@ -111,23 +131,20 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Apply the configured Scout index settings to this worker's prefixed
-     * indexes and wait for Meilisearch to finish the settings tasks.
+     * Configure this process's Scout indexes once, only when a Meilisearch
+     * test needs them. Selected tests call this immediately before their
+     * first Meilisearch-dependent operation.
      */
-    private static function syncScoutIndexSettings(): void
+    protected function ensureScoutIndexSettingsSynced(): void
     {
-        Artisan::call('scout:sync-index-settings');
-
-        $client = app(Client::class);
-        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing'])->setLimit(1000);
-        foreach ($client->getTasks($query) as $task) {
-            $uid = is_array($task) ? $task['uid'] : $task->getUid();
-            $result = $client->waitForTask($uid, 5000, 50);
-            $status = is_array($result) ? ($result['status'] ?? null) : ($result->status ?? null);
-            if ($status !== 'succeeded') {
-                throw new RuntimeException("Scout index settings task $uid ended with status ".var_export($status, true));
-            }
+        if (self::$scoutSettingsSynced) {
+            return;
         }
+
+        $meilisearch = app(BoundedMeilisearch::class);
+        $meilisearch->withinBudget(self::SCOUT_INDEX_SETTINGS_TIMEOUT_MS, 'Scout index settings setup', function () use ($meilisearch): void {
+            $meilisearch->syncConfiguredIndexSettings();
+        });
 
         self::$scoutSettingsSynced = true;
     }
