@@ -353,7 +353,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.get',
                 'capability' => 'super_admin',
-                'description' => 'Zeigt einen Vertrag.',
+                'description' => 'Zeigt einen Vertrag mit seinen Signern. Firmen-/Adressangaben im Parteien-Block stammen aus den Signer-Feldern und werden nach Abschluss aus dem eingefrorenen Parteien-Snapshot dargestellt.',
                 'annotations' => self::READ,
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
@@ -381,7 +381,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.list',
                 'capability' => 'super_admin',
-                'description' => 'Listet die Verträge der eigenen Marke; type filtert auf contract oder template.',
+                'description' => 'Listet die Verträge der eigenen Marke; type filtert auf contract oder template. Parteienrollen vergibt das Portal, der PDF-/Signansichts-Block wird serverseitig aus den Signern generiert.',
                 'annotations' => self::READ,
                 'schema' => ['type' => 'string'],
                 'required' => [],
@@ -392,7 +392,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.create_draft',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. Der Rechnungsempfänger wird beim Abschluss aus einer Kundenpartei abgeleitet, der Fotograf wird nie fakturiert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
+                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Der Abschnitt „Vertragsparteien“ wird serverseitig aus den Signern generiert; `terms_html` soll keine manuelle Parteienliste enthalten. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. Der Rechnungsempfänger wird beim Abschluss aus einer Kundenpartei abgeleitet, der Fotograf wird nie fakturiert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'available_roles' => 'json', 'type' => 'string', 'title' => 'string', 'terms_html' => 'string',
@@ -408,7 +408,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.update_draft',
                 'capability' => 'super_admin',
-                'description' => 'Ändert einen Vertragsentwurf. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst. Mitgesendete Rollenfelder (`available_roles`, `allow_multiple_roles_per_signer`) sind Altwerte und werden nicht geschrieben. `billing_details` bleibt ein optionaler Legacy-Eingang für bestehende Verträge; neue Rechnungsdaten leitet das Portal beim Abschluss aus einer Kundenpartei ab.',
+                'description' => 'Ändert einen Vertragsentwurf. Der Abschnitt „Vertragsparteien“ wird serverseitig aus den Signern generiert; `terms_html` soll keine manuelle Parteienliste enthalten. Bei aktiven Verträgen mit Unterschriften ist die Bearbeitung im Portal nötig, weil eine Inhaltsänderung Unterschriften verwirft und Mails auslöst. Mitgesendete Rollenfelder (`available_roles`, `allow_multiple_roles_per_signer`) sind Altwerte und werden nicht geschrieben. `billing_details` bleibt ein optionaler Legacy-Eingang für bestehende Verträge; neue Rechnungsdaten leitet das Portal beim Abschluss aus einer Kundenpartei ab.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'id' => 'string', 'available_roles' => 'json', 'type' => 'string', 'title' => 'string', 'terms_html' => 'string',
@@ -422,7 +422,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.draft.append',
                 'capability' => 'super_admin',
-                'description' => 'Hängt HTML-Absätze und Textbausteine in Reihenfolge an einen Vertragsentwurf an.',
+                'description' => 'Hängt HTML-Absätze und Textbausteine in Reihenfolge an einen Vertragsentwurf an. Der Parteien-Block wird serverseitig aus den Signern generiert; `terms_html` soll keine manuelle Parteienliste enthalten.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string', 'blocks' => 'json'],
                 'required' => ['id', 'blocks'],
@@ -431,7 +431,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.draft.patch',
                 'capability' => 'super_admin',
-                'description' => 'Ändert einen Vertragsentwurf punktuell oder hängt zusätzliches HTML an.',
+                'description' => 'Ändert einen Vertragsentwurf punktuell oder hängt zusätzliches HTML an. Der Parteien-Block wird serverseitig aus den Signern generiert; `terms_html` soll keine manuelle Parteienliste enthalten.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string', 'operations' => 'json'],
                 'required' => ['id', 'operations'],
@@ -461,7 +461,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.signer.add',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an und liefert den persönlichen Signaturlink. Die Rolle vergibt das Portal als „Kunde“; mitgesendete `roles` sind Altwerte und werden ignoriert. Die Zustellart (`delivery`: `email` oder `link`) wird gespeichert; ohne Angabe E-Mail, wenn eine Adresse vorliegt, sonst Link. Über MCP wird keine Einladungsmail versendet (D-140) — der Versand bleibt im Portal.',
+                'description' => 'Legt einen Unterzeichner aus einem Kunden des eigenen Brands an einem Vertrag an, kopiert dessen Firmen-/Adressfelder in den Signer und liefert den persönlichen Signaturlink. Der Abschnitt „Vertragsparteien“ wird serverseitig aus den Signern generiert; `terms_html` soll keine manuelle Parteienliste enthalten. Die Rolle vergibt das Portal als „Kunde“; mitgesendete `roles` sind Altwerte und werden ignoriert. Die Zustellart (`delivery`: `email` oder `link`) wird gespeichert; ohne Angabe E-Mail, wenn eine Adresse vorliegt, sonst Link. Über MCP wird keine Einladungsmail versendet (D-140) — der Versand bleibt im Portal.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string', 'customer_id' => 'string', 'roles' => 'json', 'delivery' => 'string'],
                 'required' => ['id', 'customer_id'],
@@ -2498,7 +2498,7 @@ final class McpToolRegistry
             [
                 'name' => 'contract.download',
                 'capability' => 'super_admin',
-                'description' => 'Liefert das Vertrags-PDF als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL. Es wird nichts gespeichert oder versendet.',
+                'description' => 'Liefert das Vertrags-PDF einschließlich des serverseitig aus Signern generierten Parteien-Blocks als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL. `terms_html` soll keine manuelle Parteienliste enthalten. Es wird nichts gespeichert oder versendet.',
                 'annotations' => self::READ,
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],

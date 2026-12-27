@@ -54,7 +54,7 @@ class ContractSigner extends Model
 
     protected $fillable = [
         'contract_id', 'name', 'email', 'normalized_email', 'delivery', 'join_scope_key', 'roles',
-        'party_kind', 'customer_id',
+        'party_kind', 'customer_id', 'company', 'street', 'zip', 'city', 'country', 'uid',
         'personal_token', 'status', 'signed_at', 'withdrawal_instruction_delivered_at',
     ];
 

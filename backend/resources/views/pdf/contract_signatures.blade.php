@@ -35,12 +35,35 @@
     </style>
 </head>
 <body>
+    @php
+        $parties = $parties ?? [];
+        $legacyBillingFallback = $legacyBillingFallback ?? false;
+        $firstCustomerSignerId = $firstCustomerSignerId ?? null;
+    @endphp
     @include('pdf.header', ['title' => 'VERTRAG', 'bankHolder' => $bankHolder, 'pfx' => $pfx ?? ''])
 
     <table class="invoice-details">
         <tr>
             <td style="width: 50%;">
-                @if(!empty($contract->billing_details['name']) || !empty($contract->billing_details['company']))
+                @if(!empty($parties))
+                    <strong>Vertragsparteien:</strong><br>
+                    @foreach($parties as $party)
+                        <strong>{{ $party['kind'] === 'photographer' ? 'Fotograf' : 'Kunde' }}:</strong>
+                        {{ $party['name'] }}<br>
+                        @if($party['kind'] === 'customer')
+                            @if(!empty($party['company'])) {{ $party['company'] }}<br> @endif
+                            @if(!empty($party['street'])) {{ $party['street'] }}<br> @endif
+                            @if(!empty($party['zip']) || !empty($party['city'])) {{ $party['zip'] ?? '' }} {{ $party['city'] ?? '' }}<br> @endif
+                            @if(!empty($party['country'])) {{ $party['country'] }}<br> @endif
+                            @if(!empty($party['uid'])) UID: {{ $party['uid'] }}<br> @endif
+                            @if($ageLabel && (string) ($party['signer_id'] ?? '') === (string) $firstCustomerSignerId)
+                                <p style="margin-top: 4px; font-size: 10px; color: #666;">{{ $ageLabel }}</p>
+                            @endif
+                        @endif
+                        @if(!$loop->last)<br>@endif
+                    @endforeach
+                @endif
+                @if(empty($parties) && $legacyBillingFallback && (!empty($contract->billing_details['name']) || !empty($contract->billing_details['company'])))
                     <strong>Vertragspartner:</strong><br>
                     @if(!empty($contract->billing_details['company'])) {{ $contract->billing_details['company'] }}<br> @endif
                     @if(!empty($contract->billing_details['name'])) {{ $contract->billing_details['name'] }}<br> @endif
@@ -69,10 +92,6 @@
             </td>
         </tr>
     </table>
-
-    {{-- Kein Vertragsparteien-Block (#534): Der Kunde steht genau einmal im
-         Kopfblock; der Fotograf/Ersteller erscheint nicht als Vertragspartei
-         mit privaten Daten, und es gibt keine doppelte Parteienliste. --}}
 
     @if(!empty($contract->terms_html))
         <div class="contract-text-section">

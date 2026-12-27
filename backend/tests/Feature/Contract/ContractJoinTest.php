@@ -9,8 +9,10 @@ use App\Mail\ContractSignerInvitationMail;
 use App\Models\Contract;
 use App\Models\ContractAuditLog;
 use App\Models\ContractSigner;
+use App\Models\Customer;
 use App\Services\ContractAuditService;
 use App\Services\ContractClosedMailDispatcher;
+use App\Services\ContractCloseService;
 use App\Services\ContractSignatureConfirmationDispatcher;
 use App\Support\BrandRegistry;
 use App\Support\ContractLegalClassification;
@@ -144,6 +146,285 @@ class ContractJoinTest extends TestCase
             ContractSignerInvitationMail::class,
             static fn (ContractSignerInvitationMail $mail): bool => $mail->hasTo('anna@example.com'),
         );
+    }
+
+    public function test_standard_join_accepts_optional_party_details_without_returning_a_token(): void
+    {
+        Mail::fake();
+        $contract = Contract::factory()->active()->create([
+            'join_token' => 'join-with-details',
+            'brand' => Brand::B2B,
+        ]);
+
+        $response = $this->postJson('/api/contracts/join/join-with-details', [
+            'name' => 'Mara Beispiel',
+            'email' => 'mara@example.test',
+            'company' => 'Beispiel GmbH',
+            'street' => 'Ring 2',
+            'zip' => '4020',
+            'city' => 'Linz',
+            'country' => 'Österreich',
+            'uid' => 'ATU98765432',
+        ]);
+
+        $response->assertCreated();
+        $this->assertArrayNotHasKey('personal_token', $response->json());
+        $this->assertArrayNotHasKey('company', $response->json());
+        $this->assertArrayNotHasKey('street', $response->json());
+        $this->assertDatabaseHas('contract_signers', [
+            'contract_id' => $contract->getKey(),
+            'name' => 'Mara Beispiel',
+            'company' => 'Beispiel GmbH',
+            'street' => 'Ring 2',
+            'zip' => '4020',
+            'city' => 'Linz',
+            'country' => 'Österreich',
+            'uid' => 'ATU98765432',
+        ]);
+
+        $result = app(ContractCloseService::class)->close($contract);
+        $this->assertSame(ContractCloseService::RESULT_CLOSED, $result['status']);
+        $snapshot = $contract->fresh()->parties_snapshot;
+        $this->assertSame('Ring 2', $snapshot[0]['street']);
+        $this->assertSame('Beispiel GmbH', $snapshot[0]['company']);
+    }
+
+    public function test_sign_page_payload_only_exposes_a_match_boolean_and_signer_owned_party_data(): void
+    {
+        $contract = Contract::factory()->active()->create(['brand' => Brand::B2B]);
+        $foreignCustomer = Customer::factory()->create([
+            'brand' => 'test-brand',
+            'email' => 'match@example.test',
+            'company' => 'Foreign Private GmbH',
+            'street' => 'Foreign Street 9',
+        ]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Match Person',
+            'email' => 'match@example.test',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'status' => 'joined',
+            'personal_token' => 'party-data-cross-brand',
+        ]);
+
+        $response = $this->getJson('/api/contracts/sign/'.$signer->personal_token)
+            ->assertOk()
+            ->assertJsonPath('existing_customer_match', false)
+            ->assertJsonPath('party_data.company', null)
+            ->assertJsonPath('party_data.street', null);
+
+        $this->assertStringNotContainsString('Foreign Private GmbH', $response->getContent());
+        $this->assertStringNotContainsString('Foreign Street 9', $response->getContent());
+    }
+
+    public function test_party_data_endpoint_adopts_a_same_brand_match_without_returning_unrequested_crm_data_first(): void
+    {
+        $contract = Contract::factory()->active()->create(['brand' => Brand::B2B]);
+        $customer = Customer::factory()->create([
+            'brand' => Brand::B2B,
+            'email' => 'adopt@example.test',
+            'company' => 'Adopt GmbH',
+            'street' => 'Adoptstraße 3',
+            'zip' => '8010',
+            'city' => 'Graz',
+            'country' => 'Österreich',
+            'uid' => 'ATU55555555',
+        ]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Adopt Person',
+            'email' => 'adopt@example.test',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'status' => 'joined',
+            'personal_token' => 'party-data-adopt',
+        ]);
+
+        $this->getJson('/api/contracts/sign/'.$signer->personal_token)
+            ->assertOk()
+            ->assertJsonPath('existing_customer_match', true)
+            ->assertJsonPath('party_data.company', null)
+            ->assertJsonMissingPath('party_data.email');
+
+        $response = $this->postJson('/api/contracts/sign/'.$signer->personal_token.'/party-data', [
+            'adopt_existing' => true,
+        ]);
+        $response->assertOk()
+            ->assertJsonPath('party_data.company', 'Adopt GmbH')
+            ->assertJsonPath('party_data.street', 'Adoptstraße 3')
+            ->assertJsonPath('party_data.uid', 'ATU55555555')
+            ->assertJsonPath('parties.0.company', 'Adopt GmbH');
+        $this->assertSame($customer->getKey(), $signer->fresh()->customer_id);
+        $this->assertSame('Adopt GmbH', $signer->fresh()->company);
+    }
+
+    public function test_party_data_endpoint_saves_manual_fields_without_linking_a_customer(): void
+    {
+        $contract = Contract::factory()->active()->create(['brand' => Brand::B2B]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Manual Person',
+            'email' => 'manual@example.test',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'status' => 'joined',
+            'personal_token' => 'party-data-manual',
+        ]);
+
+        $this->postJson('/api/contracts/sign/'.$signer->personal_token.'/party-data', [
+            'company' => 'Manuell GmbH',
+            'street' => 'Handweg 4',
+            'zip' => '6020',
+            'city' => 'Innsbruck',
+            'country' => 'Österreich',
+            'uid' => null,
+        ])->assertOk()
+            ->assertJsonPath('party_data.company', 'Manuell GmbH')
+            ->assertJsonPath('party_data.street', 'Handweg 4')
+            ->assertJsonPath('parties.0.street', 'Handweg 4');
+
+        $this->assertSame('Manuell GmbH', $signer->fresh()->company);
+        $this->assertNull($signer->fresh()->customer_id);
+    }
+
+    public function test_party_data_endpoint_refuses_changes_after_signature(): void
+    {
+        $contract = Contract::factory()->active()->create(['brand' => Brand::B2B]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'status' => 'signed',
+            'signed_at' => now(),
+            'personal_token' => 'party-data-signed',
+        ]);
+
+        $this->postJson('/api/contracts/sign/'.$signer->personal_token.'/party-data', [
+            'street' => 'Not allowed',
+        ])->assertForbidden();
+
+        $this->assertNull($signer->fresh()->street);
+    }
+
+    public function test_party_data_endpoint_refuses_photographer_party_updates(): void
+    {
+        $contract = Contract::factory()->active()->create(['brand' => Brand::B2B]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'party_kind' => ContractSigner::PARTY_PHOTOGRAPHER,
+            'personal_token' => 'party-data-photographer',
+        ]);
+
+        $this->postJson('/api/contracts/sign/'.$signer->personal_token.'/party-data', [
+            'company' => 'Nicht übernehmen',
+        ])->assertForbidden();
+
+        $this->assertNull($signer->fresh()->company);
+    }
+
+    public function test_failed_crm_adoption_does_not_clear_existing_party_data(): void
+    {
+        $contract = Contract::factory()->active()->create(['brand' => Brand::B2B]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'email' => 'already-entered@example.test',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'company' => 'Bereits eingetragen GmbH',
+            'personal_token' => 'party-data-adopt-missing',
+        ]);
+
+        $this->postJson('/api/contracts/sign/'.$signer->personal_token.'/party-data', [
+            'adopt_existing' => true,
+        ])->assertConflict();
+
+        $this->assertSame('Bereits eingetragen GmbH', $signer->fresh()->company);
+    }
+
+    public function test_any_partially_stored_party_field_prevents_crm_adoption(): void
+    {
+        Customer::factory()->create([
+            'brand' => Brand::B2B,
+            'email' => 'partial@example.test',
+            'company' => 'Adopt GmbH',
+            'street' => 'Adoptstraße 3',
+            'zip' => '8010',
+            'city' => 'Graz',
+            'country' => 'Österreich',
+            'uid' => 'ATU55555555',
+        ]);
+
+        $partialValues = [
+            'company' => 'Partial GmbH',
+            'street' => 'Partialstraße 1',
+            'zip' => '1010',
+            'city' => 'Wien',
+            'country' => 'Deutschland',
+            'uid' => 'ATU12345678',
+        ];
+
+        foreach ($partialValues as $field => $value) {
+            $contract = Contract::factory()->active()->create(['brand' => Brand::B2B]);
+            $attributes = [
+                'contract_id' => $contract->getKey(),
+                'name' => 'Partial Person',
+                'email' => 'partial@example.test',
+                'party_kind' => ContractSigner::PARTY_CUSTOMER,
+                'status' => 'joined',
+                'personal_token' => 'party-data-partial-'.$field,
+                'company' => null,
+                'street' => null,
+                'zip' => null,
+                'city' => null,
+                'country' => null,
+                'uid' => null,
+            ];
+            $attributes[$field] = $value;
+            $signer = ContractSigner::factory()->create($attributes);
+
+            $this->getJson('/api/contracts/sign/'.$signer->personal_token)
+                ->assertOk()
+                ->assertJsonPath('existing_customer_match', false)
+                ->assertJsonPath('party_data.'.$field, $value);
+
+            $this->postJson('/api/contracts/sign/'.$signer->personal_token.'/party-data', [
+                'adopt_existing' => true,
+            ])->assertConflict();
+
+            $fresh = $signer->fresh();
+            $this->assertSame($value, $fresh->{$field});
+            $this->assertNull($fresh->customer_id);
+            foreach (array_keys($partialValues) as $otherField) {
+                if ($otherField !== $field) {
+                    $this->assertNull($fresh->{$otherField});
+                }
+            }
+        }
+    }
+
+    public function test_party_data_endpoint_returns_410_and_keeps_unsigned_signer_unchanged_on_closed_or_cancelled_contract(): void
+    {
+        foreach (['closed', 'cancelled'] as $status) {
+            $contract = Contract::factory()->create([
+                'status' => $status,
+                'brand' => Brand::B2B,
+            ]);
+            $signer = ContractSigner::factory()->create([
+                'contract_id' => $contract->getKey(),
+                'party_kind' => ContractSigner::PARTY_CUSTOMER,
+                'status' => 'joined',
+                'signed_at' => null,
+                'personal_token' => 'party-data-'.$status,
+            ]);
+
+            $this->postJson('/api/contracts/sign/'.$signer->personal_token.'/party-data', [
+                'company' => 'Should Not Persist GmbH',
+                'street' => 'Should Not Persist 1',
+            ])->assertStatus(410)
+                ->assertJsonPath('error', 'Dieser Vertrag nimmt keine Unterschriften mehr an');
+
+            $fresh = $signer->fresh();
+            $this->assertSame('joined', $fresh->status);
+            $this->assertNull($fresh->company);
+            $this->assertNull($fresh->street);
+            $this->assertNull($fresh->customer_id);
+        }
     }
 
     public function test_join_binds_signing_access_to_the_submitted_mailbox(): void
@@ -1510,6 +1791,12 @@ class ContractJoinTest extends TestCase
         $response = $this->postJson('/api/contracts/join/tpl-join', [
             'name' => 'Max Mustermann',
             'email' => 'max@example.com',
+            'company' => 'Max GmbH',
+            'street' => 'Vorlagenstraße 10',
+            'zip' => '5020',
+            'city' => 'Salzburg',
+            'country' => 'Österreich',
+            'uid' => 'ATU00112233',
         ]);
 
         $response->assertStatus(201);
@@ -1534,6 +1821,12 @@ class ContractJoinTest extends TestCase
             'email' => 'max@example.com',
             'status' => 'joined',
             'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'company' => 'Max GmbH',
+            'street' => 'Vorlagenstraße 10',
+            'zip' => '5020',
+            'city' => 'Salzburg',
+            'country' => 'Österreich',
+            'uid' => 'ATU00112233',
         ]);
         $signer = ContractSigner::query()->where('contract_id', $instance->getKey())->sole();
         $this->assertSame(ContractSigner::DELIVERY_EMAIL, $signer->effectiveDelivery());

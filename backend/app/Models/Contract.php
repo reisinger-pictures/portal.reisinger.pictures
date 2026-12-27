@@ -20,7 +20,7 @@ class Contract extends Model
 
     protected $fillable = [
         'title', 'type', 'template_id', 'expires_at',
-        'status', 'billing_details', 'items', 'discounts', 'terms_html',
+        'status', 'billing_details', 'parties_snapshot', 'items', 'discounts', 'terms_html',
         'available_roles', 'allow_multiple_roles_per_signer',
         'identity_document_required',
         'is_consumer_contract',
@@ -38,6 +38,7 @@ class Contract extends Model
 
     protected $casts = [
         'billing_details' => 'array',
+        'parties_snapshot' => 'array',
         'items' => 'array',
         'discounts' => 'array',
         'available_roles' => 'array',

@@ -73,12 +73,20 @@ describe('ContractJoinView token state', () => {
 
         fireEvent.change(screen.getByPlaceholderText('z.B. Maria Muster'), { target: { value: 'First User' } });
         fireEvent.change(screen.getByPlaceholderText('maria@beispiel.de'), { target: { value: 'first@example.com' } });
+        fireEvent.change(screen.getByLabelText('Firma'), { target: { value: 'Erste Firma' } });
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Link per E-Mail anfordern' }));
 
         await waitFor(() => expect(screen.getByText('Token 1 join failed')).toBeInTheDocument());
         // No role is sent: the portal assigns "Kunde" to every join party (#508).
-        expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'First User', 'first@example.com');
+        expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'First User', 'first@example.com', {
+            company: 'Erste Firma',
+            street: '',
+            zip: '',
+            city: '',
+            country: '',
+            uid: '',
+        });
 
         routerState.token = 'join-token-2';
         rerender(<ContractJoinView />);
@@ -91,6 +99,7 @@ describe('ContractJoinView token state', () => {
 
         expect(screen.getByPlaceholderText('z.B. Maria Muster')).toHaveValue('');
         expect(screen.getByPlaceholderText('maria@beispiel.de')).toHaveValue('');
+        expect(screen.getByLabelText('Firma')).toHaveValue('');
         expect(screen.getByRole('checkbox')).not.toBeChecked();
         expect(screen.queryByText('Token 1 join failed')).not.toBeInTheDocument();
     });
@@ -183,7 +192,14 @@ describe('ContractJoinView token state', () => {
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Link per E-Mail anfordern' }));
 
-        await waitFor(() => expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'Maria', 'maria@example.com'));
+        await waitFor(() => expect(submitJoin).toHaveBeenCalledWith('join-token-1', 'Maria', 'maria@example.com', {
+            company: '',
+            street: '',
+            zip: '',
+            city: '',
+            country: '',
+            uid: '',
+        }));
         const confirmation = await screen.findByTestId('contract-join-mail-sent');
         expect(confirmation).toHaveAttribute('role', 'status');
         expect(confirmation).toHaveTextContent('maria@example.com');

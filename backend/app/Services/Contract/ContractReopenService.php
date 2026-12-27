@@ -18,8 +18,9 @@ use Illuminate\Support\Facades\DB;
  * draft and start a fresh signing phase with "Vertrag jetzt unterzeichnen".
  * `invoiced_at`, `billing_details`, `contract_number`, `resign_deadline_at`
  * and all tokens stay untouched (except that a missing `invoiced_at` on a
- * legacy contract is derived from its existing invoice snapshot), so
- * reopening never produces a second invoice or invalidates existing personal
+ * legacy contract is derived from its existing invoice snapshot). The parties
+ * snapshot is cleared so a later close freezes the edited signer fields.
+ * Reopening never produces a second invoice or invalidates existing personal
  * links. Signatures are reset because a
  * signature binds to the published content version, which can change in draft.
  */
@@ -82,6 +83,7 @@ final class ContractReopenService
                 ->where('status', 'closed')
                 ->update([
                     'status' => 'draft',
+                    'parties_snapshot' => null,
                     'updated_at' => $now,
                 ]);
 
@@ -108,6 +110,7 @@ final class ContractReopenService
             $legacyInvoiceMarkerSynced = $this->legacyInvoiceMarkerSync->sync($locked, $now);
 
             $locked->status = 'draft';
+            $locked->parties_snapshot = null;
             $locked->updated_at = $now;
 
             $this->audit->log($locked->getKey(), null, 'reopened', $request, [

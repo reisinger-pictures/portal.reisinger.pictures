@@ -22,6 +22,35 @@ export interface JoinResult {
     roles?: string[];
 }
 
+export interface SignContractParty {
+    kind: 'photographer' | 'customer';
+    name: string;
+    company?: string;
+    street?: string;
+    zip?: string;
+    city?: string;
+    country?: string;
+    uid?: string;
+}
+
+export interface SignContractPartyData {
+    company: string | null;
+    street: string | null;
+    zip: string | null;
+    city: string | null;
+    country: string | null;
+    uid: string | null;
+}
+
+export interface JoinPartyData {
+    company: string;
+    street: string;
+    zip: string;
+    city: string;
+    country: string;
+    uid: string;
+}
+
 export interface SignContractItem extends ContractWireItem {
     /** Legacy output only; authoritative totals never read this field. */
     row_total?: number;
@@ -64,6 +93,8 @@ export interface SignContract {
     /** Authoritative server-calculated cents. */
     total: number;
     billing_details: Record<string, string> | null;
+    /** Server-rendered, signer-owned parties block; optional for legacy payloads. */
+    parties?: SignContractParty[];
     /** Legacy role metadata; read-only since #508. */
     available_roles?: string[];
     content_version: number;
@@ -105,6 +136,7 @@ export interface SignContractSigner {
     /** Legacy role labels; read-only since #508. */
     roles?: string[];
     status: string;
+    party_kind?: 'photographer' | 'customer';
     /**
      * True only for the signer whose document was invalidated (#345). Older
      * payloads omit it; the re-sign hint must then stay hidden.
@@ -116,6 +148,8 @@ export interface SignContractSigner {
 export interface SignContractResponse {
     contract: SignContract;
     signer: SignContractSigner;
+    party_data?: SignContractPartyData;
+    existing_customer_match?: boolean;
 }
 
 type SignContractApiContract = Omit<SignContract, 'total'> & { total?: number };
@@ -153,8 +187,8 @@ export function fetchJoinContract(token: string): Promise<JoinContractResponse> 
     return fetcher<JoinContractResponse>(`/api/contracts/join/${token}`);
 }
 
-export function submitJoin(token: string, name: string, email: string): Promise<JoinResult> {
-    return apiMutate<JoinResult>(`/api/contracts/join/${token}`, 'POST', { name, email });
+export function submitJoin(token: string, name: string, email: string, partyData?: Partial<JoinPartyData>): Promise<JoinResult> {
+    return apiMutate<JoinResult>(`/api/contracts/join/${token}`, 'POST', { name, email, ...partyData });
 }
 
 export async function fetchSignContract(personalToken: string): Promise<SignContractResponse> {
@@ -184,6 +218,17 @@ export function submitSign(
         early_performance_requested: earlyPerformanceRequested,
         early_performance_acknowledged: earlyPerformanceAcknowledged,
     });
+}
+
+export function saveSignPartyData(
+    personalToken: string,
+    partyData: Partial<SignContractPartyData> & { adopt_existing?: boolean },
+): Promise<{ party_data: SignContractPartyData; existing_customer_match: boolean; parties: SignContractParty[] }> {
+    return apiMutate<{ party_data: SignContractPartyData; existing_customer_match: boolean; parties: SignContractParty[] }>(
+        `/api/contracts/sign/${personalToken}/party-data`,
+        'POST',
+        partyData,
+    );
 }
 
 export function sendPageExit(personalToken: string): void {

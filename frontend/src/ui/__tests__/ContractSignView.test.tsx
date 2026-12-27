@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import ContractSignView from '../ContractSignView';
-import { fetchSignContract, sendPageExit, submitSign, type SignContractResponse } from '../../logic/useContractJoin';
+import { fetchSignContract, saveSignPartyData, sendPageExit, submitSign, type SignContractResponse } from '../../logic/useContractJoin';
 import { useContractHeartbeat } from '../../logic/useContractHeartbeat';
 
 // DOMPurify needs a real DOM; the jsdom environment is set globally via vitest config.
@@ -32,6 +32,7 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('../../logic/useContractJoin', () => ({
     fetchSignContract: vi.fn(),
+    saveSignPartyData: vi.fn(),
     submitSign: vi.fn(),
     sendPageExit: vi.fn(),
 }));
@@ -128,6 +129,7 @@ describe('ContractSignView stale detection', () => {
     beforeEach(() => {
         routerState.token = 'test-token-123';
         vi.mocked(fetchSignContract).mockReset();
+        vi.mocked(saveSignPartyData).mockReset();
         vi.mocked(sendPageExit).mockReset();
         vi.mocked(submitSign).mockReset();
         vi.mocked(useContractHeartbeat).mockReset();
@@ -172,6 +174,152 @@ describe('ContractSignView stale detection', () => {
         // #510: the recipient is derived at close; nothing is entered or
         // displayed during signing.
         expect(screen.queryByText('Rechnungsempfänger')).not.toBeInTheDocument();
+    });
+
+    it('renders the server party list and adopts matched CRM data through the token endpoint', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            contract: {
+                ...version1Data.contract,
+                parties: [
+                    {kind: 'photographer', name: 'Fotograf Name'},
+                    {kind: 'customer', name: 'Kunden Name', company: 'Kunden GmbH', street: 'Kundengasse 4', zip: '1010', city: 'Wien'},
+                ],
+            },
+            signer: {...version1Data.signer, party_kind: 'customer'},
+            party_data: {company: null, street: null, zip: null, city: null, country: null, uid: null},
+            existing_customer_match: true,
+        });
+        vi.mocked(saveSignPartyData).mockResolvedValueOnce({
+            party_data: {company: 'Kunden GmbH', street: 'Kundengasse 4', zip: '1010', city: 'Wien', country: 'Österreich', uid: 'ATU123'},
+            existing_customer_match: false,
+            parties: [
+                {kind: 'photographer', name: 'Fotograf Name'},
+                {kind: 'customer', name: 'Kunden Name', company: 'Kunden GmbH', street: 'Kundengasse 4', zip: '1010', city: 'Wien', country: 'Österreich', uid: 'ATU123'},
+            ],
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('contract-parties')).toHaveTextContent('Fotograf Name');
+        expect(screen.getByTestId('contract-parties')).toHaveTextContent('Kundengasse 4');
+        expect(screen.getByTestId('contract-party-data-adopt')).toBeEnabled();
+        fireEvent.change(screen.getByLabelText('Firma'), {target: {value: 'Temporär GmbH'}});
+        expect(screen.getByTestId('contract-party-data-adopt')).toBeDisabled();
+        fireEvent.change(screen.getByLabelText('Firma'), {target: {value: ''}});
+        expect(screen.getByTestId('contract-party-data-adopt')).toBeEnabled();
+        fireEvent.click(screen.getByTestId('contract-party-data-adopt'));
+
+        await waitFor(() => expect(saveSignPartyData).toHaveBeenCalledWith('test-token-123', {adopt_existing: true}));
+        await waitFor(() => expect(screen.getByLabelText('UID-Nummer')).toHaveValue('ATU123'));
+        expect(screen.queryByTestId('contract-party-data-adopt')).not.toBeInTheDocument();
+    });
+
+    it('saves manually entered party details when there is no CRM match', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            signer: {...version1Data.signer, party_kind: 'customer'},
+            party_data: {company: null, street: null, zip: null, city: null, country: null, uid: null},
+            existing_customer_match: false,
+        });
+        vi.mocked(saveSignPartyData).mockResolvedValueOnce({
+            party_data: {company: null, street: 'Neue Straße 1', zip: null, city: null, country: null, uid: null},
+            existing_customer_match: false,
+            parties: [{kind: 'customer', name: 'Vertragspartner', street: 'Neue Straße 1'}],
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        fireEvent.change(await screen.findByLabelText('Straße'), {target: {value: 'Neue Straße 1'}});
+        fireEvent.click(screen.getByTestId('contract-party-data-save'));
+
+        await waitFor(() => expect(saveSignPartyData).toHaveBeenCalledWith('test-token-123', {
+            company: null,
+            street: 'Neue Straße 1',
+            zip: null,
+            city: null,
+            country: null,
+            uid: null,
+        }));
+        await waitFor(() => expect(screen.getByTestId('contract-parties')).toHaveTextContent('Neue Straße 1'));
+    });
+
+    // Regression: typing the last missing party field must not unmount the
+    // form before the values are saved; signing stays blocked while dirty.
+    it('keeps the party-data form after the last field is typed and blocks signing until saved', async () => {
+        const completePartyData = {company: 'Kunden GmbH', street: 'Kundengasse 4', zip: '1010', city: 'Wien', country: 'Österreich', uid: 'ATU123'};
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            signer: {...version1Data.signer, party_kind: 'customer'},
+            party_data: {...completePartyData, uid: null},
+            existing_customer_match: false,
+        });
+        vi.mocked(saveSignPartyData).mockResolvedValueOnce({
+            party_data: completePartyData,
+            existing_customer_match: false,
+            parties: [{kind: 'customer', name: 'Vertragspartner', ...completePartyData}],
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('contract-party-data-form')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.change(screen.getByLabelText('UID-Nummer'), {target: {value: 'ATU123'}});
+
+        // The form survives completion of the last field, but is dirty.
+        expect(screen.getByTestId('contract-party-data-form')).toBeInTheDocument();
+        expect(screen.getByLabelText('UID-Nummer')).toHaveValue('ATU123');
+        expect(screen.getByRole('button', {name: 'Verbindlich unterschreiben'})).toBeDisabled();
+
+        fireEvent.click(screen.getByTestId('contract-party-data-save'));
+        await waitFor(() => expect(saveSignPartyData).toHaveBeenCalledWith('test-token-123', completePartyData));
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Verbindlich unterschreiben'})).toBeEnabled());
+        expect(screen.getByTestId('contract-party-data-form')).toBeInTheDocument();
+    });
+
+    it('disables party-data and consent edits while saving and while signing', async () => {
+        const saveRequest = createDeferred<Awaited<ReturnType<typeof saveSignPartyData>>>();
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...version1Data,
+            signer: {...version1Data.signer, party_kind: 'customer'},
+            party_data: {company: null, street: null, zip: null, city: null, country: null, uid: null},
+            existing_customer_match: false,
+        });
+        vi.mocked(saveSignPartyData).mockReturnValueOnce(saveRequest.promise);
+
+        renderWithProviders(<ContractSignView />);
+
+        const streetInput = await screen.findByLabelText('Straße');
+        fireEvent.change(streetInput, {target: {value: 'Neue Straße 1'}});
+        fireEvent.click(screen.getByTestId('contract-party-data-save'));
+
+        await waitFor(() => expect(screen.getByLabelText('Straße')).toBeDisabled());
+        expect(screen.getByLabelText('Firma')).toBeDisabled();
+        expect(screen.getByRole('checkbox')).toBeDisabled();
+        expect(screen.getByTestId('contract-party-data-save')).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Verbindlich unterschreiben'})).toBeDisabled();
+
+        act(() => {
+            saveRequest.resolve({
+                party_data: {company: null, street: 'Neue Straße 1', zip: null, city: null, country: null, uid: null},
+                existing_customer_match: false,
+                parties: [{kind: 'customer', name: 'Vertragspartner', street: 'Neue Straße 1'}],
+            });
+        });
+        await waitFor(() => expect(screen.getByLabelText('Straße')).not.toBeDisabled());
+        expect(screen.getByRole('checkbox')).not.toBeDisabled();
+
+        const signRequest = createDeferred<Awaited<ReturnType<typeof submitSign>>>();
+        vi.mocked(submitSign).mockReturnValueOnce(signRequest.promise);
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', {name: 'Verbindlich unterschreiben'}));
+
+        await waitFor(() => expect(screen.getByLabelText('Straße')).toBeDisabled());
+        expect(screen.getByRole('checkbox')).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Verbindlich unterschreiben'})).toBeDisabled();
+
+        act(() => { signRequest.resolve({success: true, message: 'ok'}); });
+        expect(await screen.findByText('Vertrag unterschrieben!')).toBeInTheDocument();
     });
 
     it('shows stale warning when heartbeat triggers isStale', async () => {

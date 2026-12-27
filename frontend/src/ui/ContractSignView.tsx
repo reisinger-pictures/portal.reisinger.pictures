@@ -6,7 +6,15 @@ import PublicPageLayout from './components/PublicPageLayout';
 import ErrorMessage from './components/ErrorMessage';
 import ContractIdentityUpload from './ContractIdentityUpload';
 import { apiDownload } from '../api';
-import { fetchPreviewContract, fetchSignContract, sendPageExit, submitSign, SignContractResponse } from '../logic/useContractJoin';
+import {
+    fetchPreviewContract,
+    fetchSignContract,
+    saveSignPartyData,
+    sendPageExit,
+    submitSign,
+    SignContractPartyData,
+    SignContractResponse,
+} from '../logic/useContractJoin';
 import { useContractHeartbeat } from '../logic/useContractHeartbeat';
 import { calcAge } from '../logic/utils';
 import { formatEuro, formatPercent } from '../logic/formatCurrency';
@@ -39,6 +47,12 @@ function tokenLoadHint(status: number | null): string {
     if (status === 410) return t`Dieser Link ist abgelaufen. Bitte fordere beim Anbieter, der dir diesen Link geschickt hat, einen neuen Link an.`;
     if (status === 404) return t`Dieser Link ist ungültig. Bitte prüfe den Link oder fordere beim Anbieter, der ihn geschickt hat, einen neuen Link an.`;
     return t`Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat.`;
+}
+
+const PARTY_DATA_FIELDS = ['company', 'street', 'zip', 'city', 'country', 'uid'] as const;
+
+function partyDataIsIncomplete(partyData: SignContractResponse['party_data']): boolean {
+    return !partyData || PARTY_DATA_FIELDS.some(field => !partyData[field]?.trim());
 }
 
 function errorStatus(err: unknown): number | null {
@@ -115,6 +129,10 @@ function ContractContentView({ token, contractId, preview = false }: {
     const [downloadAvailable, setDownloadAvailable] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
     const [downloadError, setDownloadError] = useState('');
+    const [partyDataSaving, setPartyDataSaving] = useState(false);
+    const [partyDataError, setPartyDataError] = useState('');
+    const [partyDataFormVisible, setPartyDataFormVisible] = useState(false);
+    const [savedPartyData, setSavedPartyData] = useState<SignContractPartyData | null>(null);
     const pageExitSent = useRef(false);
 
     useEffect(() => {
@@ -126,6 +144,10 @@ function ContractContentView({ token, contractId, preview = false }: {
             .then(result => {
                 if (!active) return;
                 setData(result);
+                setSavedPartyData(result.party_data ?? null);
+                // Sticky: once shown for missing data the form must not vanish
+                // when the last missing field is typed (dirty until saved).
+                if (partyDataIsIncomplete(result.party_data)) setPartyDataFormVisible(true);
                 setContentVersion(result.contract.content_version);
                 setLoading(false);
             })
@@ -163,8 +185,12 @@ function ContractContentView({ token, contractId, preview = false }: {
         };
     }, [preview, token]);
 
+    const partyDataDirty = PARTY_DATA_FIELDS.some(field =>
+        (data?.party_data?.[field] ?? '') !== (savedPartyData?.[field] ?? ''));
+    const partyDataEditsDisabled = partyDataSaving || isSigning;
+
     const handleSign = async () => {
-        if (preview || !token || contentVersion === null) return;
+        if (preview || !token || contentVersion === null || isSigning || partyDataSaving || partyDataDirty) return;
         setIsSigning(true);
         setError('');
         try {
@@ -174,6 +200,44 @@ function ContractContentView({ token, contractId, preview = false }: {
             setError(err instanceof Error ? err.message : String(err));
         } finally {
             setIsSigning(false);
+        }
+    };
+
+    const handlePartyDataSave = async (adoptExisting = false) => {
+        if (preview || !token || !data || partyDataSaving || isSigning) return;
+        setPartyDataSaving(true);
+        setPartyDataError('');
+        try {
+            const result = await saveSignPartyData(
+                token,
+                adoptExisting
+                    ? { adopt_existing: true }
+                    : {
+                        company: data.party_data?.company ?? null,
+                        street: data.party_data?.street ?? null,
+                        zip: data.party_data?.zip ?? null,
+                        city: data.party_data?.city ?? null,
+                        country: data.party_data?.country ?? null,
+                        uid: data.party_data?.uid ?? null,
+                    },
+            );
+            setPartyDataFormVisible(true);
+            setSavedPartyData(result.party_data ?? null);
+            setData(current => current
+                ? {
+                    ...current,
+                    contract: {
+                        ...current.contract,
+                        parties: result.parties,
+                    },
+                    party_data: result.party_data,
+                    existing_customer_match: result.existing_customer_match,
+                }
+                : current);
+        } catch (err: unknown) {
+            setPartyDataError(err instanceof Error ? err.message : String(err));
+        } finally {
+            setPartyDataSaving(false);
         }
     };
 
@@ -271,6 +335,8 @@ function ContractContentView({ token, contractId, preview = false }: {
     const withdrawalNotStarted = withdrawal?.available === true
         && (withdrawal.ends_at === null || withdrawal.ends_at_label === null);
     const withdrawalEndsAtLabel = withdrawal?.ends_at_label ?? '—';
+    const partyData = data?.party_data;
+    const partyDataNeedsInput = partyDataIsIncomplete(partyData);
 
 
     const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
@@ -331,6 +397,98 @@ function ContractContentView({ token, contractId, preview = false }: {
                         )}
                     </div>
                 </div>
+
+                {data?.contract.parties && data.contract.parties.length > 0 && (
+                    <section className="card bg-base-100 shadow-xl" data-testid="contract-parties">
+                        <div className="card-body">
+                            <h2 className="text-xl font-bold"><Trans>Vertragsparteien</Trans></h2>
+                            <ul className="space-y-4">
+                                {data.contract.parties.map((party, index) => (
+                                    <li key={`${party.kind}-${index}`} className="text-sm">
+                                        <p><strong>{party.kind === 'photographer' ? t`Fotograf` : t`Kunde`}:</strong> {party.name}</p>
+                                        {party.kind === 'customer' && (
+                                            <div className="ml-4">
+                                                {party.company && <p>{party.company}</p>}
+                                                {party.street && <p>{party.street}</p>}
+                                                {(party.zip || party.city) && <p>{[party.zip, party.city].filter(Boolean).join(' ')}</p>}
+                                                {party.country && <p>{party.country}</p>}
+                                                {party.uid && <p><Trans>UID:</Trans> {party.uid}</p>}
+                                            </div>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    </section>
+                )}
+
+                {!preview && !signed && data?.signer.party_kind === 'customer'
+                    && data.signer.status !== 'signed' && (partyDataNeedsInput || partyDataFormVisible || partyDataDirty) && (
+                    <section className="card bg-base-100 shadow-xl" data-testid="contract-party-data-form">
+                        <div className="card-body">
+                            <h2 className="text-xl font-bold"><Trans>Angaben zur Vertragspartei</Trans></h2>
+                            <p className="text-sm text-base-content/70"><Trans>Diese Angaben erscheinen im Vertragsparteien-Block. Sie sind optional und können vor deiner Unterschrift ergänzt werden.</Trans></p>
+                            {partyDataError && <ErrorMessage message={partyDataError} className="mb-2" />}
+                            {data.existing_customer_match && (
+                                <button
+                                    type="button"
+                                    disabled={partyDataEditsDisabled || partyDataDirty}
+                                    onClick={() => void handlePartyDataSave(true)}
+                                    className="btn btn-outline min-h-11"
+                                    data-testid="contract-party-data-adopt"
+                                >
+                                    <Trans>Gespeicherte Kundendaten übernehmen</Trans>
+                                </button>
+                            )}
+                            <div className="grid grid-cols-1 gap-3">
+                                {([
+                                    ['company', t`Firma`],
+                                    ['street', t`Straße`],
+                                    ['zip', t`PLZ`],
+                                    ['city', t`Ort`],
+                                    ['country', t`Land`],
+                                    ['uid', t`UID-Nummer`],
+                                ] as const).map(([field, label]) => (
+                                    <div className="form-control" key={field}>
+                                        <label className="label" htmlFor={`contract-party-${field}`}>
+                                            <span className="label-text font-bold">{label}</span>
+                                        </label>
+                                        <input
+                                            id={`contract-party-${field}`}
+                                            disabled={partyDataEditsDisabled}
+                                            value={data.party_data?.[field] ?? ''}
+                                            onChange={event => setData(current => current
+                                                ? {
+                                                    ...current,
+                                                    party_data: {
+                                                        company: null,
+                                                        street: null,
+                                                        zip: null,
+                                                        city: null,
+                                                        country: null,
+                                                        uid: null,
+                                                        ...current.party_data,
+                                                        [field]: event.target.value,
+                                                    },
+                                                }
+                                                : current)}
+                                            className="input input-bordered"
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                disabled={partyDataEditsDisabled}
+                                onClick={() => void handlePartyDataSave()}
+                                className="btn btn-primary min-h-11"
+                                data-testid="contract-party-data-save"
+                            >
+                                {partyDataSaving ? <span className="loading loading-spinner" aria-hidden="true"></span> : <Trans>Angaben speichern</Trans>}
+                            </button>
+                        </div>
+                    </section>
+                )}
 
                 <div className="card bg-base-100 shadow-xl">
                     <div className="card-body">
@@ -532,7 +690,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                         {!preview && (
                         <div className="form-control">
                             <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                <input type="checkbox" required className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptContract} onChange={e => setAcceptContract(e.target.checked)} />
+                                <input type="checkbox" required disabled={partyDataEditsDisabled} className="checkbox checkbox-primary mt-0.5 shrink-0" checked={acceptContract} onChange={e => setAcceptContract(e.target.checked)} />
                                 <span className="label-text font-medium">
                                     <Trans>Ich habe den oben angezeigten Vertrag gelesen und stimme diesem Vertrag sowie der Widerrufsbelehrung verbindlich zu.</Trans>
                                 </span>
@@ -548,7 +706,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                                 </p>
                                 <div className="form-control">
                                     <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                        <input type="checkbox" className="checkbox checkbox-primary mt-0.5 shrink-0"
+                                        <input type="checkbox" disabled={partyDataEditsDisabled} className="checkbox checkbox-primary mt-0.5 shrink-0"
                                                checked={earlyPerformanceRequested}
                                                onChange={e => setEarlyPerformanceRequested(e.target.checked)} />
                                         <span className="label-text font-medium">
@@ -558,7 +716,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                                 </div>
                                 <div className="form-control mt-2">
                                     <label className="cursor-pointer label justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
-                                        <input type="checkbox" className="checkbox checkbox-primary mt-0.5 shrink-0"
+                                        <input type="checkbox" disabled={partyDataEditsDisabled} className="checkbox checkbox-primary mt-0.5 shrink-0"
                                                checked={earlyPerformanceAcknowledged}
                                                onChange={e => setEarlyPerformanceAcknowledged(e.target.checked)} />
                                         <span className="label-text font-medium">
@@ -577,7 +735,7 @@ function ContractContentView({ token, contractId, preview = false }: {
                             )}
                             <button
                                 onClick={handleSign}
-                                disabled={isSigning || !acceptContract || isStale || contractClosed
+                                disabled={isSigning || partyDataSaving || partyDataDirty || !acceptContract || isStale || contractClosed
                                     || (data?.contract.identity_document_required === true && !identityGateSatisfied)}
                                 className="btn btn-primary btn-lg min-h-11"
                             >

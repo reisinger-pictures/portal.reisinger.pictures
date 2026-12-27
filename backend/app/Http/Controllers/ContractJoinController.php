@@ -13,7 +13,9 @@ use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
 use App\Services\Contract\ContractIdentityTakeoverService;
 use App\Services\Contract\ContractIdentityVerificationService;
+use App\Services\Contract\ContractPartiesService;
 use App\Services\Contract\ContractSignContentService;
+use App\Services\Contract\ContractSignerPartyDataService;
 use App\Services\Contract\WithdrawalInstructionService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
@@ -65,6 +67,8 @@ class ContractJoinController extends Controller
         private WithdrawalInstructionService $withdrawalInstruction,
         private ContractSignContentService $signContent,
         private ContractSignatureConfirmationDispatcher $signatureConfirmation,
+        private ContractPartiesService $parties,
+        private ContractSignerPartyDataService $signerPartyData,
     ) {
         $this->contractTemplateService = $contractTemplateService;
         $this->contractAuditService = $contractAuditService;
@@ -118,6 +122,12 @@ class ContractJoinController extends Controller
                     'name' => $validated['name'],
                     'email' => $email,
                     'personal_token' => Str::random(64),
+                    'company' => $validated['company'] ?? null,
+                    'street' => $validated['street'] ?? null,
+                    'zip' => $validated['zip'] ?? null,
+                    'city' => $validated['city'] ?? null,
+                    'country' => $validated['country'] ?? null,
+                    'uid' => $validated['uid'] ?? null,
                 ])
                 : $this->createStandardJoin($contract, $request, $email);
         } catch (ContractUnavailableException $exception) {
@@ -304,6 +314,108 @@ class ContractJoinController extends Controller
         }
 
         return response()->json($result['payload']);
+    }
+
+    /**
+     * Save the token-holder's party details, or adopt a same-brand CRM match.
+     * The personal token is the credential; no CRM data is returned until the
+     * signer explicitly asks the server to adopt it.
+     */
+    public function updatePartyData(Request $request, $personalToken): JsonResponse
+    {
+        $signer = ContractSigner::query()
+            ->where('personal_token', $personalToken)
+            ->with('contract')
+            ->first();
+        if (! $signer || ! $signer->contract) {
+            return response()->json(['error' => 'Ungültiger persönlicher Link'], 404);
+        }
+
+        $validated = $request->validate([
+            'adopt_existing' => 'sometimes|boolean',
+            'company' => 'sometimes|nullable|string|max:255',
+            'street' => 'sometimes|nullable|string|max:255',
+            'zip' => 'sometimes|nullable|string|max:20',
+            'city' => 'sometimes|nullable|string|max:255',
+            'country' => 'sometimes|nullable|string|max:255',
+            'uid' => 'sometimes|nullable|string|max:50',
+        ]);
+
+        try {
+            $result = Cache::lock($this->signLockKey($personalToken), 30)->block(10, function () use ($personalToken, $signer, $validated): array {
+                return DB::transaction(function () use ($personalToken, $signer, $validated): array {
+                    $contract = $this->lockContractAndTemplate($signer->contract_id);
+                    if ($contract === null) {
+                        return ['status' => 404, 'error' => 'Ungültiger persönlicher Link'];
+                    }
+
+                    $lockedSigner = ContractSigner::query()
+                        ->whereKey($signer->getKey())
+                        ->where('contract_id', $contract->getKey())
+                        ->where('personal_token', $personalToken)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($lockedSigner === null) {
+                        return ['status' => 404, 'error' => 'Ungültiger persönlicher Link'];
+                    }
+
+                    if (! $lockedSigner->isCustomerParty()) {
+                        return ['status' => 403, 'error' => 'Diese Vertragspartei kann keine Kundendaten ändern.'];
+                    }
+
+                    if ($lockedSigner->signed_at !== null || $lockedSigner->status === 'signed') {
+                        return ['status' => 403, 'error' => 'Nach der Unterschrift können die Vertragsparteienangaben nicht mehr geändert werden.'];
+                    }
+
+                    $databaseNow = Contract::databaseNow();
+                    $deadlineError = $this->resignDeadlineError($contract, $lockedSigner, $databaseNow);
+                    if ($deadlineError !== null) {
+                        return ['status' => 410, 'error' => $deadlineError];
+                    }
+
+                    $ignorePeriodDeadlines = $this->signerInResignWindow($contract, $lockedSigner, $databaseNow);
+                    $availabilityError = $contract->publicAvailabilityError($databaseNow, $ignorePeriodDeadlines);
+                    if ($availabilityError !== null
+                        || (! $ignorePeriodDeadlines && ! $contract->isPubliclyAvailableAtDatabaseTime())) {
+                        return [
+                            'status' => 410,
+                            'error' => $availabilityError ?? 'Dieser Vertrag nimmt keine Unterschriften mehr an',
+                        ];
+                    }
+
+                    $stored = $this->signerPartyData->store(
+                        $contract,
+                        $lockedSigner,
+                        $validated,
+                        (bool) ($validated['adopt_existing'] ?? false),
+                    );
+                    if (! $stored) {
+                        return [
+                            'status' => 409,
+                            'error' => 'Die gespeicherten Kundendaten können nicht mehr übernommen werden. Bitte ergänze die Angaben manuell.',
+                        ];
+                    }
+
+                    return [
+                        'status' => 200,
+                        ...$this->signerPartyData->payload($contract, $lockedSigner),
+                        'parties' => $this->parties->forPayload($contract),
+                    ];
+                }, 3);
+            });
+        } catch (LockTimeoutException) {
+            return response()->json([
+                'error' => 'Der Vertrag wird gerade bearbeitet. Bitte versuche es erneut.',
+            ], 409);
+        }
+
+        if (($result['status'] ?? 500) !== 200) {
+            return response()->json(['error' => $result['error'] ?? 'Die Angaben konnten nicht gespeichert werden.'], (int) ($result['status'] ?? 500));
+        }
+
+        unset($result['status']);
+
+        return response()->json($result);
     }
 
     /**
@@ -1062,6 +1174,12 @@ class ContractJoinController extends Controller
                     // Fixed party role (#508): every join party is a customer.
                     'roles' => [ContractSigner::CUSTOMER_ROLE],
                     'party_kind' => ContractSigner::PARTY_CUSTOMER,
+                    'company' => $validated['company'] ?? null,
+                    'street' => $validated['street'] ?? null,
+                    'zip' => $validated['zip'] ?? null,
+                    'city' => $validated['city'] ?? null,
+                    'country' => $validated['country'] ?? null,
+                    'uid' => $validated['uid'] ?? null,
                     'personal_token' => $personalToken,
                     'status' => 'joined',
                 ]);
@@ -1131,6 +1249,12 @@ class ContractJoinController extends Controller
         return $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
+            'company' => 'nullable|string|max:255',
+            'street' => 'nullable|string|max:255',
+            'zip' => 'nullable|string|max:20',
+            'city' => 'nullable|string|max:255',
+            'country' => 'nullable|string|max:255',
+            'uid' => 'nullable|string|max:50',
             // Legacy role choice (#508): older join pages still send it, but
             // the portal assigns "Kunde" to every joining party.
             'roles' => 'sometimes|array',

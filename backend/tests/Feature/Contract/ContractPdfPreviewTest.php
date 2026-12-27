@@ -69,11 +69,17 @@ class ContractPdfPreviewTest extends TestCase
 
         ContractSigner::factory()->create([
             'contract_id' => $contract->id,
-            'name' => 'Vorschau Unterzeichner',
+            'name' => 'Vorschau Kunde',
             'email' => 'unterzeichner@example.test',
             'party_kind' => 'customer',
             'roles' => ['Kunde'],
             'status' => $status === 'closed' ? 'signed' : 'joined',
+            'company' => 'Vorschau GmbH',
+            'street' => 'Vorschau Straße 5',
+            'zip' => '1010',
+            'city' => 'Wien',
+            'country' => 'Österreich',
+            'uid' => 'ATU12345678',
         ]);
 
         ContractSigner::factory()->create([
@@ -130,10 +136,13 @@ class ContractPdfPreviewTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf);
         $text = $this->pdfText($pdf);
         $this->assertStringContainsString('Vorschau-Klausel-42', $text);
-        $this->assertSame(1, substr_count($text, 'Vorschau Kunde'));
-        $this->assertStringNotContainsString('Vertragsparteien', $text);
-        $this->assertStringNotContainsString('Vorschau Partei', $text);
-        $this->assertStringNotContainsString('Vorschau Fotograf', $text);
+        $this->assertStringContainsString('Vertragsparteien', $text);
+        $this->assertStringContainsString('Fotograf', $text);
+        $this->assertStringContainsString('Vorschau Fotograf', $text);
+        $this->assertStringContainsString('Kunde', $text);
+        $this->assertStringContainsString('Vorschau GmbH', $text);
+        $this->assertStringContainsString('Vorschau Straße 5', $text);
+        $this->assertSame(1, substr_count($text, 'Vorschau Straße 5'));
         $this->assertStringNotContainsString('fotograf-privat@example.test', $text);
 
         $this->assertSame($before, $this->stateSnapshot($contract));
@@ -170,6 +179,8 @@ class ContractPdfPreviewTest extends TestCase
         $this->assertStringNotContainsString('Unterschriften', $text);
         $this->assertStringNotContainsString('Keine Unterschriften vorhanden.', $text);
         $this->assertStringNotContainsString('Vertragsparteien', $text);
+        $this->assertStringContainsString('Vorschau Kunde', $text);
+        $this->assertStringContainsString('Vertragspartner', $text);
     }
 
     public function test_priced_contract_renders_compensation_section_and_total(): void
@@ -226,9 +237,28 @@ class ContractPdfPreviewTest extends TestCase
         $text = $this->previewPdfText($this->createContract('closed', 'Abschluss-Klausel'));
 
         $this->assertStringContainsString('Unterschriften', $text);
-        $this->assertStringContainsString('Vorschau Unterzeichner', $text);
+        $this->assertStringContainsString('Vorschau Kunde', $text);
+        $this->assertStringContainsString('Vertragsparteien', $text);
+        $this->assertStringContainsString('Vorschau Fotograf', $text);
+    }
+
+    public function test_preview_uses_the_legacy_billing_header_only_when_there_are_no_signer_rows(): void
+    {
+        $contract = Contract::factory()->draft()->create([
+            'brand' => Brand::B2B,
+            'billing_details' => [
+                'name' => 'Historischer Kunde',
+                'company' => 'Historische GmbH',
+                'street' => 'Altstraße 11',
+            ],
+        ]);
+
+        $text = $this->previewPdfText($contract);
+
+        $this->assertStringContainsString('Vertragspartner', $text);
+        $this->assertStringContainsString('Historischer Kunde', $text);
+        $this->assertStringContainsString('Historische GmbH', $text);
         $this->assertStringNotContainsString('Vertragsparteien', $text);
-        $this->assertStringNotContainsString('Vorschau Fotograf', $text);
     }
 
     public function test_preview_is_brand_isolated_for_a_brand_bound_super_admin(): void

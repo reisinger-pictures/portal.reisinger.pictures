@@ -98,6 +98,8 @@ test.describe('Public contract sign flow on mobile', () => {
 
         await main.getByLabel('Dein Name').fill('Anna Model');
         await main.getByLabel('Deine E-Mail').fill(signerEmail);
+        await main.getByLabel('Firma').fill(`Model GmbH ${suffix}`);
+        await main.getByLabel('Straße').fill('Modellweg 4');
 
         // Since #508 there is no role selection: the portal assigns the party
         // roles itself (Fotograf for the creator, Kunde for join parties).
@@ -124,6 +126,10 @@ test.describe('Public contract sign flow on mobile', () => {
         await expect(main.getByTestId('contract-legal-links')
             .getByRole('link', { name: 'Datenschutzerklärung' })).toHaveAttribute('href', '/privacy');
         await expect(main.getByText(`Mobiler Vertragsinhalt ${suffix}`)).toBeVisible();
+        const parties = main.getByTestId('contract-parties');
+        await expect(parties).toContainText('Anna Model');
+        await expect(parties).toContainText(`Model GmbH ${suffix}`);
+        await expect(parties).toContainText('Modellweg 4');
 
         const fileLabel = main.getByText('Datei auswählen');
         expect((await fileLabel.boundingBox())?.height ?? 0, 'Die Datei-Auswahl muss mindestens 44 px hoch sein.').toBeGreaterThanOrEqual(44);
@@ -183,9 +189,15 @@ test.describe('Public contract sign flow on mobile', () => {
         await page.reload();
         const persistedRes = await request.get(`/api/management/contracts/${contract.id}`, { headers });
         expect(persistedRes.ok()).toBeTruthy();
-        const persisted = await persistedRes.json() as { contract: { signers?: Array<{ email: string; status: string }> } };
+        const persisted = await persistedRes.json() as {
+            contract: {
+                signers?: Array<{ email: string; status: string; company?: string | null; street?: string | null }>;
+            };
+        };
         const signer = persisted.contract.signers?.find(candidate => candidate.email === signerEmail);
         expect(signer, 'Der beigetretene Unterzeichner muss nach dem Reload per API sichtbar sein.').toBeDefined();
         expect(signer?.status).toBe('joined');
+        expect(signer?.company).toBe(`Model GmbH ${suffix}`);
+        expect(signer?.street).toBe('Modellweg 4');
     });
 });

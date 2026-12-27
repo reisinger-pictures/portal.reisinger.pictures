@@ -13,6 +13,7 @@ use App\Models\ContractSigner;
 use App\Models\Customer;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Contract\ContractPartiesService;
 use App\Services\ContractAuditService;
 use App\Services\ModelFileStore;
 use App\Support\BoundFileEncryption;
@@ -204,6 +205,161 @@ final class ContractSignerCustomerSaveTest extends TestCase
         $response->assertJsonPath('created', true);
         $this->assertNotSame($foreign->getKey(), $response->json('customer.id'));
         $this->assertNull($foreign->fresh()->identity_document_path);
+    }
+
+    public function test_linking_by_email_match_copies_customer_fields_only_into_empty_signer_fields(): void
+    {
+        $existing = Customer::factory()->create([
+            'brand' => Brand::B2B,
+            'name' => 'Anna Müller',
+            'email' => self::SIGNER_EMAIL,
+            'company' => 'Kunden GmbH',
+            'street' => 'Kundenweg 2',
+            'zip' => '80331',
+            'city' => 'Kundenstadt',
+            'country' => 'DE',
+            'uid' => 'ATU12345678',
+        ]);
+        [$contract, $signer] = $this->contractWithDocument([], [
+            'company' => 'Signer GmbH',
+            'street' => null,
+            'zip' => '   ',
+            'city' => 'Signer Stadt',
+            'country' => null,
+            'uid' => '',
+        ]);
+
+        $response = $this->saveAs($this->createUser('super_admin', 'rp'), $contract, $signer, [
+            'save' => true,
+            'email' => self::SIGNER_EMAIL,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('customer.id', $existing->getKey());
+        $response->assertJsonPath('created', false);
+
+        $freshSigner = $signer->fresh();
+        $this->assertSame($existing->getKey(), $freshSigner->customer_id);
+        // Non-empty signer values are preserved; only empty ones adopt the
+        // matched customer's values.
+        $this->assertSame('Signer GmbH', $freshSigner->company);
+        $this->assertSame('Kundenweg 2', $freshSigner->street);
+        $this->assertSame('80331', $freshSigner->zip);
+        $this->assertSame('Signer Stadt', $freshSigner->city);
+        $this->assertSame('DE', $freshSigner->country);
+        $this->assertSame('ATU12345678', $freshSigner->uid);
+
+        // The canonical party block reflects the same result: the adopted
+        // street is present and the preserved signer company wins over the
+        // matched customer's company.
+        $parties = app(ContractPartiesService::class)->forPayload($contract->fresh());
+        $this->assertCount(1, $parties);
+        $this->assertSame('Kundenweg 2', $parties[0]['street'] ?? null);
+        $this->assertSame('Signer GmbH', $parties[0]['company'] ?? null);
+
+        // The copy is one-way: the customer record itself is not rewritten.
+        $freshCustomer = $existing->fresh();
+        $this->assertSame('Kunden GmbH', $freshCustomer->company);
+        $this->assertSame('Kundenweg 2', $freshCustomer->street);
+        $this->assertSame('Kundenstadt', $freshCustomer->city);
+    }
+
+    public function test_linking_a_newly_created_customer_copies_its_fields_only_into_empty_signer_fields(): void
+    {
+        [$contract, $signer] = $this->contractWithDocument([], [
+            'company' => null,
+            'street' => 'Signerstraße 9',
+            'zip' => null,
+            'city' => 'Signerort',
+            'country' => '',
+            'uid' => null,
+        ]);
+
+        $response = $this->saveAs($this->createUser('super_admin', 'rp'), $contract, $signer, [
+            'save' => true,
+            'email' => self::SIGNER_EMAIL,
+            'name' => 'Anna Müller',
+            'company' => 'Neu GmbH',
+            'street' => 'Neuweg 3',
+            'zip' => '10115',
+            'city' => 'Neustadt',
+            'country' => 'AT',
+            'uid' => 'ATU87654321',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('created', true);
+        $createdId = (string) $response->json('customer.id');
+
+        $freshSigner = $signer->fresh();
+        $this->assertSame($createdId, $freshSigner->customer_id);
+        // Non-empty signer values are preserved even though the created
+        // customer carries different ones; the rest adopt the created
+        // customer's fields.
+        $this->assertSame('Neu GmbH', $freshSigner->company);
+        $this->assertSame('Signerstraße 9', $freshSigner->street);
+        $this->assertSame('10115', $freshSigner->zip);
+        $this->assertSame('Signerort', $freshSigner->city);
+        $this->assertSame('AT', $freshSigner->country);
+        $this->assertSame('ATU87654321', $freshSigner->uid);
+
+        // The created customer keeps the submitted values untouched: the
+        // signer's preserved values are never written back.
+        $created = Customer::query()->findOrFail($createdId);
+        $this->assertSame('Neu GmbH', $created->company);
+        $this->assertSame('Neuweg 3', $created->street);
+        $this->assertSame('10115', $created->zip);
+        $this->assertSame('Neustadt', $created->city);
+        $this->assertSame('AT', $created->country);
+        $this->assertSame('ATU87654321', $created->uid);
+    }
+
+    public function test_a_foreign_brand_customer_never_copies_its_fields_onto_the_signer(): void
+    {
+        $foreign = Customer::factory()->create([
+            'brand' => 'srp',
+            'name' => 'Anna Müller',
+            'email' => self::SIGNER_EMAIL,
+            'company' => 'Fremd GmbH',
+            'street' => 'Fremdweg 1',
+            'zip' => '99999',
+            'city' => 'Fremdstadt',
+            'country' => 'XX',
+            'uid' => 'ATU00000000',
+        ]);
+        [$contract, $signer] = $this->contractWithDocument([], [
+            'company' => null,
+            'street' => null,
+            'zip' => null,
+            'city' => null,
+            'country' => null,
+            'uid' => null,
+        ]);
+
+        $response = $this->saveAs($this->createUser('super_admin', 'rp'), $contract, $signer, [
+            'save' => true,
+            'email' => self::SIGNER_EMAIL,
+        ]);
+
+        // The foreign-brand row is blocked: a new same-brand customer is
+        // created instead, and none of the foreign fields reach the signer.
+        $response->assertOk();
+        $response->assertJsonPath('created', true);
+        $this->assertNotSame($foreign->getKey(), $response->json('customer.id'));
+
+        $freshSigner = $signer->fresh();
+        $this->assertSame((string) $response->json('customer.id'), $freshSigner->customer_id);
+        $this->assertNull($freshSigner->company);
+        $this->assertNull($freshSigner->street);
+        $this->assertNull($freshSigner->zip);
+        $this->assertNull($freshSigner->city);
+        $this->assertNull($freshSigner->country);
+        $this->assertNull($freshSigner->uid);
+
+        $freshForeign = $foreign->fresh();
+        $this->assertSame('Fremd GmbH', $freshForeign->company);
+        $this->assertSame('Fremdweg 1', $freshForeign->street);
+        $this->assertNull($freshForeign->identity_document_path);
     }
 
     public function test_the_contract_brand_not_the_ambient_brand_selects_the_customer(): void

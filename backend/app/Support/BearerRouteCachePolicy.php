@@ -25,7 +25,7 @@ final class BearerRouteCachePolicy
     {
         $path = $request->getPathInfo();
         $isContractBearerPath = preg_match(
-            '~^/api/contracts/(?:join/[^/]+|sign/[^/]+(?:/(?:download|identity-document|page-exit))?)$~D',
+            '~^/api/contracts/(?:join/[^/]+|sign/[^/]+(?:/(?:download|identity-document|page-exit|party-data))?)$~D',
             $path,
         ) === 1;
         $isSignedWithdrawalPath = preg_match(
@@ -45,6 +45,7 @@ final class BearerRouteCachePolicy
             'api.contracts.join.join',
             'api.contracts.sign.content',
             'api.contracts.sign.sign',
+            'api.contracts.sign.party-data',
             'api.contracts.sign.download',
             'api.contracts.sign.identity-document',
             'api.contracts.sign.page-exit',

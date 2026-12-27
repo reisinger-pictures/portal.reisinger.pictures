@@ -1730,6 +1730,10 @@ msgstr "Angaben aus dem Entwurf:"
 msgid "Angaben der fachlichen Aktion als JSON-Objekt. Es wird nur der Entwurf gespeichert."
 msgstr "Angaben der fachlichen Aktion als JSON-Objekt. Es wird nur der Entwurf gespeichert."
 
+#: src/ui/ContractJoinView.tsx
+msgid "Angaben für den Vertragsparteien-Block"
+msgstr "Angaben für den Vertragsparteien-Block"
+
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Angaben für die Buchhaltung (EAR)"
 msgstr "Angaben für die Buchhaltung (EAR)"
@@ -1741,6 +1745,14 @@ msgstr "Angaben für die Buchhaltung (EAR)"
 #: src/ui/management/ManagementContractEditor.tsx
 msgid "Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen)."
 msgstr "Angaben für die Widerrufsbelehrung unvollständig (Unternehmensdaten in den Einstellungen prüfen)."
+
+#: src/ui/ContractSignView.tsx
+msgid "Angaben speichern"
+msgstr "Angaben speichern"
+
+#: src/ui/ContractSignView.tsx
+msgid "Angaben zur Vertragspartei"
+msgstr "Angaben zur Vertragspartei"
 
 #: src/logic/useActionDrafts.ts
 #: src/ui/components/WorkflowEventHistory.tsx
@@ -7419,6 +7431,10 @@ msgstr "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsv
 msgid "Diese Allgemeinen Geschäftsbedingungen (AGB) und Lizenzbedingungen gelten für sämtliche über dieses Portal angebotenen Fotoprodukte und digitalen Inhalte (im Folgenden „Download-Dateien“) sowie für alle Verträge, die über dieses Portal geschlossen werden."
 msgstr "Diese Allgemeinen Geschäftsbedingungen (AGB) und Lizenzbedingungen gelten für sämtliche über dieses Portal angebotenen Fotoprodukte und digitalen Inhalte (im Folgenden „Download-Dateien“) sowie für alle Verträge, die über dieses Portal geschlossen werden."
 
+#: src/ui/ContractSignView.tsx
+msgid "Diese Angaben erscheinen im Vertragsparteien-Block. Sie sind optional und können vor deiner Unterschrift ergänzt werden."
+msgstr "Diese Angaben erscheinen im Vertragsparteien-Block. Sie sind optional und können vor deiner Unterschrift ergänzt werden."
+
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Diese Angaben stammen aus Ihren Einstellungen und können dort geändert werden."
 #~ msgstr "Diese Angaben stammen aus Ihren Einstellungen und können dort geändert werden."
@@ -7483,6 +7499,10 @@ msgstr "Diese Kundenpartei ist nicht mit einem CRM-Kunden verknüpft. Firma und 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Diese Nummer wurde beim Generieren reserviert und ist fest."
 msgstr "Diese Nummer wurde beim Generieren reserviert und ist fest."
+
+#: src/ui/ContractJoinView.tsx
+msgid "Diese optionalen Angaben erscheinen im Vertragsparteien-Block. Du kannst sie auch später auf der Signierseite ergänzen."
+msgstr "Diese optionalen Angaben erscheinen im Vertragsparteien-Block. Du kannst sie auch später auf der Signierseite ergänzen."
 
 #: src/ui/Privacy.tsx
 #~ msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
@@ -9730,6 +9750,8 @@ msgid "Firewall für {ftpsValue} bzw. {sftpValue}; Passiver Modus auf Aktivieren
 msgstr "Firewall für {ftpsValue} bzw. {sftpValue}; Passiver Modus auf Aktivieren"
 
 #: src/ui/client/ClientCartView.tsx
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
 msgid "Firma"
 msgstr "Firma"
@@ -9884,6 +9906,7 @@ msgid "Foto-Paket"
 msgstr "Foto-Paket"
 
 #: src/logic/useUsers.ts
+#: src/ui/ContractSignView.tsx
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
@@ -10632,6 +10655,10 @@ msgstr "Gespeichert"
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Gespeichert!"
 msgstr "Gespeichert!"
+
+#: src/ui/ContractSignView.tsx
+msgid "Gespeicherte Kundendaten übernehmen"
+msgstr "Gespeicherte Kundendaten übernehmen"
 
 #: src/ui/management/ManagementContractEditor.tsx
 msgid "Gespeicherte Rechnungsadresse:"
@@ -12505,6 +12532,7 @@ msgid "Kritischer Fehler"
 msgstr "Kritischer Fehler"
 
 #: src/logic/useUsers.ts
+#: src/ui/ContractSignView.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Kunde"
@@ -12698,6 +12726,8 @@ msgstr "Lädt..."
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/components/IptcMetadataEditor.tsx
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
 #: src/ui/management/ManagementModelsView.tsx
@@ -15461,6 +15491,8 @@ msgstr "Original Master-File (4.00x)"
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/components/IptcMetadataEditor.tsx
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementModelsView.tsx
@@ -15787,6 +15819,8 @@ msgid "PHP"
 msgstr "PHP"
 
 #: src/ui/client/ClientCartView.tsx
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
 msgid "PLZ"
@@ -17826,9 +17860,10 @@ msgstr "storniert"
 msgid "Storniert"
 msgstr "Storniert"
 
-#: src/ui/management/ManagementContractView.tsx
-#~ msgid "Straße"
-#~ msgstr "Straße"
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
+msgid "Straße"
+msgstr "Straße"
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/management/components/BillingDetailsCard.tsx
@@ -18492,10 +18527,16 @@ msgstr "Uhrzeit"
 #~ msgid "UID"
 #~ msgstr "UID"
 
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
 #: src/ui/management/components/BillingDetailsCard.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "UID-Nummer"
 msgstr "UID-Nummer"
+
+#: src/ui/ContractSignView.tsx
+msgid "UID:"
+msgstr "UID:"
 
 #: src/ui/management/ManagementDashboard.tsx
 msgid "um den Rechnungs- und Bestellprozess zu aktivieren."
@@ -19213,6 +19254,10 @@ msgstr "Vertragsmanagement"
 #: src/ui/WithdrawalLookupView.tsx
 msgid "Vertragsnummer"
 msgstr "Vertragsnummer"
+
+#: src/ui/ContractSignView.tsx
+msgid "Vertragsparteien"
+msgstr "Vertragsparteien"
 
 #: src/ui/management/ManagementContractEditor.tsx
 msgid "Vertragsperiode"
