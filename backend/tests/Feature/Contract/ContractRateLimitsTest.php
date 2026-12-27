@@ -158,7 +158,10 @@ class ContractRateLimitsTest extends TestCase
         $signedMismatch->assertStatus(405);
         $this->assertPrivateNoStore($signedMismatch);
 
-        $publicMismatch = $this->getJson('/api/contracts/withdraw/lookup');
+        // DELETE matches neither the POST lookup route nor the signed
+        // GET/POST {contract} routes that also match these segments, so
+        // both public paths produce a genuine router method mismatch.
+        $publicMismatch = $this->deleteJson('/api/contracts/withdraw/lookup');
         $publicMismatch->assertStatus(405);
         $this->assertStringNotContainsString(
             'no-store',
@@ -166,7 +169,7 @@ class ContractRateLimitsTest extends TestCase
             'The public lookup path must not receive the bearer no-store policy.',
         );
 
-        $publicMismatch = $this->postJson('/api/contracts/withdraw/form.pdf');
+        $publicMismatch = $this->deleteJson('/api/contracts/withdraw/form.pdf');
         $publicMismatch->assertStatus(405);
         $this->assertStringNotContainsString(
             'no-store',
