@@ -441,7 +441,7 @@ final class BrowserSessionService
     {
         return $this->ttlMinutes(
             $admin ? 'auth.browser.admin_idle_ttl' : 'auth.browser.idle_ttl',
-            $admin ? 30 : 720,
+            $admin ? 4320 : 720,
         );
     }
 
@@ -449,7 +449,7 @@ final class BrowserSessionService
     {
         return $this->ttlMinutes(
             $admin ? 'auth.browser.admin_absolute_ttl' : 'auth.browser.absolute_ttl',
-            $admin ? 720 : 10080,
+            $admin ? 43200 : 10080,
         );
     }
 
