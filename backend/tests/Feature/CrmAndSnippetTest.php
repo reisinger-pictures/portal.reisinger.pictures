@@ -20,11 +20,11 @@ class CrmAndSnippetTest extends TestCase
         $token = AuthTokenFactory::forUser($superAdmin);
 
         $meilisearch = $this->bindBoundedMeilisearchClient();
+        $this->ensureScoutIndexSettingsSynced();
         [$res, $res2] = $meilisearch->withinBudget(
             5000,
             'CRM and snippet creation Scout indexing',
             function () use ($token): array {
-                $this->ensureScoutIndexSettingsSynced();
 
                 // Test Customer Creation
                 $res = $this->withHeaders(['Authorization' => "Bearer $token"])

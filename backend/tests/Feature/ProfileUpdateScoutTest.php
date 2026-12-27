@@ -48,11 +48,11 @@ class ProfileUpdateScoutTest extends TestCase
 
         $token = AuthTokenFactory::forUser($photographer);
         $meilisearch = $this->bindBoundedMeilisearchClient();
+        $this->ensureScoutIndexSettingsSynced();
         [$response, $photo] = $meilisearch->withinBudget(
             5000,
             'profile metadata Scout photo reindexing',
             function () use ($photographer, $token): array {
-                $this->ensureScoutIndexSettingsSynced();
 
                 $gallery = Gallery::factory()->create();
                 $photographer->galleries()->attach($gallery);

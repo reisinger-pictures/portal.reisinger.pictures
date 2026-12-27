@@ -77,11 +77,12 @@ class TextSnippetControllerTest extends TestCase
 
     private function withinSnippetMutation(string $operation, callable $callback): mixed
     {
+        $this->ensureScoutIndexSettingsSynced();
+
         return $this->meilisearch->withinBudget(
             self::MEILISEARCH_TIMEOUT_MS,
             $operation,
             function () use ($operation, $callback): mixed {
-                $this->ensureScoutIndexSettingsSynced();
                 $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
                 $result = $callback();
                 $this->waitForMeilisearchTasks($taskWindowStart, $operation);
@@ -93,11 +94,12 @@ class TextSnippetControllerTest extends TestCase
 
     private function withinSnippetSearch(string $operation, callable $createFixtures, callable $search): mixed
     {
+        $this->ensureScoutIndexSettingsSynced();
+
         return $this->meilisearch->withinBudget(
             self::MEILISEARCH_TIMEOUT_MS,
             $operation,
             function () use ($operation, $createFixtures, $search): mixed {
-                $this->ensureScoutIndexSettingsSynced();
                 $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
                 $createFixtures();
                 $this->waitForMeilisearchTasks($taskWindowStart, $operation);
@@ -272,11 +274,11 @@ class TextSnippetControllerTest extends TestCase
     public function test_snippet_shortcut_is_globally_unique()
     {
         $this->expectException(QueryException::class);
+        $this->ensureScoutIndexSettingsSynced();
         $this->meilisearch->withinBudget(
             self::MEILISEARCH_TIMEOUT_MS,
             'text snippet globally unique shortcut check',
             function (): void {
-                $this->ensureScoutIndexSettingsSynced();
                 $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
                 TextSnippet::factory()->create(['shortcut' => 'global-unique', 'brand' => Brand::B2B]);
                 $this->waitForMeilisearchTasks($taskWindowStart, 'text snippet globally unique shortcut fixture');

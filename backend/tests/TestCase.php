@@ -19,7 +19,10 @@ use Tests\Support\BoundedMeilisearch;
 
 abstract class TestCase extends BaseTestCase
 {
-    private const SCOUT_INDEX_SETTINGS_TIMEOUT_MS = 5000;
+    // One-time-per-process provisioning (five indexes: create + settings +
+    // task waits) gets its own generous budget, separate from the 5s
+    // per-operation budgets of the tests that need the indexes.
+    private const SCOUT_INDEX_SETTINGS_TIMEOUT_MS = 30000;
 
     protected function assertPrivateNoStore(TestResponse $response): void
     {
@@ -132,8 +135,10 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * Configure this process's Scout indexes once, only when a Meilisearch
-     * test needs them. Selected tests call this immediately before their
-     * first Meilisearch-dependent operation.
+     * test needs them. Callers must invoke this OUTSIDE their own
+     * `withinBudget(...)` operation: the provisioning runs under its own
+     * budget, and a nested call would be clamped to the caller's remaining
+     * 5s deadline and time out on a slow first-time setup.
      */
     protected function ensureScoutIndexSettingsSynced(): void
     {

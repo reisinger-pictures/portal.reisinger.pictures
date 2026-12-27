@@ -26,11 +26,11 @@ class SearchTest extends TestCase
     {
         parent::setUp();
         $this->meilisearch = $this->bindBoundedMeilisearchClient();
+        $this->ensureScoutIndexSettingsSynced();
         $this->meilisearch->withinBudget(
             self::MEILISEARCH_TIMEOUT_MS,
             'search test index setup and flush',
             function (): void {
-                $this->ensureScoutIndexSettingsSynced();
                 $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
                 Artisan::call('scout:flush', ['model' => Photo::class]);
                 Artisan::call('scout:flush', ['model' => Gallery::class]);

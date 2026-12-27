@@ -68,11 +68,11 @@ class ParallelScoutIndexIsolationTest extends TestCase
             $meilisearch,
         );
 
+        $this->ensureScoutIndexSettingsSynced();
         $meilisearch->withinBudget(
             5000,
             'parallel Scout index settings verification',
             function () use ($client): void {
-                $this->ensureScoutIndexSettingsSynced();
                 foreach ([new Customer, new TextSnippet] as $model) {
                     $settings = $client->index($model->searchableAs())->getSettings();
                     $this->assertContains('created_at', $settings['sortableAttributes']);

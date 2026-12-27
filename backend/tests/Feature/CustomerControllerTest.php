@@ -67,11 +67,11 @@ class CustomerControllerTest extends TestCase
     {
         $meilisearch = app(BoundedMeilisearch::class);
         $searchNeedle = 'portalsearch'.Str::lower(Str::random(16));
+        $this->ensureScoutIndexSettingsSynced();
         $meilisearch->withinBudget(
             self::MEILISEARCH_TASK_WAIT_TIMEOUT_MS,
             'customer search fixture indexing and query',
             function () use ($meilisearch, $searchNeedle): void {
-                $this->ensureScoutIndexSettingsSynced();
                 // Include a small timestamp-precision margin before inserts.
                 $taskWindowStart = (new DateTimeImmutable('now'))->modify('-1 second');
                 $max = Customer::factory()->create([
