@@ -101,10 +101,9 @@ class ContractSignerController extends Controller
 
     /**
      * Add the authenticated staff user as a signer. Since #508 the role is
-     * fixed: the studio party always carries "Fotograf". Delivery is e-mail to
-     * the staff user's address; no invitation is queued at add time
-     * (mail_sent=false), the stored delivery governs
-     * signature-confirmation/closure mails via shouldReceiveMail().
+     * fixed: the studio party always carries "Fotograf". The self-add action
+     * stores link-only delivery; automatic creator parties remain e-mail
+     * delivery. No invitation is queued at add time.
      */
     public function storeSelf(Request $request, $id): JsonResponse
     {
@@ -115,8 +114,40 @@ class ContractSignerController extends Controller
             return response()->json(['error' => 'Nicht angemeldet.'], 401);
         }
 
-        return $this->respond($this->parties->addStudioSigner($contract, $user) + [
-            'delivery' => ContractSigner::DELIVERY_EMAIL,
+        $existing = $this->parties->findExistingStudioSigner($contract, $user);
+        $result = $existing === null
+            ? $this->parties->addStudioSigner(
+                $contract,
+                $user,
+                delivery: ContractSigner::DELIVERY_LINK,
+            )
+            : [
+                'status' => 201,
+                'error' => null,
+                'signer' => $existing,
+                'contract' => $contract,
+            ];
+
+        // A concurrent self-add may win after the pre-check. Treat that
+        // duplicate as the same idempotent request, but preserve other
+        // duplicate-party errors.
+        if (($result['status'] ?? 500) !== 201) {
+            $existing = $this->parties->findExistingStudioSigner($contract, $user);
+            if ($existing !== null) {
+                $result = [
+                    'status' => 201,
+                    'error' => null,
+                    'signer' => $existing,
+                    'contract' => $contract,
+                ];
+            }
+        }
+
+        /** @var ContractSigner|null $signer */
+        $signer = $result['signer'] ?? null;
+
+        return $this->respond($result + [
+            'delivery' => $signer?->effectiveDelivery() ?? ContractSigner::DELIVERY_LINK,
             'mail_sent' => false,
         ]);
     }

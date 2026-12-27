@@ -10243,6 +10243,10 @@ msgstr "Für ungültig erklären"
 msgid "Für ungültig erklärt"
 msgstr "Für ungültig erklärt"
 
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Für weitere, noch nicht angelegte Parteien (Gruppe):"
+msgstr "Für weitere, noch nicht angelegte Parteien (Gruppe):"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
 #: src/ui/management/ManagementCouponsView.tsx
@@ -10820,6 +10824,14 @@ msgstr "Gruppen durchsuchen"
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Gruppen suchen"
 msgstr "Gruppen suchen"
+
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Gruppen-Link"
+msgstr "Gruppen-Link"
+
+#: src/ui/management/ManagementContractEditor.tsx
+msgid "Gruppen-Link kopieren"
+msgstr "Gruppen-Link kopieren"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Gruppenname"
@@ -11639,16 +11651,16 @@ msgstr "Jetzt anmelden"
 #~ msgstr "Jetzt senden"
 
 #: src/ui/management/ManagementContractEditor.tsx
-msgid "Join-Link"
-msgstr "Join-Link"
+#~ msgid "Join-Link"
+#~ msgstr "Join-Link"
 
 #: src/ui/management/ManagementContractEditor.tsx
 msgid "Join-Link gültig bis"
 msgstr "Join-Link gültig bis"
 
 #: src/ui/management/ManagementContractEditor.tsx
-msgid "Join-Link kopieren"
-msgstr "Join-Link kopieren"
+#~ msgid "Join-Link kopieren"
+#~ msgstr "Join-Link kopieren"
 
 #: src/ui/ModelRegistrationView.tsx
 msgid "JPG, PNG oder WebP, max. 10 MB pro Datei."
@@ -18118,8 +18130,8 @@ msgid "Teilbezahlt"
 msgstr "Teilbezahlt"
 
 #: src/ui/management/ManagementContractEditor.tsx
-msgid "Teile diesen Link mit den Unterzeichnern:"
-msgstr "Teile diesen Link mit den Unterzeichnern:"
+#~ msgid "Teile diesen Link mit den Unterzeichnern:"
+#~ msgstr "Teile diesen Link mit den Unterzeichnern:"
 
 #: src/ui/management/components/ProjectModal.tsx
 msgid "Telefon"

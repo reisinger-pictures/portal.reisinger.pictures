@@ -392,16 +392,16 @@ final class McpToolRegistry
             [
                 'name' => 'contract.create_draft',
                 'capability' => 'super_admin',
-                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. `billing_details` ist nur noch ein optionaler Legacy-Eingang: der Rechnungsempfänger wird beim Abschluss aus einer Kundenpartei abgeleitet, der Fotograf wird nie fakturiert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
+                'description' => 'Legt einen Vertragsentwurf an. Die Parteirollen vergibt das Portal: der angemeldete Ersteller wird als „Fotograf“ angelegt, alle weiteren Parteien als „Kunde“. Mitgesendete `available_roles` sind Altwerte und werden ignoriert. Der Rechnungsempfänger wird beim Abschluss aus einer Kundenpartei abgeleitet, der Fotograf wird nie fakturiert. Bei direkten Verträgen enthält die Antwort creator_sign_link.',
                 'annotations' => self::WRITE,
                 'schema' => [
                     'available_roles' => 'json', 'type' => 'string', 'title' => 'string', 'terms_html' => 'string',
-                    'billing_details' => 'json', 'items' => 'json', 'discounts' => 'json',
+                    'items' => 'json', 'discounts' => 'json',
                     'expires_at' => 'string', 'closes_at' => 'string', 'allow_multiple_roles_per_signer' => 'bool',
                 ],
                 'required' => [],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts', 'route' => [], 'query' => [],
-                    'body' => ['available_roles', 'type', 'title', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
+                    'body' => ['available_roles', 'type', 'title', 'terms_html', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
             ],
         ],
         'contract.update' => [

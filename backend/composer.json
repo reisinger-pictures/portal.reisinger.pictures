@@ -9,7 +9,7 @@
     ],
     "license": "MIT",
     "require": {
-        "php": "^8.5",
+        "php": "^8.6",
         "ext-gd": "*",
         "ext-zip": "*",
         "barryvdh/laravel-dompdf": "^3.0",

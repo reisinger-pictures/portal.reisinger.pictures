@@ -131,6 +131,15 @@ describe('WysiwygEditor', () => {
         expect(screen.getByTestId('editor-content')).toBeInTheDocument();
     });
 
+    it('destroys the editor synchronously on unmount', () => {
+        const view = renderWithProviders(<WysiwygEditor value="<p>Initial</p>" onChange={vi.fn()} />);
+        const editor = vi.mocked(useEditor).mock.results.at(-1)?.value;
+
+        view.unmount();
+
+        expect(editor?.destroy).toHaveBeenCalledOnce();
+    });
+
     it('renders character count footer', () => {
         renderWithProviders(<WysiwygEditor value="<p>test</p>" onChange={vi.fn()} />);
         expect(screen.getByText(/Zeichen \(HTML\)/)).toBeInTheDocument();

@@ -1201,18 +1201,20 @@ export default function ManagementContractEditor() {
                         <WysiwygEditor value={termsHtml} onChange={setTermsHtml}/>
                     </div>
 
-                    {/* Join Link display */}
+                    {/* Group link for parties that have not been added yet */}
                     {joinLink && (
                         <div className="bg-base-100 p-6 rounded-box border border-success/30 shadow-sm">
                             <h2 className="font-bold text-xl mb-2 flex items-center gap-2 text-success">
                                 <span className="iconify mdi--link-variant"></span>
-                                <Trans>Join-Link</Trans>
+                                <Trans>Gruppen-Link</Trans>
                             </h2>
-                            <p className="text-sm opacity-70 mb-3"><Trans>Teile diesen Link mit den Unterzeichnern:</Trans></p>
+                            <p className="text-sm opacity-70 mb-3">
+                                <Trans>Für weitere, noch nicht angelegte Parteien (Gruppe):</Trans>
+                            </p>
                             <div className="join w-full">
-                                <input type="text" readOnly value={joinLink} aria-label={t`Join-Link`}
+                                <input type="text" readOnly value={joinLink} aria-label={t`Gruppen-Link`}
                                        className="input input-bordered join-item w-full font-mono text-sm"/>
-                                <button onClick={handleCopyLink} aria-label={t`Join-Link kopieren`} className="btn btn-primary join-item min-h-11">
+                                <button onClick={handleCopyLink} aria-label={t`Gruppen-Link kopieren`} className="btn btn-primary join-item min-h-11">
                                     <span className="iconify mdi--clipboard-text"></span> <Trans>Kopieren</Trans>
                                 </button>
                             </div>

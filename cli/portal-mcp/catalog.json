@@ -67,7 +67,6 @@
         "properties": {
             "allow_multiple_roles_per_signer": "bool",
             "available_roles": "json",
-            "billing_details": "json",
             "closes_at": "string",
             "discounts": "json",
             "expires_at": "string",
