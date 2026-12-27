@@ -31,6 +31,7 @@
         "test:watch": "vitest",
         "lingui:extract": "lingui extract",
         "lingui:compile": "lingui compile",
+        "i18n:sync": "lingui extract && lingui compile",
         "check:i18n": "node scripts/check-i18n.mjs"
     },
     "dependencies": {
