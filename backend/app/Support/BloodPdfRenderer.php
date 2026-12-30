@@ -60,7 +60,7 @@ final class BloodPdfRenderer
                 // Registering one Unicode font switches the whole document to
                 // embedded CID glyphs; DejaVu Sans covers European scripts and
                 // common symbols, but exotic scripts outside its cmap remain an
-                // accepted limitation of the spike.
+                // accepted limitation.
                 $command[] = '--font';
                 $command[] = 'DejaVu Sans='.$font;
             }

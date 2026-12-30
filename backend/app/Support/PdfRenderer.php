@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\View;
 
 /**
  * Single entry point for PDF generation via the native bloodpdf CLI.
- * There is no dompdf fallback on this branch.
+ * There is no dompdf fallback.
  */
 final class PdfRenderer
 {

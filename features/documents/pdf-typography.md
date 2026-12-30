@@ -2,7 +2,7 @@
 
 > **Spec (Soll-Zustand).** Quelle für den CSS-Typografie-Vertrag aller PDF-Templates
 > (`pdf.invoice`, `pdf.manual_offer`, `pdf.contract_signatures`), die
-> Engine-Entscheidung und den `page-break-inside`-Workaround.
+> Engine-Entscheidung und die `page-break-inside`-Regeln.
 > Stand: 2026-12-30.
 
 ## 1. Motivation
@@ -19,7 +19,7 @@ Folgeseite nur 1–2 Zeilen (Hurenkinder) stehen.
 
 | Engine | orphans / widows | Bewertung |
 | --- | --- | --- |
-| **BloodPDF 1.5.3** (gewählt) | Paged-Media-CSS (`orphans`, `widows`, `page-break-inside`), Flate-komprimierte Streams, Zero-Capabilities für HTML | Native CLI, deterministisch, SHA256-gepinnt, kein PHP-Vendor-Renderer, alle 17 PDF-Erzeuger funktional verifiziert |
+| **BloodPDF 1.5.3** (gewählt) | Paged-Media-CSS (`orphans`, `widows`, `page-break-inside`), Flate-komprimierte Streams, Zero-Capabilities für HTML | Native CLI, deterministischer Inhalt/Layout (CreationDate/ModDate variieren), SHA256-gepinnt, kein PHP-Vendor-Renderer |
 | **dompdf 3.x** (historisch, bis 2026-12-30) | `orphans` ✓, `widows` ✗ (FIXME `Page.php:426–427`) | Ersetzt: PHP-Abhängigkeit, kein `widows`, abweichende Default-Margins |
 | **mPDF** | Keine orphans/widows-Unterstützung (mpdf/mpdf#48) | Kein Vorteil |
 | **Headless-Chromium / Browsershot** | Voller Chromium-Layout-Support | Schwergewicht (Node/Browser-Infrastruktur im Container) |
@@ -39,7 +39,7 @@ Templates im `<head>` includiert).
 ```css
 body { orphans: 2; widows: 2; }
 .editor-content p, .editor-content li { page-break-inside: avoid; }
-h1, h2, h3, h4, h5, h6 { color: {{ $secondaryColor }}; page-break-after: avoid; }
+h1, h2, h3, h4, h5, h6 { color: {{ $primaryColor }}; page-break-after: avoid; }
 ```
 
 - `orphans: 2` und `widows: 2` steuern den Seitenumbruch gemäß Paged-Media-CSS.

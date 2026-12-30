@@ -63,7 +63,8 @@ status: active
 
 ## 5. Multi-Page PDF Styling (Sammelrechnungen)
 - **Problem:** Bei B2B-Sammelrechnungen können viele Positionen anfallen, wodurch die Tabelle über mehrere Seiten umbricht.
-- **Lösung:** Das PDF-Template (`invoice.blade.php`) nutzt strikte CSS-Regeln für die BloodPDF-Engine:
-  - `table.items { page-break-inside: auto; }` und `tr { page-break-inside: avoid; }` verhindern, dass einzelne Rechnungsposten in der Mitte zerschnitten werden.
-  - `thead { display: table-header-group; }` zwingt BloodPDF dazu, den Tabellenkopf (Titel der Spalten) auf jeder neuen Seite automatisch zu wiederholen.
+- **Lösung:** Das PDF-Template (`invoice.blade.php` bzw. `pdf/fragments/styles.blade.php`) nutzt strikte CSS-Regeln für die BloodPDF-Engine:
+  - `body { orphans: 2; widows: 2; }` und `h1–h6 { page-break-after: avoid; }` verhindern Hurenkinder und alleinstehende Überschriften.
+  - `table.items thead { display: table-header-group; }` zwingt BloodPDF dazu, den Tabellenkopf (Titel der Spalten) auf jeder neuen Seite automatisch zu wiederholen.
+  - `table.items { width: 100%; border-collapse: collapse; }` hält die Spaltengeometrie über Seitenumbrüche stabil.
   - Zusätzlich wird in Sammelrechnungen pro Posten der Name des ursprünglichen Bestellers (`ordered_by`) ausgewiesen, um die interne Zuordnung für den Kunden zu erleichtern.

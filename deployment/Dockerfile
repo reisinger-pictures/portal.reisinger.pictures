@@ -67,7 +67,7 @@ RUN apt-get update && apt-get install -y \
     && groupmod --gid "${RUNTIME_GID}" www-data \
     && usermod --uid "${RUNTIME_UID}" --gid "${RUNTIME_GID}" www-data
 
-# Native bloodpdf CLI: the sole PDF rendering engine on this branch (no dompdf
+# Native bloodpdf CLI: the sole PDF rendering engine (no dompdf
 # fallback). Pinned to a single release + SHA256; DejaVu Sans is embedded via
 # --font so user-supplied characters outside Windows-1252 are not corrupted.
 ARG BLOODPDF_VERSION=1.5.3
