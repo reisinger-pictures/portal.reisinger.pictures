@@ -8,7 +8,7 @@ status: active
 
 ## 1. Accounting (AT 2025 Standard)
 - **Phase 1 (MVP):** Strictly limited to domestic customers in Austria. No international reverse-charge logic required.
-- **On-the-fly PDFs:** Documents are generated dynamically using Laravel Blade and `barryvdh/laravel-dompdf`. PDFs are NEVER stored physically on the server.
+- **On-the-fly PDFs:** Documents are generated dynamically using Laravel Blade and the native BloodPDF 1.5.3 CLI (`App\Support\PdfRenderer`). PDFs are NEVER stored physically on the server.
 - **Number Sequencing:** A centralized, autonomous number range for the shop (`P-YYYY-NNNN`). Protected via pessimistic database locking (`lockForUpdate`).
 - **Payment Terms & Status:** Default payment term is 14 days. Orders have a trackable payment status (`open`, `overdue`, `paid`). Dunning (Mahnwesen) is handled manually by the admin based on these statuses.
 
@@ -63,7 +63,7 @@ status: active
 
 ## 5. Multi-Page PDF Styling (Sammelrechnungen)
 - **Problem:** Bei B2B-Sammelrechnungen können viele Positionen anfallen, wodurch die Tabelle über mehrere Seiten umbricht.
-- **Lösung:** Das PDF-Template (`invoice.blade.php`) nutzt strikte CSS-Regeln für die DomPDF-Engine:
+- **Lösung:** Das PDF-Template (`invoice.blade.php`) nutzt strikte CSS-Regeln für die BloodPDF-Engine:
   - `table.items { page-break-inside: auto; }` und `tr { page-break-inside: avoid; }` verhindern, dass einzelne Rechnungsposten in der Mitte zerschnitten werden.
-  - `thead { display: table-header-group; }` zwingt DomPDF dazu, den Tabellenkopf (Titel der Spalten) auf jeder neuen Seite automatisch zu wiederholen.
+  - `thead { display: table-header-group; }` zwingt BloodPDF dazu, den Tabellenkopf (Titel der Spalten) auf jeder neuen Seite automatisch zu wiederholen.
   - Zusätzlich wird in Sammelrechnungen pro Posten der Name des ursprünglichen Bestellers (`ordered_by`) ausgewiesen, um die interne Zuordnung für den Kunden zu erleichtern.

@@ -192,7 +192,7 @@ Erweiterung um:
 | Alle Signer im Management-PDF | `ContractPdfServiceTest::test_pdf_view_data_carries_the_identity_audit_of_signed_signers` |
 | JPEG-Kodierung, max. 1600 px, keine Metadaten/Pfad, Original unverändert, kein Klartext auf Disk | `ContractIdentityPdfTest::test_a_raster_document_is_downscaled_and_encoded_as_jpeg_without_metadata` |
 | PDF-Quelle wird als JPEG von der ersten Seite gerastert | `ContractIdentityPdfTest::test_a_pdf_identity_document_is_rasterised_from_its_first_page` |
-| Echtes DomPDF-Dokument enthält ein JPEG, keinen Pfad | `ContractIdentityPdfTest::test_a_real_pdf_embeds_the_identity_jpeg_without_the_storage_path` |
+| Echtes BloodPDF-Dokument enthält ein JPEG, keinen Pfad | `ContractIdentityPdfTest::test_a_real_pdf_embeds_the_identity_jpeg_without_the_storage_path` |
 | Temporäres PDF-Raster privat (0700) und restlos aufgeräumt | `ContractIdentityPdfTest::test_pdf_rasterisation_uses_a_private_directory_and_leaves_no_raster_behind` |
 | Korruptes Dokument fails closed ohne Klartext im PDF | `ContractIdentityPdfTest::test_a_corrupt_document_fails_closed_without_embedding_plaintext` |
 | Marken-Isolation | `ContractIdentityPdfTest::test_a_document_from_another_brand_is_never_embedded`, `ContractPdfServiceTest::test_foreign_brand_identity_document_is_not_rendered` |
