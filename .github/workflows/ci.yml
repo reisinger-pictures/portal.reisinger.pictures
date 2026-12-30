@@ -282,6 +282,11 @@ jobs:
         # This is redundant once portal-base is rebuilt from deployment/Dockerfile
         # with pdo_pgsql included; the pinned image does not have that driver yet.
         run: docker exec php sh -c 'apt-get update && apt-get install -y libpq-dev && docker-php-ext-install pdo_pgsql'
+      - name: Install bloodpdf CLI (spike branch)
+        # The pinned portal-base:8.6 predates the bloodpdf layer in
+        # deployment/Dockerfile; install the exact pinned release so PHPUnit
+        # exercises the real renderer on this branch.
+        run: docker exec php bash /app/scripts/install-bloodpdf.sh
       - name: Prepare environment
         run: cp .env.ci .env
       - name: Install dependencies
@@ -437,6 +442,8 @@ jobs:
         # This is redundant once portal-base is rebuilt from deployment/Dockerfile
         # with pdo_pgsql included; the pinned image does not have that driver yet.
         run: docker exec php-postgres sh -c 'apt-get update && apt-get install -y libpq-dev && docker-php-ext-install pdo_pgsql'
+      - name: Install bloodpdf CLI (spike branch)
+        run: docker exec php-postgres bash /app/scripts/install-bloodpdf.sh
       - name: Prepare environment
         run: cp .env.ci .env
       - name: Install dependencies
@@ -773,6 +780,10 @@ jobs:
         # This is redundant once portal-base is rebuilt from deployment/Dockerfile
         # with pdo_pgsql included; the pinned e2e image does not have it yet.
         run: apt-get update && apt-get install -y libpq-dev && docker-php-ext-install pdo_pgsql
+      - name: Install bloodpdf CLI (spike branch)
+        # The pinned portal-e2e image predates the bloodpdf layer in
+        # deployment/Dockerfile; E2E downloads real PDFs through the renderer.
+        run: bash scripts/install-bloodpdf.sh
       - name: Wait for Meilisearch
         # GitHub service containers are started before the job, but their
         # readiness is not guaranteed. Keep Scout setup behind the same bounded
