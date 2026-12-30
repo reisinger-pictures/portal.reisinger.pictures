@@ -7,8 +7,8 @@ use App\Models\ModelPhoto;
 use App\Models\ModelProfile;
 use App\Support\BrandRegistry;
 use App\Support\PdfBrandLogo;
+use App\Support\PdfRenderer;
 use App\Values\BrandConfig;
-use Barryvdh\DomPDF\Facade\Pdf;
 use InvalidArgumentException;
 
 /**
@@ -32,8 +32,9 @@ use InvalidArgumentException;
  * damit auf 12 begrenzt).
  *
  * Bilder werden entschlüsselt ({@see ModelFileStore::getDecrypted}) und als
- * Data-URI in die Blade-View eingebettet: DomPDF macht keine externen
- * Requests, und es entsteht keine dauerhafte Klartext-Ablage auf Disk.
+ * Data-URI in die Blade-View eingebettet: bloodpdf liest nur die lokale
+ * HTML-Datei und lädt keine externen Requests, und es entsteht keine
+ * dauerhafte Klartext-Ablage auf Disk.
  * Gespeicherte Fotos, die das Budget für persistierte Modellfotos
  * überschreiten oder sich nicht decodieren lassen, werden wie andere
  * unbrauchbare Fotos ausgelassen. Die Garantie lautet **keine ungeprüften
@@ -82,7 +83,7 @@ class ModelContactSheetService
      * Bewusstes Speicher-Limit gegen die Last vieler Data-URIs in einem PDF.
      *
      * Gilt für beide Varianten: mit mehr als 12 eingebetteten Fotos wächst das
-     * DomPDF-Speicherprofil über die akzeptable Grenze. Auch `internal` rendert
+     * Speicherprofil des Renderers über die akzeptable Grenze. Auch `internal` rendert
      * deshalb höchstens 12 Fotos — die Zusage „alle Fotos" endet hier.
      */
     public const MAX_PHOTOS = 12;
@@ -230,13 +231,9 @@ class ModelContactSheetService
             'omissions' => $selection['omissions'],
         ], $external ? $this->externalData($profile) : $this->internalData($profile));
 
-        // `compress => 0`: Die Bilddaten liegen bereits komprimiert als
-        // Data-URI-Stream vor; der Text-Content-Stream bleibt dadurch
-        // inspizierbar (konsistent zur bestehenden OFFER_JWT-Marker-Logik) und
-        // die Assertions der Feature-Tests können den gerenderten Text prüfen.
-        return Pdf::loadView('pdf.model-contact-sheet', $data)
-            ->setPaper('a4')
-            ->output(['compress' => 0]);
+        // Die Bilddaten liegen bereits komprimiert als Data-URI-Stream vor;
+        // der gerenderte Text wird über pdftotext geprüft.
+        return PdfRenderer::renderView('pdf.model-contact-sheet', $data);
     }
 
     /**
@@ -321,9 +318,7 @@ class ModelContactSheetService
             ],
         ];
 
-        return Pdf::loadView('pdf.model-contact-sheet-collection', $data)
-            ->setPaper('a4')
-            ->output(['compress' => 0]);
+        return PdfRenderer::renderView('pdf.model-contact-sheet-collection', $data);
     }
 
     /**
@@ -946,12 +941,12 @@ class ModelContactSheetService
 
     /**
      * Baut eine Data-URI. WebP wird über GD nach JPEG normalisiert, damit
-     * das PDF nicht an einem fehlenden DomPDF/Imagick-Codec scheitert.
+     * das PDF nicht an einem fehlenden Bild-Codec scheitert.
      *
      * Gibt `null` zurück, wenn GD die Bytes nicht decodieren kann; der
      * Aufrufer lässt das Foto dann aus. Die Garantie ist „keine ungeprüften
      * Bytes": JPEG/PNG werden nach erfolgreichem Decode roh weitergereicht
-     * (DomPDF erwartet den Original-Container), aber der Decode ist die
+     * (bloodpdf erwartet den Original-Container), aber der Decode ist die
      * Bedingung dafür. Ein Fallback **ohne** Decode würde genau die Dateien
      * einbetten, die die Vorprüfung abweisen soll.
      */
@@ -967,7 +962,7 @@ class ModelContactSheetService
         $image = $this->decodeRaster($contents);
         if ($image === false) {
             // Invalid stored images follow the existing omit-unusable-photo policy;
-            // never pass bytes that GD could not decode through to DomPDF.
+            // never pass bytes that GD could not decode through to bloodpdf.
             return null;
         }
 

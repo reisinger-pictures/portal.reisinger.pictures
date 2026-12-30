@@ -14,9 +14,8 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\InvoiceService;
 use App\Support\BrandRegistry;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Mockery;
+use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
 class BrandLeakTest extends TestCase
@@ -192,25 +191,23 @@ class BrandLeakTest extends TestCase
             'tax_rate' => 0,
         ]);
 
+        $viewFactory = app('view');
         $viewData = null;
-        $pdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $pdf->shouldReceive('download')
-            ->once()
-            ->with('P-2026-0010.pdf')
-            ->andReturn(response('%PDF-1.4', 200, ['Content-Type' => 'application/pdf']));
-        Pdf::shouldReceive('loadView')
-            ->once()
-            ->with('pdf.invoice', Mockery::on(function (array $data) use (&$viewData): bool {
-                $viewData = $data;
+        View::shouldReceive('make')
+            ->andReturnUsing(function (string $view, array $data = [], array $mergeData = []) use (&$viewData, $viewFactory) {
+                if ($view === 'pdf.invoice') {
+                    $viewData = $data;
+                }
 
-                return true;
-            }))
-            ->andReturn($pdf);
+                return $viewFactory->make($view, $data, $mergeData);
+            });
+        $this->fakePdfRenderer(output: '%PDF-1.4');
 
         $this->actingAs($user, 'api')
             ->get("/api/orders/{$order->id}/invoice")
             ->assertOk()
-            ->assertHeader('Content-Type', 'application/pdf');
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'attachment; filename="P-2026-0010.pdf"');
 
         $this->assertNotNull($viewData);
         $this->assertSame(Brand::B2B->prefix(), $viewData['pfx']);

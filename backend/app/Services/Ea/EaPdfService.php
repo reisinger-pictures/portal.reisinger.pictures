@@ -8,7 +8,7 @@ use App\Ea\Domain\E1Statement;
 use App\Ea\Domain\JournalRules;
 use App\Ea\Reference\EaYear;
 use App\Ea\Support\EaReceiptNumberGuard;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 
 /**
  * EAR · PDF-Erzeugung (Monatsbericht, Jahresbericht, Interne Ausgabe, Anlagenverzeichnis,
@@ -16,8 +16,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
  *
  * Die Daten liegen bereits als ganze Cent vor; die Umrechnung in eine
  * Euro-Anzeige passiert ausschließlich hier an der Lesegrenze. Der Dienst
- * erzeugt HTML und übergibt es dem im Projekt bereits genutzten dompdf-
- * Renderer; er liest selbst keine Datenbank und kennt keine Marke — die
+ * erzeugt HTML und übergibt es dem nativen bloodpdf-Renderer; er liest selbst
+ * keine Datenbank und kennt keine Marke — die
  * brand-scoped Abfrage liegt im Controller.
  */
 final class EaPdfService
@@ -700,7 +700,7 @@ final class EaPdfService
     /**
      * Schlankes Dokument ohne CSS-Block: nur Struktur (Überschriften, Absätze,
      * Tabellen) und wenige Präsentationsattribute für Schriftgröße und
-     * Seitenumbruch. Die Formatierung kommt sonst aus dompdfs eigenem
+     * Seitenumbruch. Die Formatierung kommt sonst aus bloodpdfs eigenem
      * Standard-Stylesheet, das kein eingebettetes Asset und keinen
      * zusätzlichen Content-Stream erzeugt.
      */
@@ -771,10 +771,6 @@ final class EaPdfService
 
     private function render(string $html): string
     {
-        return (string) Pdf::loadHTML($html)
-            ->setPaper('a4')
-            ->setWarnings(false)
-            ->setOption('enable_font_subsetting', true)
-            ->output();
+        return PdfRenderer::renderHtml($html);
     }
 }

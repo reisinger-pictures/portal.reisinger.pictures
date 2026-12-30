@@ -14,9 +14,10 @@ use App\Services\ManualInvoiceService;
 use App\Services\OfferTokenService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,11 @@ use Tests\TestCase;
 final class ContractIdentityPdfTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** @var array<string, mixed>|null */
+    private ?array $capturedPdfViewData = null;
+
+    private bool $pdfViewFactoryMocked = false;
 
     protected function setUp(): void
     {
@@ -204,7 +210,7 @@ final class ContractIdentityPdfTest extends TestCase
 
     public function test_a_pdf_identity_document_is_rasterised_from_its_first_page(): void
     {
-        $pdf = Pdf::loadHTML('<h1>Ausweis Anna</h1>')->output();
+        $pdf = PdfRenderer::renderHtml('<h1>Ausweis Anna</h1>');
         $this->assertStringStartsWith('%PDF-', $pdf);
 
         [$contract, $signer] = $this->contractWithSigner(true, true);
@@ -282,7 +288,7 @@ final class ContractIdentityPdfTest extends TestCase
             }
 
             // The real PDF path must leave no raster or operation directory.
-            $pdf = Pdf::loadHTML('<h1>Ausweis Anna</h1>')->output();
+            $pdf = PdfRenderer::renderHtml('<h1>Ausweis Anna</h1>');
             [$contract, $signer] = $this->contractWithSigner(true, true);
             $document = $signer->identityDocuments()->sole();
             app(BoundFileEncryption::class)->store(
@@ -420,24 +426,28 @@ final class ContractIdentityPdfTest extends TestCase
             ->shouldReceive('issue')
             ->andReturn('test.jwt.payload');
 
-        $domPdf = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdf->shouldReceive('output')->andReturn('%PDF-1.4 identity');
+        // renderedContract() renders the same view with the real factory, so
+        // the facade mock delegates to it instead of swallowing the render.
+        if (! $this->pdfViewFactoryMocked) {
+            $viewFactory = app('view');
+            View::shouldReceive('make')
+                ->andReturnUsing(function (string $view, array $data = [], array $mergeData = []) use ($viewFactory) {
+                    if ($view === 'pdf.contract_signatures') {
+                        $this->capturedPdfViewData = $data;
+                    }
 
-        $data = null;
-        Pdf::shouldReceive('loadView')
-            ->once()
-            ->with('pdf.contract_signatures', \Mockery::on(function (array $candidate) use (&$data): bool {
-                $data = $candidate;
-
-                return true;
-            }))
-            ->andReturn($domPdf);
+                    return $viewFactory->make($view, $data, $mergeData);
+                });
+            $this->pdfViewFactoryMocked = true;
+        }
+        $this->fakePdfRenderer(output: '%PDF-1.4 identity');
+        $this->capturedPdfViewData = null;
 
         app(ContractPdfService::class)->generate($contract, $recipient, scopeSignersToRecipient: $scopeSignersToRecipient);
 
-        $this->assertIsArray($data);
+        $this->assertIsArray($this->capturedPdfViewData);
 
-        return $data;
+        return $this->capturedPdfViewData;
     }
 
     /** @param array<string, mixed> $data */

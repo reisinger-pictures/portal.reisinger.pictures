@@ -16,7 +16,7 @@ use App\Models\User;
 use App\Pricing\ScopeLicensingStrategy;
 use App\Services\CheckoutService;
 use App\Services\OfferTokenService;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -240,9 +240,9 @@ class WithdrawalConsentTest extends TestCase
         $html = view('pdf.invoice', $viewData)->render();
         $this->assertStringContainsString('Widerrufsrecht bei digitalen Inhalten', $html);
 
-        $pdf = Pdf::loadView('pdf.invoice', $viewData)->output(['compress' => 0]);
+        $pdf = PdfRenderer::renderView('pdf.invoice', $viewData);
         $this->assertStringStartsWith('%PDF-1.', $pdf);
-        $this->assertStringContainsString('Widerrufsrecht bei digitalen Inhalten', $pdf);
+        $this->assertStringContainsString('Widerrufsrecht bei digitalen Inhalten', $this->extractPdfText($pdf));
 
         [$plainOrder, $plainSnapshot] = $this->buildPlainOrder();
         $plainViewData = $this->pdfViewData($plainOrder, $plainSnapshot);
@@ -250,8 +250,8 @@ class WithdrawalConsentTest extends TestCase
         $plainHtml = view('pdf.invoice', $plainViewData)->render();
         $this->assertStringNotContainsString('Widerrufsrecht bei digitalen Inhalten', $plainHtml);
 
-        $plainPdf = Pdf::loadView('pdf.invoice', $plainViewData)->output(['compress' => 0]);
-        $this->assertStringNotContainsString('Widerrufsrecht bei digitalen Inhalten', $plainPdf);
+        $plainPdf = PdfRenderer::renderView('pdf.invoice', $plainViewData);
+        $this->assertStringNotContainsString('Widerrufsrecht bei digitalen Inhalten', $this->extractPdfText($plainPdf));
     }
 
     // ------------------------------------------------------------------

@@ -4,7 +4,9 @@ namespace Tests;
 
 use App\Enums\Brand;
 use App\Services\Auth\BrowserSessionService;
+use App\Support\BloodPdfRenderer;
 use App\Support\BrandRegistry;
+use App\Support\PdfStreamReader;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -15,6 +17,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Scout\EngineManager;
 use Meilisearch\Client as MeilisearchClient;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 use Tests\Support\BoundedMeilisearch;
 
 abstract class TestCase extends BaseTestCase
@@ -23,6 +26,72 @@ abstract class TestCase extends BaseTestCase
     // task waits) gets its own generous budget, separate from the 5s
     // per-operation budgets of the tests that need the indexes.
     private const SCOUT_INDEX_SETTINGS_TIMEOUT_MS = 30000;
+
+    /**
+     * Replace the native bloodpdf CLI with a stub for tests that only need
+     * to inspect the generated HTML/view data or assert downstream PDF bytes.
+     */
+    protected function fakePdfRenderer(?callable $onHtml = null, string $output = '%PDF-1.7 fake'): void
+    {
+        $this->app->instance(BloodPdfRenderer::class, new class($onHtml, $output)
+        {
+            public function __construct(
+                private $onHtml,
+                private string $output,
+            ) {}
+
+            public function render(string $html): string
+            {
+                if ($this->onHtml !== null) {
+                    ($this->onHtml)($html);
+                }
+
+                return $this->output;
+            }
+        });
+    }
+
+    /** Extract readable text from PDF bytes via the configured pdftotext binary. */
+    protected function extractPdfText(string $pdf): string
+    {
+        $input = tempnam(sys_get_temp_dir(), 'pdf-text-in-');
+        if ($input === false) {
+            throw new RuntimeException('Could not allocate temporary file for pdftotext input.');
+        }
+
+        $output = false;
+        try {
+            $output = tempnam(sys_get_temp_dir(), 'pdf-text-out-');
+            if ($output === false) {
+                throw new RuntimeException('Could not allocate temporary file for pdftotext output.');
+            }
+
+            file_put_contents($input, $pdf);
+            $process = new Process([
+                (string) config('ea.pdf_text_binary', 'pdftotext'),
+                '-layout',
+                $input,
+                $output,
+            ], timeout: 30);
+            $process->run();
+            if (! $process->isSuccessful()) {
+                throw new RuntimeException('pdftotext failed: '.$process->getErrorOutput());
+            }
+
+            return (string) file_get_contents($output);
+        } finally {
+            @unlink($input);
+            if ($output !== false) {
+                @unlink($output);
+            }
+        }
+    }
+
+    /** Inflate FlateDecode content streams (for engine-agnostic stream checks). */
+    protected function pdfInflatedContent(string $pdf): string
+    {
+        return PdfStreamReader::inflateFlateStreams($pdf);
+    }
 
     protected function assertPrivateNoStore(TestResponse $response): void
     {

@@ -18,10 +18,11 @@ use App\Services\ManualInvoiceService;
 use App\Services\OfferTokenService;
 use App\Support\BrandRegistry;
 use App\Support\ContractLegalClassification;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Carbon\Carbon;
 use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
 class ContractPdfServiceTest extends TestCase
@@ -44,11 +45,9 @@ class ContractPdfServiceTest extends TestCase
         ]);
         $this->identityDocument($contract, $second);
         $this->mockPdfDependencies();
+        $this->fakePdfRenderer(output: '%PDF-1.4 identity');
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 identity');
-
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
                 $this->assertCount(2, $data['identityAudits']);
@@ -60,7 +59,8 @@ class ContractPdfServiceTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -77,13 +77,11 @@ class ContractPdfServiceTest extends TestCase
         $this->identityDocument($contract, $second);
 
         $this->mockPdfDependencies(4);
-
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->times(4)->andReturn('%PDF-1.4 filtered');
+        $this->fakePdfRenderer(output: '%PDF-1.4 filtered');
 
         $capturedAudits = [];
         $capturedImages = [];
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->times(4)
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use (&$capturedAudits, &$capturedImages): bool {
                 $capturedAudits[] = array_column($data['identityAudits'], 'name');
@@ -91,7 +89,8 @@ class ContractPdfServiceTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->times(4)->andReturn('<html></html>')->getMock());
 
         $service = app(ContractPdfService::class);
 
@@ -155,18 +154,17 @@ class ContractPdfServiceTest extends TestCase
         [$contract, $signer] = $this->contractWithIdentityDocument();
         $signer->identityDocuments()->update(['brand' => 'srp']);
         $this->mockPdfDependencies();
+        $this->fakePdfRenderer(output: '%PDF-1.4 brand');
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 brand');
-
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
                 $this->assertSame([], $data['identityAudits']);
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -348,11 +346,9 @@ class ContractPdfServiceTest extends TestCase
         [$contract] = $this->contractWithIdentityDocument();
         $contract->update(['identity_document_required' => true]);
         $this->mockPdfDependencies();
+        $this->fakePdfRenderer(output: '%PDF-1.4 paired');
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 paired');
-
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
                 $this->assertCount(1, $data['identityPages']);
@@ -362,7 +358,8 @@ class ContractPdfServiceTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -373,10 +370,9 @@ class ContractPdfServiceTest extends TestCase
         $snapshot = $this->invoiceSnapshotFor($contract);
         $this->mockPdfDependencies();
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 invoice-page');
+        $this->fakePdfRenderer(output: '%PDF-1.4 invoice-page');
 
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use ($snapshot): bool {
                 $this->assertTrue($data['invoiceSnapshot']->is($snapshot));
@@ -386,7 +382,8 @@ class ContractPdfServiceTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -396,10 +393,9 @@ class ContractPdfServiceTest extends TestCase
         $contract = $this->pricedClosedContract();
         $this->mockPdfDependencies();
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 no-invoice');
+        $this->fakePdfRenderer(output: '%PDF-1.4 no-invoice');
 
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
                 $this->assertNull($data['invoiceSnapshot']);
@@ -407,7 +403,8 @@ class ContractPdfServiceTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -418,17 +415,17 @@ class ContractPdfServiceTest extends TestCase
         $this->invoiceSnapshotFor($contract, 'P-2026-9002', 'srp');
         $this->mockPdfDependencies();
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 foreign-invoice');
+        $this->fakePdfRenderer(output: '%PDF-1.4 foreign-invoice');
 
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
                 $this->assertNull($data['invoiceSnapshot']);
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -439,17 +436,17 @@ class ContractPdfServiceTest extends TestCase
         $this->invoiceSnapshotFor($contract, 'P-2026-9003', null, 0);
         $this->mockPdfDependencies();
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 zero-total');
+        $this->fakePdfRenderer(output: '%PDF-1.4 zero-total');
 
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
                 $this->assertNull($data['invoiceSnapshot']);
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -463,17 +460,17 @@ class ContractPdfServiceTest extends TestCase
         $this->invoiceSnapshotFor($contract, 'P-2026-9012', null, 0);
         $this->mockPdfDependencies();
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 priced-wins');
+        $this->fakePdfRenderer(output: '%PDF-1.4 priced-wins');
 
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use ($priced): bool {
                 $this->assertTrue($data['invoiceSnapshot']->is($priced));
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
     }
@@ -519,15 +516,25 @@ class ContractPdfServiceTest extends TestCase
     public function test_repeated_rendering_keeps_the_persisted_invoice_number_and_amount(): void
     {
         $contract = $this->pricedClosedContract();
-        $this->invoiceSnapshotFor($contract);
+        $snapshot = $this->invoiceSnapshotFor($contract);
+
+        // The rendered page itself is the same in both runs, not only the model.
+        // Render through the real View facade before mocking it for the two
+        // generate() calls below.
+        $first = $this->invoicePageHtml($this->renderContractSignatures($contract, $snapshot));
+        $second = $this->invoicePageHtml($this->renderContractSignatures($contract, $snapshot));
+
+        $this->assertSame($first, $second);
+        $this->assertStringContainsString('Belegnummer:</strong> P-2026-9001', $first);
+        $this->assertStringContainsString('10,00 €', $first);
+
         $this->mockPdfDependencies(2);
 
         $numbers = [];
         $amounts = [];
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->twice()->andReturn('%PDF-1.4 stable');
+        $this->fakePdfRenderer(output: '%PDF-1.4 stable');
 
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->twice()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use (&$numbers, &$amounts): bool {
                 $numbers[] = $data['invoiceSnapshot']->invoice_number;
@@ -535,7 +542,8 @@ class ContractPdfServiceTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->twice()->andReturn('<html></html>')->getMock());
 
         app(ContractPdfService::class)->generate($contract);
         app(ContractPdfService::class)->generate($contract);
@@ -545,15 +553,6 @@ class ContractPdfServiceTest extends TestCase
         $this->assertSame(1, InvoiceSnapshot::query()->count());
         // Re-rendering never allocates a new number, not even a discarded one.
         $this->assertSame(0, InvoiceSequence::query()->count());
-
-        // The rendered page itself is the same in both runs, not only the model.
-        $snapshot = InvoiceSnapshot::query()->sole();
-        $first = $this->invoicePageHtml($this->renderContractSignatures($contract, $snapshot));
-        $second = $this->invoicePageHtml($this->renderContractSignatures($contract, $snapshot));
-
-        $this->assertSame($first, $second);
-        $this->assertStringContainsString('Belegnummer:</strong> P-2026-9001', $first);
-        $this->assertStringContainsString('10,00 €', $first);
     }
 
     public function test_delivery_note_snapshot_keeps_its_title_and_the_shared_invoice_body(): void
@@ -612,14 +611,7 @@ class ContractPdfServiceTest extends TestCase
         ]);
 
         $this->mockPdfDependencies();
-
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')
-            ->once()
-            ->andReturn('%PDF-1.4 test content');
-        Pdf::shouldReceive('loadView')
-            ->once()
-            ->andReturn($domPdfMock);
+        $this->fakePdfRenderer(output: '%PDF-1.4 test content');
 
         $result = app(ContractPdfService::class)->generate($contract);
 
@@ -642,9 +634,9 @@ class ContractPdfServiceTest extends TestCase
 
         $this->mockPdfDependencies();
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 brand-colors');
-        Pdf::shouldReceive('loadView')
+        $this->fakePdfRenderer(output: '%PDF-1.4 brand-colors');
+
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.contract_signatures', \Mockery::on(function ($data) {
                 $this->assertEquals('#1E5631', $data['primaryColor']);
@@ -652,7 +644,8 @@ class ContractPdfServiceTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
 
         $result = app(ContractPdfService::class)->generate($contract);
 
@@ -675,13 +668,48 @@ class ContractPdfServiceTest extends TestCase
 
         $this->mockPdfDependencies();
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 with OFFER_JWT:offer.jwt.123');
-        Pdf::shouldReceive('loadView')->once()->andReturn($domPdfMock);
+        $this->fakePdfRenderer(output: '%PDF-1.4 with OFFER_JWT:offer.jwt.123');
 
         $result = app(ContractPdfService::class)->generate($contract);
 
         $this->assertStringContainsString('OFFER_JWT:offer.jwt.123', $result);
+    }
+
+    public function test_offer_jwt_is_appended_as_plain_ascii_after_the_pdf_eof(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'closed',
+            'billing_details' => ['name' => 'Łódź', 'email' => 'test@test.de'],
+            'items' => [['type' => 'item', 'description' => 'Test', 'qty' => 1, 'price' => 1000]],
+            'discounts' => [],
+            'terms_html' => '<p>AGB</p>',
+        ]);
+        ContractSigner::factory()->signed()->create(['contract_id' => $contract->id]);
+
+        $this->mockPdfDependencies();
+        // Simulates a CID-encoded in-stream marker (Unicode font branch).
+        $this->fakePdfRenderer(output: "%PDF-1.7\n1 0 obj << /Filter /FlateDecode >> stream\n<00010002> Tj\nendstream\n%%EOF\n");
+
+        $result = app(ContractPdfService::class)->generate($contract);
+
+        $this->assertStringEndsWith("\n%OFFER_JWT:test.jwt.payload%\n", $result);
+    }
+
+    public function test_offer_marker_extracts_from_a_real_contract_pdf_with_unicode_name(): void
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'closed',
+            'billing_details' => ['name' => 'Łódź Kunde', 'email' => 'test@test.de'],
+            'items' => [['type' => 'item', 'description' => 'Foto', 'qty' => 1, 'price' => 1000]],
+            'discounts' => [],
+            'terms_html' => '<p>AGB</p>',
+        ]);
+        ContractSigner::factory()->signed()->create(['contract_id' => $contract->id]);
+
+        $pdf = app(ContractPdfService::class)->generate($contract);
+
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertNotNull(app(ManualInvoiceService::class)->extractOfferFromPdf($pdf));
     }
 
     /**
@@ -837,13 +865,16 @@ class ContractPdfServiceTest extends TestCase
     }
 
     /**
-     * Render the real template through DomPDF and count the produced pages.
+     * Render the real template through bloodpdf and count the produced pages.
+     *
+     * Bloodpdf emits one uncompressed `/Type /Page` dictionary per page; the
+     * `/Type /Pages` tree is excluded by the word boundary.
      *
      * @param  array<int, array{audit: array<string, mixed>|null, image: array<string, mixed>|null}>  $identityPages
      */
     private function contractSignaturesPageCount(Contract $contract, array $identityPages): int
     {
-        $pdf = Pdf::loadView('pdf.contract_signatures', [
+        $pdf = PdfRenderer::renderView('pdf.contract_signatures', [
             'contract' => $contract,
             'items' => [],
             'total' => 0,
@@ -860,9 +891,8 @@ class ContractPdfServiceTest extends TestCase
             'primaryColor' => '#1E5631',
             'secondaryColor' => '#A4B494',
         ]);
-        $pdf->render();
 
-        return $pdf->getDomPDF()->getCanvas()->get_page_count();
+        return (int) preg_match_all('~/Type /Page\b~', $pdf);
     }
 
     private function auditLog(Contract $contract, ContractSigner $signer, string $action, \DateTimeInterface $at): void

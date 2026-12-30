@@ -15,7 +15,7 @@ use App\Services\Contract\WithdrawalPeriodService;
 use App\Services\ContractAuditService;
 use App\Support\BrandRegistry;
 use App\Support\ContractLegalClassification;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -258,11 +258,11 @@ final class ContractWithdrawalController extends Controller
         $config = BrandRegistry::configForBrand($brand->value) ?? BrandRegistry::configOrDefault();
         $data = $this->instructionService->traderData($config);
 
-        $pdf = Pdf::loadView('pdf.withdrawal_form', [
+        $pdf = PdfRenderer::renderView('pdf.withdrawal_form', [
             'trader' => $data,
             'primaryColor' => $config->primaryColor,
             'secondaryColor' => $config->secondaryColor,
-        ])->output();
+        ]);
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',

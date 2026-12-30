@@ -50,6 +50,7 @@ RUN apt-get update && apt-get install -y \
     libpq-dev \
     libimage-exiftool-perl \
     imagemagick \
+    fonts-dejavu-core \
     poppler-utils \
     tesseract-ocr \
     tesseract-ocr-deu \
@@ -65,6 +66,23 @@ RUN apt-get update && apt-get install -y \
     && rm -r /var/lib/apt/lists/* \
     && groupmod --gid "${RUNTIME_GID}" www-data \
     && usermod --uid "${RUNTIME_UID}" --gid "${RUNTIME_GID}" www-data
+
+# Native bloodpdf CLI: the sole PDF rendering engine on this branch (no dompdf
+# fallback). Pinned to a single release + SHA256; DejaVu Sans is embedded via
+# --font so user-supplied characters outside Windows-1252 are not corrupted.
+ARG BLOODPDF_VERSION=1.5.3
+ARG BLOODPDF_LINUX_X86_64_SHA256=35113be40c17fdc7aa948957e74ca76aff45c32d95fa3bf7b89d3274a2558641
+ARG BLOODPDF_LINUX_X86_64_BINARY_SHA256=41784a2497413eb117e86cb46489885f1d15d55379ad8513fc2ccd97b91e9c3c
+ARG DEJAVU_SANS_SHA256=57f73e11f51999432bf7ab22ce55b6f945d5eca1bf824404cfa9ec2e3718c84e
+RUN curl --fail --silent --show-error --location --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 \
+        "https://github.com/ilyasakin/bloodpdf/releases/download/v${BLOODPDF_VERSION}/bloodpdf-v${BLOODPDF_VERSION}-linux-x86_64.tar.gz" \
+        -o /tmp/bloodpdf.tar.gz \
+    && echo "${BLOODPDF_LINUX_X86_64_SHA256}  /tmp/bloodpdf.tar.gz" | sha256sum -c --strict - \
+    && tar -xzf /tmp/bloodpdf.tar.gz -C /usr/local/bin bloodpdf \
+    && chmod 0755 /usr/local/bin/bloodpdf \
+    && rm -f /tmp/bloodpdf.tar.gz \
+    && echo "${BLOODPDF_LINUX_X86_64_BINARY_SHA256}  /usr/local/bin/bloodpdf" | sha256sum -c --strict - \
+    && echo "${DEJAVU_SANS_SHA256}  /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" | sha256sum -c --strict -
 
 WORKDIR /var/www/html
 COPY backend-supervisor.sh /usr/local/bin/portal-backend-supervisor
