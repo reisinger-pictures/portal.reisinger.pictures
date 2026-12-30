@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 
 class InvoiceDownloadController extends Controller
 {
@@ -27,7 +27,7 @@ class InvoiceDownloadController extends Controller
         try {
             $brandConfig = BrandRegistry::configForBrand($brand->value);
 
-            return Pdf::loadView('pdf.invoice', [
+            $pdf = PdfRenderer::renderView('pdf.invoice', [
                 'order' => $order,
                 'snapshot' => $order->invoiceSnapshot,
                 'items' => $order->invoiceSnapshot->customer_details['items'] ?? [],
@@ -37,7 +37,12 @@ class InvoiceDownloadController extends Controller
                 'pfx' => $brand->prefix(),
                 'primaryColor' => $brandConfig?->primaryColor ?? '#1E5631',
                 'secondaryColor' => $brandConfig?->secondaryColor ?? '#A4B494',
-            ])->download($order->invoiceSnapshot->invoice_number.'.pdf');
+            ]);
+
+            return response($pdf, 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$order->invoiceSnapshot->invoice_number.'.pdf"',
+            ]);
         } finally {
             BrandRegistry::set($previousBrand);
         }

@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Services\ContractPricingService;
 use App\Services\ManualInvoiceService;
 use App\Support\BrandRegistry;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AuthTokenFactory;
@@ -84,7 +84,7 @@ class PdfTypographyTest extends TestCase
         $this->assertStringContainsString('(10%)', $legacyHtml);
         $this->assertStringNotContainsString('(1000%)', $legacyHtml);
 
-        $pdf = Pdf::loadView('pdf.manual_offer', $viewData)->output();
+        $pdf = PdfRenderer::renderView('pdf.manual_offer', $viewData);
         $this->assertStringStartsWith('%PDF-', $pdf);
     }
 
@@ -118,7 +118,7 @@ class PdfTypographyTest extends TestCase
         $this->assertStringContainsString('-1,23 €', $html);
         $this->assertStringNotContainsString('90071992547409.9', $html);
 
-        $pdf = Pdf::loadView('pdf.manual_offer', $viewData)->output();
+        $pdf = PdfRenderer::renderView('pdf.manual_offer', $viewData);
         $this->assertStringStartsWith('%PDF-', $pdf);
     }
 

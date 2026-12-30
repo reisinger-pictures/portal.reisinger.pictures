@@ -336,4 +336,19 @@ class ManualInvoiceServiceTest extends TestCase
         $extracted = $this->service->extractOfferFromPdf($payload['marker']);
         $this->assertSame('Drop E2E', $extracted['customer_name'] ?? null);
     }
+
+    public function test_offer_marker_in_a_flate_compressed_pdf_stream_extracts(): void
+    {
+        $payload = $this->service->generateOfferPayload([
+            'customer_name' => 'Drop E2E',
+            'due_date' => now()->addDays(30)->toDateString(),
+            'items' => [],
+        ]);
+        $stream = gzcompress("BT ({$payload['marker']}) Tj ET");
+        $pdf = "%PDF-1.7\n1 0 obj << /Filter /FlateDecode /Length ".strlen($stream)." >>\nstream\n"
+            .$stream."\nendstream\n%%EOF\n";
+
+        $extracted = $this->service->extractOfferFromPdf($pdf);
+        $this->assertSame('Drop E2E', $extracted['customer_name'] ?? null);
+    }
 }

@@ -23,9 +23,13 @@ use Throwable;
  * temporären Dateien, Timeout und Aufräumen im `finally`; das Binary ist in
  * CI-, E2E- und Produktionsimage vorhanden. Fällt es aus oder liefert es
  * keinen Text, greift ein reines-PHP-Fallback über die Textoperatoren der
- * dompdf-Seitenströme — derselbe Ansatz wie in
+ * WinAnsi-Seitenströme — derselbe Ansatz wie in
  * `EaPdfServiceSizeTest::pdfText()`. Beide Seiten eines Vergleichs laufen im
- * selben Request und damit immer durch denselben Extraktor.
+ * selben Request und damit immer durch denselben Extraktor. Bei Dokumenten mit
+ * eingebetteter Unicode-Font (Zeichen außerhalb Windows-1252) schreibt
+ * bloodpdf CID-Hex-Strings, die nur der primäre `pdftotext`-Pfad dekodiert;
+ * ohne poppler bleibt ein rein-CID-Dokument abgelehnt, bei gemischten
+ * Dokumenten wird nur der WinAnsi-Textanteil verglichen.
  *
  * Das ist eine Inhaltsprüfung, keine Ursprungsprüfung: eine extern erzeugte,
  * inhaltlich identische signierte PDF wird akzeptiert. Es wird keine
@@ -110,17 +114,32 @@ final class EaPdfTextService
     {
         try {
             $text = [];
+            $total = 0;
             preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdfBytes, $matches, PREG_OFFSET_CAPTURE);
 
             foreach ($matches[1] ?? [] as [$stream, $offset]) {
+                if ($total >= 16 * 1024 * 1024) {
+                    break;
+                }
+
                 $dictionary = substr($pdfBytes, max(0, $offset - 200), 200);
 
-                if (preg_match('/\/Length\s+(\d+)/', $dictionary, $length) === 1) {
+                if (preg_match('/\/Length\s+(\d+)/', $dictionary, $length) === 1
+                    && strlen($length[1]) <= 9
+                    && (int) $length[1] <= strlen($pdfBytes) - $offset) {
                     $stream = substr($pdfBytes, $offset, (int) $length[1]);
                 }
 
-                $decoded = @gzuncompress($stream);
+                $limit = min(8 * 1024 * 1024, 16 * 1024 * 1024 - $total);
+                set_error_handler(static fn (): bool => true, E_WARNING);
+                try {
+                    $decoded = gzuncompress($stream, $limit);
+                } finally {
+                    restore_error_handler();
+                }
+
                 $content = $decoded !== false ? $decoded : $stream;
+                $total += strlen($content);
                 $operators = $this->textOperators($content);
 
                 if ($operators !== []) {
@@ -229,7 +248,7 @@ final class EaPdfTextService
      * Layout-Leerzeichen, Seitenumbrüche und Einrückungen sind
      * Darstellungsdetails. Alle Whitespace-Läufe werden zu einem Leerzeichen;
      * die Reihenfolge der Wörter bleibt erhalten. Ohne `u`-Modifier, weil
-     * dompdf Euro-Zeichen als einzelnes WinAnsi-Byte (0x80) schreibt.
+     * WinAnsi-Core-Fonts das Euro-Zeichen als einzelnes Byte (0x80) schreiben.
      */
     public function normalize(?string $text): string
     {

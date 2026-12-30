@@ -12,7 +12,7 @@ use App\Services\Contract\ContractPartiesService;
 use App\Support\AgeHelper;
 use App\Support\BrandRegistry;
 use App\Support\EmailNormalizer;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 
 class ContractPdfService
 {
@@ -104,7 +104,7 @@ class ContractPdfService
 
         $config = BrandRegistry::configForBrand($brand->value);
 
-        $pdf = Pdf::loadView('pdf.contract_signatures', [
+        $pdf = PdfRenderer::renderView('pdf.contract_signatures', [
             'contract' => $contract,
             'items' => $processed['items'],
             'total' => $processed['total'],
@@ -129,7 +129,11 @@ class ContractPdfService
             'secondaryColor' => $config?->secondaryColor ?? '#A4B494',
         ]);
 
-        return $pdf->output();
+        // Append the offer JWT after %%EOF as well: when --font embeds CID
+        // glyphs for a non-WinAnsi name, the in-stream marker is CID-encoded
+        // and no longer recoverable by literal search; trailing bytes stay
+        // plain ASCII (same pattern as the manual offer path).
+        return $pdf."\n%OFFER_JWT:{$offerPayload}%\n";
     }
 
     /**

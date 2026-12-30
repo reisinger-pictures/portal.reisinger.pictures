@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\PdfStreamReader;
 use Carbon\Carbon;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 
@@ -64,7 +65,8 @@ class ManualInvoiceService
      */
     public function extractOfferFromPdf(string $content): ?array
     {
-        if (! preg_match('/OFFER_JWT:([A-Za-z0-9_\.\-]+)/', $content, $matches)) {
+        $readable = PdfStreamReader::inflateFlateStreams($content);
+        if (! preg_match('/OFFER_JWT:([A-Za-z0-9_\.\-]+)/', $readable, $matches)) {
             return null;
         }
 

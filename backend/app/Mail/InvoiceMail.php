@@ -4,7 +4,7 @@ namespace App\Mail;
 
 use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Illuminate\Support\Facades\Log;
 
 class InvoiceMail extends AbstractBrandAwareMailable
@@ -38,7 +38,7 @@ class InvoiceMail extends AbstractBrandAwareMailable
 
             $brandConfig = $this->brand ? BrandRegistry::configForBrand($this->brand->value) : null;
 
-            $pdf = Pdf::loadView('pdf.invoice', [
+            $pdf = PdfRenderer::renderView('pdf.invoice', [
                 'order' => $this->order,
                 'snapshot' => $this->snapshot,
                 'items' => $this->snapshot->customer_details['items'] ?? [],
@@ -68,7 +68,7 @@ class InvoiceMail extends AbstractBrandAwareMailable
                     'customBody' => $customBody,
                     'logoUrl' => $this->brandLogoUrl(),
                 ])
-                ->attachData($pdf->output(), $this->snapshot->invoice_number.'.pdf', [
+                ->attachData($pdf, $this->snapshot->invoice_number.'.pdf', [
                     'mime' => 'application/pdf',
                 ]);
 

@@ -176,15 +176,15 @@ class ModelContactSheetTest extends TestCase
 
         $pdf = $response->streamedContent();
 
-        $this->assertStringContainsString('RealnameZ', $pdf);
-        $this->assertStringContainsString('anna@example.com', $pdf);
-        $this->assertStringContainsString('06601234567', $pdf);
-        $this->assertStringContainsString('Geheimstrasse', $pdf);
-        $this->assertStringContainsString('ZIPCODE42', $pdf);
-        $this->assertStringContainsString('15.01.1995', $pdf);
-        $this->assertStringContainsString(self::PUBLIC_PHOTO, $pdf);
-        $this->assertStringContainsString(self::INTERNAL_PHOTO, $pdf);
-        $this->assertStringNotContainsString('Nur zur Ansicht', $pdf);
+        $this->assertStringContainsString('RealnameZ', $this->pdfText($pdf));
+        $this->assertStringContainsString('anna@example.com', $this->pdfText($pdf));
+        $this->assertStringContainsString('06601234567', $this->pdfText($pdf));
+        $this->assertStringContainsString('Geheimstrasse', $this->pdfText($pdf));
+        $this->assertStringContainsString('ZIPCODE42', $this->pdfText($pdf));
+        $this->assertStringContainsString('15.01.1995', $this->pdfText($pdf));
+        $this->assertStringContainsString(self::PUBLIC_PHOTO, $this->pdfText($pdf));
+        $this->assertStringContainsString(self::INTERNAL_PHOTO, $this->pdfText($pdf));
+        $this->assertStringNotContainsString('Nur zur Ansicht', $this->pdfText($pdf));
 
         Log::shouldHaveReceived('info')->withArgs(
             fn (string $message, array $context): bool => $message === 'model.contact_sheet.export'
@@ -211,7 +211,7 @@ class ModelContactSheetTest extends TestCase
         // das Foto wird weiterhin eingebettet und nicht stillschweigend verworfen.
         // DomPDF löst die Data-URI in ein Image-XObject auf, deshalb prüfen wir
         // Caption und Bildobjekt statt der Base64-Zeichenkette.
-        $this->assertStringContainsString('LegacyOhneMime.png', $pdf);
+        $this->assertStringContainsString('LegacyOhneMime.png', $this->pdfText($pdf));
         $this->assertStringContainsString('/Subtype /Image', $pdf);
     }
 
@@ -233,27 +233,27 @@ class ModelContactSheetTest extends TestCase
         $pdf = $response->streamedContent();
 
         // Öffentliche Identität + Wasserzeichen (wiederholt über die Seite).
-        $this->assertStringContainsString('StarletX', $pdf);
-        $this->assertStringContainsString('Linzstadt', $pdf);
-        $this->assertGreaterThanOrEqual(2, substr_count($pdf, 'Nur zur Ansicht'));
+        $this->assertStringContainsString('StarletX', $this->pdfText($pdf));
+        $this->assertStringContainsString('Linzstadt', $this->pdfText($pdf));
+        $this->assertGreaterThanOrEqual(2, substr_count($this->pdfInflatedContent($pdf), 'Nur zur Ansicht'));
 
         // Extern nur generische Foto-Captions, keine Original-Dateinamen (PII).
-        $this->assertStringContainsString('Foto 1', $pdf);
-        $this->assertStringNotContainsString(self::PUBLIC_PHOTO, $pdf);
+        $this->assertStringContainsString('Foto 1', $this->pdfText($pdf));
+        $this->assertStringNotContainsString(self::PUBLIC_PHOTO, $this->pdfText($pdf));
 
         // Keine internen Fotos.
-        $this->assertStringNotContainsString(self::INTERNAL_PHOTO, $pdf);
-        $this->assertStringNotContainsString('Intern (nicht', $pdf);
+        $this->assertStringNotContainsString(self::INTERNAL_PHOTO, $this->pdfText($pdf));
+        $this->assertStringNotContainsString('Intern (nicht', $this->pdfText($pdf));
 
         // Keine PII / internen Daten.
-        $this->assertStringNotContainsString('RealnameZ', $pdf);
-        $this->assertStringNotContainsString('anna@example.com', $pdf);
-        $this->assertStringNotContainsString('06601234567', $pdf);
-        $this->assertStringNotContainsString('Geheimstrasse', $pdf);
-        $this->assertStringNotContainsString('ZIPCODE42', $pdf);
-        $this->assertStringNotContainsString('15.01.1995', $pdf);
-        $this->assertStringNotContainsString('AgenturX', $pdf);
-        $this->assertStringNotContainsString('NotizY', $pdf);
+        $this->assertStringNotContainsString('RealnameZ', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('anna@example.com', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('06601234567', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('Geheimstrasse', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('ZIPCODE42', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('15.01.1995', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('AgenturX', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('NotizY', $this->pdfText($pdf));
     }
 
     public function test_external_export_never_renders_original_photo_filenames(): void
@@ -269,8 +269,8 @@ class ModelContactSheetTest extends TestCase
 
         // Der reale Dateiname (PII) darf nicht im externen PDF landen, sondern
         // nur die generische Caption.
-        $this->assertStringNotContainsString('Anna_Mustermann', $external);
-        $this->assertStringContainsString('Foto 1', $external);
+        $this->assertStringNotContainsString('Anna_Mustermann', $this->pdfText($external));
+        $this->assertStringContainsString('Foto 1', $this->pdfText($external));
 
         // Intern bleibt der Originalname sichtbar (unverändertes Verhalten).
         $internal = $this->actingAs($admin, 'api')
@@ -278,7 +278,7 @@ class ModelContactSheetTest extends TestCase
             ->assertOk()
             ->streamedContent();
 
-        $this->assertStringContainsString('Anna_Mustermann_akte.jpg', $internal);
+        $this->assertStringContainsString('Anna_Mustermann_akte.jpg', $this->pdfText($internal));
     }
 
     public function test_external_export_without_stage_name_never_falls_back_to_real_name(): void
@@ -296,7 +296,7 @@ class ModelContactSheetTest extends TestCase
             ->assertOk()
             ->streamedContent();
 
-        $this->assertStringNotContainsString('RealnameZ', $external);
+        $this->assertStringNotContainsString('RealnameZ', $this->pdfText($external));
 
         // Beleg, dass der Realname im Profil liegt und intern weiterhin erscheint.
         $internal = $this->actingAs($admin, 'api')
@@ -304,7 +304,7 @@ class ModelContactSheetTest extends TestCase
             ->assertOk()
             ->streamedContent();
 
-        $this->assertStringContainsString('RealnameZ', $internal);
+        $this->assertStringContainsString('RealnameZ', $this->pdfText($internal));
     }
 
     public function test_oversized_stored_webp_is_rejected_before_contact_sheet_decode(): void
@@ -358,9 +358,9 @@ class ModelContactSheetTest extends TestCase
 
         // Zero decoder calls: the photo was dropped by the pre-decode check.
         $this->assertSame(0, $service->decodeCalls);
-        $this->assertStringNotContainsString('mime-mismatch.jpg', $pdf);
+        $this->assertStringNotContainsString('mime-mismatch.jpg', $this->pdfText($pdf));
         // The sheet itself still renders — only the unusable photo is missing.
-        $this->assertStringContainsString('Model Contact Sheet', $pdf);
+        $this->assertStringContainsString('Model Contact Sheet', $this->pdfText($pdf));
     }
 
     public function test_contact_sheet_byte_cap_is_the_persistable_image_budget_not_the_upload_gate(): void
@@ -417,7 +417,7 @@ class ModelContactSheetTest extends TestCase
 
         // Stored by the real upload path (decode → re-encode → budget check)
         // and embedded: the store's bound and the sheet's bound are the same.
-        $this->assertStringContainsString('portrait.jpg', $pdf);
+        $this->assertStringContainsString('portrait.jpg', $this->pdfText($pdf));
         $this->assertStringContainsString('/Subtype /Image', $pdf);
     }
 
@@ -457,8 +457,8 @@ class ModelContactSheetTest extends TestCase
 
         // Explicit outcome: the unusable photo is omitted like any other
         // unembeddable photo; the sheet itself still renders.
-        $this->assertStringContainsString('Model Contact Sheet', $pdf);
-        $this->assertStringNotContainsString('legacy-truncated.png', $pdf);
+        $this->assertStringContainsString('Model Contact Sheet', $this->pdfText($pdf));
+        $this->assertStringNotContainsString('legacy-truncated.png', $this->pdfText($pdf));
         $this->assertStringNotContainsString('/Subtype /Image', $pdf);
     }
 
@@ -471,7 +471,7 @@ class ModelContactSheetTest extends TestCase
         $pdf = (new ModelContactSheetService(app(ModelFileStore::class), app(ModelQuestionnaire::class)))
             ->render($profile, ModelContactSheetService::VARIANT_INTERNAL);
 
-        $this->assertStringContainsString('valid.webp', $pdf);
+        $this->assertStringContainsString('valid.webp', $this->pdfText($pdf));
         $this->assertStringContainsString('/Subtype /Image', $pdf);
         // Normalized to JPEG for DomPDF; the WebP container is not embedded.
         $this->assertStringContainsString('/Filter /DCTDecode', $pdf);
@@ -758,61 +758,10 @@ class ModelContactSheetTest extends TestCase
         return "\x89PNG\r\n\x1a\n".$chunk;
     }
 
-    /**
-     * Sichtbarer Text des unkomprimierten Content-Streams.
-     *
-     * DomPDF schreibt mit Core-Fonts in Windows-1252 (Umlaute sind dort
-     * Einzelbytes) und escaped Klammern als `\(`. Deshalb wird das Dokument
-     * einmal nach UTF-8 dekodiert und der Text aus den Text-Operatoren
-     * (`[(…)] TJ`) extrahiert.
-     */
+    /** Sichtbarer Text der PDF-Seitenströme (engine-agnostisch über pdftotext). */
     private function pdfText(string $pdf): string
     {
-        $decoded = (string) iconv('CP1252', 'UTF-8//IGNORE', $pdf);
-
-        $parts = [];
-        if (preg_match_all('/\[([^\]]*)\]\s*TJ/', $decoded, $arrays) === 0) {
-            return $decoded;
-        }
-
-        foreach ($arrays[1] as $array) {
-            if (preg_match_all('/\(((?:\\\\.|[^\\\\()])*)\)/', $array, $strings) === 0) {
-                continue;
-            }
-
-            foreach ($strings[1] as $string) {
-                $parts[] = $this->unescapePdfString($string);
-            }
-        }
-
-        return implode(' ', $parts);
-    }
-
-    private function unescapePdfString(string $value): string
-    {
-        return preg_replace_callback(
-            '/\\\\([nrtbf()\\\\]|[0-7]{1,3})/',
-            static function (array $match): string {
-                $escape = $match[1];
-
-                if (ctype_digit($escape)) {
-                    return chr((int) octdec($escape));
-                }
-
-                return match ($escape) {
-                    'n' => "\n",
-                    'r' => "\r",
-                    't' => "\t",
-                    'b' => "\x08",
-                    'f' => "\x0C",
-                    '(' => '(',
-                    ')' => ')',
-                    '\\' => '\\',
-                    default => $escape,
-                };
-            },
-            $value
-        ) ?? $value;
+        return $this->extractPdfText($pdf);
     }
 
     private function assertStoredPhotoRejectedBeforeDecoder(string $bytes, string $name, string $mime): void
@@ -824,7 +773,7 @@ class ModelContactSheetTest extends TestCase
         $pdf = $service->render($profile, ModelContactSheetService::VARIANT_INTERNAL);
 
         $this->assertSame(0, $service->decodeCalls);
-        $this->assertStringNotContainsString($name, $pdf);
+        $this->assertStringNotContainsString($name, $this->pdfText($pdf));
     }
 
     /**
@@ -903,7 +852,7 @@ class ModelContactSheetTest extends TestCase
         $this->assertStringNotContainsString('Intern (nicht', $externalText);
 
         // Das öffentliche Foto ist regulär enthalten.
-        $this->assertStringContainsString('Foto 1', $externalText);
+        $this->assertStringContainsString('Foto 1', $this->pdfText($external));
     }
 
     /**

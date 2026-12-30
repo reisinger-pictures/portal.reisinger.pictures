@@ -165,8 +165,9 @@ Boundaries and residual risks:
   such a PDF can pass if its extracted text matches. Both cases stay inside
   the accepted content-not-origin boundary; the comparison is paired with the
   CMS ByteRange check and is not an authenticity proof. The pure-PHP fallback
-  reads the dompdf text operators of the page streams for hosts without
-  poppler; both sides of one comparison always use the same extractor.
+  reads the WinAnsi text operators of the page streams for hosts without
+  poppler (CID-encoded embedded-font text requires poppler `pdftotext`);
+  both sides of one comparison always use the same extractor.
 - **Tenant isolation is unchanged.** The document row, the stored ciphertext
   and `downloadSigned()` are brand-scoped and bound to the document ID; the
   content check adds no cross-brand read path.

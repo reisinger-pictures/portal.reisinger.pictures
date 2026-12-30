@@ -586,7 +586,6 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
         $bytes = (string) $response->getContent();
         $this->assertStringStartsWith('%PDF', $bytes);
         $text = $this->pdfText($bytes);
-        // dompdf codiert Umlaute im Seitenstrom als WinAnsi-Bytes.
         $this->assertStringContainsString('FinanzOnline', $text);
         $this->assertStringContainsString('E1A', $text);
         $this->assertStringContainsString('1.000.000,00', $text);
@@ -647,20 +646,9 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
         $this->fail(sprintf('Feld %s/%s fehlt.', $sectionId, $label));
     }
 
-    /** dompdf flate-komprimiert die Seitenströme. */
+    /** Sichtbarer Text der PDF-Seitenströme (engine-agnostisch über pdftotext). */
     private function pdfText(string $bytes): string
     {
-        $text = $bytes;
-        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $bytes, $matches);
-
-        foreach ($matches[1] ?? [] as $stream) {
-            $decoded = @gzuncompress($stream);
-
-            if ($decoded !== false) {
-                $text .= $decoded;
-            }
-        }
-
-        return $text;
+        return $this->extractPdfText($bytes);
     }
 }

@@ -370,7 +370,7 @@ class ModelContactSheetBulkTest extends TestCase
         $this->assertStringContainsString('Linzstadt', $text);
 
         // Wasserzeichen (extern, wiederholt).
-        $this->assertGreaterThanOrEqual(2, substr_count($pdf, 'Nur zur Ansicht'));
+        $this->assertGreaterThanOrEqual(2, substr_count($this->pdfInflatedContent($pdf), 'Nur zur Ansicht'));
 
         // Keine PII: kein Realname, keine Kontaktdaten.
         $this->assertStringNotContainsString('RealnameA', $text);
@@ -636,60 +636,9 @@ class ModelContactSheetBulkTest extends TestCase
         return $bytes;
     }
 
-    /**
-     * Sichtbarer Text des unkomprimierten Content-Streams.
-     *
-     * DomPDF schreibt mit Core-Fonts in Windows-1252 (Umlaute sind dort
-     * Einzelbytes) und escaped Klammern als `\(`. Deshalb wird das Dokument
-     * einmal nach UTF-8 dekodiert und der Text aus den Text-Operatoren
-     * (`[(…)] TJ`) extrahiert.
-     */
+    /** Sichtbarer Text der PDF-Seitenströme (engine-agnostisch über pdftotext). */
     private function pdfText(string $pdf): string
     {
-        $decoded = (string) iconv('CP1252', 'UTF-8//IGNORE', $pdf);
-
-        $parts = [];
-        if (preg_match_all('/\[([^\]]*)\]\s*TJ/', $decoded, $arrays) === 0) {
-            return $decoded;
-        }
-
-        foreach ($arrays[1] as $array) {
-            if (preg_match_all('/\(((?:\\\\.|[^\\\\()])*)\)/', $array, $strings) === 0) {
-                continue;
-            }
-
-            foreach ($strings[1] as $string) {
-                $parts[] = $this->unescapePdfString($string);
-            }
-        }
-
-        return implode(' ', $parts);
-    }
-
-    private function unescapePdfString(string $value): string
-    {
-        return preg_replace_callback(
-            '/\\\\([nrtbf()\\\\]|[0-7]{1,3})/',
-            static function (array $match): string {
-                $escape = $match[1];
-
-                if (ctype_digit($escape)) {
-                    return chr((int) octdec($escape));
-                }
-
-                return match ($escape) {
-                    'n' => "\n",
-                    'r' => "\r",
-                    't' => "\t",
-                    'b' => "\x08",
-                    'f' => "\x0C",
-                    '(' => '(',
-                    ')' => ')',
-                    '\\' => '\\',
-                    default => $escape,
-                };
-            },
-            $value
-        ) ?? $value;
+        return $this->extractPdfText($pdf);
     }
 }

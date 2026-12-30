@@ -168,7 +168,7 @@ GET /api/public/model-contact-sheet/{token}
 
 **Extern** (Kunden-Weitergabe): **nur `visibility = public`**; Anzeigename = `stage_name` oder generisch `Model` (**nie** Realname-Fallback); Ort; Kategorien + Erfahrung/Bereitschafts-Matrix. **Explizit ausgeschlossen:** interne Fotos, `original_name`-Captions (stattdessen generisch `Foto 1..N`), Geburtsdatum, Ausweis-Status, Kontakt-/Adressdaten, Agentur, Notizen, interne Keys.
 
-**Wasserzeichen (nur extern):** wiederholtes Diagonal-Wasserzeichen mit Brand-Name + `Nur zur Ansicht`-Marker, auf jeder Seite (DomPDF `position: fixed`). Intern ohne Wasserzeichen.
+**Wasserzeichen (nur extern):** wiederholtes Diagonal-Wasserzeichen mit Brand-Name + `Nur zur Ansicht`-Marker, auf jeder Seite (`position: fixed`; der Versatz kompensiert den `@page`-Margin der BloodPDF-Engine). Intern ohne Wasserzeichen.
 
 **Auslassungs-Hinweis (beide Varianten):** Fotos, die nicht im Bogen landen,
 werden benannt (Anzahl + Grund) statt stillschweigend verworfen — Details in
@@ -534,7 +534,7 @@ stillschweigend weggelassen.
   - **Unveränderte Garantien:** Der Hinweis fügt **Text** hinzu, keine
     Data-URIs. Die Byte-Gates (10/20 MiB), die Vorprüfung **vor** dem
     Decoder (die „keine ungeprüften Bytes“-Garantie), das
-    `MAX_PHOTOS`-Speicher-Limit und das DomPDF-Speicherprofil bleiben
+    `MAX_PHOTOS`-Speicher-Limit und das Renderer-Speicherprofil bleiben
     unverändert. Die Ermittlung der Gründe wertet die Prüfungen deshalb
     **ohne** Decoder-Aufruf aus: Bytes, die eine Vorprüfung nicht bestehen,
     erreichen GD nach wie vor nie.

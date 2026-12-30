@@ -6,7 +6,6 @@
     @include('pdf.fragments.styles', [
         'primaryColor' => $primaryColor ?? '#1E5631',
         'secondaryColor' => $secondaryColor ?? '#A4B494',
-        'footerAbsolute' => false,
     ])
     <style>
         .signature-section { margin-top: 40px; }
@@ -337,8 +336,7 @@
                 <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] ?: 'Keine E-Mail-Adresse' }})</p>
                 @if(!empty($image['data_uri']))
                     @php
-                        // Dompdf does not reliably honour max-height, so the
-                        // rendered size is derived from the source pixels: at
+                        // The rendered size is derived from the source pixels: at
                         // most 360 px high, at most 660 px wide, never
                         // upscaled. This keeps the longest audit table and the
                         // image on one page (#364).
