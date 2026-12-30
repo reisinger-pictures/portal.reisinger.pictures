@@ -296,6 +296,21 @@ class ManualDocumentTest extends TestCase
         @unlink($tempPath);
     }
 
+    public function test_malformed_canonical_offer_trailer_is_present_but_invalid(): void
+    {
+        $superAdmin = User::factory()->create();
+        $superAdmin->roles()->attach(Role::firstOrCreate(['name' => UserRole::SUPER_ADMIN->value]));
+        $token = AuthTokenFactory::forUser($superAdmin);
+        $pdfContent = $this->makeFakePdf('%OFFER_JWT:');
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->post('/api/management/invoices/extract-offer', [
+                'pdf' => UploadedFile::fake()->createWithContent('Angebot.pdf', $pdfContent),
+            ], ['Content-Type' => 'multipart/form-data'])
+            ->assertStatus(400)
+            ->assertJsonPath('error', 'Angebot nicht auslesbar oder abgelaufen.');
+    }
+
     public function test_old_smart_doc_marker_is_no_longer_recognised()
     {
         // Clean break: an old %SMART_DOC% PDF must report no embedded offer.

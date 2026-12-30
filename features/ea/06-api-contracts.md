@@ -934,13 +934,23 @@ Endpunkts. Siehe
   → `reason: stale_content` mit deutscher Meldung und dem Hinweis, den
   Monatsbericht neu zu erzeugen und zu signieren; ungültige CMS-Signatur →
   `reason: invalid_signature`. `error` und `action` sind je Fall deutsch.
-  Der Inhaltsvergleich nutzt `pdftotext -layout` (primär; im Deployment-Image,
-  in CI und im E2E-Image vorhanden) mit einem reinen-PHP-Fallback für Hosts
-  ohne poppler. Verglichen wird die normalisierte **Volltextgleichheit** mit
+  Für den verbindlichen Inhaltsvergleich müssen **beide** PDFs eine erfolgreiche,
+  nichtleere `pdftotext -layout`-Extraktion liefern (poppler im Deployment-,
+  CI- und E2E-Image vorhanden); ungültiges UTF-8, NUL und Unicode-Ersatzzeichen
+  führen zur Ablehnung. Der reine-PHP-Fallback dient nur unverbindlichen
+  Texthinweisen (Zeitraumerkennung), nie dem Monatsabschluss. Verglichen wird
+  die normalisierte **Volltextgleichheit** mit
   dem jetzt aus `EaMonthlyReportService::statement()` gerenderten Bericht:
   jede Buchungszeile, jeder Betrag, jede Belegnummer und jede Kennzahl ist
   enthalten, ohne eine eigene Werteliste. Zwei Renderings desselben
-  Statements liefern identischen Text; CreationDate/ModDate bleiben außen vor.
+  Statements mit demselben Renderer liefern identischen Text; CreationDate/ModDate
+  bleiben außen vor. Ein Engine-Wechsel kann bei ansonsten unverändertem
+  Inhalt die Textextraktionsreihenfolge, Worttrennung oder Glyphen verändern.
+  Noch nicht hochgeladene alte Monats-PDFs, deren Text nicht mehr übereinstimmt,
+  müssen dann aus der aktuellen Fassung neu erzeugt und neu signiert werden;
+  bereits gespeicherte signierte Dokumente bleiben unverändert. Bei fehlendem
+  poppler muss der Betreiber das Binary wiederherstellen, nicht den Vergleich
+  auf unvollständigen Text umstellen.
   Eine Änderung an einer im Bericht dargestellten Buchung oder an einem
   dargestellten Beleg nach dem Download führt zur Ablehnung, auch wenn die
   CMS-Signatur gültig ist. Nicht im Bericht dargestellte Buchungsfelder

@@ -9,9 +9,9 @@ use App\Support\PdfRenderer;
 use Tests\TestCase;
 
 /**
- * Issue #311: `pdftotext -layout` ist der primäre Extraktor, der reine
- * PHP-Pfad ist der Fallback für Hosts ohne poppler. Beide Pfade werden hier
- * ohne echte PDF-Abhängigkeit geprüft; der Stub liegt im Repository.
+ * Issue #311: `pdftotext -layout` ist der primäre Extraktor. Der reine
+ * PHP-Pfad ist nur ein unverbindlicher Fallback für Texthinweise.
+ * Die verbindliche Gleichheit prüft EaMonthlySignedPdfUploadApiTest.
  */
 class EaPdfTextServiceTest extends TestCase
 {
