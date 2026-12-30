@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Ea;
 
 use App\Services\Ea\EaPdfService;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -290,6 +290,6 @@ class EaPdfServiceSizeTest extends TestCase
             .'th{background:#eee;}td.num{text-align:right;}'
             .'</style></head><body>'.$body.'</body></html>';
 
-        return (string) Pdf::loadHTML($html)->setPaper('a4')->output();
+        return (string) PdfRenderer::renderHtml($html);
     }
 }

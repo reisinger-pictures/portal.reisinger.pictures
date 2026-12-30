@@ -11,7 +11,7 @@ use App\Services\Ea\EaInvoiceMarkerService;
 use App\Services\Ea\EaNumberSequenceService;
 use App\Services\ManualInvoiceService;
 use App\Support\BrandRegistry;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -138,7 +138,7 @@ class InvoiceController extends Controller
                 $snapshot->invoice_number = $actualInvoiceNumber;
             }
 
-            $pdf = Pdf::loadView($viewName, [
+            $pdf = PdfRenderer::renderView($viewName, [
                 'title' => $docTitle,
                 'snapshot' => $snapshot,
                 'items' => $mappedItems,
@@ -150,7 +150,7 @@ class InvoiceController extends Controller
                 'secondaryColor' => $brandConfig->secondaryColor,
             ]);
 
-            $rendered = $pdf->output();
+            $rendered = $pdf;
 
             if ($isOffer) {
                 $offerData = $this->invoiceService->prepareOfferData($validated);

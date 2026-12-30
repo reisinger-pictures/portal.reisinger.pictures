@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Tests\Unit\Ea;
 
 use App\Services\Ea\EaPdfSignatureService;
-use Dompdf\Dompdf;
+use App\Support\PdfRenderer;
 use LSNepomuceno\Signet\Signet;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 /** D-84: CMS-/PAdES-Prüfung ohne Trust- oder QES-Behauptung. */
 final class EaPdfSignatureServiceTest extends TestCase
@@ -70,11 +70,7 @@ final class EaPdfSignatureServiceTest extends TestCase
 
     private function pdf(string $content = 'PAdES'): string
     {
-        $dompdf = new Dompdf;
-        $dompdf->loadHtml("<h1>{$content}</h1>");
-        $dompdf->render();
-
-        return $dompdf->output();
+        return PdfRenderer::renderHtml("<h1>{$content}</h1>");
     }
 
     private function sign(string $bytes): string

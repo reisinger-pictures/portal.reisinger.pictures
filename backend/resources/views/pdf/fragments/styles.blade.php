@@ -2,8 +2,8 @@
     $primaryColor = $primaryColor ?? '#1E5631';
     $secondaryColor = $secondaryColor ?? '#A4B494';
 
-    // dompdf-fester heller Border-Ton: $secondaryColor zu 75 % mit Weiß gemischt
-    // (festes Hex, kein rgba()/lighten() – dompdf rendert Alpha nicht zuverlässig)
+    // Heller Border-Ton: $secondaryColor zu 75 % mit Weiß gemischt
+    // (festes Hex, kein rgba()/lighten() – deterministische Farbausgabe)
     $hex = ltrim($secondaryColor, '#');
     if (strlen($hex) === 3) {
         $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
@@ -35,9 +35,5 @@
     .editor-content table th { background-color: #f2f2f2; font-weight: bold; }
     .editor-content p, .editor-content li { page-break-inside: avoid; }
     .footer { width: 100%; font-size: 10px; color: #888; border-top: 1px solid {{ $secondaryColor }}; padding-top: 10px; text-align: center; }
-    @if($footerAbsolute ?? true)
-        .footer { position: absolute; bottom: 30px; }
-    @else
-        .footer { position: relative; bottom: 0; margin-top: 50px; }
-    @endif
+    .footer { position: relative; bottom: 0; margin-top: 30px; }
 </style>

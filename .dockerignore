@@ -1,5 +1,6 @@
-# Context of deployment/Dockerfile.backend (repo root). Only backend/ is
-# copied, so everything else is excluded for speed and the backend runtime
+# Context of deployment/Dockerfile.backend (repo root). Only backend/ and
+# scripts/install-bloodpdf.sh are copied, so everything else is excluded for
+# speed and the backend runtime
 # files are excluded for correctness: a secret or a private upload must never
 # end up in an image layer.
 

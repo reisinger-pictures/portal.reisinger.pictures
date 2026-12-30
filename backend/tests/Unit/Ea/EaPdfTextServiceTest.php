@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Ea;
 
 use App\Services\Ea\EaPdfTextService;
+use App\Support\PdfRenderer;
 use Tests\TestCase;
 
 /**
@@ -34,6 +35,16 @@ class EaPdfTextServiceTest extends TestCase
         $text = $this->service->extractText("%PDF-1.4\n%%EOF");
 
         $this->assertSame('Zeitraum: 11/2026', $this->service->normalize($text));
+    }
+
+    public function test_unicode_html_rendered_with_the_embedded_font_is_extractable_via_pdftotext(): void
+    {
+        config(['ea.pdf_text_binary' => 'pdftotext']);
+
+        $pdf = PdfRenderer::renderHtml('<html><body><p>Grüße aus Łódź &#321;ód&#378; 15 €</p></body></html>');
+        $text = $this->service->normalize($this->service->extractText($pdf));
+
+        $this->assertStringContainsString('Grüße aus Łódź Łódź 15 €', $text);
     }
 
     public function test_literal_strings_and_tj_arrays_are_unescaped_in_stream_order(): void
@@ -92,6 +103,15 @@ class EaPdfTextServiceTest extends TestCase
 
         return "%PDF-1.4\n1 0 obj<</Length ".strlen($compressed).">>stream\n"
             .$compressed."\nendstream\nendobj\n%%EOF";
+    }
+
+    public function test_php_fallback_bounds_decompression_of_a_crafted_pdf(): void
+    {
+        $bomb = gzcompress(str_repeat('A', 20 * 1024 * 1024));
+        $pdf = "%PDF-1.4\n1 0 obj<</Length ".strlen($bomb).">>stream\n"
+            .$bomb."\nendstream\nendobj\n%%EOF";
+
+        $this->assertNull($this->service->extractText($pdf));
     }
 
     public function test_normalize_keeps_single_byte_euro_text_instead_of_failing_on_utf8_validation(): void

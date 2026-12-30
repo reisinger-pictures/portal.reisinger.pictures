@@ -95,7 +95,7 @@ This directory serves as the single source of truth for all technical concepts, 
 * [03-meilisearch-typo-tolerance.md](search/03-meilisearch-typo-tolerance.md) - Typo-tolerance configuration and sync.
 
 ### 📄 Documents & PDF
-* [01-pdf-typography.md](documents/pdf-typography.md) - dompdf engine decision (orphans enforced / widows FIXME, Engine-Vergleich dompdf vs. mPDF vs. phppdf vs. Chromium) + CSS-Typografie-Vertrag (orphans/widows/page-break-inside).
+* [01-pdf-typography.md](documents/pdf-typography.md) - BloodPDF 1.5.3 engine decision (Engine-Vergleich BloodPDF vs. dompdf historisch vs. mPDF vs. Chromium) + CSS-Typografie-Vertrag (orphans/widows/page-break-inside).
 
 ### 💻 Tech & Architecture
 * [01-database-schema.md](tech/01-database-schema.md) - UUIDs and migration strategy.

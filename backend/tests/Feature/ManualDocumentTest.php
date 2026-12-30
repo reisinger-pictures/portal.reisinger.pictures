@@ -7,7 +7,7 @@ use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\OfferTokenService;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\Support\AuthTokenFactory;
@@ -259,7 +259,7 @@ class ManualDocumentTest extends TestCase
 
     private function makeFakePdf(string $content): string
     {
-        $realPdf = Pdf::loadHTML('<p>Dummy</p>')->output();
+        $realPdf = PdfRenderer::renderHtml('<p>Dummy</p>');
 
         return $realPdf."\n".$content."\n";
     }

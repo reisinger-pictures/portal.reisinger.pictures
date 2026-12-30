@@ -19,13 +19,13 @@ use App\Services\Contract\WithdrawalLinkService;
 use App\Services\ContractAuditService;
 use App\Support\BrandRegistry;
 use App\Support\ContractLegalClassification;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
 
@@ -215,10 +215,7 @@ final class ContractWithdrawalTest extends TestCase
         ]);
         $this->signer($contract, now());
 
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 model');
-
-        Pdf::shouldReceive('loadView')
+        View::shouldReceive('make')
             ->once()
             ->with('pdf.withdrawal_form', \Mockery::on(function (array $data): bool {
                 $encoded = json_encode($data, JSON_THROW_ON_ERROR);
@@ -231,7 +228,9 @@ final class ContractWithdrawalTest extends TestCase
 
                 return true;
             }))
-            ->andReturn($domPdfMock);
+            ->andReturn(\Mockery::mock(\Illuminate\Contracts\View\View::class)
+                ->shouldReceive('render')->once()->andReturn('<html></html>')->getMock());
+        $this->fakePdfRenderer(output: '%PDF-1.4 model');
 
         $response = $this->get('/api/contracts/withdraw/form.pdf?contract=2026-0042');
 

@@ -15,14 +15,12 @@ use App\Services\Ea\EaCorrectionAuditService;
 use App\Services\OfferTokenService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Ercsctt\FileEncryption\Facades\FileEncrypter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
-use Mockery;
 
 /**
  * EAR · Berichtigungs-PDF (Issue #268): eigene PDF-Art für Änderungen an
@@ -134,19 +132,9 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
     private function berichtigungHtml(string $token, int $year, int $month): string
     {
         $capturedHtml = null;
-        $domPdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdf->shouldReceive('setPaper')->andReturnSelf();
-        $domPdf->shouldReceive('setWarnings')->andReturnSelf();
-        $domPdf->shouldReceive('setOption')->andReturnSelf();
-        $domPdf->shouldReceive('output')->andReturn('%PDF-1.4 berichtigung');
-        Pdf::shouldReceive('loadHTML')
-            ->once()
-            ->with(Mockery::on(static function (mixed $html) use (&$capturedHtml): bool {
-                $capturedHtml = $html;
-
-                return is_string($html);
-            }))
-            ->andReturn($domPdf);
+        $this->fakePdfRenderer(output: '%PDF-1.4 berichtigung', onHtml: function (string $html) use (&$capturedHtml): void {
+            $capturedHtml = $html;
+        });
 
         $this->createCorrection($token, 'berichtigung', $year, $month)->assertCreated();
 
@@ -315,19 +303,9 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
         ])->forceFill(['created_at' => $after, 'updated_at' => $after])->save();
 
         $capturedHtml = null;
-        $domPdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdf->shouldReceive('setPaper')->andReturnSelf();
-        $domPdf->shouldReceive('setWarnings')->andReturnSelf();
-        $domPdf->shouldReceive('setOption')->andReturnSelf();
-        $domPdf->shouldReceive('output')->andReturn('%PDF-1.4 berichtigung');
-        Pdf::shouldReceive('loadHTML')
-            ->once()
-            ->with(Mockery::on(static function (mixed $html) use (&$capturedHtml): bool {
-                $capturedHtml = $html;
-
-                return is_string($html);
-            }))
-            ->andReturn($domPdf);
+        $this->fakePdfRenderer(output: '%PDF-1.4 berichtigung', onHtml: function (string $html) use (&$capturedHtml): void {
+            $capturedHtml = $html;
+        });
 
         $response = $this->createCorrection($token, 'berichtigung', 2026, 5)
             ->assertCreated()
@@ -378,19 +356,9 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
         $this->assertSame(700, $after->fresh()?->created_at?->micro);
 
         $capturedHtml = null;
-        $domPdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdf->shouldReceive('setPaper')->andReturnSelf();
-        $domPdf->shouldReceive('setWarnings')->andReturnSelf();
-        $domPdf->shouldReceive('setOption')->andReturnSelf();
-        $domPdf->shouldReceive('output')->andReturn('%PDF-1.4 berichtigung');
-        Pdf::shouldReceive('loadHTML')
-            ->once()
-            ->with(Mockery::on(static function (mixed $html) use (&$capturedHtml): bool {
-                $capturedHtml = $html;
-
-                return is_string($html);
-            }))
-            ->andReturn($domPdf);
+        $this->fakePdfRenderer(output: '%PDF-1.4 berichtigung', onHtml: function (string $html) use (&$capturedHtml): void {
+            $capturedHtml = $html;
+        });
 
         $this->createCorrection($token, 'berichtigung', 2026, 5)
             ->assertCreated()
@@ -598,23 +566,9 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
         ], $signedAt->copy()->addMinute(), 43);
 
         $captured = [];
-        $domPdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdf->shouldReceive('setPaper')->andReturnSelf();
-        $domPdf->shouldReceive('setWarnings')->andReturnSelf();
-        $domPdf->shouldReceive('setOption')->andReturnSelf();
-        $domPdf->shouldReceive('output')->andReturn('%PDF-1.4 berichtigung');
-        Pdf::shouldReceive('loadHTML')
-            ->twice()
-            ->with(Mockery::on(static function (mixed $html) use (&$captured): bool {
-                if (is_string($html)) {
-                    $captured[] = $html;
-
-                    return true;
-                }
-
-                return false;
-            }))
-            ->andReturn($domPdf);
+        $this->fakePdfRenderer(output: '%PDF-1.4 berichtigung', onHtml: function (string $html) use (&$captured): void {
+            $captured[] = $html;
+        });
 
         $this->createCorrection($token, 'berichtigung', 2026, 12)->assertCreated();
         $this->createCorrection($token, 'berichtigung', 2027, 1)->assertCreated();

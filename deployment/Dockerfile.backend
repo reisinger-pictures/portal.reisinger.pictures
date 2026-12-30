@@ -48,6 +48,23 @@ USER root
 # production binds the existing host trees over them (owned by the compose
 # runtime identity 1002:82), so a local smoke run without those mounts must
 # pass `--user` matching this ownership or provide writable mounts.
+# BloodPDF is mandatory (no dompdf fallback). Installing it in the app image
+# as well guarantees that a rebuild against an older portal-base tag still
+# contains the exact pinned renderer and DejaVu Sans. Placed before the code
+# COPY so code-only rebuilds reuse this layer.
+ARG BLOODPDF_VERSION=1.5.3
+ARG BLOODPDF_LINUX_X86_64_SHA256=35113be40c17fdc7aa948957e74ca76aff45c32d95fa3bf7b89d3274a2558641
+ARG BLOODPDF_LINUX_X86_64_BINARY_SHA256=41784a2497413eb117e86cb46489885f1d15d55379ad8513fc2ccd97b91e9c3c
+ARG DEJAVU_SANS_SHA256=57f73e11f51999432bf7ab22ce55b6f945d5eca1bf824404cfa9ec2e3718c84e
+COPY scripts/install-bloodpdf.sh /usr/local/bin/install-bloodpdf
+RUN chmod 0755 /usr/local/bin/install-bloodpdf \
+    && BLOODPDF_VERSION="${BLOODPDF_VERSION}" \
+       BLOODPDF_LINUX_X86_64_SHA256="${BLOODPDF_LINUX_X86_64_SHA256}" \
+       BLOODPDF_LINUX_X86_64_BINARY_SHA256="${BLOODPDF_LINUX_X86_64_BINARY_SHA256}" \
+       DEJAVU_SANS_SHA256="${DEJAVU_SANS_SHA256}" \
+       /usr/local/bin/install-bloodpdf \
+    && rm -f /usr/local/bin/install-bloodpdf
+
 COPY backend/ /var/www/html/
 COPY --from=vendor /app/vendor /var/www/html/vendor
 

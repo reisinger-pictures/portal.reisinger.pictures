@@ -351,75 +351,9 @@ class ContractPdfPreviewTest extends TestCase
         return $this->pdfText($response->streamedContent());
     }
 
-    /**
-     * Visible text of the DomPDF content stream: FlateDecode streams are
-     * inflated using their declared `/Length` (a regex up to `\r\nendstream`
-     * can truncate compressed binary data and trigger an intermittent
-     * `gzuncompress(): data error`), Core fonts use CP1252 and text is emitted
-     * as `[(...)] TJ`.
-     */
+    /** Visible text of the PDF page streams (engine-agnostic via pdftotext). */
     private function pdfText(string $pdf): string
     {
-        $inflated = '';
-        $offset = 0;
-        $pattern = '/\/Filter\s*\/FlateDecode\b[^>]*\/Length\s+(\d+)\s*>>\s*stream\r?\n/s';
-
-        while (preg_match($pattern, $pdf, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
-            $length = (int) $match[1][0];
-            $bodyStart = $match[0][1] + strlen($match[0][0]);
-            $body = substr($pdf, $bodyStart, $length);
-            $decompressed = @gzuncompress($body);
-
-            $inflated .= substr($pdf, $offset, $match[0][1] - $offset)
-                .$match[0][0]
-                .($decompressed === false ? $body : $decompressed);
-            $offset = $bodyStart + $length;
-        }
-
-        $decoded = (string) iconv('CP1252', 'UTF-8//IGNORE', $inflated.substr($pdf, $offset));
-
-        $parts = [];
-        if (preg_match_all('/\[([^\]]*)\]\s*TJ/', $decoded, $arrays) === 0) {
-            return $decoded;
-        }
-
-        foreach ($arrays[1] as $array) {
-            if (preg_match_all('/\(((?:\\\\.|[^\\\\()])*)\)/', $array, $strings) === 0) {
-                continue;
-            }
-
-            foreach ($strings[1] as $string) {
-                $parts[] = $this->unescapePdfString($string);
-            }
-        }
-
-        return implode(' ', $parts);
-    }
-
-    private function unescapePdfString(string $value): string
-    {
-        return preg_replace_callback(
-            '/\\\\([nrtbf()\\\\]|[0-7]{1,3})/',
-            static function (array $match): string {
-                $escape = $match[1];
-
-                if (ctype_digit($escape)) {
-                    return chr((int) octdec($escape));
-                }
-
-                return match ($escape) {
-                    'n' => "\n",
-                    'r' => "\r",
-                    't' => "\t",
-                    'b' => "\x08",
-                    'f' => "\x0C",
-                    '(' => '(',
-                    ')' => ')',
-                    '\\' => '\\',
-                    default => $escape,
-                };
-            },
-            $value
-        ) ?? $value;
+        return $this->extractPdfText($pdf);
     }
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <title>Model Contact Sheets — {{ $brandName }}</title>
     <style>
-        @page { margin: 26px 26px 40px; }
+        @page { margin: 26px 26px 40px; } {{-- Bei Änderung: Wasserzeichen-Versatz unten mitziehen. --}}
         body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 11px; line-height: 1.35; }
         h1, h2, h3 { margin: 0; }
 
@@ -47,10 +47,12 @@
 </head>
 <body>
 @if($watermarkText)
-    {{-- Wiederholtes, dezentes Diagonal-Wasserzeichen über alle Seiten (nur extern). --}}
+    {{-- Wiederholtes, dezentes Diagonal-Wasserzeichen über alle Seiten (nur extern).
+         Versatz entspricht dem @page-Margin (26px), gegen den bloodpdf
+         position:fixed auflöst (upstream #95). --}}
     @for($row = 0; $row < 5; $row++)
         @for($col = 0; $col < 3; $col++)
-            <div class="watermark" style="top: {{ $row * 170 - 30 }}px; left: {{ $col * 220 - 70 }}px;">{{ $watermarkText }} &middot; Nur zur Ansicht</div>
+            <div class="watermark" style="top: {{ $row * 170 - 56 }}px; left: {{ $col * 220 - 96 }}px;">{{ $watermarkText }} &middot; Nur zur Ansicht</div>
         @endfor
     @endfor
 @endif
