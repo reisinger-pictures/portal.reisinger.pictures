@@ -65,12 +65,75 @@ class ManualInvoiceService
      */
     public function extractOfferFromPdf(string $content): ?array
     {
-        $readable = PdfStreamReader::inflateFlateStreams($content);
-        if (! preg_match('/OFFER_JWT:([A-Za-z0-9_\.\-]+)/', $readable, $matches)) {
-            return null;
+        return $this->inspectOfferFromPdf($content)['data'];
+    }
+
+    /**
+     * The raw trailer takes precedence over rendered text and decoded streams.
+     * Report presence separately so import can distinguish missing from invalid.
+     *
+     * @return array{present: bool, data: ?array}
+     */
+    public function inspectOfferFromPdf(string $content): array
+    {
+        $token = $this->canonicalOfferToken($content);
+        if ($token === '') {
+            return ['present' => true, 'data' => null];
         }
 
-        return app(OfferTokenService::class)->verify($matches[1]);
+        if ($token === null) {
+            // Historical PDFs may only contain an in-stream marker.
+            $readable = PdfStreamReader::inflateFlateStreams($content);
+            if (! preg_match('/OFFER_JWT:([A-Za-z0-9_\.\-]+)/', $readable, $matches)) {
+                return ['present' => false, 'data' => null];
+            }
+
+            $token = $matches[1];
+        }
+
+        return ['present' => true, 'data' => app(OfferTokenService::class)->verify($token)];
+    }
+
+    /**
+     * Find raw ASCII marker lines following PDF EOF lines. An incremental
+     * update (for example signing) can add another EOF, so inspect earlier
+     * revisions too. Conflicting or malformed trailers fail closed rather
+     * than allowing a rendered decoy to become authoritative.
+     *
+     * The return is null when absent, an empty string when invalid, or the
+     * candidate token. Scan iteratively rather than collecting all matches.
+     */
+    private function canonicalOfferToken(string $content): ?string
+    {
+        $token = null;
+        $offset = 0;
+
+        while (true) {
+            $found = preg_match('/(?:\A|(?<=[\r\n]))%%EOF[ \t]*(?:\r\n|\r|\n|\z)/', $content, $eof, PREG_OFFSET_CAPTURE, $offset);
+            if ($found !== 1) {
+                return $found === false ? '' : $token;
+            }
+
+            $offset = $eof[0][1] + strlen($eof[0][0]);
+            $markerOffset = $offset;
+            while (true) {
+                $found = preg_match('/\G[ \t\r\n]*%OFFER_JWT([^\r\n]*)/', $content, $marker, PREG_OFFSET_CAPTURE, $markerOffset);
+                if ($found === false) {
+                    return '';
+                }
+                if ($found !== 1) {
+                    break;
+                }
+
+                $markerOffset = $marker[0][1] + strlen($marker[0][0]);
+                if (preg_match('/\A:([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)%[ \t]*\z/', $marker[1][0], $candidate) !== 1
+                    || ($token !== null && ! hash_equals($token, $candidate[1]))) {
+                    return '';
+                }
+
+                $token = $candidate[1];
+            }
+        }
     }
 
     /**

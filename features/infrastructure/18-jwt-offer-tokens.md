@@ -75,9 +75,17 @@ class OfferTokenService {
 - `prepareOfferData()` must include the offer validity date so it can drive `exp`. Derive
   `$expiresAt` from `$data['due_date']` / `$data['validity']` (Carbon parse; on parse failure
   fall back to the service default).
-- `ManualInvoiceService::extractOfferFromPdf(string $content): ?array`:
-  - Regex `/OFFER_JWT:([A-Za-z0-9_\.\-]+)/` (JWT chars: base64url + `.`).
-  - Calls `OfferTokenService::verify($jwt)` → returns payload or null.
+- `ManualInvoiceService::extractOfferFromPdf(string $content): ?array` (and
+  the presence-aware `inspectOfferFromPdf` used by the HTTP import):
+  - A raw ASCII `%OFFER_JWT:{token}%` trailer directly after an EOF line takes
+    precedence over markers rendered in page text or decoded from streams.
+    Incremental revisions may leave the original EOF and its trailer intact.
+    Missing/invalid token syntax or conflicting raw trailers fail closed; an
+    invalid trailer must not fall through to a rendered marker.
+  - If no such raw trailer exists, preserve the historical raw/Flate-decoded
+    marker fallback.
+  - Calls `OfferTokenService::verify($jwt)` → returns payload or null. The JWT
+    authenticates the offer data, not the entire PDF.
   - Remove the old `%SMART_DOC%` regex entirely (clean break).
 - `OrderController::generateManualInvoice` (~line 184-196): marker embedding unchanged in
   structure — `$output .= "\n{$payloadData['marker']}\n";` (marker now JWT-based).

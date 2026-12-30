@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Services\ManualInvoiceService;
+use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
+use LSNepomuceno\Signet\Signet;
 use Tests\TestCase;
 
 class ManualInvoiceServiceTest extends TestCase
@@ -350,5 +352,74 @@ class ManualInvoiceServiceTest extends TestCase
 
         $extracted = $this->service->extractOfferFromPdf($pdf);
         $this->assertSame('Drop E2E', $extracted['customer_name'] ?? null);
+    }
+
+    public function test_raw_offer_trailer_takes_precedence_over_rendered_text_and_survives_signing(): void
+    {
+        $actual = $this->service->generateOfferPayload(['customer_name' => 'Canonical offer']);
+        $decoy = $this->service->generateOfferPayload(['customer_name' => 'Rendered decoy']);
+
+        foreach (['Österreich', 'Łódź'] as $name) {
+            $pdf = PdfRenderer::renderHtml('<html><body><p>'.$name.'</p><div style="font-size: 1px; color: transparent; opacity: 0;">'.$decoy['marker'].'</div></body></html>');
+            if ($name === 'Österreich') {
+                // In the WinAnsi case the rendered decoy is itself readable.
+                $this->assertSame('Rendered decoy', $this->service->extractOfferFromPdf($pdf)['customer_name'] ?? null);
+            }
+
+            $withTrailer = $pdf."\n".$actual['marker']."\n";
+            $this->assertSame('Canonical offer', $this->service->extractOfferFromPdf($withTrailer)['customer_name'] ?? null);
+
+            // Signet writes an incremental revision with another EOF. The
+            // original trailer remains readable without changing JWT claims.
+            $signed = $this->signPdf($withTrailer);
+            $this->assertStringStartsWith($withTrailer, $signed);
+            $this->assertSame('Canonical offer', $this->service->extractOfferFromPdf($signed)['customer_name'] ?? null);
+        }
+    }
+
+    public function test_invalid_or_conflicting_raw_offer_trailers_never_fall_back_to_rendered_markers(): void
+    {
+        $actual = $this->service->generateOfferPayload(['customer_name' => 'Canonical offer']);
+        $decoy = $this->service->generateOfferPayload(['customer_name' => 'Rendered decoy']);
+        $pdf = PdfRenderer::renderHtml('<html><body><div style="font-size: 1px; color: transparent; opacity: 0;">'.$decoy['marker'].'</div></body></html>');
+        $this->assertSame('Rendered decoy', $this->service->extractOfferFromPdf($pdf)['customer_name'] ?? null);
+
+        $segments = explode('.', $actual['token']);
+        $segments[2][0] = $segments[2][0] === 'A' ? 'B' : 'A';
+        $tampered = '%OFFER_JWT:'.implode('.', $segments).'%';
+
+        foreach ([
+            $tampered,
+            '%OFFER_JWT:',
+            rtrim($actual['marker'], '%'),
+            $actual['marker']."\n".$decoy['marker'],
+        ] as $invalidTrailer) {
+            $content = $pdf."\n".$invalidTrailer."\n";
+            $this->assertSame(['present' => true, 'data' => null], $this->service->inspectOfferFromPdf($content));
+        }
+
+        // Repeated identical trailers are unambiguous (e.g. serial revisions).
+        $content = $pdf."\n".$actual['marker']."\n%%EOF\n".$actual['marker']."\n";
+        $this->assertSame('Canonical offer', $this->service->extractOfferFromPdf($content)['customer_name'] ?? null);
+        $conflicting = $content."%%EOF\n".$decoy['marker']."\n";
+        $this->assertSame(['present' => true, 'data' => null], $this->service->inspectOfferFromPdf($conflicting));
+    }
+
+    private function signPdf(string $pdf): string
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $this->assertNotFalse($key);
+        $csr = openssl_csr_new(['commonName' => 'Offer marker QA'], $key, ['digest_alg' => 'sha256']);
+        $this->assertNotFalse($csr);
+        $cert = openssl_csr_sign($csr, null, $key, 1, ['digest_alg' => 'sha256']);
+        $this->assertNotFalse($cert);
+        $this->assertTrue(openssl_x509_export($cert, $certificate));
+        $this->assertTrue(openssl_pkey_export($key, $privateKey));
+
+        return (new Signet)->newSignature()
+            ->certificateFromPem($certificate, $privateKey)
+            ->pdfContents($pdf, 'angebot.pdf')
+            ->sign()
+            ->contents();
     }
 }

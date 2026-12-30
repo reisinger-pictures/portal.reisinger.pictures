@@ -14,10 +14,12 @@ use App\Services\Ea\EaPdfService;
 use App\Services\Ea\EaPdfTextService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
+use App\Support\PdfRenderer;
 use Ercsctt\FileEncryption\Facades\FileEncrypter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\Process\Process;
 
 /**
  * Issue #311: die signierte Monats-PDF kommt aus dem normalen
@@ -156,6 +158,97 @@ class EaMonthlySignedPdfUploadApiTest extends EaBookkeepingTestCase
             ->get("/api/management/ea/documents/{$document->id}/signed/download")
             ->assertOk();
         $this->assertSame($signed, $download->streamedContent());
+    }
+
+    public function test_missing_text_extractor_rejects_even_an_unchanged_signed_report_without_persisting(): void
+    {
+        $token = $this->tokenFor();
+        $this->book('R-2026-008');
+        $signed = $this->signedBytes($this->standardPdf($token));
+        $filesBefore = Storage::disk('local')->allFiles();
+
+        config(['ea.pdf_text_binary' => '/nonexistent/ea-pdftotext']);
+
+        // The preview fallback can still read literal strings; it is not
+        // sufficient to authorize a signed monthly upload.
+        $this->assertNotNull(app(EaPdfTextService::class)->extractText($signed));
+        $this->upload($token, $signed)
+            ->assertUnprocessable()
+            ->assertJsonPath('reason', 'stale_content');
+
+        $this->assertSame(1, EaDocument::count());
+        $this->assertSame($filesBefore, Storage::disk('local')->allFiles());
+        $this->assertFalse(app(EaMonthLockService::class)->hasSignedMonthPdf(2026, 11));
+        $this->assertDatabaseMissing('ea_audit_logs', ['action' => 'signed_uploaded']);
+        $this->assertDatabaseMissing('ea_audit_logs', ['action' => 'month_closed']);
+    }
+
+    public function test_mixed_font_reports_require_full_text_on_both_sides(): void
+    {
+        $this->book('R-2026-008');
+        $common = PdfRenderer::renderHtml('<html><body><p>Monatsbericht Zeitraum: 11/2026</p></body></html>');
+        $current = $this->joinPdfPages($common, PdfRenderer::renderHtml(
+            '<html><body><p>Łukasz Betrag 100,00 €</p></body></html>',
+        ));
+        $changed = $this->joinPdfPages($common, PdfRenderer::renderHtml(
+            '<html><body><p>Łukasz Betrag 100,01 €</p></body></html>',
+        ));
+        $replacement = PdfRenderer::renderHtml('<html><body><p>Monatsbericht &#xfffd;</p></body></html>');
+        $blank = PdfRenderer::renderHtml('<html><body><p>&nbsp;</p></body></html>');
+        $text = app(EaPdfTextService::class);
+        $this->fakePdfRenderer(output: $current);
+
+        config(['ea.pdf_text_binary' => 'pdftotext']);
+        $this->assertStringContainsString('Łukasz Betrag 100,00 €', $text->normalize($text->extractText($current)));
+        $this->assertStringContainsString('Łukasz Betrag 100,01 €', $text->normalize($text->extractText($changed)));
+        $this->assertTrue($text->matchesCurrentReport($current, 2026, 11));
+        $this->assertFalse($text->matchesCurrentReport($changed, 2026, 11));
+
+        // The pure-PHP preview extraction sees the same first page but cannot
+        // decode the embedded CID glyphs on the second page.
+        config(['ea.pdf_text_binary' => '']);
+        $partial = $text->normalize($text->extractText($current));
+        $this->assertStringContainsString('Monatsbericht Zeitraum: 11/2026', $partial);
+        $this->assertSame($partial, $text->normalize($text->extractText($changed)));
+        $this->assertFalse($text->matchesCurrentReport($current, 2026, 11));
+        $this->assertFalse($text->matchesCurrentReport($changed, 2026, 11));
+
+        config(['ea.pdf_text_binary' => 'pdftotext']);
+        // Extraction also has to succeed on the current (second) PDF, and
+        // neither a blank nor a visibly undecodable text may bind.
+        $this->fakePdfRenderer(output: $blank);
+        $this->assertFalse($text->matchesCurrentReport($current, 2026, 11));
+        $this->assertFalse($text->matchesCurrentReport($blank, 2026, 11));
+        $this->assertStringContainsString('�', $text->normalize($text->extractText($replacement)));
+        $this->fakePdfRenderer(output: $replacement);
+        $this->assertFalse($text->matchesCurrentReport($current, 2026, 11));
+        $this->assertFalse($text->matchesCurrentReport($replacement, 2026, 11));
+    }
+
+    /** Join real pages with different font encodings using poppler-utils. */
+    private function joinPdfPages(string $first, string $second): string
+    {
+        $directory = sys_get_temp_dir().'/ea-mixed-pdf-'.bin2hex(random_bytes(8));
+        $this->assertTrue(mkdir($directory, 0700));
+        $firstPath = $directory.'/first.pdf';
+        $secondPath = $directory.'/second.pdf';
+        $output = $directory.'/mixed.pdf';
+
+        try {
+            $this->assertSame(strlen($first), file_put_contents($firstPath, $first));
+            $this->assertSame(strlen($second), file_put_contents($secondPath, $second));
+            $process = new Process(['pdfunite', $firstPath, $secondPath, $output], timeout: 30);
+            $process->mustRun();
+            $pdf = file_get_contents($output);
+            $this->assertIsString($pdf);
+
+            return $pdf;
+        } finally {
+            @unlink($firstPath);
+            @unlink($secondPath);
+            @unlink($output);
+            @rmdir($directory);
+        }
     }
 
     public function test_bookings_changed_after_the_download_reject_the_stale_signed_pdf(): void

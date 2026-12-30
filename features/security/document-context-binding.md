@@ -164,10 +164,13 @@ Boundaries and residual risks:
   drawn only as vector outlines or embedded in an image is not extracted;
   such a PDF can pass if its extracted text matches. Both cases stay inside
   the accepted content-not-origin boundary; the comparison is paired with the
-  CMS ByteRange check and is not an authenticity proof. The pure-PHP fallback
-  reads the WinAnsi text operators of the page streams for hosts without
-  poppler (CID-encoded embedded-font text requires poppler `pdftotext`);
-  both sides of one comparison always use the same extractor.
+  CMS ByteRange check and is not an authenticity proof. Both PDFs require
+  successful, nonblank Poppler extraction; invalid UTF-8, a NUL or a Unicode
+  replacement character also fails closed. The pure-PHP fallback reads only
+  WinAnsi text operators, not CID-encoded embedded-font text, and therefore
+  serves only non-binding text hints (period detection); it cannot authorize
+  a signed upload. The rendered-text comparison cannot recover characters
+  omitted by the renderer (e.g. unsupported font glyphs).
 - **Tenant isolation is unchanged.** The document row, the stored ciphertext
   and `downloadSigned()` are brand-scoped and bound to the document ID; the
   content check adds no cross-brand read path.

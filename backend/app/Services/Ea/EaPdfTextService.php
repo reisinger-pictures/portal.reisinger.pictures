@@ -19,17 +19,14 @@ use Throwable;
  * oder Belege sich seit dem Download geändert haben — jede Zeile, jeder Betrag
  * und jede Belegnummer ist Teil des Textes, ohne eine eigene Werteliste.
  *
- * Primär extrahiert `pdftotext -layout` (poppler-utils) mit expliziten
- * temporären Dateien, Timeout und Aufräumen im `finally`; das Binary ist in
- * CI-, E2E- und Produktionsimage vorhanden. Fällt es aus oder liefert es
- * keinen Text, greift ein reines-PHP-Fallback über die Textoperatoren der
- * WinAnsi-Seitenströme — derselbe Ansatz wie in
- * `EaPdfServiceSizeTest::pdfText()`. Beide Seiten eines Vergleichs laufen im
- * selben Request und damit immer durch denselben Extraktor. Bei Dokumenten mit
- * eingebetteter Unicode-Font (Zeichen außerhalb Windows-1252) schreibt
- * bloodpdf CID-Hex-Strings, die nur der primäre `pdftotext`-Pfad dekodiert;
- * ohne poppler bleibt ein rein-CID-Dokument abgelehnt, bei gemischten
- * Dokumenten wird nur der WinAnsi-Textanteil verglichen.
+ * Der verbindliche Vergleich nutzt ausschließlich `pdftotext -layout`
+ * (poppler-utils) für beide PDFs, mit expliziten temporären Dateien, Timeout
+ * und Aufräumen im `finally`. Das Binary ist in CI-, E2E- und Produktionsimage
+ * vorhanden. Der reine-PHP-Fallback über die WinAnsi-Textoperatoren bleibt
+ * nur zur unverbindlichen Texterkennung (z. B. Zeitraum-Vorschau) verfügbar:
+ * bei eingebetteter Unicode-Font schreibt bloodpdf CID-Hex-Strings, die der
+ * Fallback nicht dekodiert. Ein solcher Teiltext darf niemals einen
+ * Monatsabschluss autorisieren.
  *
  * Das ist eine Inhaltsprüfung, keine Ursprungsprüfung: eine extern erzeugte,
  * inhaltlich identische signierte PDF wird akzeptiert. Es wird keine
@@ -45,9 +42,9 @@ final class EaPdfTextService
     ) {}
 
     /**
-     * Primär `pdftotext -layout`; bei fehlendem Binary oder leerem Ergebnis
-     * der reine-PHP-Fallback. Ein unlesbares PDF bleibt in beiden Pfaden
-     * ohne Text und wird vom Aufrufer abgelehnt.
+     * Unverbindliche Texterkennung: primär `pdftotext -layout`, bei
+     * fehlendem Binary oder leerem Ergebnis der reine-PHP-Fallback.
+     * Nicht für den verbindlichen Inhaltsvergleich verwenden.
      */
     public function extractText(string $pdfBytes): ?string
     {
@@ -61,8 +58,8 @@ final class EaPdfTextService
     /**
      * Poppler liest die sichtbaren Textzeilen in Layout-Reihenfolge. Explizite
      * Temp-Dateien, ein Timeout und Aufräumen im `finally` halten den
-     * Upload-Pfad begrenzt; jeder Fehler führt zum Fallback, nicht zu einem
-     * stillschweigend akzeptierten Vergleich.
+     * Upload-Pfad begrenzt. Jeder Fehler liefert null; nur der unverbindliche
+     * Aufrufer darf auf die PHP-Texterkennung zurückfallen.
      */
     private function extractWithPdftotext(string $pdfBytes): ?string
     {
@@ -268,17 +265,35 @@ final class EaPdfTextService
      */
     public function matchesCurrentReport(string $uploadedBytes, int $year, int $month): bool
     {
-        $uploaded = $this->extractText($uploadedBytes);
+        $uploaded = $this->extractForComparison($uploadedBytes);
         if ($uploaded === null) {
             return false;
         }
 
-        $current = $this->extractText($this->pdf->monthly($this->reports->statement($year, $month)));
-        if ($current === null) {
-            return false;
+        $current = $this->extractForComparison($this->pdf->monthly($this->reports->statement($year, $month)));
+
+        return $current !== null && hash_equals($current, $uploaded);
+    }
+
+    /**
+     * No partial extraction or empty equality can bind a signed monthly PDF.
+     * Reject explicit undecodable glyphs; never substitute WinAnsi-only text.
+     */
+    private function extractForComparison(string $pdfBytes): ?string
+    {
+        if (! str_starts_with($pdfBytes, '%PDF-')) {
+            return null;
         }
 
-        return hash_equals($this->normalize($current), $this->normalize($uploaded));
+        $text = $this->extractWithPdftotext($pdfBytes);
+
+        if ($text === null || preg_match('/[\\x00\\x{FFFD}]/u', $text) !== 0) {
+            return null;
+        }
+
+        $normalized = $this->normalize($text);
+
+        return $normalized === '' ? null : $normalized;
     }
 
     /**

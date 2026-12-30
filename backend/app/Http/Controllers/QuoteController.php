@@ -12,7 +12,6 @@ use App\Services\AuthorizationService;
 use App\Services\ManualInvoiceService;
 use App\Services\QuoteLinkService;
 use App\Support\BrandRegistry;
-use App\Support\PdfStreamReader;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -280,11 +279,12 @@ class QuoteController extends Controller
         $request->validate(['pdf' => 'required|file|mimes:pdf|max:10240']);
         $content = file_get_contents($request->file('pdf')->getPathname());
 
-        if (! preg_match('/OFFER_JWT:([A-Za-z0-9_\.\-]+)/', PdfStreamReader::inflateFlateStreams($content))) {
+        $offer = $this->manualInvoiceService->inspectOfferFromPdf($content);
+        if (! $offer['present']) {
             return response()->json(['error' => 'Kein eingebettetes Angebot in diesem PDF gefunden.'], 404);
         }
 
-        $data = $this->manualInvoiceService->extractOfferFromPdf($content);
+        $data = $offer['data'];
 
         if (! $data) {
             return response()->json(['error' => 'Angebot nicht auslesbar oder abgelaufen.'], 400);

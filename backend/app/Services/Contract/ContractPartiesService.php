@@ -18,8 +18,9 @@ final class ContractPartiesService
     private const CUSTOMER_FIELDS = ['company', 'street', 'zip', 'city', 'country', 'uid'];
 
     /**
-     * Return the frozen snapshot when present, otherwise the current signer
-     * fields. The optional signer set is used only for recipient-scoped PDFs.
+     * Return the frozen snapshot when present on a non-editable contract,
+     * otherwise the current signer fields. The optional signer set is used only
+     * for recipient-scoped PDFs.
      *
      * @param  Collection<int, ContractSigner>|null  $signers
      * @return list<array{signer_id: string, kind: string, name: string, company?: string, street?: string, zip?: string, city?: string, country?: string, uid?: string}>
@@ -27,7 +28,9 @@ final class ContractPartiesService
     public function forRendering(Contract $contract, ?Collection $signers = null): array
     {
         $snapshot = $contract->parties_snapshot;
-        $parties = is_array($snapshot)
+        // Already-reactivated contracts may retain an old snapshot from before
+        // the reopen path cleared it. Never use that snapshot for live views.
+        $parties = ! in_array($contract->status, ['draft', 'active'], true) && is_array($snapshot)
             ? array_values(array_filter($snapshot, 'is_array'))
             : $this->live($contract, $signers);
 

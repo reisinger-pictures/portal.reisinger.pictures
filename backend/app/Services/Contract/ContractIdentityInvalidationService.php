@@ -182,12 +182,16 @@ final class ContractIdentityInvalidationService
             $this->legacyInvoiceMarkerSync->sync($lockedContract, $now);
 
             $lockedContract->status = 'active';
+            // Re-signing uses live party details, like an explicit reopen.
+            // The invoice snapshot and earlier delivered PDFs stay untouched.
+            $lockedContract->parties_snapshot = null;
             $lockedContract->resign_deadline_at = $deadline;
             $lockedContract->updated_at = $now;
             Contract::query()
                 ->whereKey($lockedContract->getKey())
                 ->update([
                     'status' => 'active',
+                    'parties_snapshot' => null,
                     'resign_deadline_at' => $deadline,
                     'updated_at' => $now,
                 ]);
