@@ -103,6 +103,24 @@ class ContractPartiesTest extends TestCase
         $this->assertSame([], app(ContractPartiesService::class)->forRendering($contract->fresh()));
     }
 
+    public function test_active_contract_ignores_a_stale_snapshot_from_an_earlier_close(): void
+    {
+        $contract = Contract::factory()->active()->create([
+            'brand' => Brand::B2B,
+            'parties_snapshot' => [],
+        ]);
+        ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Live-Kunde',
+            'party_kind' => ContractSigner::PARTY_CUSTOMER,
+            'street' => 'Neue Teststraße 8',
+        ]);
+
+        $parties = app(ContractPartiesService::class)->forRendering($contract->fresh());
+        $this->assertSame('Live-Kunde', $parties[0]['name']);
+        $this->assertSame('Neue Teststraße 8', $parties[0]['street']);
+    }
+
     public function test_close_freezes_ordered_signer_owned_parties_against_later_crm_changes(): void
     {
         Mail::fake();
