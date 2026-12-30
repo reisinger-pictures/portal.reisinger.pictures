@@ -483,6 +483,7 @@ final class ContractIdentityInvalidationTest extends TestCase
     {
         $this->useIsolatedDatabaseQueue();
         [$contract, $signer, $document] = $this->contractWithDocument('active', 'joined', true);
+        $signer->forceFill(['street' => 'Alte Teststraße 7'])->save();
         $this->fakeOcr($this->validText());
         $admin = $this->createUser('admin', 'rp');
         $superAdmin = $this->createUser('super_admin', null);
@@ -492,8 +493,20 @@ final class ContractIdentityInvalidationTest extends TestCase
         $this->assertDatabaseCount('invoice_snapshots', 1);
         $this->assertNotNull($contract->fresh()->invoiced_at);
         Mail::assertQueued(ContractClosedMail::class, 1);
+        $frozen = $contract->fresh()->parties_snapshot;
+        $this->assertSame('Alte Teststraße 7', $frozen[0]['street']);
+        $billingSnapshot = $contract->fresh()->billing_details;
 
         $this->invalidateAs($admin, $contract, $signer, $this->validBody())->assertOk();
+        $this->assertNull($contract->fresh()->parties_snapshot);
+        $this->assertSame($billingSnapshot, $contract->fresh()->billing_details);
+        $this->postJson('/api/contracts/sign/'.self::TOKEN.'/party-data', [
+            'street' => 'Neue Teststraße 8',
+        ])->assertOk()
+            ->assertJsonPath('party_data.street', 'Neue Teststraße 8')
+            ->assertJsonPath('parties.0.street', 'Neue Teststraße 8');
+        $this->getJson('/api/contracts/sign/'.self::TOKEN)->assertOk()
+            ->assertJsonPath('contract.parties.0.street', 'Neue Teststraße 8');
         $this->uploadRequest()->assertCreated();
         $this->signRequest($contract)->assertOk();
         $this->closeAs($superAdmin, $contract)->assertOk();
@@ -501,6 +514,8 @@ final class ContractIdentityInvalidationTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('invoice_snapshots', 1);
         Mail::assertQueued(ContractClosedMail::class, 2);
+        $this->assertSame('Neue Teststraße 8', $contract->fresh()->parties_snapshot[0]['street']);
+        $this->assertSame($billingSnapshot, $contract->fresh()->billing_details);
 
         $this->closeAs($superAdmin, $contract)->assertOk();
         $this->assertDatabaseCount('orders', 1);
