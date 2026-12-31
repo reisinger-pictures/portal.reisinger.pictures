@@ -58,30 +58,39 @@ class CartService {
     }
 }
 
+type ItemSnapshot = Pick<CartItem, "photoId" | "tier" | "price">;
+
+function snapshot(items: CartItem[]): ItemSnapshot[] {
+    return items.map(({ photoId, tier, price }) => ({ photoId, tier, price }));
+}
+
 type Act =
-    | { op: "add"; photoId: string; price: number }
+    | ({ op: "add" } & ItemSnapshot)
     | { op: "remove"; photoId: string }
     | { op: "persist" }
     | { op: "reload" };
 
 interface Reply {
-    photoIds: string[];
+    items: ItemSnapshot[];
     ok?: boolean;
 }
 
 interface Snap {
-    items: { photoId: string; price: number }[];
+    items: ItemSnapshot[];
 }
 
 interface State {
-    lastPersistedIds: string[];
+    lastPersistedItems: ItemSnapshot[];
 }
 
-const POOL: { photoId: string; price: number }[] = [
-    { photoId: "p1", price: 1000 },
-    { photoId: "p2", price: 2500 },
-    { photoId: "p3", price: 499 },
+const POOL: ItemSnapshot[] = [
+    { photoId: "p1", tier: "web", price: 1000 },
+    { photoId: "p1", tier: "print", price: 1500 },
+    { photoId: "p2", tier: "web", price: 2500 },
+    { photoId: "p2", tier: "original", price: 3500 },
+    { photoId: "p3", tier: "web", price: 499 },
 ];
+const PHOTO_IDS = [...new Set(POOL.map((p) => p.photoId))];
 
 const cartHost = host<CartService, Act, Reply, Snap>({
     open: () => {
@@ -101,23 +110,23 @@ const cartHost = host<CartService, Act, Reply, Snap>({
     act: (svc, a) => {
         switch (a.op) {
             case "add":
-                svc.add({ photoId: a.photoId, tier: "web", price: a.price });
-                return { photoIds: svc.list().map((i) => i.photoId) };
+                svc.add({ photoId: a.photoId, tier: a.tier, price: a.price });
+                return { items: snapshot(svc.list()) };
             case "remove":
                 svc.remove(a.photoId);
-                return { photoIds: svc.list().map((i) => i.photoId) };
+                return { items: snapshot(svc.list()) };
             case "persist":
                 return {
                     ok: svc.persist(),
-                    photoIds: svc.list().map((i) => i.photoId),
+                    items: snapshot(svc.list()),
                 };
             case "reload":
                 svc.reload();
-                return { photoIds: svc.list().map((i) => i.photoId) };
+                return { items: snapshot(svc.list()) };
         }
     },
     observe: (svc) => ({
-        items: svc.list().map((i) => ({ photoId: i.photoId, price: i.price })),
+        items: snapshot(svc.list()),
     }),
 });
 
@@ -126,13 +135,13 @@ export default test<Act, State, { cart: typeof cartHost }>({
     maxSteps: 10,
     concurrency: 2,
     hosts: { cart: cartHost },
-    state: () => ({ lastPersistedIds: [] }),
+    state: () => ({ lastPersistedItems: [] }),
     choices(): Choice<Act>[] {
         return [
             ...POOL.map((p) =>
-                choice<Act>({ op: "add", photoId: p.photoId, price: p.price }, 3),
+                choice<Act>({ op: "add", ...p }, 3),
             ),
-            ...POOL.map((p) => choice<Act>({ op: "remove", photoId: p.photoId })),
+            ...PHOTO_IDS.map((photoId) => choice<Act>({ op: "remove", photoId })),
             choice<Act>({ op: "persist" }),
             choice<Act>({ op: "reload" }),
         ];
@@ -145,17 +154,30 @@ export default test<Act, State, { cart: typeof cartHost }>({
         // hook runs before any host act executes, so an act()-time capture
         // from the live list lags (or anticipates) mutations in the same
         // round — [add | persist] and [reload | persist] both broke that
-        // way. The persist reply carries the ids actually written at
+        // way. The persist reply carries the items actually written at
         // execution time, and replies arrive in execution order, so this
         // tracks storage exactly.
-        if (sent.action.op === "persist") {
-            w.state.lastPersistedIds = [...(reply as Reply).photoIds].sort();
-        }
-        if (sent.action.op === "reload") {
-            const reloaded = [...(reply as Reply).photoIds].sort();
-            expect(reloaded, "reload-matches-persisted").toEqual(
-                w.state.lastPersistedIds,
-            );
+        const result = reply as Reply;
+        const action = sent.action;
+        switch (action.op) {
+            case "add": {
+                const { photoId, tier, price } = action;
+                expect(result.items.filter((i) => i.photoId === photoId), "add-replaces-with-requested-variant")
+                    .toEqual([{ photoId, tier, price }]);
+                break;
+            }
+            case "remove":
+                expect(result.items.some((i) => i.photoId === action.photoId), "remove-deletes-requested-photo")
+                    .toEqual(false);
+                break;
+            case "persist":
+                expect(result.ok, "persist-succeeds").toEqual(true);
+                w.state.lastPersistedItems = result.items;
+                break;
+            case "reload":
+                expect(result.items, "reload-matches-persisted-variants-and-order")
+                    .toEqual(w.state.lastPersistedItems);
+                break;
         }
     },
     check(w) {
@@ -170,8 +192,8 @@ export default test<Act, State, { cart: typeof cartHost }>({
             "total-equals-sum-of-prices",
         ).toEqual(sumOfSnapshotPrices);
         expect(
-            ids.every((id) => POOL.some((p) => p.photoId === id)),
-            "ids-from-pool",
+            w.snapshots.cart.items.every((i) => POOL.some((p) => p.photoId === i.photoId && p.tier === i.tier && p.price === i.price)),
+            "variants-from-pool",
         ).toEqual(true);
     },
 });
