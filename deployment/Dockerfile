@@ -70,9 +70,9 @@ RUN apt-get update && apt-get install -y \
 # Native bloodpdf CLI: the sole PDF rendering engine (no dompdf
 # fallback). Pinned to a single release + SHA256; DejaVu Sans is embedded via
 # --font so user-supplied characters outside Windows-1252 are not corrupted.
-ARG BLOODPDF_VERSION=1.5.3
-ARG BLOODPDF_LINUX_X86_64_SHA256=35113be40c17fdc7aa948957e74ca76aff45c32d95fa3bf7b89d3274a2558641
-ARG BLOODPDF_LINUX_X86_64_BINARY_SHA256=41784a2497413eb117e86cb46489885f1d15d55379ad8513fc2ccd97b91e9c3c
+ARG BLOODPDF_VERSION=1.8.0
+ARG BLOODPDF_LINUX_X86_64_SHA256=e5379618beb1b8463ca206dae9416bb3ccbb113028e547ccfd486b02131a469f
+ARG BLOODPDF_LINUX_X86_64_BINARY_SHA256=4d88a82fce4a5f7ebc2763ff39c3860d7a9ead0fe1b7486de95c19e35de0605c
 ARG DEJAVU_SANS_SHA256=57f73e11f51999432bf7ab22ce55b6f945d5eca1bf824404cfa9ec2e3718c84e
 RUN curl --fail --silent --show-error --location --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 \
         "https://github.com/ilyasakin/bloodpdf/releases/download/v${BLOODPDF_VERSION}/bloodpdf-v${BLOODPDF_VERSION}-linux-x86_64.tar.gz" \

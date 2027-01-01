@@ -8,7 +8,7 @@ status: active
 
 ## 1. Accounting (AT 2025 Standard)
 - **Phase 1 (MVP):** Strictly limited to domestic customers in Austria. No international reverse-charge logic required.
-- **On-the-fly PDFs:** Documents are generated dynamically using Laravel Blade and the native BloodPDF 1.5.3 CLI (`App\Support\PdfRenderer`). PDFs are NEVER stored physically on the server.
+- **On-the-fly PDFs:** Documents are generated dynamically using Laravel Blade and the native BloodPDF 1.8.0 CLI (`App\Support\PdfRenderer`). PDFs are NEVER stored physically on the server.
 - **Number Sequencing:** A centralized, autonomous number range for the shop (`P-YYYY-NNNN`). Protected via pessimistic database locking (`lockForUpdate`).
 - **Payment Terms & Status:** Default payment term is 14 days. Orders have a trackable payment status (`open`, `overdue`, `paid`). Dunning (Mahnwesen) is handled manually by the admin based on these statuses.
 
