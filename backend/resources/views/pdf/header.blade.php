@@ -1,13 +1,16 @@
-<div style="text-align: center; margin-bottom: 20px;">
-    @php
-        $primaryColor = $primaryColor ?? '#1E5631';
-        $secondaryColor = $secondaryColor ?? '#A4B494';
-        $logoDataUri = \App\Support\PdfBrandLogo::dataUri($pfx ?? '', $primaryColor);
-    @endphp
-    @if($logoDataUri !== null)
+@php
+    $primaryColor = $primaryColor ?? '#1E5631';
+    $secondaryColor = $secondaryColor ?? '#A4B494';
+    $logoDataUri = \App\Support\PdfBrandLogo::dataUri($pfx ?? '', $primaryColor);
+@endphp
+@if($logoDataUri !== null)
+    <div style="text-align: center; margin-bottom: 20px;">
         <img src="{{ $logoDataUri }}" style="max-height: 96px; max-width: 100%;">
-    @endif
-</div>
+    </div>
+@else
+    {{-- Keep the intended header gap without collapsing the empty block's margin with the body. --}}
+    <div style="text-align: center; padding-bottom: 20px;"></div>
+@endif
 <table width="100%" style="margin-bottom: 30px; border-bottom: 2px solid {{ $primaryColor }}; padding-bottom: 10px;">
     <tr>
         <td style="vertical-align: bottom;">

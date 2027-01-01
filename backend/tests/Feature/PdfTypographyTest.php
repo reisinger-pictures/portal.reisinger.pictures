@@ -14,6 +14,7 @@ use App\Services\ManualInvoiceService;
 use App\Support\BrandRegistry;
 use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\Support\AuthTokenFactory;
@@ -41,6 +42,10 @@ class PdfTypographyTest extends TestCase
 
     public function test_manual_offer_template_visually_matches_previous_renderer(): void
     {
+        Storage::fake('photos');
+        $historical = base_path('tests/Fixtures/pdf-visual/manual-offer-v1.5.3.pdf');
+        $this->assertFileExists($historical);
+        $this->assertSame('e45d1abf3cfc2077534dba585df8e540fd3ad9f19f2b7e7fe15e24fe57cd2127', hash_file('sha256', $historical));
         $baselineBinary = getenv('BLOODPDF_VISUAL_BASELINE_BINARY') ?: '/usr/local/bin/bloodpdf-visual-baseline';
         $this->assertTrue(is_executable($baselineBinary), 'Run scripts/install-bloodpdf-test-baseline.sh before the visual regression test.');
         $baselineVersion = new Process([$baselineBinary, '--version'], timeout: 10);
@@ -53,6 +58,7 @@ class PdfTypographyTest extends TestCase
         try {
             // The exact same synthetic view data and rendered HTML feed both engines.
             $html = view('pdf.manual_offer', $this->offerViewData()['data'])->render();
+            $this->assertStringContainsString('style="text-align: center; padding-bottom: 20px;"', $html);
             config()->set('pdf.bloodpdf.binary', $baselineBinary);
             $baseline = $dir.'/old.pdf';
             $this->assertNotFalse(file_put_contents($baseline, PdfRenderer::renderHtml($html)));
@@ -60,7 +66,10 @@ class PdfTypographyTest extends TestCase
             $actual = $dir.'/new.pdf';
             $this->assertNotFalse(file_put_contents($actual, PdfRenderer::renderHtml($html)));
             $this->assertStringContainsString('90,00', $this->normalizedText($actual));
-            $this->comparePdfPages($baseline, $actual, $dir);
+            $this->comparePdfPages($baseline, $actual, $dir, 1);
+            // Same-view parity alone could hide a layout change common to both engines.
+            // This golden is the original synthetic v1.5.3 output before the header correction.
+            $this->comparePdfPages($historical, $actual, $dir, 1);
         } finally {
             config()->set('pdf.bloodpdf.binary', $activeBinary);
             foreach (glob($dir.'/*') as $file) {
@@ -68,6 +77,18 @@ class PdfTypographyTest extends TestCase
             }
             rmdir($dir);
         }
+    }
+
+    public function test_pdf_header_with_logo_keeps_existing_spacing(): void
+    {
+        Storage::fake('photos');
+        Storage::disk('photos')->put('_watermarks/watermark.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" fill="#123456"/></svg>');
+
+        $html = view('pdf.manual_offer', $this->offerViewData()['data'])->render();
+
+        $this->assertStringContainsString('style="text-align: center; margin-bottom: 20px;"', $html);
+        $this->assertStringContainsString('data:image/svg+xml;base64,', $html);
+        $this->assertStringNotContainsString('style="text-align: center; padding-bottom: 20px;"', $html);
     }
 
     public function test_percentage_discount_renders_display_units_from_real_manual_service_and_pdf(): void
