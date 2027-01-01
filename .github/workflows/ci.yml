@@ -194,25 +194,23 @@ jobs:
           args: --no-ratchet
 
   backend:
-    # Benchmark only: compare two and three round-robin shards against the
-    # previous sequential distribution. Each group runs the whole suite in
-    # independent PostgreSQL/Meilisearch/Mailpit services.
-    name: Backend (PHPUnit) — shard ${{ matrix.shard }}/${{ matrix.total }}
+    # PHPUnit runs in two matrix shards (paratest --shard via gates.sh): the
+    # single-job suite outgrew the E2E shards as the suite passed ~2.9k tests.
+    # Measured locally on the Unit suite: 1465 tests split 834/631 with the
+    # assertion total preserved exactly (3390+8977=12367) — paratest shards
+    # over the full-suite order, so the union is complete by construction.
+    # Each shard keeps its own PostgreSQL/Meilisearch/Mailpit services and
+    # runs `artisan test --parallel` (per-process parallel databases).
+    name: Backend (PHPUnit) — shard ${{ matrix.shard }}/2
     needs: resolve-ci-scope
     if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !(needs.resolve-ci-scope.result == 'success' && needs.resolve-ci-scope.outputs.run_jobs == 'false')))) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {shard: 1, total: 2}
-          - {shard: 2, total: 2}
-          - {shard: 1, total: 3}
-          - {shard: 2, total: 3}
-          - {shard: 3, total: 3}
+        shard: [1, 2]
     env:
       PHPUNIT_SHARD: ${{ matrix.shard }}
-      PHPUNIT_SHARD_TOTAL: ${{ matrix.total }}
     defaults:
       run:
         working-directory: backend
@@ -369,7 +367,7 @@ jobs:
             STATUS_TEXT="FAIL"
           fi
           {
-            echo "## Backend (PHPUnit) shard ${{ matrix.shard }}/${{ matrix.total }}"
+            echo "## Backend (PHPUnit) shard ${{ matrix.shard }}/2"
             echo ""
             echo "| Metrik | Wert |"
             echo "|---|---|"
