@@ -55,7 +55,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
                 name,
                 invoice_no: `R-${name}`,
                 supplier: 'Lieferant',
-                purchase_date: '2024-01-15',
+                purchase_date: `${new Date().getUTCFullYear() - 2}-01-15`,
                 cost_cents: costCents,
                 useful_life_years: 3,
                 business_share: 100,
@@ -128,7 +128,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         };
         const updated = afterBody.groups.find((entry) => entry.id === group?.id);
         expect(updated?.asset_ids.sort()).toEqual([lens.id, hood.id].sort());
-        // (240000/3 + 60000/3) × 30 % = 30000 ct je Jahr, drei Jahre (2024–2026).
+        // (240000/3 + 60000/3) × 30 % = 30000 ct je Jahr, drei Jahre bis zum laufenden Jahr.
         expect(updated?.years).toHaveLength(3);
         expect(updated?.years.every((row) => row.nutzungseinlage_beleg_cents === 30000)).toBe(true);
         expect(updated?.years.every((row) => row.usage_percent === 30)).toBe(true);

@@ -110,14 +110,14 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         }
     }
 
-    async function createAsset(page: Page, headers: Record<string, string>, name: string, businessShare: number, year: number) {
+    async function createAsset(page: Page, headers: Record<string, string>, name: string, businessShare: number, year: number, purchaseDate = `${year}-01-15`) {
         const response = await page.request.post('/api/management/ea/assets', {
             headers,
             data: {
                 name,
                 invoice_no: `R-${name}`,
                 supplier: 'Lieferant',
-                purchase_date: `${year}-01-15`,
+                purchase_date: purchaseDate,
                 cost_cents: 240000,
                 useful_life_years: 3,
                 business_share: businessShare,
@@ -482,7 +482,8 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
             // Echtes markiertes Rechnungs-PDF wie im Intake-Spec erzeugen.
             const now = new Date();
-            const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+            const invoiceYear = now.getUTCFullYear();
+            const date = `${invoiceYear}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
             const invoiceNumber = `R-E2E-${Date.now()}`;
             const generated = await page.request.post('/api/management/invoices/manual', {
                 data: {
@@ -521,7 +522,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             // zu. Das Journal enthält genau die Einnahme; die Anlagenkarte
             // behält daher weiterhin keine zugeordneten Dokumente.
             await expect.poll(async () => {
-                const list = await page.request.get(`/api/management/ea/entries?year=${year}`, {headers});
+                const list = await page.request.get(`/api/management/ea/entries?year=${invoiceYear}`, {headers});
                 if (!list.ok()) return false;
                 const body = await list.json() as {
                     entries: Array<{receipt_no: string | null; direction: string; amount_cents: number}>;
@@ -530,7 +531,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
                     && entry.direction === 'income' && entry.amount_cents === 14900);
             }, { timeout: 20_000 }).toBe(true);
 
-            const documentsResponse = await page.request.get(`/api/management/ea/documents?year=${year}`, {headers});
+            const documentsResponse = await page.request.get(`/api/management/ea/documents?year=${invoiceYear}`, {headers});
             expect(documentsResponse.ok()).toBe(true);
             const documentsBody = await documentsResponse.json() as {
                 documents: Array<{receipt_no: string | null}>;
@@ -651,9 +652,13 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
      * withdrawal, permanent switch). daisyUI's badge is a fixed 24 px pill
      * without nowrap, so a long label used to wrap out of the pill and overlap
      * the next row. Both asset tabs are measured.
+     * CI 53124131628 (Mobile EA/Public 1/4): a parallel closing
+     * preparation numbered the newly created private receipt before the
+     * numberless assertion. Use the existing month/number-series locks for
+     * the pinned fixture year, as the other closing-preparation specs do.
      */
     test('Status-Badges bleiben in ihrer Pill und Zeile (UX-04)',
-        { tag: ['@feature:ea-assets'] }, async ({ page }) => {
+        { tag: ['@feature:ea-assets'], lock: ['ea-month-2026-12', 'ea-number-series-2026'] }, async ({ page }) => {
             const headers = await login(page);
             const suffix = Date.now();
             const businessName = `UX04-Betrieb-${suffix}`;
@@ -664,6 +669,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await createAsset(page, headers, privateName, 30, year);
 
             const main = await openAssets(page);
+            const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(String(year));
+            await expect(yearSelect).toHaveValue(String(year));
             const businessPanel = scopePanel(main, 'business');
             const businessEntry = visibleAsset(businessPanel, businessName);
             await expect(businessEntry).toBeVisible({ timeout: 20_000 });
@@ -846,17 +854,20 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
     /**
      * #465 Eintragejahr-Ausnahme (D-89): die reine Anteilsänderung bucht
-     * über den Share-Sync automatisch das laufende Jahr — 2026 ist das
-     * Eintragejahr (`created_at` von heute), der Dezember bleibt offen,
+     * über den Share-Sync automatisch das laufende Jahr — das aktuelle
+     * Kalenderjahr ist das Eintragejahr (`created_at` von heute), der Dezember bleibt offen,
      * also bleibt das Gut im Bearbeiten-Dialog voll editierbar; die
      * Änderung der Nutzungsdauer schreibt dieselbe Buchung (gleiche ID)
      * auf den neuen Belegbetrag um. Eigenes Gut, keine Markenmutation.
+     * Der gemeinsame Monats-Lock erhält die offene Dezember-Vorbedingung.
      */
     test('Eintragejahr-Ausnahme: gebuchte Nutzungseinlage bleibt voll editierbar (#465)',
-        { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
+        { tag: ['@feature:ea-asset-directories'], lock: `ea-month-${new Date().getUTCFullYear()}-12` }, async ({ page }) => {
             const headers = await login(page);
             const name = `ENTRYEAR-${Date.now()}`;
-            const asset = await createAsset(page, headers, name, 40, year);
+            const year = new Date().getUTCFullYear();
+            const purchaseDate = `${year}-01-01`;
+            const asset = await createAsset(page, headers, name, 40, year, purchaseDate);
             expect(asset.scope).toBe('nutzungseinlage');
 
             const shareChange = await page.request.put(`/api/management/ea/assets/${asset.id}`, {
@@ -864,7 +875,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
                 data: {
                     name,
                     supplier: 'Lieferant',
-                    purchase_date: `${year}-01-15`,
+                    purchase_date: purchaseDate,
                     cost_cents: 240000,
                     useful_life_years: 3,
                     business_share: 45,
@@ -890,6 +901,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             expect(entryId).not.toBeNull();
 
             const main = await openPrivateAssets(page);
+            const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(String(year));
+            await expect(yearSelect).toHaveValue(String(year));
             const panel = scopePanel(main, 'nutzungseinlage');
             const card = visibleAsset(panel, name);
             await expect(card).toBeVisible({ timeout: 20_000 });

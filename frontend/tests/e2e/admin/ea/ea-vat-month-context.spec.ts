@@ -32,8 +32,10 @@ test.describe('EAR Umsatzsteuer folgt dem Cockpit-Monat (#254)', () => {
             const main = page.getByRole('main');
             const monthSelect = main.getByRole('combobox', {name: 'Monat'});
             await expect(monthSelect).toBeVisible({timeout: 30_000});
-            const year = await page.getByRole('banner')
-                .getByRole('combobox', {name: 'Jahr', exact: true}).inputValue();
+            const year = String(new Date().getUTCFullYear());
+            const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(year);
+            await expect(yearSelect).toHaveValue(year);
 
             const rail = page.getByRole('complementary', {name: 'Monate'});
             for (const [month, name] of [[9, 'September'], [12, 'Dezember']] as const) {

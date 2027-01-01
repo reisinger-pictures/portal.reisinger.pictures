@@ -12,7 +12,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * The EA year picker offers only the years the server actually knows
  * (pinned/bookable/active/current). Each test reads those `<select>` options
- * after the page boots, chooses the largest one and writes its bookings into
+ * after the page boots, chooses the pinned 2026 fixture year and writes its bookings into
  * that year through the real entries/leistungstausch API — no invented year,
  * no invented backend rule. Bookings are brand-wide, so other specs' rows can
  * share the chosen year; every row assertion below is scoped to the unique
@@ -49,7 +49,7 @@ test.describe('EAR mehrfach verwendete Belegnummern (#262)', {lock: 'ea-month-20
         return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
     }
 
-    /** Choose the largest year that is really present in the banner `<select>`. */
+    /** Choose the pinned fixture year that is really present in the banner `<select>`. */
     async function bootBuchungen(page: Page): Promise<Record<string, string>> {
         const headers = await login(page);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
@@ -60,8 +60,8 @@ test.describe('EAR mehrfach verwendete Belegnummern (#262)', {lock: 'ea-month-20
                 .map((option) => Number(option.value))
                 .filter((candidate) => Number.isInteger(candidate) && candidate > 0),
         );
-        expect(options.length).toBeGreaterThan(0);
-        year = Math.max(...options);
+        expect(options).toContain(2026);
+        year = 2026;
         await yearSelect.selectOption(String(year));
         await expect(yearSelect).toHaveValue(String(year));
 

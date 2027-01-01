@@ -28,7 +28,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * All locators stay scoped to <main> and to the asset's own row (D-10).
  * Navigation is SPA-only; the E2E suite is a CI gate on this host (RAM policy).
  */
-test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', {lock: ['ea-month-2026-12']}, () => {
+test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', {lock: [...new Set(['ea-month-2026-12', `ea-month-${new Date().getUTCFullYear()}-12`])]}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
@@ -178,9 +178,13 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', {lock: ['ea
         {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
             const headers = await login(page);
             const name = `E2E-Automatik-${Date.now()}`;
-            const asset = await createPrivateAsset(page, headers, name, '2026-01-15', 3);
+            const year = new Date().getUTCFullYear();
+            const asset = await createPrivateAsset(page, headers, name, `${year}-01-01`, 3);
 
             const main = await openPrivateAssets(page);
+            const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(String(year));
+            await expect(yearSelect).toHaveValue(String(year));
             const row = visibleAsset(main, name);
             await expect(row).toBeVisible({timeout: 20_000});
 
@@ -205,7 +209,7 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', {lock: ['ea
             expect(assetsBody.assets.find((candidate) => candidate.id === asset.id)?.business_share).toBe(50);
 
             // NE-08: die Automatik läuft serverseitig — nach der
-            // Anteilsänderung trägt die Jahreszeile 2026 den angelegten
+            // Anteilsänderung trägt die Jahreszeile des laufenden Jahres den angelegten
             // Beleg und die gebuchte Ausgabe (ea_entry_id), ohne dass die
             // UI einen Buchungsschritt anbietet.
             await expect.poll(async () => {
@@ -218,9 +222,9 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', {lock: ['ea
                         nutzungseinlage_beleg_created_at: string | null;
                     }>};
                 };
-                const row2026 = planBody.asset.years.find((candidate) => candidate.year === 2026);
-                return row2026?.ea_entry_id !== null && row2026?.ea_entry_id !== undefined
-                    && row2026?.nutzungseinlage_beleg_created_at !== null;
+                const currentRow = planBody.asset.years.find((candidate) => candidate.year === year);
+                return currentRow?.ea_entry_id !== null && currentRow?.ea_entry_id !== undefined
+                    && currentRow?.nutzungseinlage_beleg_created_at !== null;
             }, {timeout: 20_000}).toBe(true);
         });
 

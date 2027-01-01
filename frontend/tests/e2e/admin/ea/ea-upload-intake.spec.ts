@@ -51,6 +51,9 @@ test.describe('EAR Upload-Intake (#290/#296)', {lock: INTAKE_MONTH_LOCK}, () => 
         { tag: ['@feature:ea-upload-intake'] }, async ({ page }) => {
             const main = await openBookings(page);
             const now = new Date();
+            const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(String(now.getFullYear()));
+            await expect(yearSelect).toHaveValue(String(now.getFullYear()));
             // #404: das Rechnungsdatum darf nicht in der Zukunft liegen — der
             // erste Tag des laufenden Monats ist immer erlaubt.
             const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;

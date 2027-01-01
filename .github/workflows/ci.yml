@@ -286,7 +286,9 @@ jobs:
         # The pinned portal-base:8.6 predates the bloodpdf layer in
         # deployment/Dockerfile; install the exact pinned release so PHPUnit
         # exercises the real renderer used in production.
-        run: docker exec php bash /app/scripts/install-bloodpdf.sh
+        run: |
+          docker exec php bash /app/scripts/install-bloodpdf.sh
+          docker exec php bash /app/scripts/install-bloodpdf-test-baseline.sh
       - name: Prepare environment
         run: cp .env.ci .env
       - name: Install dependencies

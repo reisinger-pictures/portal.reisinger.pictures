@@ -13,7 +13,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * (D-10). Playwright läuft auf dem Entwicklungsrechner nicht (RAM-Policy); die
  * CI ist das Gate für diese Spec.
  */
-test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-month-2026-12']}, () => {
+test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: [`ea-month-${new Date().getUTCFullYear()}-12`]}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
@@ -26,7 +26,7 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-m
         if (helper) await helper.teardown();
     });
 
-    const year = 2026;
+    const year = new Date().getUTCFullYear();
 
     async function login(page: Page) {
         await new AuthHelper(page).login(superAdmin.email);
@@ -36,6 +36,9 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-m
     async function openAssets(page: Page, tab: 'Anlagenverzeichnis' | 'Nutzungseinlagen'): Promise<Locator> {
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('EA Rechnung');
+        const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
         await page.getByRole('tab', { name: tab, exact: true }).click();
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: tab, exact: true })).toBeVisible();
@@ -54,7 +57,7 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-m
             data: {
                 name,
                 supplier: 'Lieferant',
-                purchase_date: `${year}-01-15`,
+                purchase_date: `${year}-01-01`,
                 cost_cents: 240000,
                 useful_life_years: 3,
                 business_share: 50,
@@ -128,9 +131,9 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-m
             documents: Array<{ receipt_no: string | null; original_name: string }>;
         };
         const wechsel = documentsBody.documents.find((document) =>
-            document.receipt_no?.startsWith('WECHSEL-2026-') === true);
-        expect(wechsel?.receipt_no).toMatch(/^WECHSEL-2026-\d{3}$/);
-        expect(wechsel?.original_name).toMatch(/^Verzeichniswechsel-Beleg-2026-\d{2}\.pdf$/);
+            document.receipt_no?.startsWith(`WECHSEL-${year}-`) === true);
+        expect(wechsel?.receipt_no).toMatch(new RegExp(`^WECHSEL-${year}-\\d{3}$`));
+        expect(wechsel?.original_name).toMatch(new RegExp(`^Verzeichniswechsel-Beleg-${year}-\\d{2}\\.pdf$`));
     });
 
     // AN-26: die Gegenrichtung — von den Nutzungseinlagen (50 %) ins
@@ -144,7 +147,7 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', {lock: ['ea-m
                 data: {
                     name,
                     supplier: 'Lieferant',
-                    purchase_date: `${year}-01-15`,
+                    purchase_date: `${year}-01-01`,
                     cost_cents: 240000,
                     useful_life_years: 3,
                     business_share: 50,

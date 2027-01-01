@@ -698,6 +698,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
     public function test_a_disposed_nutzungseinlage_share_change_updates_only_through_its_disposal_year(): void
     {
+        $this->travelTo('2026-12-15 12:00:00');
         $headers = $this->bearer($this->tokenFor());
         $asset = $this->createAssetViaApi($headers, 30, 'Ausgeschiedene NE');
         $year = EaYear::currentOrLast();
@@ -759,6 +760,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
     public function test_a_disposed_business_asset_share_change_preserves_the_shortened_plan_and_disposal_bookings(): void
     {
+        $this->travelTo('2026-12-15 12:00:00');
         $headers = $this->bearer($this->tokenFor());
         $year = EaYear::currentOrLast();
         $asset = $this->createAssetViaApi($headers, 100, 'Ausgeschiedenes Betriebsgut');
@@ -807,6 +809,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
     public function test_a_disposed_asset_rejects_a_share_change_combined_with_a_name_change(): void
     {
+        $this->travelTo('2026-12-15 12:00:00');
         $headers = $this->bearer($this->tokenFor());
         $year = EaYear::currentOrLast();
         $name = 'Ausgeschiedenes Gut';

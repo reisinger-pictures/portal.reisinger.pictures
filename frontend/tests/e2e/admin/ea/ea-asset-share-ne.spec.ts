@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import {
-    EA_ASSET_SHARE_YEAR,
     assetUpdate,
     businessUseCents,
     createAsset,
@@ -23,7 +22,7 @@ import {
  * läuft auf dem Entwicklungsrechner nicht (RAM-Policy); die CI ist das
  * Gate für diese Spec.
  */
-test.describe('EAR · Betriebsanteil Nutzungseinlagen (#376/#377)', {lock: ['ea-month-2026-12']}, () => {
+test.describe('EAR · Betriebsanteil Nutzungseinlagen (#376/#377)', {lock: [...new Set(['ea-month-2026-12', `ea-month-${new Date().getUTCFullYear()}-12`])]}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
@@ -36,7 +35,7 @@ test.describe('EAR · Betriebsanteil Nutzungseinlagen (#376/#377)', {lock: ['ea-
         if (helper) await helper.teardown();
     });
 
-    const year = EA_ASSET_SHARE_YEAR;
+    const year = new Date().getUTCFullYear();
 
     test('speichert eine Nutzungseinlage ohne Zeile im gewählten Jahr während der Eingabe',
         { tag: ['@regression'] }, async ({ page }) => {
@@ -63,6 +62,9 @@ test.describe('EAR · Betriebsanteil Nutzungseinlagen (#376/#377)', {lock: ['ea-
             expect(asset.scope).toBe('nutzungseinlage');
 
             const main = await openAssets(page);
+            const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(String(year));
+            await expect(yearSelect).toHaveValue(String(year));
             await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
             const row = visibleAsset(panel, name);
@@ -99,6 +101,9 @@ test.describe('EAR · Betriebsanteil Nutzungseinlagen (#376/#377)', {lock: ['ea-
             expect(asset.scope).toBe('nutzungseinlage');
 
             const main = await openAssets(page);
+            const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
+            await yearSelect.selectOption(String(year));
+            await expect(yearSelect).toHaveValue(String(year));
             await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
             const row = visibleAsset(panel, name);

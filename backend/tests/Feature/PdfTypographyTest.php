@@ -14,8 +14,11 @@ use App\Services\ManualInvoiceService;
 use App\Support\BrandRegistry;
 use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
 use Tests\Support\AuthTokenFactory;
+use Tests\Support\PdfVisualAssertions;
 use Tests\TestCase;
 
 /**
@@ -25,6 +28,7 @@ use Tests\TestCase;
  */
 class PdfTypographyTest extends TestCase
 {
+    use PdfVisualAssertions;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -34,6 +38,57 @@ class PdfTypographyTest extends TestCase
         Setting::updateOrCreate(['key' => 'bank_holder', 'brand' => 'rp'], ['value' => 'Test Holder']);
         Setting::updateOrCreate(['key' => 'bank_iban', 'brand' => 'rp'], ['value' => 'AT123456789']);
         Setting::updateOrCreate(['key' => 'bank_bic', 'brand' => 'rp'], ['value' => 'TESTAT11']);
+    }
+
+    public function test_manual_offer_template_visually_matches_previous_renderer(): void
+    {
+        Storage::fake('photos');
+        $historical = base_path('tests/Fixtures/pdf-visual/manual-offer-v1.5.3.pdf');
+        $this->assertFileExists($historical);
+        $this->assertSame('e45d1abf3cfc2077534dba585df8e540fd3ad9f19f2b7e7fe15e24fe57cd2127', hash_file('sha256', $historical));
+        $baselineBinary = getenv('BLOODPDF_VISUAL_BASELINE_BINARY') ?: '/usr/local/bin/bloodpdf-visual-baseline';
+        $this->assertTrue(is_executable($baselineBinary), 'Run scripts/install-bloodpdf-test-baseline.sh before the visual regression test.');
+        $baselineVersion = new Process([$baselineBinary, '--version'], timeout: 10);
+        $baselineVersion->mustRun();
+        $this->assertSame('bloodpdf 1.5.3', trim($baselineVersion->getOutput()));
+        $activeBinary = config('pdf.bloodpdf.binary');
+        $dir = sys_get_temp_dir().'/portal-offer-visual-'.bin2hex(random_bytes(6));
+        $this->assertTrue(mkdir($dir, 0700));
+
+        try {
+            // The exact same synthetic view data and rendered HTML feed both engines.
+            $html = view('pdf.manual_offer', $this->offerViewData()['data'])->render();
+            $this->assertStringContainsString('style="text-align: center; padding-bottom: 20px;"', $html);
+            config()->set('pdf.bloodpdf.binary', $baselineBinary);
+            $baseline = $dir.'/old.pdf';
+            $this->assertNotFalse(file_put_contents($baseline, PdfRenderer::renderHtml($html)));
+            config()->set('pdf.bloodpdf.binary', $activeBinary);
+            $actual = $dir.'/new.pdf';
+            $this->assertNotFalse(file_put_contents($actual, PdfRenderer::renderHtml($html)));
+            $this->assertStringContainsString('90,00', $this->normalizedText($actual));
+            $this->comparePdfPages($baseline, $actual, $dir, 1);
+            // Same-view parity alone could hide a layout change common to both engines.
+            // This golden is the original synthetic v1.5.3 output before the header correction.
+            $this->comparePdfPages($historical, $actual, $dir, 1);
+        } finally {
+            config()->set('pdf.bloodpdf.binary', $activeBinary);
+            foreach (glob($dir.'/*') as $file) {
+                unlink($file);
+            }
+            rmdir($dir);
+        }
+    }
+
+    public function test_pdf_header_with_logo_keeps_existing_spacing(): void
+    {
+        Storage::fake('photos');
+        Storage::disk('photos')->put('_watermarks/watermark.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" fill="#123456"/></svg>');
+
+        $html = view('pdf.manual_offer', $this->offerViewData()['data'])->render();
+
+        $this->assertStringContainsString('style="text-align: center; margin-bottom: 20px;"', $html);
+        $this->assertStringContainsString('data:image/svg+xml;base64,', $html);
+        $this->assertStringNotContainsString('style="text-align: center; padding-bottom: 20px;"', $html);
     }
 
     public function test_percentage_discount_renders_display_units_from_real_manual_service_and_pdf(): void

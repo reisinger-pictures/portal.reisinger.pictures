@@ -22,6 +22,7 @@ class EaAnalyticsApiTest extends EaBookkeepingTestCase
 
     public function test_analytics_defaults_to_2026(): void
     {
+        $this->travelTo('2026-06-15 12:00:00');
         $token = $this->tokenFor();
 
         $this->withHeaders($this->bearer($token))
