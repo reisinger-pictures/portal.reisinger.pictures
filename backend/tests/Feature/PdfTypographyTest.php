@@ -14,6 +14,7 @@ use App\Services\ManualInvoiceService;
 use App\Support\BrandRegistry;
 use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\Support\AuthTokenFactory;
@@ -61,6 +62,19 @@ class PdfTypographyTest extends TestCase
             $this->assertNotFalse(file_put_contents($actual, PdfRenderer::renderHtml($html)));
             $this->assertStringContainsString('90,00', $this->normalizedText($actual));
             $this->comparePdfPages($baseline, $actual, $dir);
+        } catch (AssertionFailedError $error) {
+            // Preserve only this synthetic fixture's outputs for failed-CI analysis.
+            // Diagnostics must never replace or suppress the original assertion.
+            $diagnostics = base_path('storage/framework/testing/pdf-visual-manual-offer');
+            if (is_dir($diagnostics) || @mkdir($diagnostics, 0755, true)) {
+                foreach (array_merge([$baseline ?? '', $actual ?? ''], glob($dir.'/baseline-*.png') ?: [], glob($dir.'/actual-*.png') ?: []) as $file) {
+                    if (is_file($file)) {
+                        @copy($file, $diagnostics.'/'.basename($file));
+                    }
+                }
+            }
+
+            throw $error;
         } finally {
             config()->set('pdf.bloodpdf.binary', $activeBinary);
             foreach (glob($dir.'/*') as $file) {
