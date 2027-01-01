@@ -437,7 +437,15 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             const year = 2026;
             const month = 7;
             await completeMonth(page, headers, year, month);
-            const main = await openMonth(page, year, month);
+            // Intake wiring needs the exact historical month, not a rail-navigation race.
+            await page.goto(`/steuern?bereich=monat&jahr=${year}&monat=${month}`);
+            const main = page.getByRole('main');
+            await expect(page.getByRole('combobox', {name: 'Jahr', exact: true})).toHaveValue(String(year));
+            await expect(main.getByRole('heading', {name: `${MONTH_NAMES[month - 1]} ${year}`, exact: true})).toBeVisible();
+            await expect(page).toHaveURL(url => url.pathname === '/steuern'
+                && url.searchParams.get('bereich') === 'monat'
+                && url.searchParams.get('jahr') === String(year)
+                && url.searchParams.get('monat') === String(month));
             const documentName = `Monatsbericht-${year}-${String(month).padStart(2, '0')}.pdf`;
 
             // Verdrahtung only: classify meldet die Erkennung, der Upload
