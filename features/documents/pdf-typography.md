@@ -7,7 +7,7 @@
 
 ## 1. Motivation
 
-Die PDF-Generierung läuft über die native CLI **BloodPDF 1.5.3**
+Die PDF-Generierung läuft über die native CLI **BloodPDF 1.8.0**
 (`App\Support\PdfRenderer` → `BloodPdfRenderer`) mit Blade-Templates. Die
 vorherige Engine dompdf 3.x erzwang `orphans`, ignorierte `widows` aber
 (Vendor-FIXME `vendor/dompdf/dompdf/src/FrameDecorator/Page.php:426–427`).
@@ -15,11 +15,11 @@ Ohne Gegenmaßnahme können WYSIWYG-Absätze (Tiptap: `terms_html`,
 `custom_conditions`) so über Seitengrenzen gerissen werden, dass auf der
 Folgeseite nur 1–2 Zeilen (Hurenkinder) stehen.
 
-## 2. Engine-Entscheidung: BloodPDF 1.5.3
+## 2. Engine-Entscheidung: BloodPDF
 
 | Engine | orphans / widows | Bewertung |
 | --- | --- | --- |
-| **BloodPDF 1.5.3** (gewählt) | Paged-Media-CSS (`orphans`, `widows`, `page-break-inside`), Flate-komprimierte Streams, Zero-Capabilities für HTML | Native CLI, deterministischer Inhalt/Layout (CreationDate/ModDate variieren), SHA256-gepinnt, kein PHP-Vendor-Renderer |
+| **BloodPDF 1.8.0** (gewählt) | Paged-Media-CSS (`orphans`, `widows`, `page-break-inside`), Flate-komprimierte Streams, Zero-Capabilities für HTML | Native CLI, deterministischer Inhalt/Layout (CreationDate/ModDate variieren), SHA256-gepinnt, kein PHP-Vendor-Renderer |
 | **dompdf 3.x** (historisch, bis 2026-12-30) | `orphans` ✓, `widows` ✗ (FIXME `Page.php:426–427`) | Ersetzt: PHP-Abhängigkeit, kein `widows`, abweichende Default-Margins |
 | **mPDF** | Keine orphans/widows-Unterstützung (mpdf/mpdf#48) | Kein Vorteil |
 | **Headless-Chromium / Browsershot** | Voller Chromium-Layout-Support | Schwergewicht (Node/Browser-Infrastruktur im Container) |
@@ -91,3 +91,33 @@ test database; it needs no running HTTP application server):
   Offer-PDF beginnen mit `%PDF-1.`; das Angebot enthält `%OFFER_JWT:`
   (bei BloodPDF als ASCII-Marker nach `%%EOF`, damit die Extraktion nicht von
   Flate-Kompression oder eingebetteten CID-Glyphen abhängt).
+
+### Visuelle Regression (2027-01-01)
+
+`PdfVisualRegressionTest` rendert ein synthetisches Rechnungs- und Vertragsdokument
+(2 Seiten, Beträge, Unicode, Tabelle, Footer und eingebettetes PNG) mit
+`PdfRenderer`. Das geprüfte PDF der bisherigen Engine 1.5.3 dient als Golden;
+beide PDFs werden mit demselben installierten Poppler, 96 DPI und aktiviertem
+Antialiasing gerastert, um Unterschiede zwischen Poppler-Versionen nicht mit
+Änderungen der PDF-Engine zu verwechseln. Seitenanzahl und normalisierter Text
+müssen identisch sein; A4-Medienbox höchstens 0,75 pt Abweichung je Achse,
+höchstens ein Rasterpixel Größenabweichung je Achse
+(überstehende Pixel zählen gegen Weiß), pro Seite höchstens 1 % deutlich
+abweichende Pixel (maximale Kanaldifferenz > 32/255) und 0,5 % normalisierter
+mittlerer absoluter RGB-Fehler. Die eingebettete Bildregion hat zusätzlich
+mehr als 10 % dunkle Pixel, höchstens 5 % deutlich abweichende Pixel und
+2 % mittleren RGB-Fehler. Eine erneut gerenderte weiße Bildregion als Negativkontrolle muss
+beide lokalen Differenzgrenzen überschreiten. Die A4-Medienbox von 1.8.0 ist durch die Engine
+leicht gerundet (595,92 × 841,92 statt 595,28 × 841,89 pt); das ist keine
+Behauptung exakter physikalischer A4-Gleichheit. Andere vorhandene PDF-Tests
+bleiben unverändert und ergänzen diese eng begrenzte visuelle Probe. Das Golden
+wird nicht automatisch aktualisiert.
+
+Zusätzlich vergleicht `PdfTypographyTest` die regulär gerenderte synthetische
+Angebots-Blade-View mit BloodPDF 1.5.3 und der aktiven Engine über dieselben
+Seitenmetriken. Der bisherige Renderer wird ausschließlich im PHPUnit-Job
+über `scripts/install-bloodpdf-test-baseline.sh` mit verifizierten Prüfsummen
+installiert. Entwickler müssen dieses Skript auch vor dem lokalen Vergleich
+ausführen (Linux x86_64) oder den verifizierten nativen 1.5.3-Pfad über
+`BLOODPDF_VISUAL_BASELINE_BINARY` setzen. Die Produktionsinstallation lädt
+den bisherigen Renderer nicht.
