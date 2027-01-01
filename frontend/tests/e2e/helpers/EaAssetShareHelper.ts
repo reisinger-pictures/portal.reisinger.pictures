@@ -38,7 +38,7 @@ export async function createAsset(
             name,
             invoice_no: `R-${name}`,
             supplier: 'Lieferant',
-            purchase_date: `${year}-01-15`,
+            purchase_date: `${year}-01-01`,
             cost_cents: 240000,
             useful_life_years: 3,
             business_share: businessShare,

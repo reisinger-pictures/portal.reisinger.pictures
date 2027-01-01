@@ -36,7 +36,7 @@ test.describe('EAR Buchungen auf dem Telefon — Kartenansicht (BE-15)', () => {
         return { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
     }
 
-    /** Größtes wirklich angebotenes Jahr wählen; Buchungen-Tab im Jahres-Scope. */
+    /** Das angebotene Fixture-Jahr 2026 wählen; Buchungen-Tab im Jahres-Scope. */
     async function bootBuchungen(page: Page): Promise<Record<string, string>> {
         const headers = await login(page);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
@@ -47,8 +47,8 @@ test.describe('EAR Buchungen auf dem Telefon — Kartenansicht (BE-15)', () => {
                 .map((option) => Number(option.value))
                 .filter((candidate) => Number.isInteger(candidate) && candidate > 0),
         );
-        expect(options.length).toBeGreaterThan(0);
-        year = Math.max(...options);
+        expect(options).toContain(2026);
+        year = 2026;
         await yearSelect.selectOption(String(year));
         await expect(yearSelect).toHaveValue(String(year));
 

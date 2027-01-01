@@ -336,10 +336,14 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', {lock: 'ea-month-20
         const ascending = (a: number, b: number): number => a - b;
         expect([...(matched.document_ids ?? [])].sort(ascending)).toEqual([docA.id, docB.id].sort(ascending));
         // Private group (≤ 50 % share, D-130) bills one Beleg der Nutzungseinlage per supported year;
-        // the receipt is filed for 2026, so that is the single 2026 row.
+        // The March 2026 receipt starts the plan; current-year rows continue
+        // until the 540000 ct total is consumed (ten annual 54000 ct rows).
         // (200000 + 100000 + 240000) / 3 years × 30 % group share = 54000 ct.
-        expect(matched.years).toHaveLength(1);
-        expect(matched.years[0]).toMatchObject({year: 2026, nutzungseinlage_beleg_cents: 54000, usage_percent: 30});
+        const lastYear = Math.min(new Date().getUTCFullYear(), 2035);
+        const expectedYears = Array.from({length: lastYear - 2026 + 1}, (_, index) => ({
+            year: 2026 + index, nutzungseinlage_beleg_cents: 54000, usage_percent: 30,
+        }));
+        expect(matched.years).toMatchObject(expectedYears);
     });
 
     /** #261: ein gebuchter Beleg ist kein Anlagegut-Kandidat — Panel und API. */

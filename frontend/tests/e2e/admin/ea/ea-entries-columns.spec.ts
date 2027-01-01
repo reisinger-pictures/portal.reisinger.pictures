@@ -14,7 +14,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * The EA year picker offers only the years the server actually knows
  * (pinned/bookable/active/current). This spec reads those `<select>` options
- * after the page boots and picks the largest one — it never invents a year.
+ * after the page boots and picks the pinned 2026 fixture year — it never invents a year.
  * Bookings live in the shared brand, so rows created by other specs can land in
  * the same year and a foreign `own_receipt_no` or failed check would toggle a
  * conditional column for the whole table. To make the header counts
@@ -101,7 +101,7 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'},
 
     /**
      * Boot the EA page, read the years the selector actually offers and choose
-     * the largest one. The year is set before the API writes so every booking
+     * the pinned 2026 fixture year. The year is set before the API writes so every booking
      * below lands in a year that exists in the DOM. The list fixture is installed
      * right after login, before navigation and any reload, so every list fetch
      * sees the same filtered view.
@@ -117,8 +117,8 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'},
                 .map((option) => Number(option.value))
                 .filter((candidate) => Number.isInteger(candidate) && candidate > 0),
         );
-        expect(options.length).toBeGreaterThan(0);
-        year = Math.max(...options);
+        expect(options).toContain(2026);
+        year = 2026;
         await yearSelect.selectOption(String(year));
         await expect(yearSelect).toHaveValue(String(year));
 

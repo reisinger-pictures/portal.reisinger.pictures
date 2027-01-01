@@ -18,6 +18,7 @@ class EaYearsApiTest extends EaBookkeepingTestCase
 
     public function test_years_exposes_pinned_and_bookable_years_without_a_warning_list(): void
     {
+        $this->travelTo('2026-06-15 12:00:00');
         $token = $this->tokenFor();
 
         $response = $this->withHeaders($this->bearer($token))

@@ -437,15 +437,17 @@ describe('ManagementEaView', () => {
         expect(screen.getByText(/Wirtschaftsjahr 2025/)).toBeVisible();
     });
 
-    it('offers only bookable years: 2024/2025 stay rule basis, 2026 is selectable', () => {
-        mockHooks({activeYears: [2025, 2026], bookableYears: [2026]});
+    it('offers only bookable years: 2024/2025 stay rule basis, 2026 is selectable', async () => {
+        await withFakeDate('2026-05-10T12:00:00', () => {
+            mockHooks({activeYears: [2025, 2026], bookableYears: [2026]});
 
-        renderView();
+            renderView();
 
-        const selector = screen.getByRole('combobox', {name: 'Jahr'});
-        const options = Array.from(selector.querySelectorAll('option')).map((option) => option.value);
-        expect(options).toEqual(['2026']);
-        expect(selector).toHaveValue('2026');
+            const selector = screen.getByRole('combobox', {name: 'Jahr'});
+            const options = Array.from(selector.querySelectorAll('option')).map((option) => option.value);
+            expect(options).toEqual(['2026']);
+            expect(selector).toHaveValue('2026');
+        });
     });
 
     it('does not write the URL before years and entries are loaded (#76)', () => {
@@ -520,34 +522,50 @@ describe('ManagementEaView', () => {
         });
     });
 
-    it('always offers the current year even when no year has bookings', () => {
-        mockHooks({activeYears: []});
+    it('always offers the current year even when no year has bookings', async () => {
+        await withFakeDate('2026-05-10T12:00:00', () => {
+            mockHooks({activeYears: []});
 
-        renderView();
+            renderView();
 
-        const options = Array.from(screen.getByRole('combobox', {name: 'Jahr'}).querySelectorAll('option'))
-            .map((option) => option.value);
-        expect(options).toEqual(['2026']);
-        expect(screen.getByRole('combobox', {name: 'Jahr'})).toHaveValue('2026');
+            const options = Array.from(screen.getByRole('combobox', {name: 'Jahr'}).querySelectorAll('option'))
+                .map((option) => option.value);
+            expect(options).toEqual(['2026']);
+            expect(screen.getByRole('combobox', {name: 'Jahr'})).toHaveValue('2026');
+        });
     });
 
-    it('takes the visible years and the default year from the API response', () => {
-        mockHooks();
-        vi.mocked(useEaYears).mockReturnValue(swrResult<ReturnType<typeof useEaYears>>({
-            pinned_years: [2024, 2025, 2026, 2027],
-            bookable_years: [2025, 2026],
-            last_pinned_year: 2027,
-            default_year: 2025,
-            active_years: [2025],
-        }));
+    it('offers the new current year after the pinned rule year ends', async () => {
+        await withFakeDate('2027-01-01T12:00:00', () => {
+            mockHooks({activeYears: [], bookableYears: [2026], defaultYear: 2027});
 
-        renderView();
+            renderView();
 
-        const selector = screen.getByRole('combobox', {name: 'Jahr'});
-        const options = Array.from(selector.querySelectorAll('option')).map((option) => option.value);
-        expect(options).toEqual(['2025', '2026']);
-        expect(selector).toHaveValue('2025');
-        expect(screen.getByText(/Wirtschaftsjahr 2025/)).toBeVisible();
+            const selector = screen.getByRole('combobox', {name: 'Jahr'});
+            expect(Array.from(selector.querySelectorAll('option')).map((option) => option.value)).toEqual(['2026', '2027']);
+            expect(selector).toHaveValue('2027');
+        });
+    });
+
+    it('takes the visible years and the default year from the API response', async () => {
+        await withFakeDate('2026-05-10T12:00:00', () => {
+            mockHooks();
+            vi.mocked(useEaYears).mockReturnValue(swrResult<ReturnType<typeof useEaYears>>({
+                pinned_years: [2024, 2025, 2026, 2027],
+                bookable_years: [2025, 2026],
+                last_pinned_year: 2027,
+                default_year: 2025,
+                active_years: [2025],
+            }));
+
+            renderView();
+
+            const selector = screen.getByRole('combobox', {name: 'Jahr'});
+            const options = Array.from(selector.querySelectorAll('option')).map((option) => option.value);
+            expect(options).toEqual(['2025', '2026']);
+            expect(selector).toHaveValue('2025');
+            expect(screen.getByText(/Wirtschaftsjahr 2025/)).toBeVisible();
+        });
     });
 
     it('writes the effective state into the URL for a bare /steuern entry (#76)', () => {

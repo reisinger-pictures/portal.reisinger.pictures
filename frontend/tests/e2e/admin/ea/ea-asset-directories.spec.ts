@@ -482,7 +482,8 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
             // Echtes markiertes Rechnungs-PDF wie im Intake-Spec erzeugen.
             const now = new Date();
-            const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+            const invoiceYear = now.getUTCFullYear();
+            const date = `${invoiceYear}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
             const invoiceNumber = `R-E2E-${Date.now()}`;
             const generated = await page.request.post('/api/management/invoices/manual', {
                 data: {
@@ -521,7 +522,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             // zu. Das Journal enthält genau die Einnahme; die Anlagenkarte
             // behält daher weiterhin keine zugeordneten Dokumente.
             await expect.poll(async () => {
-                const list = await page.request.get(`/api/management/ea/entries?year=${year}`, {headers});
+                const list = await page.request.get(`/api/management/ea/entries?year=${invoiceYear}`, {headers});
                 if (!list.ok()) return false;
                 const body = await list.json() as {
                     entries: Array<{receipt_no: string | null; direction: string; amount_cents: number}>;
@@ -530,7 +531,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
                     && entry.direction === 'income' && entry.amount_cents === 14900);
             }, { timeout: 20_000 }).toBe(true);
 
-            const documentsResponse = await page.request.get(`/api/management/ea/documents?year=${year}`, {headers});
+            const documentsResponse = await page.request.get(`/api/management/ea/documents?year=${invoiceYear}`, {headers});
             expect(documentsResponse.ok()).toBe(true);
             const documentsBody = await documentsResponse.json() as {
                 documents: Array<{receipt_no: string | null}>;
