@@ -343,6 +343,18 @@ jobs:
         # starts from a clean baseline. Locally: cd backend && ./vendor/bin/pint,
         # then commit the result.
         run: sh ../scripts/gates.sh full backend
+      - name: Upload failed synthetic PDF comparison
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: synthetic-manual-offer-visual-shard-${{ matrix.shard }}
+          path: |
+            backend/storage/framework/testing/pdf-visual-manual-offer/old.pdf
+            backend/storage/framework/testing/pdf-visual-manual-offer/new.pdf
+            backend/storage/framework/testing/pdf-visual-manual-offer/baseline-*.png
+            backend/storage/framework/testing/pdf-visual-manual-offer/actual-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Backend Test-Summary
         if: always()
         run: |
