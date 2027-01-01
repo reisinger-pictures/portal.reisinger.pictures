@@ -374,6 +374,7 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
 
     public function test_changing_a_group_share_with_a_booked_member_replans_only_open_years(): void
     {
+        $this->travelTo('2026-06-15 12:00:00');
         $token = $this->tokenFor();
         $asset = $this->createAsset($token, 'Gebucht', 80, 240000);
         $groupId = $this->createGroup($token, 'Gesperrt', 60);
@@ -399,7 +400,8 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             ->where('subject_id', $groupId)->firstOrFail();
         $this->assertSame(60, $audit->payload['previous_business_share']);
         $this->assertSame(70, $audit->payload['business_share']);
-        $this->assertContains(['year' => (int) now()->format('Y'), 'month' => 12], $audit->payload['affected_months']);
+        $this->assertContains(['year' => 2027, 'month' => 1], $audit->payload['affected_months']);
+        $this->assertNotContains(['year' => 2026, 'month' => 12], $audit->payload['affected_months']);
         $this->assertContains(['year' => (int) now()->format('Y'), 'month' => (int) now()->format('n')], $audit->payload['affected_months']);
     }
 

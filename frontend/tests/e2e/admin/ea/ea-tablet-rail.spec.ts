@@ -77,7 +77,7 @@ test.describe('EAR-Cockpit im Tablet-Band 864 px (#167)', () => {
             const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
             await new SidebarHelper(page).navigateTo('EA Rechnung');
 
-            // Größtes angebotenes Jahr lesen statt eines zu erfinden (Muster aus
+            // Das angebotene Fixture-Jahr 2026 auswählen (Muster aus
             // ea-entries-receipt-multiple.spec.ts) und eine Mai-Buchung per API
             // anlegen; Reload holt sie frisch in die Liste.
             const yearSelect = page.getByRole('banner').getByRole('combobox', { name: 'Jahr', exact: true });
@@ -87,8 +87,8 @@ test.describe('EAR-Cockpit im Tablet-Band 864 px (#167)', () => {
                     .map((option) => Number(option.value))
                     .filter((candidate) => Number.isInteger(candidate) && candidate > 0),
             );
-            expect(options.length).toBeGreaterThan(0);
-            const year = Math.max(...options);
+            expect(options).toContain(2026);
+            const year = 2026;
             await yearSelect.selectOption(String(year));
             await expect(yearSelect).toHaveValue(String(year));
 

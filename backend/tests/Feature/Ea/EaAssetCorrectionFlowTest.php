@@ -146,6 +146,8 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
      */
     public function test_changing_useful_life_keeps_documented_years_without_nutzungseinlage_beleg(): void
     {
+        $this->travelTo('2026-06-15 12:00:00');
+        $this->token = $this->tokenFor();
         $asset = $this->createAsset([
             'name' => 'Repro 226',
             'invoice_no' => 'CORR-226-1',
@@ -215,6 +217,8 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
      */
     public function test_changing_useful_life_keeps_unconsumed_future_year_rows(): void
     {
+        $this->travelTo('2026-06-15 12:00:00');
+        $this->token = $this->tokenFor();
         $asset = $this->createAsset([
             'name' => 'Repro 226 mit Anteil',
             'invoice_no' => 'CORR-226-30',
