@@ -61,12 +61,17 @@ case "$mode" in
       backend)
         [ "$#" -eq 0 ] || fail "backend accepts no arguments"
         docker exec php ./vendor/bin/pint --test
-        # PHPUNIT_SHARD (1|2, CI matrix) splits the suite via paratest's
-        # native --shard over the full-suite order; unset = whole suite.
+        # ParaTest partitions the full suite in round-robin order. Compare
+        # two and three shards; an unset shard still runs the entire suite.
         case "${PHPUNIT_SHARD:-}" in
           "") run_logged /tmp/phpunit.log docker exec php php artisan test --no-ansi --parallel ;;
-          1|2) run_logged /tmp/phpunit.log docker exec php php artisan test --no-ansi --parallel "--shard=${PHPUNIT_SHARD}/2" ;;
-          *) fail "PHPUNIT_SHARD must be 1 or 2, got: ${PHPUNIT_SHARD}" ;;
+          *)
+            shard="${PHPUNIT_SHARD}/${PHPUNIT_SHARD_TOTAL:-2}"
+            case "$shard" in
+              1/2|2/2|1/3|2/3|3/3)
+                run_logged /tmp/phpunit.log docker exec php php artisan test --no-ansi --parallel "--shard=$shard" --shard-test-distribution=round-robin ;;
+              *) fail "invalid PHPUnit shard: $shard" ;;
+            esac ;;
         esac
         ;;
       postgres)
